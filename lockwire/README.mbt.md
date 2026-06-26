@@ -9,7 +9,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Clock package placeholder for P0-CLOCK-KERNEL |
 | `sim` | Simulation | Deterministic P2P smoke runner |
-| `scenario` | Scenario layer | Event/scenario package placeholder |
+| `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Trace package placeholder |
 | `fault` | Fault injection | Fault package placeholder |
 | `resource` | Resource modeling | Resource package placeholder |
@@ -43,6 +43,19 @@ test "p2p digest smoke" {
 }
 ```
 
+```mbt check
+///|
+test "scenario event smoke" {
+  let env = SimEnv::new(seed=7)
+  let slow = timeout(env, Duration::from_ns(10L))
+  let fast = spawn(env, name="fast", fn(_env) { () })
+  let race = any_of(env, [slow, fast.event()])
+  let result = env.run_until_event(race)
+  assert_eq(result.winner_id, fast.event().id())
+  assert_true(slow.is_pending())
+}
+```
+
 ## Current Boundary
 
-M1 establishes the minimal protocol-agnostic core contracts and a deterministic P2P simulation smoke runner. It does not implement full PDES parallelism, FramePool zero-copy ownership, trace replay, fault injection, resource contention, native I/O, wasm visualization, object contracts, or MPST monitors.
+M2 establishes the minimal scenario/event layer above the M1 core and P2P smoke runner. It does not implement full PDES parallelism, FramePool zero-copy ownership, trace replay, fault injection, resource contention, native I/O, wasm visualization, object contracts, or MPST monitors.

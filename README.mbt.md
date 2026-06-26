@@ -11,7 +11,7 @@ Isochronon is a MoonBit workspace and framework for deterministic run-test simul
 | `lockwire/core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `lockwire/clock` | Clock layer | Clock package placeholder for P0-CLOCK-KERNEL |
 | `lockwire/sim` | Simulation | Deterministic P2P smoke runner |
-| `lockwire/scenario` | Scenario layer | Event/scenario package placeholder |
+| `lockwire/scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `lockwire/trace` | Trace/replay | Trace package placeholder |
 | `lockwire/fault` | Fault injection | Fault package placeholder |
 | `lockwire/resource` | Resource modeling | Resource package placeholder |
@@ -28,4 +28,4 @@ moon run lockwire/cmd/main
 
 ## Current Boundary
 
-M1 establishes the minimal protocol-agnostic core contracts and a deterministic P2P simulation smoke runner. It does not implement full PDES parallelism, FramePool zero-copy ownership, trace replay, fault injection, resource contention, native I/O, wasm visualization, object contracts, or MPST monitors.
+M2 establishes the minimal scenario/event layer above the M1 core and P2P smoke runner. It does not implement full PDES parallelism, FramePool zero-copy ownership, trace replay, fault injection, resource contention, native I/O, wasm visualization, object contracts, or MPST monitors.

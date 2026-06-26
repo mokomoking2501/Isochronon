@@ -61,3 +61,23 @@ pub using @sim {
   run_p2p_demo,
   same_seed_digest_stable,
 }
+
+///|
+pub using @scenario {
+  type AnyResult,
+  type CancelReason,
+  type Event,
+  type EventState,
+  type ProcessHandle,
+  type SimEnv,
+  type StepResult,
+  type Timeout,
+  all_of,
+  any_of,
+  cancel,
+  event,
+  fail,
+  spawn,
+  succeed,
+  timeout,
+}

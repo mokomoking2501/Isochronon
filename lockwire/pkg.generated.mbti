@@ -3,15 +3,26 @@ package "afate/lockwire"
 
 import {
   "afate/lockwire/core",
+  "afate/lockwire/scenario",
   "afate/lockwire/sim",
 }
 
 // Values
+pub fn[T] all_of(@scenario.SimEnv, Array[@scenario.Event[T]]) -> @scenario.Event[Array[T]]
+
+pub fn[T] any_of(@scenario.SimEnv, Array[@scenario.Event[T]]) -> @scenario.Event[@scenario.AnyResult[T]]
+
 pub fn backend_profile_label(@core.BackendProfile) -> String
 
 pub fn backend_profiles() -> Array[@core.BackendProfile]
 
+pub fn[T] cancel(@scenario.Event[T], @scenario.CancelReason) -> Unit
+
 pub fn check_rx_invariants(ArrayView[@core.RxEvent]) -> Bool
+
+pub fn[T] event(@scenario.SimEnv) -> @scenario.Event[T]
+
+pub fn[T] fail(@scenario.Event[T], String) -> Unit
 
 pub let framework_name : String
 
@@ -29,6 +40,12 @@ pub fn run_p2p_demo(seed~ : Int) -> @sim.SimRun
 
 pub fn same_seed_digest_stable(seed~ : Int) -> Bool
 
+pub fn[T] spawn(@scenario.SimEnv, name~ : String, (@scenario.SimEnv) -> T) -> @scenario.ProcessHandle[T]
+
+pub fn[T] succeed(@scenario.Event[T], T) -> Unit
+
+pub fn timeout(@scenario.SimEnv, @core.Duration) -> @scenario.Event[Unit]
+
 pub fn tx_event_precedes(@core.TxEvent, @core.TxEvent) -> Bool
 
 // Errors
@@ -36,9 +53,13 @@ pub fn tx_event_precedes(@core.TxEvent, @core.TxEvent) -> Bool
 // Types and methods
 
 // Type aliases
+pub using @scenario {type AnyResult}
+
 pub using @core {type BackendProfile}
 
 pub using @sim {type BenchmarkSample}
+
+pub using @scenario {type CancelReason}
 
 pub using @core {type Channel}
 
@@ -47,6 +68,10 @@ pub using @core {type ChannelId}
 pub using @core {type Duration}
 
 pub using @core {type EndpointId}
+
+pub using @scenario {type Event}
+
+pub using @scenario {type EventState}
 
 pub using @core {type Frame}
 
@@ -58,11 +83,19 @@ pub using @sim {type P2pLink}
 
 pub using @core {type PortId}
 
+pub using @scenario {type ProcessHandle}
+
 pub using @core {type RxEvent}
 
 pub using @core {type SimDigest}
 
+pub using @scenario {type SimEnv}
+
 pub using @sim {type SimRun}
+
+pub using @scenario {type StepResult}
+
+pub type Timeout = @scenario.Event[Unit]
 
 pub using @core {type TransportError}
 
