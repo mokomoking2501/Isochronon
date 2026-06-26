@@ -1,199 +1,1355 @@
-# Lockwire：现状梳理与「提取·泛化·补内核」计划 v1
+# Lockwire：确定性测跑一体运行底座计划 v1.2
 
-> 定位：三层栈（Concord → moonecat/moonecat-esc → Lockwire）最底层的施工图。litmus 既定："怎么走 → Lockwire；什么意思 → 协议栈/Concord；仿哪颗芯片 → 设备模型包"。本文回答：Lockwire 从今天的 moonecat 单体里**怎么长出来**，以及它要新建什么。
+> **定位**：Lockwire 是 Isochronon 体系中最底层、最适合独立申报和先行落地的工件。它不是完整多协议栈，也不是单一协议模拟器，而是 MoonBit 的 **deterministic run-test substrate**：同一份协议代码可以在仿真、回放、故障注入、真机 I/O、浏览器可视化等后端之间切换。
 >
-> 体例同 clock-layer-v1：凡 v2/v3.2/clock-layer-v1/4 月耦合度评估已定的事实只引用不重开；新提的设计标【提议】；依赖外部校对的标【假设待校对】。
+> **一句话**：基础库即运行底座；测试不是旁路夹具，而是同一运行底座的一种后端构型；复杂测试不是脚本，而是可复现的离散事件仿真场景。
+>
+> **v1.2 修订目标**：在 v1.1 的“测跑一体 + 多后端矩阵”基础上，参考 SimPy 的 process-based discrete-event simulation 经验，新增 `scenario / resource / observe` 三个上层包：用 `SimEnv / Event / Process / AnyOf / AllOf` 表达复杂测试场景，用 `Resource / Container / Store` 表达 CPU、DMA、buffer、queue 等拥塞点，用 `Probe / TraceSink / MetricSink` 表达结构化观测。底层 PDES、typed time、seeded legal linearization、Medium 家族、trace/replay/fault 边界不变。
 
 ---
 
-## 1. 现状盘点
+## 0. v1.2 总结
 
-### 1.1 架构侧已确立（既定，不重开）
+### 0.1 项目主张
 
-| 既定项 | 内容 | 对 Lockwire 的约束 |
-|---|---|---|
-| 三层分解 + litmus | 虚拟从站三分：帧移动与时序→Lockwire（泛型 Endpoint/Node trait）；ESC 硬件行为→moonecat-esc；协议语义→moonecat/Concord | Lockwire **不得含协议语义**；设备模型只经 Endpoint trait 进来 |
-| Medium + Reactor 接缝（v2 §4.1） | madsim 范式支点：协议代码 runtime-agnostic，生产/仿真构造期注入；MoonBit 走不了 libc 符号覆盖，注入是唯一解 | 接缝即 Lockwire 的公开 API 面；determinism 零成本的前提 |
-| 装饰器栈 | FaultNic / RecordingNic / Medium（VirtualBus·RealMedium·ReplayNic）自由组合：取证=Recording(Real)，压测=Fault(Virtual)，回放=Replay(trace) | 三态装饰器必须对**任意** Medium 成立，不限以太网 |
-| PDES 内核语义（v2 §4.2） | 虚拟真值 t 私有；同刻因果独立事件由 seeded PRNG 抽合法线性化（因果序/物理 FIFO/程序序三约束）；lookahead=环路最小传播延迟；空闲压缩、非空闲相位精确保留 | 内核的确定性契约已定型，照实现 |
-| κ 接口（v2 §4.3） | `vtime.advance(κ.cost(path_id))`，零代价/WCET 预算/实测采样三模式 | 内核暴露 charge 钩子，代价模型注入 |
-| 时钟（v2 §4.4 → clock-layer-v1） | 时钟域模型与七环境取数路径已由 clock 计划承接 | **Lockwire 自身不读钟**——一切时间经 lockwire/clock |
-| 故障模型 | 边界故障（FaultNic：drop/reorder/dup/corrupt/latency/clock-skew）+ 代码内 buggify；safety/liveness 双模式；swarm | 故障是介质层公民 + 注入能力，两种粒度缺一不可 |
-| v3.2 §2.1 介质家族 | P2P（薄）/ SegmentInterpreter（厚）/ SwitchedFabric / ArbitratedBus / TokenMultidrop（类目保留，接入波取消） | **介质是家族不是单 trait**——薄厚语义差异不可抹平 |
-| v3.2 两域 + 铁律 | 确定性现场域 ∥ 分布式协调域共用 DST 内核与虚拟时间轴；铁律：zenoh 不进控制环关键路径；zenoh-pico FFI 永在确定性边界外，sim 只认 moonzenoh；网关=新测试面 | 铁律要有**包边界**承载，不能只是文档句 |
-| 内核协议无关性 | 是"需反复证实的主张"：每接入新 Medium，S0 验收项（确定性自检、线性化合法性）原样重跑 | CI 形态：介质 × S0 矩阵 |
-| 能力纪律（v2 #11） | 除注入的 Reactor/Medium/seeded PRNG 外不得触碰环境权威 | Lockwire 是纪律的**提供方**，自身必须先自洽 |
+Lockwire 是一个用 MoonBit 实现的确定性测跑一体运行底座：
 
-### 1.2 代码侧现状（事实基线：4 月耦合度评估 + 主干 ARCHITECTURE.md，2026-06-12 拉取校对）
-
-主干现状（刚查证）：分层 CLI/Plugin → Runtime（scan/validate/run/diagnosis/monitor/verdict/topology/EoE/HIL/co-sim）→ Mailbox → Protocol Core → **hal/**；hal traits 为 `Nic`(open/send/recv/close)、`ZeroCopyNic`(acquire_tx/…/release)、`Clock`(now/sleep)、`FileAccess`、`DiagnosticSink`；类型有 `Timestamp(Int64)`、`Duration(Int64)`、`FramePool`、`FrameRef`（零拷贝值类型）、`FrameState`（Free→…→Received 生命周期）；`EcError` 17 变体；目标 ETG.1500 **Class B**。
-
-按 6 月 litmus 对 4 月 PI/PA/PD 评估**重分拣**（这张表就是"提取"的施工清单）：
-
-| moonecat 现有资产 | 4 月评级 | 归属 |
-|---|---|---|
-| hal traits：Nic/ZeroCopyNic/FramePool/FrameRef/FileAccess | L3 · PI | **lockwire/core**（Nic 以适配器形态过渡，见 §3.7） |
-| hal `Clock`(now/sleep) + `Timestamp(Int64)` | L3 · PI | 由 **lockwire/clock** 升级接替——裸 Int64 正是 clock 计划点名的"类型同质"缺口的实物 |
-| hal/mock：RecordingNic/ReplayNic/FaultNic/EventRecorder/EventPersistence | L4 · PI | **lockwire/trace + lockwire/fault**（4 月原话"核心可复用资产"） |
-| hal/mock：VirtualBus/VirtualSlave(Template)/VirtualMailbox | L4 · **PD** | VirtualBus **冻结为回归网**，由 lockwire/sim 的 SegmentInterpreter 接替；Template/VirtualMailbox → **moonecat-esc**（既定三分） |
-| hal/mock：Fuzz 骨架 / ScenarioRunner | L4 · PA | 字节级 fuzz 通道→lockwire/fault；场景引擎→lockwire/sim 战役层；ECAT 字典与脚本留协议侧（沿 4 月结论） |
-| hal/native：Linux Raw/Npcap/NativeZeroCopyNic | L3 · PA | **lockwire/os**；移除 `ETH_P_ETHERCAT` 写死过滤（4 月已点名） |
-| hal/mcu：McuHal/EventBridge | L1 · PI | **lockwire/hal** 骨架（ThreadX port 结论的落点） |
-| EcError 17 变体 | PA | 拆分：LinkDown/SendFailed/RecvTimeout/RecvFailed/InvalidFrame（+通用兜底）→ **TransportError 入 core**；WKC/ESM/Mailbox/SDO/SII/ESI/Config 类留协议侧 |
-| MasterConfig/SlaveConfig | PA | cycle_period_ns/recv_timeout_ns/max_retries 留通用骨架入 core；dc_enabled 与 Slave* 专属字段归协议侧 |
-| runtime：Monitor/Verdict/Diagnostic/Topology/CyclePerf 框架 | PI/PA | 【提议】**不进 Lockwire**——它们回答"什么意思"，按 litmus 归协议框架侧（即 4 月 fieldbus-core 方向），但**消费 lockwire/trace 的事件格式**；"内核给框架、适配器给指标阈值"的 4 月风险提示原样适用 |
-
-与 4 月路线的关系一句话：4 月 Phase 1–2（PI 抽离、trait 化）≙ 本计划 **L1 迁移轨**；4 月 fieldbus-core ≙ "什么意思"侧框架，与 Lockwire 平行推进；4 月"Modbus TCP 先行压测抽象边界"的结论由 **L4 SwitchedFabric** 承接其传输面。
-
-**缺口清单**（盘点结论，对应"泛化"与"补内核"）：
-
-1. **单体未拆**：Lockwire 作为包不存在，一切仍在 moonecat 仓内；
-2. **内核不存在**：VirtualBus 是 EtherCAT 环的**功能仿真**（PD 级，4 月评估），不在虚拟时间轴上——合法随机线性化、κ、lookahead、确定性自检全为规划态；
-3. **Nic 是以太网帧中心**：串口/CAN 装不进；Endpoint trait 未定义，虚拟从站与帧移动耦合在 hal/mock 里；
-4. **故障注入是 NIC 边界单点**：buggify 不存在；时钟扰动待接 VirtualClock（clock §3.6）；
-5. **trace 无域标时戳**：现 `Timestamp(Int64)` 无域概念，E2 归一化（clock §3.8）没有输入格式；
-6. **两域无包边界**：moonzenoh 不存在，zenoh-pico FFI 没有隔离舱。
-
-### 1.3 介质家族 × 真实后端矩阵（"泛化"要覆盖的面）
-
-| 介质家族（sim 形态 v3.2 既定） | 真实后端落点 | 现状 |
-|---|---|---|
-| **PointToPoint**（薄）：字节/帧流 + 延迟/丢损/损坏；RTU t3.5 静默定界=时间即帧界，下沉 framing 层 | UART（termios / Win COM / MCU UART）、点对点 TCP | 无 |
-| **SegmentInterpreter**（厚）：线序遍历拓扑、逐从站在途读写（FMMU/SM）、累加端口延迟 | raw socket / Npcap（已有）、MCU MAC | 前身 VirtualBus（PD） |
-| **SwitchedFabric**：存储转发、每端口优先级队列、背景流量发生器；IRT 红绿相位=离线表 | 普通 socket（TCP/UDP）、**TAP** | 无 |
-| **ArbitratedBus**：逐位仲裁=非抢占调度器、位填充、错误帧+自动重传、TEC/REC 错误禁闭 | SocketCAN、MCU CAN-FD 外设 | 无（CANopen 领域知识在册） |
-| TokenMultidrop | — | **非目标**（v3.2：类目保留，波取消） |
-
-横切：TAP 桥一物两用——既是 SwitchedFabric 的真实后端，也是 **CTT-via-TAP** 验证通道（v2 验证层既定）。
-
-### 1.4 生态与先例
-
-reactor 自有的决议已立（ThreadX port 结论 + clock §3.7），不依赖 moonbitlang/async；turmoil/madsim/FDB 是接缝与 buggify 的先例（v2 已据为论证），turmoil 的编译期 feature 切换在本方案对应为构造期注入；zenoh-pico FFI 既有（zenoh-bridge 工作），按铁律永在边界外；gatorcat 作 keyexpr/API 参照（既定）；Extism 插件边界有既有文档——插件轨与确定性边界的关系是新开放问题（§5）。
-
----
-
-## 2. 需求（从既定架构推导，不新增公理）
-
-**R1 协议无关 + 反复证实义务**：内核只见 Medium 最小义务；每新介质 S0 两项原样重跑。
-**R2 一份协议代码**：sim/real 构造期可换，不为测试维护第二套（TigerBeetle 纪律，v2 既定）。
-**R3 seed 全决定**：线性化、故障、buggify、κ 采样、背景流量——全部由 seed 派生。
-**R4 取证三态全介质成立**：装饰器对任意 Medium 可组合；**记录点 = 真值定义点**须成为显式法则。
-**R5 介质=家族**：薄/厚语义差异保留（SegmentInterpreter 是解释器不是队列）。
-**R6 零拷贝贯穿**：FrameRef/FramePool 句柄穿过 Medium 与内核事件，1 ms 周期热路径不退化。
-**R7 后端矩阵**：Linux/Windows/ThreadX-R52/HPM 裸机 + UART + SocketCAN + TAP 各有落点。
-**R8 两域共内核**：铁律以包边界 + lint 执行，moonzenoh 是协调域唯一 sim 介质。
-**R9 时间自洽**：Lockwire 不读钟，全部经 lockwire/clock 注入（能力纪律的提供方先自证）。
-**R10 迁移零回归**：ETG.1500（Class B 目标）一致性基线不动——延续 4 月文档"非目的"。
-
-**非目标**：并行/联邦仿真（lookahead 仅作储备 API）；PROFIBUS 接入；任何协议语义（litmus 守门）。
-
----
-
-## 3. 设计
-
-### 3.1 包结构与依赖法则
-
-```
-lockwire/core    Frame/FramePool/FrameRef/Channel/Endpoint/Medium 家族/TransportError/Reactor
-lockwire/clock   （已立项：clock-layer-v1，tier-0）
-lockwire/trace   EventRecorder/Recording/Replay + (domain_id, raw_ns) 时戳 schema（接 clock §3.8）
-lockwire/fault   FaultNic 全故障类 + 字节级 fuzz 通道 + buggify 能力
-lockwire/sim     PDES 内核 + VirtualClock 宿主 + 四族 sim 介质 + 战役层（scenario/swarm/safety-liveness）
-lockwire/os      raw socket / Npcap / serial / SocketCAN / TAP
-lockwire/hal     ThreadX-R52 / HPM 裸机（reactor = 事件标志 + 专用调度线程，既定结论）
-lockwire/zenoh-boundary   zenoh-pico FFI 桥——铁律②的包边界落点，sim profile 永不引入
+```text
+Protocol Core
+  ↓
+Lockwire API: Reactor / Medium / Clock / Trace / Fault
+  ↓
+Scenario Layer: SimEnv / Event / Process / Resource / Probe
+  ↓
+SimBackend / ReplayBackend / FaultBackend / RealBackend / WasmViewer
 ```
 
-依赖法则：core ← {clock, trace, fault} ← sim；os/hal 只依赖 core(+clock)；**任何包不触环境权威**（纪律自洽即 R9）。verdict/analysis 不在此清单——见 §1.2 分拣表【提议】。
+它要达成的不是“另写一套模拟器”，而是：
 
-### 3.2 核心契约（示意，非最终语法）
+```text
+同一份协议核心
+同一套运行接口
+不同后端构型
+同一 trace 语义
+同一 seed 可复现
+同一场景程序可单步、可回放、可可视化
+```
 
-Medium 的**统一最小义务**只有一条：把注入事件变成被调度事件。
+因此：
+
+- **开发效率**：协议核心只写一次，sim/real/replay/fault 仅替换后端。
+- **验证效率**：native/wasm/replay 同 seed 差分，bug 可复现、可回放、可定位。
+- **展示效率**：wasm-gc 跑纯模拟器与可视化，浏览器即可复现实验。
+- **运行效率**：嵌入式 native/ThreadX/bare-metal 直接跑真实后端，避免把模拟层带进硬实时路径。
+- **建模效率**：复杂测试写成场景仿真，不再堆叠临时 mock 与断言脚本。
+
+### 0.2 与 Isochronon 的关系
+
+```text
+Isochronon: 方法论 / 多协议确定性模拟与符合性验证架构
+Lockwire:   底层确定性运行底座 / 传输与时间模拟内核
+moonecat:   EtherCAT 协议栈与主站逻辑
+moonecat-esc: 虚拟 ESC / 芯片行为模型
+Concord:    控制面编舞、协议契约与观察者
+fieldbus-core / spec: 语义层、对象层、包络、E2、oracle
+```
+
+Lockwire 只回答：
+
+```text
+帧/字节怎么走？
+时间怎么推进？
+事件怎么排队？
+故障怎么注入？
+运行怎么记录和回放？
+复杂测试场景怎么表达、单步、组合和观测？
+同一份协议代码怎么在 sim/real/wasm/replay 间切换？
+```
+
+Lockwire 不回答：
+
+```text
+PDO/SDO/WKC/ESM 是什么？
+CiA 402 状态机是否合法？
+zenoh keyexpr 的应用语义是什么？
+某个器件寄存器该如何响应？
+某个 profile 的命令序列是否正确？
+```
+
+### 0.3 v1.1 → v1.2 的关键修缮
+
+| 项 | v1.1 表述 | v1.2 修缮 |
+|---|---|---|
+| 测试形态 | unit/property/replay/swarm 为主 | 新增 **scenario simulation test**：复杂测试是一组可组合 actor、event、resource、fault、probe |
+| SimPy 参照 | 尚未纳入 | 吸收 Environment/Event/Process/Resource/Monitoring 思想，但不照搬 Python generator、无单位时间、同刻 FIFO、monkey patch |
+| 场景控制 | `scenario / swarm runner` 粗粒度 | 新增 `lockwire/scenario`：`run / run_until_time / run_until_event / step / peek / checkpoint` |
+| 事件抽象 | 内核事件队列为主 | 新增用户可见 `Event[T]`、`Timeout`、`ProcessHandle[T]`、`AnyOf`、`AllOf` |
+| 资源竞争 | 主要通过 κ 与 fault 表达 | 新增 `lockwire/resource`：CPU、DMA、FramePool、Tx/Rx queue、token bucket 等有限资源建模 |
+| 观测 | trace 是一等产物 | 新增 `lockwire/observe`：Probe、TraceSink、MetricSink、ResourceProbe、EventProbe，不用 monkey patch |
+| Medium 边界 | 介质是家族 | 保持不变；Resource 不替代 Medium，只表达节点内部资源和拥塞点 |
+| 时间语义 | typed clock/domain | 保持不变；不采纳 SimPy 的 unit-less time |
+| 同刻线性化 | seeded legal linearization | 保持不变；不采纳 SimPy 的单纯 FIFO event id 作为最终语义 |
+| MVP | core/sim/trace/fault/wasm/segment toy | 加入 minimal scenario/event，resource/observe 作为 MVP+ 或 stretch |
+
+---
+
+## 1. 既定事实与 Lockwire 边界
+
+### 1.1 litmus 不变
+
+三层分解继续作为守门规则：
+
+```text
+怎么走       → Lockwire
+什么意思     → 协议栈 / Concord / fieldbus-core / spec
+仿哪颗芯片   → 设备模型包，如 moonecat-esc
+```
+
+对 Lockwire 的约束：
+
+1. **不得含协议语义**：不得知道 WKC、ESM、SDO、PDO、NMT、CiA 402、zenoh keyexpr 的业务含义。
+2. **只暴露运行接缝**：Reactor、Medium、Clock、Trace、Fault、Frame/Buffer、Endpoint，以及不含协议语义的 Scenario/Event/Resource/Probe。
+3. **只定义可复现运行语义**：虚拟时间、事件队列、确定性随机、线性化、记录、回放、故障注入。
+4. **协议无关性必须反复证实**：每新增一种 Medium，S0 确定性自检和线性化合法性原样重跑。
+
+### 1.2 从 moonecat 单体中提取的资产
+
+| moonecat 现有资产 | 归属 | 处理方式 |
+|---|---|---|
+| `Nic` / `ZeroCopyNic` / `FramePool` / `FrameRef` / `FileAccess` | `lockwire/core` | 抽成协议无关接口；旧 `Nic` 以适配器过渡 |
+| `Clock` / `Timestamp(Int64)` | `lockwire/clock` | 升级为带 domain 的时钟模型，避免裸 Int64 同质化 |
+| `RecordingNic` / `ReplayNic` / `FaultNic` / `EventRecorder` | `lockwire/trace` + `lockwire/fault` | 成为全介质装饰器，不限以太网 |
+| `VirtualBus` | 回归网，后续由 `SegmentInterpreter` 接替 | 冻结只修不增；用差分纪律迁移 |
+| `VirtualSlaveTemplate` / `VirtualMailbox` | `moonecat-esc` | 属于“仿哪颗芯片”，不进入 Lockwire |
+| Linux Raw / Npcap / NativeZeroCopyNic | `lockwire/os` | 去掉 EtherCAT 硬编码过滤，变成真实 I/O 后端 |
+| McuHal / EventBridge | `lockwire/hal` | ThreadX/HPM/bare-metal 骨架 |
+| `EcError` 17 变体 | 拆分 | LinkDown/Timeout/InvalidFrame 等入 `TransportError`；协议错误留协议侧 |
+| Runtime Monitor/Verdict/Diagnostic/Topology/CyclePerf | 不入 Lockwire | 这些回答“什么意思”，但消费 `lockwire/trace` 事件 |
+
+### 1.3 当前缺口
+
+1. **Lockwire 包尚未独立存在**：接口仍散落在 moonecat `hal/` 与 mock 体系里。
+2. **PDES 内核尚未实现**：VirtualBus 是 EtherCAT 功能仿真，不是虚拟时间轴上的确定性内核。
+3. **Nic 过于以太网中心**：串口、CAN、TAP、fabric、segment 等无法自然表达。
+4. **Endpoint trait 未定型**：虚拟从站、真实节点、网关节点缺统一运行形态。
+5. **trace 缺 domain timestamp**：无法直接承担 E2-replay/E2-conform 的统一输入。
+6. **故障注入仍偏边界**：缺 buggify、swarm、分区/愈合相关故障编排。
+7. **sim/real/wasm 还不是同一构型体系**：缺 target/profile 纪律和 CI 差分基线。
+
+---
+
+## 2. 核心设计原则
+
+### 2.1 测跑一体原则
+
+测试不是模拟生产环境的另一套 mock，而是同一运行底座的一个后端：
+
+```text
+Production run  = Protocol Core + RealReactor   + RealMedium
+Simulation run  = Protocol Core + SimReactor    + SimMedium
+Replay run      = Protocol Core + SimReactor    + ReplayMedium(trace)
+Fault campaign  = Protocol Core + SimReactor    + Fault(FooMedium)
+Forensics run   = Protocol Core + RealReactor   + Recording(RealMedium)
+Browser demo    = Protocol Core + WasmSimRunner + SimMedium + TraceViewer
+```
+
+这个原则决定了两个边界：
+
+- 协议代码不得直接读 OS time、socket、random、文件系统、外设寄存器。
+- 后端可替换，但 trace schema、seed 语义、frame 生命周期、错误分类必须一致。
+
+### 2.2 构建轴与运行轴分离
+
+不要追求“一个二进制打天下”。
+
+```text
+构建轴：选择世界
+  reactor_sim
+  reactor_epoll
+  reactor_threadx
+  reactor_baremetal
+  wasm_sim
+
+运行轴：组合装饰器
+  Recording
+  Replay
+  Fault
+  Buggify
+  RateLimit
+  Digest
+```
+
+构建轴应尽量零运行时开销；运行轴用于测试、取证、压测和回放。
+
+### 2.3 native 与 wasm 的正确分工
+
+| 后端 | 角色 | 不做什么 | 关键收益 |
+|---|---|---|---|
+| `native + reactor_sim` | CI、批量仿真、swarm、oracle、差分 | 不接真实外设 | 事件吞吐最高，适合跑大规模 seed 池 |
+| `native Linux + reactor_epoll` | raw NIC、TAP、SocketCAN、serial、pcapng、工具桥 | 不承担硬实时控制 | 接真实 I/O 与外部 oracle |
+| `native ThreadX / bare-metal + reactor_threadx` | 嵌入式真机直跑 | 不带重型 sim/UI/parser | 真实执行效率、低延迟、κ 标定 |
+| `wasm-gc + reactor_sim` | 浏览器模拟显示、教学、OSC 展示、bug 复现 | 不接 C FFI、不接真实 NIC、不声称硬实时 | 分发效率和可视化效率最高 |
+| `ReplayBackend` | 真机轨迹回放、回归 | 不创造新事实 | 把真实运行变成可复现测试 |
+| `FaultBackend` | 故障注入、swarm、liveness/safety 战役 | 默认不进入生产热路径 | bug 可复现、可收缩、可归因 |
+
+一句话：
+
+```text
+native 负责执行效率，wasm 负责可视化与分发效率，replay/fault 负责验证效率。
+```
+
+### 2.4 能力向量替代“两域”
+
+v1 残留了 v3.2 的“确定性现场域 / 分布式协调域”措辞。v1.2 采用 v3.3/v3.4 后的修正：
+
+```text
+没有两个物种，只有一条能力谱。
+```
+
+每条协议/链路用能力向量描述：
+
+```text
+single_initiator
+bounded_delay
+total_order
+partitionable
+clock_sync
+```
+
+Lockwire 不把 zenoh 特判成“另一个域”。zenoh 是能力向量更松的协议包；它绑定到既有 Medium，如 SwitchedFabric 或 PointToPoint。区别仅在：
+
+- `bounded_delay=false` → 不主张最坏时延界，只能给随机包络与 liveness 义务。
+- `partitionable=true` → 场景层解锁 Partition/Heal/LateJoin/SessionDrop 等故障词汇。
+- FFI 黑盒实现，如 zenoh-pico，永远在确定性边界外；sim 路径使用纯 MoonBit 子集。
+
+---
+
+## 3. 需求
+
+### 3.1 功能性需求
+
+**R1 协议无关**：Lockwire core 不知道任何协议语义。每个新 Medium 都必须通过 S0 确定性自检与线性化合法性检查。
+
+**R2 一份协议代码**：sim/real/replay/fault/wasm 只替换后端，不维护第二套协议实现。
+
+**R3 seed 全决定**：线性化、故障、buggify、κ 采样、背景流量、分区脚本、延迟抖动全部由 seed 派生。
+
+**R4 trace 是一等运行产物**：trace 同时是仿真 truth、回放输入、取证产物、差分 oracle 输入、CI golden output。
+
+**R5 记录点 = 真值定义点**：Recording 装饰器的位置决定“线上真值”还是“应用视角”，规范栈必须命名固化。
+
+**R6 介质是家族，不是单 trait**：P2P、SegmentInterpreter、SwitchedFabric、ArbitratedBus 的 MAC 语义不能被 `send(bytes)` 抹平。
+
+**R7 零拷贝贯穿**：FrameRef/FramePool 句柄穿过 Medium、事件队列、trace 快照；1 ms 热路径不得因抽象退化。
+
+**R8 时间自洽**：Lockwire 自身不读环境时间；所有时间经 `lockwire/clock` 或注入的 Reactor/Clock 取得。
+
+**R9 后端裁剪**：嵌入式真机 profile 不引入 sim、wasm UI、重型 parser；wasm profile 不引入 C FFI、raw NIC、zenoh-pico。
+
+**R10 迁移零回归**：moonecat 现有 ETG.1500 Class B 基线在 NicMedium 适配迁移期不回退。
+
+**R11 分布式故障由能力向量解锁**：Partition/Heal/LateJoin 等只在 `partitionable=true` 的链路/协议上可用。
+
+**R12 性能可度量**：L0 起引入 events/s、alloc/event、copy/frame、trace throughput、native/wasm digest 一致性等基准。
+
+**R13 场景优先测试**：复杂测试应写成 scenario simulation test：actor、event、resource、fault、probe、stop condition、assertion 同属一个可复放场景。
+
+**R14 事件组合一等化**：超时、帧到达、进程结束、资源获得、故障发生、deadline miss 都应能以 `Event[T]` 表达，并支持 `AnyOf / AllOf`。
+
+**R15 资源拥塞可建模**：RT CPU、DMA、FramePool、Tx/Rx queue、带宽 token、日志缓冲、网关北向任务等必须能作为有限资源进入仿真；资源层不得替代 Medium 家族。
+
+### 3.2 非目标
+
+首期不做：
+
+- 完整 EtherCAT master 重写。
+- 完整 CANopen、PROFINET、zenoh 协议栈。
+- MPST、Object Contract、profile 语义验证。
+- PROFIBUS 接入。
+- 并行/联邦仿真；lookahead 仅保留 API 余地。
+- 浏览器 wasm 对真实硬件行为的完整替代。
+- 把所有模式塞进一个二进制。
+- 把 Lockwire 做成 MoonBit 版完整 SimPy；v1.2 只吸收其场景层 API 经验，不复制其 Python 运行模型。
+
+---
+
+## 4. 总体架构
+
+### 4.1 包结构
+
+```text
+lockwire/core
+  Frame / FramePool / FrameRef / FrameState
+  TxEvent / RxEvent / Channel / Endpoint
+  Medium family traits
+  TransportError
+  Reactor interface
+
+lockwire/clock
+  VirtualClock / ClockDomain / Instant[Domain]
+  domain timestamp schema
+
+lockwire/trace
+  Recording / Replay
+  Event schema
+  pcapng writer/reader + VTime sidecar
+  digest / golden trace tools
+
+lockwire/fault
+  Fault decorator
+  FaultPlan
+  deterministic fuzz channel
+  buggify hooks
+  partition/heal scenario hooks
+
+lockwire/sim
+  PDES kernel
+  seeded scheduler
+  P2P medium
+  SegmentInterpreter
+  minimal SwitchedFabric
+  ArbitratedBus skeleton
+  scenario / swarm runner substrate
+
+lockwire/scenario
+  SimEnv
+  Event[T] / Timeout / ProcessHandle[T]
+  AnyOf / AllOf
+  Actor / Scenario builder
+  run / run_until / step / peek / checkpoint
+
+lockwire/resource
+  Resource / PriorityResource / PreemptiveResource
+  Container
+  Store / PriorityStore / FilterStore
+  resource events and queue metrics
+
+lockwire/observe
+  Probe
+  TraceSink / MetricSink
+  EventProbe / ResourceProbe
+  structured monitoring hooks
+
+lockwire/os
+  raw socket
+  Npcap
+  serial
+  SocketCAN
+  TAP
+  pcapng ingest/export tools
+
+lockwire/hal
+  ThreadX-R52
+  HPM / bare-metal skeleton
+  UART / MAC / CAN-FD HAL binding
+
+lockwire/wasm
+  wasm-gc sim runner
+  trace export/import
+  browser-friendly event stream
+  visualization adapter boundary
+
+lockwire/zenoh-boundary
+  zenoh-pico FFI bridge for real/native profiles only
+  no dependency from sim or wasm profile
+```
+
+### 4.2 依赖法则
+
+```text
+core  ← clock
+core  ← trace
+core  ← fault
+core + clock + trace + fault ← sim
+core + clock + trace + sim ← scenario
+core + clock + trace + scenario ← resource
+core + trace + sim + scenario ← observe
+core + clock ← os
+core + clock ← hal
+core + trace + sim + scenario + observe ← wasm
+zenoh-boundary ← core + os/hal only
+```
+
+硬规则：
+
+1. `core` 不得依赖 `sim`、`os`、`hal`、`wasm`。
+2. `sim` 不得依赖 FFI、真实 socket、真实时间、环境随机数。
+3. `scenario/resource/observe` 不得依赖协议包或 OS 能力，只消费 core/sim/trace 原语。
+4. `wasm` 不得依赖 C FFI、raw NIC、zenoh-pico。
+5. `os/hal` 不得依赖重型仿真器；Recording/Fault 必须可裁剪。
+6. 协议包、设备模型包、profile 包不得 import OS 能力源；由 `tools/capaudit` 检查。
+
+### 4.3 两级注入接缝
+
+构建期选择世界：
+
+```jsonc
+// 示例：真机固件
+{
+  "is-main": true,
+  "import": ["afate/lockwire/reactor", "afate/moonecat/protocol"],
+  "overrides": ["afate/lockwire/reactor_threadx"]
+}
+```
+
+运行期叠装饰器：
+
+```moonbit
+let medium = RealMedium(...)
+let recorded = Recording(medium, sink=pcapng)
+let protected = RateLimit(recorded)
+run(protocol, protected)
+```
+
+仿真/压测：
+
+```moonbit
+let medium = P2PMedium(...)
+let faulted = Fault(medium, plan=FaultPlan.from_seed(seed))
+let recorded = Recording(faulted, sink=golden_trace)
+run(protocol, recorded)
+```
+
+---
+
+## 5. Core 契约
+
+### 5.1 Medium 最小义务
+
+Medium 的统一最小义务是：把发送事件变成 0..n 个接收事件，并声明保守 lookahead。
 
 ```moonbit
 pub trait Medium {
-  submit(Self, ev : TxEvent) -> Unit       // 介质据此向内核调度 0..n 个 RxEvent
-  lookahead(Self) -> Duration              // 最小传播延迟；保守推进储备，MVP 不消费
-}
-// 厚介质的家族特化：内核遍历线序时回调端点，在途窗口直接落在 FrameRef 上（零拷贝）
-pub trait SegmentMedium : Medium {
-  traverse(Self, window : FrameWindow, ep : Endpoint) -> Unit
-}
-pub trait Endpoint {                       // 站点对介质的样子；moonecat-esc 实现 EtherCAT 版
-  on_rx(Self, frame : FrameRef, port : PortId, local : Instant[NodeDomain]) -> Unit
+  submit(Self, ev : TxEvent) -> Unit raise TransportError
+  lookahead(Self) -> Duration
 }
 ```
 
-**Channel 是内核数据结构，不是 trait**：每（链路, 方向）一条 FIFO。【提议】把 v2 §4.2 的三条合法性约束从"规则"降为**结构不变量**——因果序=事件父链（每个被调度事件记录成因事件）、物理 FIFO=Channel 队内不可重排（线性化只在 Channel 之间交织）、程序序=节点任务 seq。合法性由构造保证，S0 验收②的 property 检查降级为防御性双保险；Channel FIFO 不变量是 `.mbtp` 谓词的合适候选。
+这个接口不承诺所有介质都像队列。它只是内核的最小交汇点。
 
-`FrameState`（Free→Acquired→Filled→Sending→Sent / Receiving→Received）生命周期随 FrameRef 进入 core——它本身就是第二个 moon prove 候选。
+### 5.2 Medium 家族特化
 
-### 3.3 内核（lockwire/sim）——"补内核"的主体
+```moonbit
+pub trait PointToPointMedium : Medium {
+  bind(Self, a : EndpointId, b : EndpointId) -> Unit
+}
 
-事件队列按 VTime 分桶；同刻桶内按 Channel 头与节点 seq 划分依赖，seeded PRNG 抽线性扩展（v2 §4.2 实现化）。κ 以 `charge(path_id)` 钩子接入，空闲期跳推。**确定性自检**：每 N 事件产出（状态摘要, RNG 步数）指纹，同 seed 双跑逐点比对——S0 验收①，与 clock 计划新增的时戳序列自检合并跑。
+pub trait SegmentMedium : Medium {
+  traverse(Self, window : FrameWindow, ep : Endpoint) -> Unit
+}
 
-`buggify(point_id)` 是注入能力：sim 构型 = seed + swarm 门控的触发策略；real 构型 = 常量 false。**编译消除机制是开放问题**（MoonBit 无 cfg；候选：构建 profile 包替换 / MoonMake provider 注入 / 依赖常量折叠），P 阶段试验定案（§5）。
+pub trait SwitchedFabricMedium : Medium {
+  set_port_queue(Self, port : PortId, q : QueueDiscipline) -> Unit
+  isolate(Self, groups : Array[PortGroup]) -> Unit
+  heal(Self) -> Unit
+}
 
-### 3.4 装饰器与记录点法则
+pub trait ArbitratedBusMedium : Medium {
+  arbitrate(Self, candidates : Array[TxEvent]) -> TxEvent
+  error_frame(Self, cause : FaultKind) -> Unit
+}
+```
 
-栈序自由组合，但**记录点 = 真值定义点**须显式：E2 取证规范栈为 `Fault(外) ∘ Recording(内贴 Medium)`——录的是线上真值；调试可反置录应用视角。命名四个规范栈固化在 trace 文档里：取证栈 / 压测栈 / 回放栈（沿 v2 三例）+ **网关栈**（双介质 Endpoint + 北向干扰记账，v3.2 新测试面）。
+原则：
 
-### 3.5 四族 sim 介质要点
+- 内核只依赖 `Medium` 最小义务。
+- 协议/设备模型可按需依赖更具体的介质家族。
+- 家族特化不能泄漏协议语义，只表达 MAC/传输行为。
 
-**P2P**：延迟/丢损管道 + framing 下沉接口（RTU t3.5 的"时间即帧界"在此落地，分支裕量义务随之下沉——v3.2 原文）。
-**SegmentInterpreter**：VirtualBus 的泛化继任。线序遍历调 `traverse`，端口延迟与 Δ_asym 取自 clock 层的域模型，DC latch 行为在 moonecat-esc 侧——介质只管"帧走到哪、何时到"，寄存器语义一概不知（litmus）。
-**SwitchedFabric**：每端口优先级队列 + seed 驱动背景流量发生器 + netload 丢帧；IRT 红绿相位作为离线表输入。
-**ArbitratedBus**：**帧级时长计算而非位级仿真**——帧时长 = f(payload, 填充估计) ± seed 抖动，位填充的数据相关性以计算式保留、不逐位推进；TEC/REC 错误禁闭状态机全保真（它是逻辑不是时序）；重传级联与 bus-off 是战役一等场景。保真边界写进 experimental frame 声明。
+### 5.3 Endpoint
 
-### 3.6 两域与网关
+```moonbit
+pub trait Endpoint {
+  on_rx(Self, frame : FrameRef, port : PortId, local : Instant[NodeDomain]) -> Unit
+  on_tick(Self, now : Instant[NodeDomain]) -> Unit
+}
+```
 
-moonzenoh = 协调域唯一 sim 介质（随机包络 + liveness 义务，不主张最坏界——v3.2 既定退化路径）；网关 = 同时挂两介质的 Endpoint；北向干扰成为故障类：zenoh 风暴对周期任务的挤占记入网关 κ（v3.2 既定）。铁律的代码化：`zenoh-boundary` 包永不出现在 sim profile 的依赖闭包里——**用依赖图执行铁律，lint 只做兜底**。
+Endpoint 是节点暴露给介质的形态。moonecat-esc、toy node、zenoh router model、CAN node model 都可以实现 Endpoint，但具体状态机不进入 Lockwire。
 
-### 3.7 迁移轨（strangler，唯一碰主干的动作）
+### 5.4 Channel 与线性化
 
-`NicMedium` 适配器：旧 `Nic` 调用面 → 新 Medium，moonecat 主干**零改动**跑通全部现有测试 = 回归网。VirtualBus 冻结只修不增；差分纪律：同一条录制轨迹分别过 VirtualBus 与 SegmentInterpreter，输出逐事件比对，背离必归类（沿 E2 背离分类纪律）。ETG.1500 Class B 基线零回归（R10）。
+Channel 是内核数据结构，不是 trait。
 
-### 3.8 验证
+```text
+每条链路、每个方向、每个 FIFO 约束源对应一个 Channel。
+```
 
-S0 两项 × 介质矩阵进 CI（协议无关性的"反复证实"机械化）；moon prove 候选两个（Channel FIFO、FrameState 生命周期）；CTT-via-TAP 与 SOEM/IgH 差分沿 v2 验证层；trace schema 即 E2 输入，时戳归一化由 clock P4 承接。
+同刻事件的线性化遵守三条结构不变量：
+
+1. **因果序**：每个调度事件记录 parent event；子不能先于父。
+2. **物理 FIFO**：同一 Channel 内不可重排；线性化只在不同 Channel 头之间交织。
+3. **程序序**：同一节点任务 seq 不可逆序。
+
+S0 property test 不是唯一保障，而是对结构不变量的防御性双保险。Channel FIFO 是 `.mbtp`/`moon prove` 的候选之一。
+
+### 5.5 Frame 生命周期
+
+FrameState 进入 `lockwire/core`：
+
+```text
+Free
+  → Acquired
+  → Filled
+  → Sending
+  → Sent
+  → Receiving
+  → Received
+  → Released
+```
+
+目标：
+
+- 非法状态不可表示或不可越权构造。
+- FrameRef 在 trace、Medium、事件队列间传递不复制 payload。
+- real hot path 默认不分配；FramePool 复用。
 
 ---
 
-## 4. 路线图（L0–L5；与 S0–S3 及 clock P0–P5 互锁）
+## 6. lockwire/sim：PDES 内核
 
-| 阶段 | 内容 | 互锁 | 完成判据 |
+### 6.1 事件队列
+
+事件按虚拟时间 `VTime` 分桶：
+
+```text
+bucket[VTime] = events occurring at same virtual time
+```
+
+同刻桶内：
+
+1. 按 Channel 头、parent event、node seq 构造 partial order。
+2. 由 seeded PRNG 抽取合法 linear extension。
+3. 每次抽取消耗的 RNG 步数进入 digest。
+4. 每 N 事件输出 `(state_digest, rng_steps, event_count)` 自检指纹。
+
+同 seed 双跑必须逐点一致。
+
+### 6.2 κ 执行时间模型
+
+```moonbit
+pub trait CostModel {
+  cost(Self, path_id : PathId) -> Duration
+}
+
+pub fn charge(path_id : PathId) -> Unit {
+  vtime.advance(cost_model.cost(path_id))
+}
+```
+
+三种模式：
+
+| 模式 | 用途 |
+|---|---|
+| zero-cost | 逻辑行为测试、快速 CI |
+| WCET-budget | 预算验证、硬实时裕量检查 |
+| sampled-cost | 从 native/PMU/mcycle 采样，回灌仿真 |
+
+网关北向干扰，如 zenoh 风暴、日志洪泛、UI dump，应通过 κ 记账进入本地周期任务预算，而不是隐形影响。
+
+### 6.3 buggify
+
+```moonbit
+pub fn buggify(point_id : String) -> Bool
+```
+
+- sim 构型：由 seed + swarm gate 决定是否触发。
+- real 构型：常量 false，且应尽量编译消除。
+- open issue：MoonBit profile/package 替换、provider 注入、依赖常量折叠三种方案择一。
+
+buggify 用于覆盖边界 FaultNic 打不到的逻辑路径，例如：错误状态延迟清理、重试计数漏增、超时分支走错。
+
+### 6.4 空闲压缩与非空闲精确保留
+
+- 无事件区间直接跳到下一个事件时间。
+- 存在周期任务、framing margin、RTU t3.5、DC latch 等非空闲时间义务时，不做错误压缩。
+- lookahead 作为未来并行/保守推进 API 预留；MVP 不以并行仿真为目标。
+
+---
+
+
+## 7. SimPy-style 场景层：复杂测试即复杂仿真
+
+### 7.1 借鉴边界
+
+SimPy 给 Lockwire 的启发不在底层内核，而在**用户如何表达复杂仿真测试**：
+
+```text
+Environment  管理时间、事件队列、run/step/peek
+Event        表达等待、完成、失败、超时
+Process      表达主动组件，且 process 本身可被等待
+AnyOf/AllOf  表达事件组合和 race
+Resource     表达有限容量拥塞点
+Monitoring   表达进程、资源、事件的观测
+```
+
+Lockwire 只吸收这些 API 思想，不复制 SimPy 的实现约束：
+
+| SimPy 设计 | Lockwire 处理 |
+|---|---|
+| Python generator process | 不强制照搬；MoonBit 可用显式状态机、async-style Process 或 scenario builder DSL |
+| unit-less `env.now` | 不采纳；Lockwire 必须使用 typed time 与 clock domain |
+| 同刻事件按 FIFO/eid | 不采纳为最终语义；Lockwire 保持 seeded legal linearization |
+| monkey patch monitoring | 不采纳；Lockwire 使用结构化 Probe/TraceSink hook |
+| Resource/Container/Store | 吸收，但只用于节点内部资源和拥塞点，不替代 Medium 家族 |
+
+### 7.2 `lockwire/scenario`
+
+`lockwire/scenario` 是 `lockwire/sim` 上方的用户建模层。它不改变 PDES 内核，只把复杂测试场景变成一等程序。
+
+核心对象：
+
+```moonbit
+pub struct SimEnv
+
+pub fn run(self : SimEnv) -> Unit
+pub fn run_until_time(self : SimEnv, t : VTime) -> Unit
+pub fn run_until_event[T](self : SimEnv, ev : Event[T]) -> T
+pub fn run_until_pred(self : SimEnv, pred : () -> Bool) -> Unit
+pub fn step(self : SimEnv) -> StepResult
+pub fn peek(self : SimEnv) -> Option[VTime]
+pub fn checkpoint(self : SimEnv) -> Digest
+```
+
+事件对象：
+
+```moonbit
+pub enum EventState {
+  Pending
+  Scheduled(VTime)
+  Processed
+  Cancelled
+  Failed
+}
+
+pub struct Event[T] {
+  id : EventId
+  state : EventState
+  cause : CauseId
+}
+
+pub fn timeout(env : SimEnv, d : Duration) -> Event[Unit]
+pub fn event[T](env : SimEnv) -> Event[T]
+pub fn succeed[T](ev : Event[T], value : T) -> Unit
+pub fn fail[T](ev : Event[T], err : Error) -> Unit
+pub fn cancel[T](ev : Event[T], reason : CancelReason) -> Unit
+```
+
+事件组合：
+
+```moonbit
+pub fn any_of[T](events : Array[Event[T]]) -> Event[AnyResult[T]]
+pub fn all_of[T](events : Array[Event[T]]) -> Event[Array[T]]
+```
+
+Process 也是 Event：
+
+```moonbit
+pub struct ProcessHandle[T] : Event[T]
+
+pub fn spawn[T](
+  env : SimEnv,
+  name : String,
+  f : (SimContext) -> Process[T]
+) -> ProcessHandle[T]
+```
+
+语义要求：
+
+1. `Event` 进入 PDES 队列后必须有 stable `event_id`、`cause_id`、`rng_step`。
+2. `ProcessHandle[T]` 结束时触发自身事件，返回值进入事件 value。
+3. `AnyOf` 必须保留哪个事件先触发、哪个事件仍 pending 的结构化信息。
+4. `AllOf` 的结果顺序必须稳定，不依赖 Map/hash 迭代。
+5. `cancel` 必须进入 trace，不能静默吞掉。
+
+### 7.3 Scenario builder DSL
+
+复杂测试建议写成场景，而不是零散脚本：
+
+```moonbit
+let scenario = Scenario::new(seed = 42)
+  .actor(ecat_like_master(cycle = 1.ms))
+  .actor(segment_node("drive_1"))
+  .actor(segment_node("drive_2"))
+  .actor(zenoh_storm(rate = 10_000))
+  .resource(rt_cpu(capacity = 1, preemptive = true))
+  .resource(frame_pool(capacity = 256))
+  .medium(segment_topology("line-3"))
+  .fault(delay(at = 20.ms, mean = 50.us))
+  .fault(partition(at = 50.ms, heal = 80.ms))
+  .probe(trace_digest())
+  .assert(no_cycle_miss())
+  .assert(replayable())
+
+let env = scenario.build(SimBackend)
+env.run_until_time(100.ms)
+assert(env.digest() == expected)
+```
+
+场景的组成：
+
+```text
+actors:     master / slave / gateway / router / logger / monitor
+resources:  rt_cpu / dma / frame_pool / tx_queue / rx_queue / token_bucket
+media:      p2p / segment / fabric-min / arbitrated
+faults:     delay / drop / corrupt / partition / heal / clock-skew / buggify
+stops:      until time / until event / until predicate / until invariant violation
+probes:     trace / metric / resource / event / frame / digest
+```
+
+### 7.4 `lockwire/resource`
+
+Resource 层用于表达**节点内部或调度资源竞争**，不表达帧如何经过介质传播。它补足 FaultNic 和 κ 无法自然表达的拥塞点：
+
+```text
+RT CPU 被北向任务抢占
+DMA channel 被占用
+FramePool 耗尽
+Tx queue 满
+Rx queue 背压
+日志 buffer 阻塞
+网关 UI dump 挤占低优先级任务
+```
+
+建议对象：
+
+```moonbit
+pub struct Resource
+pub struct PriorityResource
+pub struct PreemptiveResource
+pub struct Container
+pub struct Store[T]
+pub struct PriorityStore[T]
+pub struct FilterStore[T]
+```
+
+示例：
+
+```moonbit
+let rt_cpu = PreemptiveResource::new("rt-cpu", capacity = 1)
+let rx_pool = Container::new("rx-frame-pool", capacity = 256, init = 256)
+let txq = PriorityStore[FrameRef]::new("txq", capacity = 128)
+
+env.spawn("ecat-cycle", fn(ctx) {
+  loop {
+    with rt_cpu.request(priority = -10, preempt = true) {
+      run_cycle()
+      ctx.charge(kappa.ecat_cycle)
+    }
+    yield ctx.timeout(1.ms)
+  }
+})
+
+env.spawn("northbound-storm", fn(ctx) {
+  loop {
+    with rt_cpu.request(priority = 5, preempt = false) {
+      publish_burst()
+      ctx.charge(kappa.northbound_publish)
+    }
+    yield ctx.timeout(100.us)
+  }
+})
+```
+
+资源层验收：
+
+1. capacity、queue length、preemption count 必须可观测。
+2. resource event 必须进入 trace。
+3. 等待资源时可以与 timeout / fault / cancellation 做 `AnyOf`。
+4. `PreemptiveResource` 的抢占必须显式产生 interrupt/cancel 事件。
+5. Resource 不得调用真实时间或 OS 调度器。
+
+### 7.5 `lockwire/observe`
+
+观测层提供结构化 hook，而不是 monkey patch：
+
+```moonbit
+pub trait Probe {
+  on_schedule(ev : EventMeta) -> Unit
+  on_process_begin(ev : EventMeta) -> Unit
+  on_process_end(ev : EventMeta, result : EventResult) -> Unit
+  on_resource_change(res : ResourceMeta) -> Unit
+  on_frame_submit(tx : TxEvent) -> Unit
+  on_frame_deliver(rx : RxEvent) -> Unit
+  on_fault(f : FaultEvent) -> Unit
+  on_charge(c : ChargeEvent) -> Unit
+}
+
+pub trait TraceSink {
+  write(event : TraceEvent) -> Unit
+}
+
+pub trait MetricSink {
+  emit(metric : MetricPoint) -> Unit
+}
+```
+
+分层纪律：
+
+```text
+lockwire/observe:
+  记录事件、帧、资源、调度、故障、κ charge
+  不解释协议语义
+
+协议包 / fieldbus-core / spec:
+  消费 trace
+  给出 WKC verdict、ESM verdict、CiA402 verdict、zenoh liveness verdict
+```
+
+### 7.6 场景层验收
+
+S1 场景层最小验收：
+
+1. `run_until_time`、`run_until_event`、`step`、`peek` 行为稳定。
+2. `Timeout`、手动 `Event[T]`、`ProcessHandle[T]` 都可被 `AnyOf/AllOf` 等待。
+3. 一个 scenario 在 native-sim 与 wasm-sim 下产生相同 digest。
+4. 一个 resource contention 场景可复现 queue length、utilization、preemption count。
+5. 一个 probe 既能写 trace，也能给 wasm timeline viewer 提供事件流。
+6. 所有 scenario API 均不依赖协议包、OS 能力或环境随机数。
+
+### 7.7 对底层内核的约束
+
+场景层不得改变以下底层纪律：
+
+1. `VTime` 与 clock domain 类型化，不暴露裸数字时间作为公共 API。
+2. 同刻事件仍由 Channel/FIFO/causal/program-order 约束后，再由 seed 抽合法线性扩展。
+3. Medium 家族不被 Resource 替代；Resource 只表达节点内部资源。
+4. trace 仍是 truth point，Probe 不得产生“只在 UI 里存在”的事实。
+5. real/embedded profile 默认不引入 scenario/resource/observe，除非作为可裁剪调试构型显式启用。
+
+---
+
+## 8. Trace / Recording / Replay
+
+### 8.1 trace 的角色
+
+Trace 不是 debug log。它是：
+
+```text
+仿真 truth
+回放 input
+真机取证 artifact
+差分 oracle input
+CI golden output
+浏览器可视化数据源
+复杂场景调试与单步执行依据
+```
+
+### 8.2 记录点法则
+
+规范栈命名如下：
+
+| 栈名 | 组合 | 记录的真值 |
+|---|---|---|
+| 取证栈 | `Fault(外) ∘ Recording(内贴 Medium)` | 线上真值，适合 E2/forensics |
+| 压测栈 | `Recording(外) ∘ Fault(内)` | 应用视角，适合调试 |
+| 回放栈 | `Replay(trace)` | 轨迹驱动的确定性输入 |
+| 网关栈 | `Recording(SouthMedium) + Recording(NorthMedium) + κ-interference` | 南北双介质加干扰记账 |
+| 浏览器栈 | `Recording(SimMedium) → wasm event stream` | 可视化、教学、复现实验 |
+
+### 8.3 trace schema
+
+最小事件字段：
+
+```yaml
+event_id: u64
+parent_id: u64 | null
+vtime_ns: i128
+clock_domain: string
+raw_ns: i128
+node_id: string
+medium_id: string
+channel_id: string
+direction: tx | rx | fault | tick | charge | process | resource | probe | meta
+frame_ref: optional
+payload_digest: optional
+rng_step: u64
+seed: u64
+backend: native-sim | wasm-sim | native-real | replay
+```
+
+建议格式：
+
+- 主格式：pcapng，便于 Wireshark/tshark 生态。
+- sidecar：VTime、clock domain、RNG step、κ charge、scenario metadata。
+- CI digest：稳定文本或二进制摘要，用于 native/wasm/replay 逐字节或规范化比较。
+
+---
+
+## 9. Fault 与场景层
+
+### 9.1 Fault 原语
+
+```text
+drop
+reorder
+dup
+corrupt
+latency
+clock-skew
+partition
+heal
+session-drop
+late-join
+buggify
+background-load
+```
+
+Fault 原语的语义由 Medium 解释：
+
+| 原语 | Ethernet/Fabric | CAN/ArbitratedBus | P2P/Serial |
 |---|---|---|---|
-| **L0** 内核立骨 | core traits（Medium 家族/Endpoint/Channel/TransportError）+ PDES 内核 MVP + P2P 介质（最薄，先证内核） | clock P0 同期；S0 | S0 两项在 P2P 上全绿；同 seed 双跑指纹逐点一致；内核事件吞吐基准入库 |
-| **L1** 迁移轨 | PI 资产入位（trace/fault/os）+ NicMedium 适配器 + ETH_P_ETHERCAT 硬过滤移除 + VirtualBus 冻结 | clock P1（取时点改注入）同车 | moonecat 全测试经适配器零改动通过；ETG.1500 基线零回归 |
-| **L2** 厚介质 | SegmentInterpreter + moonecat-esc 实现 Endpoint（FMMU/SM 在途读写、端口延迟接 clock）+ ReplayNic 驱动的 E2-replay 最小闭环 | — | 一条真机录制轨迹重放，逻辑迹相等；VirtualBus 差分一致 |
-| **L3** 故障完整化 | FaultNic 全故障类 + 时钟扰动接 VirtualClock + buggify + safety/liveness 双模式 + swarm | **与 clock P2 汇合于 DC 伺服战役** | 注入下双模式战役可复现；buggify 命中至少一个边界注入打不到的逻辑路径 |
-| **L4** 介质扩列 | SwitchedFabric（Modbus TCP 传输面先行——承接 4 月 Phase 3 结论）+ ArbitratedBus（CAN） | 协议侧 fieldbus 框架并行 | 介质 × S0 矩阵全绿；CAN 重传级联 / bus-off 场景可复现 |
-| **L5** 真机与两域 | lockwire/os|hal 后端齐（ThreadX-R52、HPM、serial、SocketCAN、TAP）+ CTT-via-TAP + moonzenoh 接入 + 网关战役 | clock P3（hal 取时）/ P4（E2 归一化）；S3 | S3 真机在 Lockwire 后端跑通；CTT 打通虚拟从站；分区愈合场景中本地硬实时不掉 |
+| corrupt | FCS 失败或 payload 损坏 | 错误帧、重传、TEC/REC 变化 | 字符错误、帧错、超时 |
+| drop | 帧消失 | 仲裁扰动或错误注入，不等价静默丢包 | 字节/帧丢失 |
+| reorder | 交换网可能 | 非法，介质应拒绝 | 通常非法或仅在上层 buffer 表达 |
+| dup | 交换网可能 | 受控重传 | 受控重发 |
+| partition/heal | 分组隔离/恢复 | 通常不适用 | 点对点断链/重连 |
+
+### 9.2 能力向量触发故障词汇
+
+```text
+partitionable = true
+  -> Partition / Heal / RouterCrash / SessionDrop / LateJoin 可用
+
+bounded_delay = false
+  -> 只给随机包络 + liveness，不给 worst-case bound
+
+total_order = false
+  -> trace conformance 不能要求全序强相等
+```
+
+Lockwire 不判断协议语义，只由 scenario/fault layer 根据能力声明解锁对应故障脚本。
+
+### 9.3 swarm
+
+Swarm campaign 输入：
+
+```yaml
+seed_space: [0..N]
+scenario: boot_3_nodes | segment_cycle | partition_heal | replay_trace
+fault_profile: none | light | aggressive | liveness
+cost_model: zero | wcet | sampled
+backend: native-sim | wasm-sim
+medium: p2p | segment | fabric-min | arbitrated
+```
+
+输出：
+
+```text
+trace digest
+rng step digest
+coverage
+fault hit map
+liveness/safety verdict
+shrunk seed, if failed
+scenario checkpoint, if enabled
+```
+
+### 9.4 场景式故障测试
+
+v1.2 后，fault campaign 不再只是“对 Medium 注入故障”，而是可以与 Actor、Resource、Event 组合：
+
+```text
+race(command_ack, fault_detected, timeout)
+resource_exhaustion(rx_pool, until=50.ms)
+preempt(rt_cpu, by=northbound_storm)
+partition(fabric, groups=[A,B], heal=80.ms)
+```
+
+推荐写法：
+
+```moonbit
+let ack_or_timeout = env.any_of([
+  gateway.applied(seq),
+  gateway.rejected(seq),
+  env.timeout(10.ms),
+  fault_bus.detected(),
+])
+
+match env.run_until_event(ack_or_timeout) {
+  Applied(cycle_id) => assert(cycle_id <= expected)
+  Rejected(reason) => assert(reason == ExpiredCommand)
+  Timeout => fail("command not resolved")
+  FaultDetected(f) => assert(f.severity <= Expected)
+}
+```
+
 
 ---
 
-## 5. 风险与开放问题
+## 10. 介质家族
 
-**抽象的双向风险**：单 trait 化的诱惑会把 SegmentInterpreter 的解释器语义削成队列——家族结构防之；反向是家族碎片化——以"内核只见 Medium 最小义务"约束。
-**迁移扰动**：297-commit 主干只在 L1 被触碰，strangler + 回归网 + 冻结纪律三重兜底；L1 期间主干 feature 冻结需要排期共识。
-**内核性能**：MoonBit 分配/RC 开销已在 κ 模型记账，但内核自身的每事件开销需 L0 即立基准（events/s），FramePool 复用进内核事件对象。
-**buggify 门控**：编译消除机制未定（三候选，§3.3），L3 前出结论。
-**Extism/WASM 插件 × 确定性边界**：WASM 纯计算确定，但宿主函数面未审计——【提议】sim profile 默认禁插件，审计后白名单放行。
-**moonzenoh 成熟度**：L5 前置依赖，需单独立项排期；铁律 lint 作为依赖图执行的兜底，工具待立。
-**verdict/analysis 归属**：本文按 litmus 判给协议框架侧（§1.2），需你裁决——若判入 Lockwire，包结构加 lockwire/verdict 一行，依赖法则不变。
-**事实基线时效**：4 月评估表 + 今日主干 ARCHITECTURE.md 为准；若仓内已有未入文档的演进，L1 动手前先校对【假设待校对】。
+### 10.1 PointToPoint
+
+用途：UART、serial、Modbus RTU、点对点 TCP、zenoh-over-serial 的传输底座。
+
+语义：
+
+```text
+字节/帧流
+延迟 / 丢损 / 损坏
+framing discipline 下沉
+t3.5 静默定界 = 时间即帧界
+```
+
+MVP 首选 P2P，因为它最薄，适合先证明 PDES 内核。
+
+### 10.2 SegmentInterpreter
+
+用途：EtherCAT-like segment、on-the-fly processing、线序遍历。
+
+语义：
+
+```text
+按拓扑线序遍历
+每站点在途读写 FrameWindow
+累加端口延迟
+不解释寄存器语义
+DC latch 由设备模型或 clock 层表达
+```
+
+VirtualBus 迁移为 SegmentInterpreter 前，应作为回归网冻结。
+
+### 10.3 SwitchedFabric
+
+用途：Modbus TCP、PROFINET RT 后续、普通 TCP/UDP、zenoh TCP/UDP 传输绑定。
+
+MVP 可先做 minimal fabric：
+
+```text
+延迟
+丢失
+乱序
+分组隔离 / heal
+```
+
+完整版本再加：
+
+```text
+每端口优先级队列
+背景流量发生器
+netload 丢帧
+IRT 红绿相位离线表
+```
+
+### 10.4 ArbitratedBus
+
+用途：CAN/CANopen、CAN-FD 后续。
+
+语义：
+
+```text
+非抢占优先级仲裁
+帧级时长计算，而非逐位仿真
+位填充以公式估计或保守界表达
+错误帧 + 自动重传
+TEC/REC 错误禁闭状态机
+bus-off / recovery 场景
+```
+
+保真边界必须写进 experimental frame 声明。
 
 ---
 
-## 6. 一句话定位
+## 11. 多后端执行矩阵
 
-Lockwire 计划的实质是三个动词：**提取**（4 月 PI/PA 资产按 6 月 litmus 重分拣入位）、**泛化**（Nic → Medium 家族，串口/CAN/交换网/协调域装得进）、**补内核**（VirtualBus 的功能仿真升级为虚拟时间轴上的 PDES 内核）。v2 说"Medium + Reactor 这条接缝是整个 DST 可行性的支点"——本文是那条接缝的施工图，而 clock-layer-v1 是它的授时局。
+### 11.1 backend profile
+
+| Profile | 包含 | 禁止 | 典型命令/用途 |
+|---|---|---|---|
+| `sim-native` | core/clock/trace/fault/sim | os/hal/ffi | CI、swarm、oracle、大规模仿真 |
+| `sim-wasm` | core/clock/trace/fault/sim/wasm | os/hal/ffi/raw nic/zenoh-pico | 浏览器 demo、文档、教学 |
+| `real-linux` | core/clock/trace/os | sim 可选、heavy UI | raw socket、TAP、SocketCAN、pcapng 工具 |
+| `real-embedded` | core/clock/hal | sim/wasm/heavy trace parser | ThreadX/HPM/bare-metal 真机运行 |
+| `replay` | core/clock/trace/sim | real I/O | 轨迹回放、回归 |
+| `fault-campaign` | core/clock/trace/fault/sim | real hot path | 故障注入与 swarm |
+
+### 11.2 native/wasm 差分
+
+常驻 CI：
+
+```text
+moon test --target native,wasm --seed-pool seeds.txt
+```
+
+同 seed 要求：
+
+```text
+trace digest 一致
+rng step digest 一致
+event count 一致
+state digest 一致
+```
+
+允许差异：
+
+- wall-clock 耗时不同。
+- 浏览器 UI 展示帧率不同。
+- pcapng 外层容器 timestamp 可规范化。
+
+不允许差异：
+
+- VTime 序列不同。
+- RNG 步数不同。
+- event ordering 不同。
+- payload digest 不同。
+
+### 11.3 embedded native 直跑
+
+嵌入式 profile 的规则：
+
+1. 默认只带 `core + clock + hal`。
+2. Recording 可作为可裁剪轻量设施；Fault 默认不进生产热路径。
+3. 不带 PDES 内核、浏览器 UI、pcapng heavy parser。
+4. κ 标定可从 PMU/mcycle/硬件计时器采样，再导出给 sim。
+5. 北向非实时任务低优先级；干扰通过 κ 记账，不能隐形影响控制环。
 
 ---
 
-### 依据与参照
+## 12. 迁移轨
 
-内部文档：DST 架构 v2（§4.1 接缝与能力纪律、§4.2 PDES 与合法线性化、§4.3 κ、装饰器栈与故障注入章、验证层）、v3.2（§2.1 介质家族、两域结构与铁律、网关测试面）、clock-layer-v1（时间能力拆分、VirtualClock、trace 时戳 schema）、4 月《MoonECAT → MoonFieldbus》耦合度评估（PI/PA/PD 表、Phase 1–4、零回归非目的）、命名决议链（Lockwire/Concord/moonecat-esc 三分与 litmus）。
-主干查证（2026-06-12）：MoonECAT base 分支 ARCHITECTURE.md——hal traits/类型/EcError 17 变体/ETG.1500 Class B 目标。
-先例：madsim/turmoil（接缝与切换形态）、FoundationDB buggify、TigerBeetle VOPR（swarm、safety/liveness）、Chandy–Misra–Bryant（lookahead）、Jefferson/Fujimoto（虚拟时间与逻辑进程）。
-标准：ETG.1000/1500；ISO 11898（CAN 错误禁闭语义）；IEEE 802.1Qbv（IRT/门控相位的离线表语义参照）。
+### 12.1 strangler 策略
+
+唯一直接碰 moonecat 主干的动作：
+
+```text
+旧 Nic 调用面 → NicMedium 适配器 → 新 Medium
+```
+
+目标：
+
+1. moonecat 主干零改动跑通全部现有测试。
+2. ETG.1500 Class B 基线零回归。
+3. `ETH_P_ETHERCAT` 等硬编码过滤从通用层移除。
+4. VirtualBus 冻结，只修 bug，不增新功能。
+5. SegmentInterpreter 与 VirtualBus 对同一轨迹做逐事件差分。
+
+### 12.2 差分纪律
+
+```text
+trace_real → ReplayNic → VirtualBus          → logical_trace_A
+trace_real → ReplayNic → SegmentInterpreter  → logical_trace_B
+compare(logical_trace_A, logical_trace_B)
+```
+
+分歧归类：
+
+- 旧 VirtualBus 模型缺陷。
+- 新 SegmentInterpreter 模型缺陷。
+- trace schema 缺字段。
+- 协议侧解释差异。
+- 真实采集噪声或时间归一化问题。
+
+不得用“模拟差异”笼统吞掉分歧。
+
+---
+
+## 13. 验证与 CI
+
+### 13.1 S0：内核级验收
+
+每个 Medium 都要跑：
+
+1. 同 seed 双跑 digest 逐点一致。
+2. RNG 步数对齐。
+3. 因果/FIFO/程序序 property test 通过。
+4. FrameState 生命周期测试通过。
+5. alloc/event、events/s、copy/frame 基准入库。
+
+### 13.2 S1：场景层验收
+
+场景层必须证明自己不是普通测试 DSL，而是确定性仿真程序：
+
+1. `run_until_time / run_until_event / step / peek / checkpoint` 输出稳定。
+2. `Event[T] / Timeout / ProcessHandle[T] / AnyOf / AllOf` 可组合。
+3. 一个资源竞争场景能稳定复现 queue length、utilization、preemption count。
+4. 一个 probe 同时能驱动 trace digest 与 wasm timeline。
+5. native-sim 与 wasm-sim 对同一场景 digest 一致。
+
+### 13.3 S2：后端差分
+
+```text
+native-sim × wasm-sim × seed pool × medium matrix
+```
+
+最低矩阵：
+
+| Medium | native-sim | wasm-sim | replay |
+|---|---:|---:|---:|
+| P2P | 必须 | 必须 | 必须 |
+| Segment toy | 必须 | 必须 | 建议 |
+| Fabric minimal | 建议 | 建议 | 建议 |
+| Arbitrated skeleton | 后续 | 后续 | 后续 |
+
+### 13.4 S3：记录/回放
+
+验收：
+
+1. `Recording(SimMedium)` 产出 trace。
+2. `Replay(trace)` 再跑，digest 一致。
+3. `Recording(RealMedium)` 可被 replay ingest。
+4. pcapng 能被 Wireshark/tshark 解析，sidecar 能恢复 VTime/domain 信息。
+
+### 13.5 S4：迁移回归
+
+验收：
+
+1. moonecat 现有测试经 NicMedium 适配器通过。
+2. ETG.1500 Class B 相关基线不回退。
+3. VirtualBus 与 SegmentInterpreter 至少一条真实录制轨迹差分归零或分歧归类完成。
+
+### 13.6 S5：演示验收
+
+OSC/README demo：
+
+```text
+seed = 42
+topology = master + 3 nodes
+backend = native-sim / wasm-sim / replay
+fault = delay + drop + corrupt
+output = same digest + browser timeline
+```
+
+展示内容：
+
+- 拓扑图。
+- 时间轴。
+- send / medium delay / receive / fault / replay marker。
+- seed 输入复现。
+- native/wasm digest 对比。
+
+---
+
+## 14. OSC/MVP 切片
+
+### 14.1 申报标题
+
+```text
+Lockwire: A Deterministic Run-Test Substrate for MoonBit
+```
+
+中文：
+
+```text
+Lockwire：面向 MoonBit 的确定性测跑一体运行底座
+```
+
+### 14.2 MVP 不承诺完整 Isochronon
+
+MVP 做：
+
+1. `lockwire/core`：Frame/FramePool/FrameRef/Endpoint/Medium/Reactor/TransportError。
+2. `lockwire/sim`：确定性事件队列、seeded tiebreak、P2P medium。
+3. `lockwire/scenario`：SimEnv、Event、Timeout、ProcessHandle、AnyOf/AllOf、run/step/peek/checkpoint。
+4. `lockwire/trace`：Recording/Replay/digest，至少自有 trace；pcapng adapter 作为亮点。
+5. `lockwire/fault`：drop/delay/corrupt/dup/reorder 基础故障。
+6. `lockwire/resource`：Resource/Container/Store 最小实现；PreemptiveResource 可作为 stretch。
+7. `lockwire/observe`：Probe/TraceSink/MetricSink 最小 hook。
+8. native/wasm 同 seed 差分。
+9. 一个 toy segment demo 或 p2p network demo。
+10. 浏览器 wasm timeline viewer。
+11. CI、README、API 文档、mooncakes 发布。
+
+MVP 不做：
+
+1. 完整 EtherCAT/CANopen/zenoh 协议栈。
+2. 真机 ThreadX 完整 port。
+3. Object Contract / MPST / Concord 静态协议工件。
+4. PROFINET、CAN 完整错误模型。
+5. CTT-via-TAP 完整认证桥。
+
+### 14.3 MVP 阶段
+
+| 阶段 | 内容 | 完成判据 |
+|---|---|---|
+| M0 Skeleton | 包拆分、README、示例骨架、CI skeleton | `moon test` 可跑；文档能解释测跑一体 |
+| M1 Core+P2P | Medium/Reactor/Channel/PDES MVP/P2P | 同 seed 双跑一致；events/s 基准入库 |
+| M2 Scenario/Event | SimEnv、Event、Timeout、ProcessHandle、AnyOf/AllOf、step/peek | 一个复杂场景能 run_until_event、单步、checkpoint |
+| M3 Trace+Replay | Recording/Replay/digest/golden trace + Probe 最小 hook | 录制→回放 digest 一致；probe 可写 timeline event |
+| M4 Fault+Resource | delay/drop/corrupt/dup/reorder + Resource/Container/Store | fault campaign 与 resource contention 可复现；失败 seed 可报告 |
+| M5 Native/Wasm Diff | native-sim 与 wasm-sim 同场景 | trace digest 一致；浏览器 demo 可打开 |
+| M6 Segment Toy | EtherCAT-like segment demo，不含协议语义 | 线序遍历、在途窗口、端口延迟可视化 |
+| M7 Packaging | mooncakes、README、API docs、examples | 可被第三方安装、运行、复现实验 |
+
+---
+
+## 15. 长线路线图 L0–L5
+
+| 阶段 | 内容 | 完成判据 |
+|---|---|---|
+| **L0 内核立骨** | core traits、Endpoint、Channel、FrameState、PDES MVP、P2P | S0 在 P2P 全绿；native/wasm digest 一致；events/s 基准入库 |
+| **L1 场景闭环** | scenario/event/resource/observe 最小闭环、trace/replay、native/wasm CI、浏览器 demo | 复杂场景可 run/step/replay；Recording→Replay 一致；wasm timeline 可展示 |
+| **L2 迁移轨** | NicMedium 适配器、PI 资产迁移、VirtualBus 冻结 | moonecat 测试零改动通过；ETG.1500 基线不回退 |
+| **L3 厚介质** | SegmentInterpreter、moonecat-esc Endpoint、端口延迟接 clock | 一条真实录制轨迹回放；VirtualBus 差分归零或归类 |
+| **L4 故障与资源完整化** | clock-skew、buggify、swarm、safety/liveness、PreemptiveResource、minimal Fabric partition/heal | 分区/愈合、本地周期干扰、资源耗尽、抢占均可复现；buggify 命中边界故障打不到的路径 |
+| **L5 介质扩展与真机** | SwitchedFabric 完整、ArbitratedBus、serial/SocketCAN/TAP、ThreadX/HPM | 介质 × S0 矩阵全绿；至少一个真实 I/O 后端跑通；CTT/TAP 进入后续计划 |
+
+---
+
+## 16. 风险与决策
+
+### 16.1 抽象风险
+
+| 风险 | 表现 | 防线 |
+|---|---|---|
+| 单 trait 化 | SegmentInterpreter 被削成普通队列 | Medium 家族特化，core 只吃最小义务 |
+| 家族碎片化 | 每个介质都像独立框架 | S0 统一验收 + trace schema 统一 + Medium 最小义务 |
+| 协议语义泄漏 | Lockwire 知道 WKC/ESM/SDO | litmus 守门；协议语义只在 moonecat/fieldbus-core/spec |
+| wasm 误用 | 被宣传为硬实时替身 | 文档明确：wasm 只做纯模拟显示与复现 |
+| real hot path 过重 | Recording/Fault/trace parser 拖慢周期 | profile 裁剪；FramePool 零拷贝；默认不带重型设施 |
+| simulator 自嗨 | 模型 bug 掩盖真实问题 | Recording(real) + Replay + oracle/tap/diff |
+| buggify 不可裁剪 | 真机路径残留测试逻辑 | profile/package 替换或常量折叠，L3 前定案 |
+| trace 格式膨胀 | pcapng + sidecar 复杂 | MVP 先稳定 digest schema，pcapng adapter 后续增强 |
+| 场景层侵入内核 | Scenario API 反向污染 PDES/Medium | scenario 只做用户层；内核只见 Event/Tx/Rx 基元 |
+| Resource 替代 Medium | 用队列表达 CAN/EtherCAT 等介质语义 | Resource 只表达节点内部拥塞点；介质语义留在 Medium 家族 |
+| 观测层变协议判官 | Probe 直接解释 WKC/ESM/CiA402 | observe 只采集事实；verdict 留协议/spec |
+
+### 16.2 待裁决问题
+
+1. `verdict/analysis` 是否完全留在协议框架侧？v1.2 建议：不进入 Lockwire，只消费 trace。
+2. `buggify` 编译消除机制采用哪种？候选：profile 包替换 / provider 注入 / 依赖常量折叠。
+3. trace 主格式是否首期即 pcapng？建议：MVP 先自有稳定 schema + digest，pcapng adapter 做 M4/M5 亮点。
+4. wasm viewer 是否放在 `lockwire/wasm` 包内，还是单独 `lockwire-viewer`？建议：核心包只给 event stream，UI 单独仓库/包。
+5. Segment toy demo 是否命名为 EtherCAT-like？建议：演示“segment medium”，避免承诺完整 EtherCAT。
+6. MoonBit 下 `Process[T]` 采用哪种表达方式？候选：显式状态机、async-style process、scenario builder DSL；M2 前定案。
+7. `Resource` 的 context-manager 风格如何映射到 MoonBit？候选：显式 acquire/release、with-like helper、RAII-style guard；M4 前定案。
+8. `Probe` 是否允许动态注册？建议：sim/wasm 允许动态注册，embedded profile 静态编译/裁剪。
+
+---
+
+## 17. README/申报摘要
+
+### 17.1 英文版
+
+> Lockwire is a deterministic run-test substrate for MoonBit. It provides a small runtime abstraction layer where simulation, replay, fault injection, tracing, scenario execution, resource contention modeling, and real I/O are interchangeable backend configurations. The same protocol code can run against a deterministic simulator, a replay trace, a fault campaign, a native Linux I/O backend, an embedded native backend, or a browser-based wasm visualization, while preserving seed reproducibility, scenario reproducibility, and trace compatibility.
+
+### 17.2 中文版
+
+> Lockwire 是 MoonBit 的确定性测跑一体运行底座。它把通信介质、时间、调度、故障、trace、场景执行、资源竞争和结构化观测抽象为统一基础库，使同一份协议代码能够在仿真、回放、故障注入、真实 I/O 和浏览器 wasm 可视化后端之间切换，同时保持 seed 可复现、场景可复放与 trace 可比对。
+
+### 17.3 一句话项目名
+
+```text
+Lockwire：用 native 获得真机执行效率，用 wasm 获得可视化与分发效率，用 scenario/replay/fault 获得复杂系统验证效率。
+```
+
+---
+
+## 18. 依据与参照
+
+内部依据：
+
+- Lockwire plan v1：现状梳理与“提取·泛化·补内核”计划。
+- Isochronon v3.4/v3.5：能力向量、多协议接入清单、MoonBit 落地、native/wasm 后端矩阵。
+- clock-layer-v1：时钟域、VirtualClock、trace timestamp schema。
+- MoonECAT → MoonFieldbus 耦合度评估：PI/PA/PD 资产分拣、零回归约束、fieldbus-core 边界。
+
+外部先例：
+
+- SimPy：process-based discrete-event simulation；Environment/Event/Resource/Monitoring 是 v1.2 场景层 API 的直接参照，见 <https://simpy.readthedocs.io/>。
+- madsim / turmoil：运行接缝与仿真后端切换。
+- FoundationDB：deterministic simulation、buggify、RNG 步数自检。
+- TigerBeetle VOPR：swarm、safety/liveness、同代码测跑纪律。
+- Chandy–Misra–Bryant：lookahead 与保守推进。
+- Jefferson/Fujimoto：虚拟时间与 PDES。
+- pcapng / Wireshark / tshark：trace 解码与外部 oracle。

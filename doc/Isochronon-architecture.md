@@ -1,4 +1,4 @@
-# Isochronon 架构 v3.4：多协议确定性模拟栈 · 接入清单 · MoonBit 落地设计
+# Isochronon 架构 v3.5：对象契约 · MPST-style 控制协议 · 多协议确定性模拟栈
 
 > **定位**：v2 给出了 DST 内核的理论基底（PDES 推进、执行时间模型 κ、时钟域、E2-replay/E2-conform、δ 分解）——这些**全部不动**，推导仍以 v2 为准。v3 做三件事：① 把介质层泛化为四类家族以承载 PROFINET / CANopen / PROFIBUS DP / Modbus；② 把"协议接入"形式化为一份可执行清单；③ 把整套架构映射到 **MoonBit 现阶段实际具备的语言与工具特性**上，给出包布局与实现决策。
 >
@@ -11,6 +11,8 @@
 > **v3.3 修订**（修正 v3.2 的范畴错误）：主从站是分布式的退化情形，"现场域 / 协调域"的二分把**约束强度**误当成了**总线种类**。废除两域二分，代之以**能力向量**（§1.1）——单 initiator / 有界延迟 / 全序投递 / 分区可能 / 时钟同步保证 五个声明式分量，每协议（乃至每条链路）在谱上取自己的坐标。E2 强度、包络类型、分支裕量义务、故障词汇全部改为**读向量分量**触发，而非读盒子标签（§3.1 / §6.2 / §2.3 触发条件重写）。zenoh 降回普通协议包（与 CANopen/Modbus 平级，只是向量取值更松），协调域盒子删除，接入清单两套模板并回一套（§4）。现场总线只是向量取"严格"端的特例。骨架因此比 v3.2 更小。
 >
 > **v3.4 修订**（纯路线图调整，架构骨架不动）：PROFINET RT 工程量过重（SwitchedFabricMedium + 背景流量发生器 + PI 强制认证对接），从 W3 降级后置为 W5，不在主线关键路径。zenoh 提前——**K1 + W4′ 升为紧随 W1 的优先支线**（理由见 §7）：它落在能力向量最松端、最早把经典分布式 DST（分区/愈合/迟到加入）接回这套架构，且 wasm 演示叙事价值最高、零 FFI 可跑、不依赖任何真机硬件。新主线序：W0 → W1 → {K1, W4′} → W2 → W5(PROFINET)。SwitchedFabricMedium 与背景流量发生器随 W5 后置，故 zenoh 的 TCP/UDP 绑定在 W4′ 阶段先用 Fabric 介质的**最小可用实现**（仅延迟/丢失/乱序，不含 netload 级交叉流量建模），完整 Fabric 待 W5 补齐。
+>
+> **v3.5 修订**（架构推进版）：在 v3.4 的能力向量 / DST / 接入清单骨架上补足两块缺口。① 新增 **Object Contract 层**（§1.2）：把应用可见对象显式建模为 Signal / Command / Query / Event / Lifecycle，并给出 timing / freshness / authority / validity / binding 语义；能力向量回答“链路能保证什么”，Object Contract 回答“这个通信对象是什么、何时有效、能绑定到哪里”。② 新增 **Protocol Contract 层**（§1.3）：把 MPST-style global protocol / local projection / monitor 变成 Concord/spec 的显式工件，而不是只隐含在 moonchor 宿主代码里；moonchor 继续负责可执行编舞，协议 AST 负责静态检查、投影、conformance 和 lint。③ 接入清单由“五件套”升为**六件套**（§4），新增对象契约/绑定验收；§3.3 补随机包络的负载剖面、场景语法与置信口径；路线图新增 **W−1 Contract Kernel**，先落对象契约与协议 AST，再推进 W0/W1/K1。
 
 ---
 
@@ -44,41 +46,44 @@
 
 - 顶层组织/命名空间根：`Isochronon`（文档、仓库组、叙事统一用此名）。
 - mooncake 包：保持既有具体名（`afate/lockwire`、`afate/moonecat`、`afate/moonzenoh`、`afate/fieldbus-core`…），归于 Isochronon 体系之下但各自独立发布（OSC2026 的 ~8 包计划即此体系的切片）。
-- 文档族：本系列文档统一以 `Isochronon-architecture-vX` 命名；版本链语义不变（v2 = 理论内核，v3.x = 泛化与落地，v3.4 = 当前）。
+- 文档族：本系列文档统一以 `Isochronon-architecture-vX` 命名；版本链语义不变（v2 = 理论内核，v3.x = 泛化与落地，v3.5 = 当前）。
 
 **身份取舍**——Isochronon 偏冷峻、学术，这对"可被引用的方法"是优点；若用作 OSC2026 参赛项目的对外叙事名，可在其上另起一个更具象的展示名，但**方法论/架构层始终以 Isochronon 为正名**，不混用。
 
 ---
 
-## 1. 总体分层（v3 修订）
+## 1. 总体分层（v3.5 修订）
 
 ```
-┌────────────────────────────────────────────────────────────────┐
-│ Profile 层（v3 新增）   CiA 402 / PROFIdrive 状态机的协议无关编舞 │
-│                        （IEC 61800-7 的运行时投影）              │
-├────────────────────────────────────────────────────────────────┤
-│ Concord (choreo)       全局类型 → moonchor 投影 → 端点本地类型   │
-│                        每协议一份传输编舞 + Π 实现映射           │
-├────────────────────────────────────────────────────────────────┤
-│ 协议包                  moonecat │ mooncanopen │ moonpnio │      │
-│                        moonmodbus │ moonzenoh（各自含器件模型；  │
-│                        moonzenoh 仅能力向量取值最松，非另类）    │
-├────────────────────────────────────────────────────────────────┤
-│ fieldbus-core          对象字典(OD)语义 · framing 公共件 ·       │
-│                        profile 接入点（CoE ≡ CiA 301 的收敛处）  │
-├────────────────────────────────────────────────────────────────┤
-│ spec                   不变量 · 包络矩阵谓词 · Π 定义 · 实验框架 │
-│                        F · E2 关系 · 时序分支裕量义务            │
-├────────────────────────────────────────────────────────────────┤
-│ Lockwire               Medium 家族（§2）+ 装饰器栈 +             │
-│                        FramingDiscipline + NodeProcessing(κ 包裹)│
-├────────────────────────────────────────────────────────────────┤
-│ Reactor（virtual pkg） reactor_sim │ reactor_epoll │             │
-│                        reactor_threadx   ← 编译期三选一           │
-└────────────────────────────────────────────────────────────────┘
+┌────────────────────────────────────────────────────────────────────┐
+│ Profile 层             CiA 402 / PROFIdrive / 应用 profile          │
+│                        profile 状态机复用与设备族语义               │
+├────────────────────────────────────────────────────────────────────┤
+│ Object Contract 层     Signal / Command / Query / Event / Lifecycle │
+│   （v3.5 新增）        timing · freshness · authority · binding      │
+├────────────────────────────────────────────────────────────────────┤
+│ Concord / Protocol     moonchor 可执行编舞 + MPST-style 协议 AST     │
+│ Contract 层（v3.5 明确） projection · local monitor · trace conform  │
+├────────────────────────────────────────────────────────────────────┤
+│ 协议包                  moonecat │ mooncanopen │ moonpnio │          │
+│                        moonmodbus │ moonzenoh（能力向量取值不同，    │
+│                        不是另类域）                                │
+├────────────────────────────────────────────────────────────────────┤
+│ fieldbus-core          OD 语义 · framing 公共件 · ENI/EDS/GSDML ingest│
+│                        profile 接入点 · 对象绑定公共基元             │
+├────────────────────────────────────────────────────────────────────┤
+│ spec                   不变量 · 包络矩阵谓词 · Π 定义 · 实验框架 F   │
+│                        E2 关系 · 时序分支裕量 · 契约 lint            │
+├────────────────────────────────────────────────────────────────────┤
+│ Lockwire               Medium 家族（§2）+ 装饰器栈 +                 │
+│                        FramingDiscipline + NodeProcessing(κ 包裹)    │
+├────────────────────────────────────────────────────────────────────┤
+│ Reactor（virtual pkg） reactor_sim │ reactor_epoll │                 │
+│                        reactor_threadx   ← 编译期三选一              │
+└────────────────────────────────────────────────────────────────────┘
 ```
 
-内核协议无关性是一个**需要被反复证实的主张**而非声明：每接入一个新 Medium，S0 验收项（确定性自检、线性化合法性）原样重跑（§4 横切验收）。
+内核协议无关性是一个**需要被反复证实的主张**而非声明：每接入一个新 Medium，S0 验收项（确定性自检、线性化合法性）原样重跑（§4 横切验收）。v3.5 增加的 Object Contract 与 Protocol Contract 不改变 v2 内核；它们把“应用语义”和“控制协议正确性”显式化，并把原本散落在 profile、Π、spec、moonchor 中的接口约束收束为可审计工件。
 
 ### 1.1 能力向量（取代 v3.2 的两域二分）
 
@@ -103,6 +108,116 @@
 差异化机制一个没丢——v2 那套全在，只是触发条件从"看盒子"改成"读向量"，更细更准，且一套规则覆盖整条谱（现场总线 = 向量取严格端的特例）。
 
 **两条铁律仍在**（现按分量表述）：网关上凡 `有界延迟=否` 的协议任务一律低优先级、其干扰入 κ 记账（zenoh 不进控制环关键路径）；凡含 FFI 黑盒的轨永在确定性边界外，sim 内只认纯 MoonBit 实现（zenoh-pico ↔ moonzenoh）。
+
+### 1.2 Object Contract 层（v3.5 新增）
+
+能力向量描述的是**协议/链路能力**；Object Contract 描述的是**应用可见通信对象**。两者不能互相替代：
+
+```
+Capability Vector  回答：这条链路/协议能保证什么？
+Object Contract    回答：这个对象是什么、何时有效、谁能写、如何绑定？
+Protocol Contract  回答：哪些角色可以按什么顺序交换哪些对象？
+```
+
+Object Contract 的最小对象族固定为五类，避免把所有协议强行压成 pub/sub，也避免把 EtherCAT PDO 周期循环伪装成会话消息：
+
+| 对象 | 语义 | EtherCAT / CANopen 典型绑定 | zenoh 典型绑定 |
+|---|---|---|---|
+| **Signal** | 最新值、周期采样、可带 source timestamp | TxPDO / TPDO / process image | `put`/pub 到 key expression，常作降采样镜像 |
+| **Command** | 设定值、控制字、一次性命令，带 authority 与有效期 | RxPDO / RPDO / controlword / setpoint | command key，进入 gateway command buffer |
+| **Query** | 参数读取、诊断、配置访问 | SDO / CoE / mailbox / Modbus register | queryable / get-reply |
+| **Event** | 报警、状态变化、故障上报 | EMCY / AL state / WKC/DC 诊断 | event key / pub-sub |
+| **Lifecycle** | 设备状态机、控制模式、恢复流程 | ESM / NMT / CiA 402 / PROFIdrive | session state / admin key / orchestrated state |
+
+规范形态：
+
+```yaml
+object: cell.axis_1.actual_position
+kind: Signal
+schema: i32
+semantics: latest_value
+source_clock: ethercat_dc
+timing:
+  period: 1ms
+  max_age: 2ms
+  deadline: none
+reliability:
+  ordered: true
+  loss_policy: latest_only
+safety:
+  authority: read_only
+  validity: sampled_at_source
+binding:
+  ethercat:
+    type: TxPDO
+    index: 0x6064
+    subindex: 0
+  zenoh:
+    key: cell/axis/1/state/actual_position
+    publish_rate: 50Hz
+    mirror: derived_not_control
+```
+
+Object Contract 的关键规则：
+
+1. **绑定合法性由能力向量判定，不由协议名判定。** `deadline=hard ∧ max_age≤T` 的对象必须绑定到 `有界延迟=是` 的路径；`source_clock=physical` 的绝对时间分支必须要求 `时钟同步保证=物理钟` 或有明确 clock-bridge 证明。zenoh 可以承载 mirror、diagnostic、soft command，但不能单独承载硬实时闭环对象。
+2. **Signal 与 Command 分离。** 一个对象可以有现场绑定与分布式镜像，但写路径与读路径必须分开声明；否则 gateway 很容易把 telemetry 的 best-effort 语义误用到 motion command。
+3. **freshness 是对象属性，不是 transport 属性。** 同一个 TxPDO 值在 EtherCAT 本地是 1 ms fresh，在 zenoh 订阅端可能是 20 ms fresh；两者必须是同一源对象的不同 view，而非同一个有效性断言。
+4. **安全策略在对象层落位。** `authority_required`、`valid_range`、`validity_window`、`timeout_action` 属于 Command Contract；MPST 只保证顺序合法，不能替代数值安全和权限校验。
+
+对象契约在实现上可由 `isocontract` 包承载：schema、timing、safety、binding 是数据；合法性规则在 `spec/contract_lint` 中实现；运行时监视器消费 trace 事件检查 `max_age`、deadline、authority、range、timeout_action。
+
+### 1.3 Protocol Contract 层：MPST-style AST + moonchor（v3.5 明确）
+
+v3.4 的 moonchor 负责**可执行编舞**，但库级 CP 没有独立的全局类型对象。v3.5 明确补一份 **Protocol Contract** 工件：一个 MPST-style 的小型协议 AST，作为 Concord/spec 的静态对象。
+
+```
+GlobalProtocol
+  ::= Send(from, to, label, payload_schema, edge_contract)
+    | Choice(owner, branches)
+    | Rec(name, body) | Continue(name)
+    | Timeout(edge, fallback)
+    | Fault(edge, recovery)
+    | Parallel(groups)        // 仅限可证明互不干扰的控制面分支
+```
+
+它与 moonchor 的关系是“双工件同源约束”，而不是互相替代：
+
+| 工件 | 责任 | 边界 |
+|---|---|---|
+| **Protocol AST** | global protocol、local projection、静态 lint、monitor 生成 | 不执行真实通信，不碰介质 |
+| **moonchor 函数** | 同一控制流程的可执行编舞，通过 Backend 投影到 Sim/Bus/Observer/Zenoh | 不负责反推出完整全局类型 |
+| **ObserverBackend** | 消费 pcapng/trace，按 local protocol 检查 conformance | 只验证被执行场景，不证明全集 |
+| **Object Contract** | payload/schema/timing/safety/binding 的语义源 | 不规定多方交互顺序 |
+
+基本约束：
+
+- **控制角色固定，观察角色动态。** Controller / Gateway / Safety / EtherCATMaster 这类角色进入 MPST-style session；Dashboard / Logger / Cloud Debugger 只作为 Object mirror 的 subscriber，不强制进入 session。
+- **热数据面不进 MPST。** 周期 PDO 循环保留手写热路径；它发出的 trace event 交给 ObserverBackend 检查。MPST-style AST 只管 control plane、configuration、authority、fault recovery、query session。
+- **跨能力边的时间分支必须 lint。** 若协议边跨 `有界延迟=否` 或 `时钟同步保证=HLC` 的链路，则禁止绝对时间分支；只能写 `logical order`、`timeout with fallback` 或随机包络下的 liveness 断言。
+- **projection 不是信仰，是工件。** 每个 GlobalProtocol 必须投影成各角色 LocalProtocol；投影结果进入 runtime monitor，与 moonchor 的角色执行 trace 对齐。
+
+示例：
+
+```text
+protocol AxisAuthority {
+  Controller -> Gateway: RequestAuthority(axis_id)
+  Gateway -> Safety: Check(axis_id)
+  Safety -> Gateway: Granted | Denied
+  choice Safety {
+    Granted:
+      Gateway -> Controller: AuthorityGranted(token)
+      Controller -> Gateway: SetTarget(position, seq, deadline)
+      Gateway -> EtherCATRT: CommitNextCycle(target)
+      EtherCATRT -> Gateway: Applied(cycle_id) | MissedDeadline
+      Gateway -> Controller: Ack | Timeout
+    Denied:
+      Gateway -> Controller: AuthorityDenied(reason)
+  }
+}
+```
+
+这就是 MPST 在 Isochronon 中的正确位置：**它是控制面协议正确性工件，不是通信抽象的唯一根。**
 
 ---
 
@@ -173,11 +288,58 @@ Davis et al. 2007 兼任 v2 §6.3 背离分类 (b) 类（"包络本身错了"）
 | zenoh | **zenoh-dissector**（官方 Rust 版 Wireshark 插件，复用 zenoh 源码 codec、随协议版本同步；钉 Wireshark 库版本、混合压缩抓包不支持） | 互通差分：moonzenoh ↔ zenohd / zenoh-pico（×{TCP,UDP,serial}） | 官方 Rust 实现 + zenoh-pico | 标准以太网 tap（pcapng 直入） | **无认证体（如实声明）** |
 | Modbus | Wireshark mbtcp/modbus | — | libmodbus | — | — |
 
+### 3.3 随机包络的实验语法（v3.5 新增）
+
+凡能力向量含 `有界延迟=否` 的协议（典型为 zenoh TCP/UDP），不得写最坏界；但随机包络也不能只是一组散点图。v3.5 把随机包络固定为三件东西：**负载剖面、故障场景语法、统计口径**。
+
+```
+LoadProfile ::= {
+  endpoints: Int,
+  routers: Int,
+  links: LinkSpec[],
+  payload: Distribution(bytes),
+  publish_rate: Distribution(hz),
+  fanout: Distribution(subscribers),
+  reliability: reliable | best_effort | mixed,
+  priority_mix: Map[Priority, Ratio],
+  session_churn: JoinLeaveRate,
+  seed: UInt64
+}
+
+FaultScenario ::= NoFault
+                | Partition(groups, start, duration)
+                | Heal(time)
+                | RouterCrash(router, start, duration)
+                | SessionDrop(peer, start, duration)
+                | LateJoin(peer, time)
+                | BurstLoss(link, start, duration, p)
+```
+
+随机包络谓词统一写成：
+
+```text
+Quantile(delay(object_view), q, load_profile, scenario) ≤ env_q
+  with confidence ≥ α over seed_set S
+
+HealConvergence(scenario) ≤ C
+ReliableEventuallyDelivered(session, after_heal_window) = true
+CausalityViolationCount(HLC_trace) = 0
+```
+
+建议默认报告口径：`P50 / P95 / P99 / P99.9` 延迟、heal 后收敛时间、最终交付率、乱序率、重复率、drop 率、trace conformance 失败率；真实后端再额外记录 CPU/memory/network。`env_q` 的含义必须带 load profile 与 scenario 名称，不允许脱离实验条件说“zenoh 延迟上界”。
+
+这使 zenoh 的论文叙事从“测了几个场景”收敛为：
+
+```
+在给定负载剖面与分区脚本下，逻辑符合性由 Protocol/Object monitor 保证；
+性能由分位包络给出；分区愈合后的 liveness 由收敛谓词给出。
+```
+
 ---
 
 ## 4. 协议接入清单（正式化）★
 
-每接入一个协议 P，必须交付五件套；任何一件缺验收即不算接入完成。**一套模板覆盖整条谱**——每件的具体形态由 P 的能力向量（§1.1）决定，现场总线只是向量取"严格"端的特例。下文在每件标注"向量分量如何改变其形态"。
+每接入一个协议 P，必须交付**六件套**；任何一件缺验收即不算接入完成。v3.5 的变化是：对象级通信语义从 profile/Π/spec 中抽出，成为清单③的独立工件。**一套模板覆盖整条谱**——每件的具体形态由 P 的能力向量（§1.1）决定，现场总线只是向量取“严格”端的特例。
 
 **① Medium（MAC 语义）/ 传输绑定**
 - 内容：介质实现 + §2.2 故障语义解释表（无空格）+ lookahead 声明（该介质的最小传播延迟，供 PDES 分段推进）。**叠加协议**（运行于既有传输之上者，如 zenoh）：此件退化为传输绑定声明（§2.3，故障语义继承所绑介质），不新增介质类。
@@ -189,24 +351,31 @@ Davis et al. 2007 兼任 v2 §6.3 背离分类 (b) 类（"包络本身错了"）
 - 验收：(a) 与一台**经认证的真实设备/对端**做粒度 E2-replay（录真实响应灌给模型逐帧比对）；(b) 官方一致性工具打虚拟器件（CTT / ART / CiA 适用子集——物理层项除外）；无官方一致性体者（如 zenoh）以互通差分替代（moonzenoh ↔ zenohd/zenoh-pico ×{TCP,UDP,serial}）。
 - 工具：oracle/ctt-bridge 或 diff_zenohd + RecordingNic。
 
-**③ 包络实例化**
-- 内容：§3.1 矩阵加一行；**包络类型由 `有界延迟` 分量决定**——真 → 闭式/RTA/NC 最坏界；假 → 随机包络（实验框架 F 增**负载剖面**维度）+ liveness 义务（`◇converge(heal)`、可靠通道最终交付）。`.mbtp` 谓词与运行时 monitor **双轨**（§5.6）。
-- 验收：(a) sim 实测 ⊆ 包络；(b) 最坏界者**复现一例文献基准**（CAN→Davis 算例、PROFINET→Hanzálek 调度例、EtherCAT→Cena 路线）；随机界者 liveness 模式分区愈合后以参考时钟计有界收敛，且文档/注释**零最坏界措辞**（lint 看守）。
-- 工具：spec 谓词 + chart 化回归。
+**③ Object Contract / Binding（v3.5 新增）**
+- 内容：为该协议至少登记一组对象契约：Signal / Command / Query / Event / Lifecycle；每个对象必须声明 schema、timing/freshness、reliability、safety、binding。现场协议给出 PDO/SDO/register/state-machine 绑定；key-space 协议给出 key expression、queryable、pub/sub view、mirror 策略。派生 view 必须指向 source object，不能复制出第二个“真源”。
+- 绑定合法性：`spec/contract_lint` 读取对象契约与协议能力向量。若对象要求 hard deadline、bounded freshness、absolute time branch 或 physical clock，则绑定路径必须满足相应能力；否则 lint 失败。`有界延迟=否` 的协议可声明 soft command、diagnostic query、telemetry mirror，但不得单独声明 hard realtime sink。
+- 验收：(a) 至少一个端到端对象例：`axis.actual_position`、`axis.target_position`、`axis.statusword`、`axis.lifecycle`；(b) 同一对象在两个协议上复用语义，绑定不同但 contract 不分叉（例如 CiA 402 在 CoE 与 CANopen 上共享）；(c) runtime monitor 能从 trace 中检查 `max_age`、deadline、authority、range、timeout_action；(d) zenoh mirror 场景能证明本地周期不被 mirror 发布扰动，扰动计入 κ。
+- 工具：`isocontract` typed builder / YAML ingest + `contract_lint` + ObjectMonitor。
 
-**④ Oracle 绑定**
+**④ 包络实例化**
+- 内容：§3.1 矩阵加一行；**包络类型由 `有界延迟` 分量决定**——真 → 闭式/RTA/NC 最坏界；假 → 随机包络（§3.3 负载剖面 + 场景语法 + 置信口径）+ liveness 义务（`◇converge(heal)`、可靠通道最终交付）。`.mbtp` 谓词与运行时 monitor **双轨**（§5.6）。
+- 验收：(a) sim 实测 ⊆ 包络；(b) 最坏界者**复现一例文献基准**（CAN→Davis 算例、PROFINET→Hanzálek 调度例、EtherCAT→Cena 路线）；随机界者必须给出 load profile、seed set、quantile、confidence，且分区愈合后以参考时钟计有界收敛；文档/注释**零最坏界措辞**（lint 看守）。
+- 工具：spec 谓词 + chart 化回归 + `env_report`。
+
+**⑤ Oracle 绑定**
 - 内容：§3.2 矩阵加一行：解码 oracle（强制——所有产生的帧经 pcapng 喂 Wireshark dissector）+ 差分参考对象 + 硬件 tap 选型。
 - 验收：(a) ≥10⁴ 帧零解析错误；(b) 差分运行零分歧，或全部分歧被三分类归类（模型缺陷/包络错误/对方 bug——是的，差分会抓到 SOEM/CANopenNode 的 bug，归类要诚实）。
 
-**⑤ Profile / 编舞**
-- 内容：控制面编舞（moonchor 库级动态 EPP——同一份编舞函数以 Backend 注入运行，**四后端** SimBackend / BusBackend / ObserverBackend / **ZenohBackend**，§5.5）+ Π 实现映射（总线事件 → 角色动作的一对多映射；来源为运行时解析的 ENI/配置）+ 驱动类协议接入 profile 层（CiA 402 / PROFIdrive）。`单 initiator=否` 的 key 空间协议：ZenohBackend 把 comm/broadcast 映射到 key 空间 put/sub，`od/<index>/<sub>` 映射约定（rmw_zenoh 为先例）。**混合向量编舞**：一份编舞可组合 BusBackend + ZenohBackend（部分角色在总线内、部分在远端）。
-- 验收：ObserverBackend 对照录制迹逐角色 conformance 通过；数据面热路径（编舞外手写循环）其迹同样过 ObserverBackend；profile 复用测试（同一 CiA 402 编舞在 CoE 与 CANopen 两条 BusBackend 上跑同一套向量）通过；混合编舞遵守"`时钟同步保证`≠物理钟者禁跨节点绝对时间分支"规则（§1.1，spec lint）。
+**⑥ Profile / 编舞 / Protocol Contract**
+- 内容：控制面编舞（moonchor 库级动态 EPP——同一份编舞函数以 Backend 注入运行，**四后端** SimBackend / BusBackend / ObserverBackend / **ZenohBackend**，§5.5）+ MPST-style Protocol AST（global protocol / local projection / monitor）+ Π 实现映射（总线事件 → 角色动作的一对多映射；来源为运行时解析的 ENI/配置）+ 驱动类协议接入 profile 层（CiA 402 / PROFIdrive）。`单 initiator=否` 的 key 空间协议：ZenohBackend 把 comm/broadcast 映射到 key 空间 put/sub，`od/<index>/<sub>` 映射约定（rmw_zenoh 为先例）。**混合向量编舞**：一份编舞可组合 BusBackend + ZenohBackend（部分角色在总线内、部分在远端）。
+- 验收：(a) Protocol AST 投影为每角色 LocalProtocol，无 orphan receive / mixed choice / 非法 recursion；(b) moonchor 控制流程与 Protocol AST 共享 `protocol_id` 并由测试断言关键 label 对齐；(c) ObserverBackend 对照录制迹逐角色 conformance 通过；(d) 数据面热路径（编舞外手写循环）其迹同样过 ObserverBackend；(e) profile 复用测试（同一 CiA 402 编舞在 CoE 与 CANopen 两条 BusBackend 上跑同一套向量）通过；(f) 混合编舞遵守“`时钟同步保证`≠物理钟者禁跨节点绝对时间分支”规则（§1.1，spec lint）。
 
 **横切验收（每个 P 都要过）**
 1. **能力审计**：`tools/capaudit` 对该协议全部包的 import 白名单通过（§5.3）——协议包不得 import 任何 OS 能力。
 2. **跨后端确定性差分**：同 seed 在 native 与 wasm 后端产生逐字节相同 trace（§5.3 / v2 §6.5 的执行手段）。
-3. **矩阵登记**：§3.1、§3.2 各加一行并随文档发布。
+3. **矩阵登记**：§3.1、§3.2 各加一行；对象契约目录加一组示例对象；协议 AST 目录加一个可投影 session。
 4. **覆盖率底线**：swarm 战役下 `moon coverage` 不低于既有协议基线。
+5. **契约突变测试**：故意注入过期命令、越权 command、乱序 Ack、分区期间可靠通道断言，monitor 必须击杀。
 
 ---
 
@@ -220,14 +389,17 @@ Davis et al. 2007 兼任 v2 §6.3 背离分类 (b) 类（"包络本身错了"）
 | FaultNic/RecordingNic/ReplayNic 叠加 | **trait object `&Medium`** 装饰器 | 运行期接缝，swarm 按场景组合 |
 | 能力纪律（无 libc 拦截可用） | **per-package 显式 import 白名单** + 审计脚本 | MoonBit 的 deny-by-default 导入是真优势 |
 | 不变量封装（spec keystone） | abstract type（`pub` 非 `(all)`）+ 私有构造子 | 非法状态不可表示，模块边界即证明边界 |
+| Object Contract DSL / registry（v3.5） | typed builder + 普通数据表 + 可选 YAML/JSON ingest | Signal/Command/Query/Event/Lifecycle 的 schema、timing、safety、binding 统一登记 |
+| MPST-style Protocol AST（v3.5） | 封闭 `enum`/record AST + projection 函数 + monitor builder | 显式 global protocol 工件；不从 moonchor 反编译全集 |
+| Contract lint（v3.5） | CLI + `.mbtp`/runtime monitor 双轨 | 检查对象绑定能力、绝对时间分支、deadline、authority、mixed choice |
 | ESM / CiA 402 typestate | 幽灵类型参数 / 分立包装类型 | 无 GADT，够用 |
 | 故障/错误分类税 | `suberror` 层级 + `raise` 检查传播 | MediumFault ⊥ ProtocolError ⊥ SpecViolation |
 | 零拷贝 framing | `Bytes` / `@bytes.View` | 解析不复制 |
 | 确定性 PRNG | 自研 splitmix64（纯整型） | 不依赖任何平台熵 |
 | 事件队列 | core `priority_queue` 包装 + seeded tiebreak | §4.2(v2) 合法随机线性化 |
 | 设备描述 ingest | 二分：操作员配置（ENI）→ **运行时解析**；编译期器件/夹具（EDS/ESI/GSDML）→ **`pre-build`** codegen | v3.1 修正：Class A 主站运行时装载 ENI |
-| Π 投影 | 角色级协议 = moonchor 编舞本体；帧↔动作实现映射 = 运行时数据表 + 通用解释器 | 表可 diff、可交叉校验 |
-| 编舞 | moonchor：**库级动态 EPP（EPP-as-DI）**，`run_choreo(backend, choreo, role)` | 零 codegen；四后端 Sim/Bus/Observer/**Zenoh**（v3.2） |
+| Π 投影 | 角色级协议 = Protocol AST / moonchor 双工件；帧↔动作实现映射 = 运行时数据表 + 通用解释器 | 表可 diff、可交叉校验；AST 负责投影，moonchor 负责执行 |
+| 编舞 | moonchor：**库级动态 EPP（EPP-as-DI）**，`run_choreo(backend, choreo, role)` | 零 codegen；四后端 Sim/Bus/Observer/**Zenoh**；v3.5 起要求与 Protocol AST 以 `protocol_id` 对齐 |
 | FFI 黑盒协议双轨 | 纯 MoonBit 子集（入 DST/wasm）‖ 第三方 FFI（生产，边界外）；如 moonzenoh ‖ zenoh-pico | 两轨互通差分即 oracle（v3.2；触发条件：协议依赖 FFI 黑盒，非"域"） |
 | 插件词汇表 | **`extenum`**：跨包 `+=` 扩展、匹配带 `@pkg.C`、通配符强制 | 开放词汇表用；协议状态空间禁用（§5.4） |
 | 形式谓词 | `.mbtp` + `moon prove`（实验性）/ 运行时 monitor **双轨** | monitor 即 ObserverBackend（§5.5） |
@@ -319,13 +491,13 @@ CiA 402 状态机用幽灵参数写**一次**，CoE 与 CANopen 两条传输共�
 - **用 extenum**：天然需要"未知者跳过"语义的插件面。`TraceEvent`（与 pcapng 自定义块的 skip-unknown 规则同构——工具遇到不认识的事件应跳过而非崩溃）、`FaultKind`（CAN 包 `+=` ErrorFrame/BusOff/ArbitrationLoss，DP 包 `+=` TokenLost）、诊断与统计词汇。核心代码的通配符兜底在这里是**正确语义**而非妥协。
 - **禁用 extenum**：协议状态空间——ESM、CiA 402、NMT、CAN 错误禁闭。这些地方穷尽性检查是承重的，漏一个状态分支必须是编译错误；封闭 `enum` + typestate 不动。
 
-注脚两条：`suberror` 本就是 Error 上的开放层级，extenum 是它的一般化（v0.9.2 起 `suberror Err Payload` 旧语法弃用，统一类 enum 声明——本节示意已是新形）；同版的 **`declare`** 关键字（声明待实现元素，缺实现仅告警）恰好接住 §4 清单：新协议包以 declare 骨架起步，五件套即 declare 集合，编译告警就是进度清单。
+注脚两条：`suberror` 本就是 Error 上的开放层级，extenum 是它的一般化（v0.9.2 起 `suberror Err Payload` 旧语法弃用，统一类 enum 声明——本节示意已是新形）；同版的 **`declare`** 关键字（声明待实现元素，缺实现仅告警）恰好接住 §4 清单：新协议包以 declare 骨架起步，六件套即 declare 集合，编译告警就是进度清单。
 
 ### 5.5 元编程三分法：编舞 · 运行时解析 · codegen（v3.1 重写）
 
 v3 把四条生成线全部塞进 pre-build 是双重错置。按"这是谁的知识、何时可得"三分：
 
-**(a) 协议结构 → moonchor，零 codegen。** moonchor 是库级动态 EPP（HasChor/ChoRus 谱系）：角色是实现 `Location` trait 的类型，编舞是 `(ChoreoContext) -> T` 的普通 async 函数（`ctx.locally / ctx.comm / ctx.broadcast`，Located 值 + Unwrapper），`run_choreo(backend, choreo, role)` 让每个端点以**同一份函数 + 各自角色**运行——投影是 Backend 注入下的运行时解释（EPP-as-DI），不存在生成步骤；`broadcast` 返回非 Located 普通值，分支共识直接用宿主语言 if/while 表达。Backend 是官方扩展点（local backend 既有，路线图承诺更多后端），本架构供三个：
+**(a) 协议结构 → moonchor，零 codegen。** moonchor 是库级动态 EPP（HasChor/ChoRus 谱系）：角色是实现 `Location` trait 的类型，编舞是 `(ChoreoContext) -> T` 的普通 async 函数（`ctx.locally / ctx.comm / ctx.broadcast`，Located 值 + Unwrapper），`run_choreo(backend, choreo, role)` 让每个端点以**同一份函数 + 各自角色**运行——投影是 Backend 注入下的运行时解释（EPP-as-DI），不存在生成步骤；`broadcast` 返回非 Located 普通值，分支共识直接用宿主语言 if/while 表达。Backend 是官方扩展点（local backend 既有，路线图承诺更多后端），本架构供四个：
 
 ```
 SimBackend       comm/broadcast 落到 VirtualBus + 虚拟时间（DST 战役）
@@ -334,10 +506,12 @@ BusBackend(P)    落到协议 P 的真实原语——comm(master, slave_i, pdo) 
 ObserverBackend  不通信：消费一条录制迹（pcapng），把每个 comm/broadcast
                  期望与迹中事件比对 → conformance monitor 免费派生
 ZenohBackend     落到 key 空间 put/sub——远端角色编舞；可与 BusBackend
-                 组合成混合向量编舞（v3.3，§4 ⑤）
+                 组合成混合向量编舞（v3.5，§4 ⑥）
 ```
 
-清单⑤的监视器从此不是"生成出来的"——**同一份编舞既是实现、又是规格、又是监视器**。诚实边界两条：库级 CP **没有独立的全局类型对象**（全局类型隐含在宿主代码里），spec 侧静态谓词（分支裕量义务、包络挂接点）仍要挂在显式的小型协议 AST 上，或由 ObserverBackend 按场景提取——不能幻想从编舞"反编译"出全集；**动态解释每次 comm 有开销**——编舞承载控制面（SDO 序列、ESM/402 迁移、profile 流程），数据面热循环（周期 PDO）保持手写，其迹照样过 ObserverBackend，分工线由 κ 预算划定。moonchor 及其依赖（channel 包）须整体过 capaudit 并改挂 Reactor，方可入确定性核。
+清单⑥的监视器从此不是“生成出来的魔法”——v3.5 起 Concord 保留两份显式工件：**Protocol AST** 与 **moonchor 编舞函数**。Protocol AST 是规格侧对象，负责 global protocol、projection、local monitor、lint；moonchor 是执行侧对象，负责把同一控制流程跑在 SimBackend / BusBackend / ObserverBackend / ZenohBackend 上。两者通过 `protocol_id + label set + object contract reference` 对齐，测试必须证明关键 label 与 payload schema 一致。
+
+诚实边界三条：① 库级 CP **没有独立的全局类型对象**（全局类型隐含在宿主代码里），所以不能幻想从编舞“反编译”出全集；v3.5 的答案是显式 Protocol AST。② **动态解释每次 comm 有开销**——编舞承载控制面（SDO 序列、ESM/402 迁移、authority、fault recovery、profile 流程），数据面热循环（周期 PDO）保持手写，其迹照样过 ObserverBackend，分工线由 κ 预算划定。③ MPST-style AST 不直接表达 PDO 周期实时性；PDO 的 freshness、cycle、WKC、DC 义务落在 Object Contract + 包络谓词 + E2 关系中。moonchor 及其依赖（channel 包）须整体过 capaudit 并改挂 Reactor，方可入确定性核。
 
 **(b) 操作员知识 → 运行时解析。** ENI 是组态工具在**部署时**给出的——Class A 主站本就必须运行时装载任意 ENI，v3 把它放进 pre-build 是错置（修正）。同理在线扫描结果、动态拓扑。落点：`fieldbus-core/eni` 等运行时解析器（XML 子集自写或选社区包，过 capaudit）。
 
@@ -389,7 +563,7 @@ ZenohBackend     落到 key 空间 put/sub——远端角色编舞；可与 BusB
 
 ---
 
-## 6. 包布局（五层 mooncake 树）
+## 6. 包布局（六层 mooncake 树，v3.5）
 
 ```
 afate/lockwire            vtime · rng(splitmix64) · trace(pcapng) ·
@@ -397,38 +571,46 @@ afate/lockwire            vtime · rng(splitmix64) · trace(pcapng) ·
                           reactor_threadx · medium(trait+装饰器) · sim(PDES)
 afate/lockwire-media      p2p · segment_ecat · fabric · can · token_dp ·
                           raw(native) · vcan(native)
-afate/fieldbus-core       od · framing · eni(运行时解析) ·
-                          choreo(moonchor:Sim/Bus/Observer 三后端) ·
+afate/isocontract         object_contract · schema · timing · freshness ·
+                          authority · validity · binding_ast · contract_lint ·
+                          object_monitor
+afate/concord             protocol_ast(MPST-style) · projection · local_protocol ·
+                          monitor_builder · moonchor_backends(Sim/Bus/Observer/Zenoh) ·
+                          protocol_lint
+afate/fieldbus-core       od · framing · eni(运行时解析) · binding_primitives ·
                           profile_cia402 · profile_profidrive
 afate/moonecat            spec · protocol · mailbox · dc · esc(器件模型) ·
-                          cmd · serve
-afate/mooncanopen         cia301 · nmt · sdo · pdo · emcy · esc 模型 · eds 表
-afate/moonpnio            rt · ar · 器件模型 · gsdml 表
-afate/moonmodbus          tcp · rtu(t3.5 framing)
+                          object_bindings · cmd · serve
+afate/mooncanopen         cia301 · nmt · sdo · pdo · emcy · esc 模型 · eds 表 ·
+                          object_bindings
+afate/moonpnio            rt · ar · 器件模型 · gsdml 表 · object_bindings
+afate/moonmodbus          tcp · rtu(t3.5 framing) · object_bindings
 afate/moonzenoh           session · pubsub · reliability · frag ·
-                          zenoh_backend(moonchor 第四后端) · keymap(od 映射)
+                          zenoh_backend · keymap(object mirror/queryable) ·
+                          object_bindings
 afate/oracle              ctt_bridge · diff_soem · diff_canopennode ·
                           diff_zenohd(互通矩阵) ·
-                          conform_monitor(TRON 风格,消费 spec 谓词)
+                          conform_monitor(TRON 风格,消费 spec/contract 谓词)
 afate/tools               esi_gen · gsdml_gen · eds_gen(编译期器件/夹具) ·
-                          capaudit
+                          capaudit · env_report · tracecheck
 ```
 
-依赖方向自上而下单调;`spec` 与各协议包同层互引谓词但不引实现。OSC2026 的 ~8 包计划即此树的 lockwire / lockwire-media / fieldbus-core 三层切片。
+依赖方向自上而下单调。`isocontract` 不依赖具体协议包；具体协议只提供 `object_bindings`。`concord` 可引用 `isocontract` 的 schema 与 object id，但不引用协议实现；Protocol AST 投影生成的是 monitor/local protocol，不生成热路径代码。`spec` 与各协议包同层互引谓词但不引实现。OSC2026 的 ~8 包计划可保持 lockwire / lockwire-media / fieldbus-core 三层切片；v3.5 额外把 `isocontract` 与 `concord` 作为论文叙事中的“形式化接口层”单列。
 
 ---
 
 ## 7. 接入次序与路线图合并
 
-接入波次（每波 = 跑一遍 §4 清单）:
+接入波次（每波 = 跑一遍 §4 六件套）。v3.5 的关键变化是先做 **W−1 Contract Kernel**，再做总线扩展；否则 Object Contract 与 Protocol AST 会在 CANopen/zenoh 接入时被动补洞。
 
-- **W0（立即,零新风险）:CiA 402 抽取到 profile 层。** 不需要任何新介质——moonecat 的 CoE 已经实现 CiA 301 语义,把 402 状态机从 CoE 专用提升为协议无关,typestate 化（§5.4）,测试向量沉淀。这是后续一切复用的支点,且对公司 VFD 业务即时有用。
-- **W1:CANopen。** 理由:② OD/SDO/PDO 语义从 CoE 直接复用,增量最小;ⓑ vcan 提供零成本外部 oracle,candump/python-canopen/CANopenNode 全是免费差分对象;ⓒ ArbitratedBusMedium 是真正的新介质类,最早检验"内核协议无关"主张;ⓓ Davis 2007 包络现成;ⓔ W0 的 402 立即第二总线复用。
-- **K1 + W4′:zenoh（提前——v3.4 主线优先支线）。** 紧随 W1。**为何提到 Modbus、PROFINET 之前**:① 落在能力向量最松端（`有界延迟=否 ∧ 全序=否 ∧ 分区=真`）,最早把经典分布式 DST（分区/愈合/迟到加入、liveness 义务）接回这套架构,验证向量驱动机制在谱另一端成立;② 叙事价值最高且零成本——"两个节点、一次分区、一次愈合、本地周期不抖"的 wasm 演示纯 MoonBit、零 FFI、不依赖任何真机硬件,是 sim.moonecat 的招牌;③ 不依赖 W2/W5 的任何产物。组成:K1 场景层故障编排（跨多 Medium 实例的相关故障脚本 partition/heal/isolate，seed 驱动）+ moonzenoh 确定性子集（钉协议版本）+ ZenohBackend（moonchor 第四后端）+ 混合向量场景。**介质依赖警告**:zenoh 的 TCP/UDP 绑定本应落在 SwitchedFabricMedium,但完整 Fabric（含 netload 级交叉流量）随后置的 W5 才到位;W4′ 阶段先用 **Fabric 介质最小可用实现**（仅延迟/丢失/乱序 + K1 的分组隔离原语,不含背景流量发生器）——这足够支撑分区/愈合/收敛验证,交叉流量干扰的包络主张待 W5 补全。serial 绑定走既有 PointToPointMedium,无此约束。
-- **W2:Modbus（TCP + RTU）。** fieldbus-core 既定计划;RTU 的 t3.5 时间定界压测 §6.2 义务下沉,便宜但有理论价值。TCP 侧同样先用 Fabric 最小实现。
-- **W5:PROFINET RT（后置——v3.4 从 W3 降级）。** 工程量最重:SwitchedFabricMedium **完整版**（背景流量发生器、netload 级交叉流量）+ p-net 差分 + ART/Netload 路线对接产品认证（PI 强制）。此波同时补齐 W4′/W2 欠下的完整 Fabric 介质。IRT 视产品需要再后置。理由:重、且其主交付物（完整 Fabric）是被 zenoh/Modbus 以最小实现绕过的——把它放在确定性机制与分布式机制都已验证之后,风险与产出比最佳。
+- **W−1（新增，架构前置）：Contract Kernel。** 交付 `isocontract` 与 `concord/protocol_ast` 的最小闭环：Object Contract typed builder、YAML/JSON ingest、binding AST、contract_lint、ObjectMonitor；MPST-style Protocol AST、local projection、ProtocolMonitor、ObserverBackend 对接；示例对象固定为 `axis.actual_position / axis.target_position / axis.statusword / axis.lifecycle`，示例协议固定为 `AxisAuthority`。验收：同一 trace 同时过 ObjectMonitor 与 ProtocolMonitor；故意注入越权 command、过期 command、乱序 Ack、fault 后继续 command，monitor 全部击杀。
+- **W0（立即，零新介质风险）：CiA 402 抽取到 profile + object contract 层。** 不需要任何新介质——moonecat 的 CoE 已经实现 CiA 301 语义；把 402 状态机从 CoE 专用提升为协议无关，typestate 化（§5.4），并登记对象契约：controlword/statusword/mode/target/actual/fault。W0 的验收不只看状态机通过，还要看对象绑定 lint 通过、Protocol AST 的 enable/fault/reset 流程可投影。
+- **W1：CANopen。** 理由：OD/SDO/PDO 语义从 CoE 直接复用，增量最小；vcan 提供零成本外部 oracle，candump/python-canopen/CANopenNode 全是免费差分对象；ArbitratedBusMedium 是真正的新介质类，最早检验“内核协议无关”主张；Davis 2007 包络现成；W0 的 402 对象契约立即在第二总线上复用。
+- **K1 + W4′：zenoh（继续提前，但目标更清晰）。** 紧随 W1。v3.5 的 zenoh 支线不再只是“分布式 DST 演示”，而是 Object mirror + Protocol session 的综合验收：本地 EtherCAT/CANopen 周期对象镜像到 zenoh；远端 authority/session 通过 ProtocolMonitor；分区/愈合脚本验证 liveness 与随机包络；本地硬实时周期不抖，zenoh 任务干扰计入 κ。W4′ 阶段仍先用 Fabric 最小实现（延迟/丢失/乱序 + K1 分组隔离，不含背景流量发生器）；完整 Fabric 随 W5 补齐。
+- **W2：Modbus（TCP + RTU）。** fieldbus-core 既定计划；RTU 的 t3.5 时间定界压测 §6.2 义务下沉，便宜但有理论价值。v3.5 要求补对象契约：register-backed Query/Command 与 event-less lifecycle 的退化模型；TCP 侧同样先用 Fabric 最小实现。
+- **W5：PROFINET RT（后置）。** 工程量最重：SwitchedFabricMedium **完整版**（背景流量发生器、netload 级交叉流量）+ p-net 差分 + ART/Netload 路线对接产品认证（PI 强制）。此波同时补齐 W4′/W2 欠下的完整 Fabric 介质。IRT 视产品需要再后置。理由：重，且其主交付物（完整 Fabric）是被 zenoh/Modbus 以最小实现绕过的——把它放在确定性机制、对象契约、控制协议、分布式机制都已验证之后，风险与产出比最佳。
 
-与 S 阶段合并:S0–S2(内核硬化,EtherCAT 为载体)→ W0 可与 S2 并行 → S3(真机、κ 标定、E2-replay)期间 W1 在 sim 侧推进,其 vcan oracle 不依赖 S3 硬件 → {K1, W4′} 紧随 W1,全程 sim 侧、零真机依赖,可与 S3 并行 → S4(包络/conform)起 W1、W4′ 进入清单③④验收 → W2 → W5(PROFINET,补齐完整 Fabric)殿后。关键路径上不再有 PROFINET。
+与 S 阶段合并：S0–S2（内核硬化，EtherCAT 为载体）期间并行 W−1；W0 可与 S2 并行；S3（真机、κ 标定、E2-replay）期间 W1 在 sim 侧推进，其 vcan oracle 不依赖 S3 硬件；{K1, W4′} 紧随 W1，全程 sim 侧、零真机依赖，可与 S3 并行；S4（包络/conform）起 W1、W4′ 进入清单③–⑥验收；W2 → W5(PROFINET，补齐完整 Fabric)殿后。关键路径上不再有 PROFINET，也不再把 zenoh 只当“桥接演示”。
 
 ---
 
@@ -443,6 +625,10 @@ afate/tools               esi_gen · gsdml_gen · eds_gen(编译期器件/夹具
 - S. Kashiwa et al., *Portable, Efficient, and Practical Library-Level Choreographic Programming*, arXiv:2311.11472.（EPP-as-DI——moonchor 投影机制的理论名）
 - L. Lamport, *Time, Clocks, and the Ordering of Events in a Distributed System*, CACM 21(7), 1978.（协调域因果序的根，v3.2）
 - S. Kulkarni, M. Demirbas, D. Madeppa, B. Avva, M. Leone, *Logical Physical Clocks*, OPODIS 2014.（HLC——zenoh/uhlc 时戳的理论基，v3.2）
+- K. Honda, N. Yoshida, M. Carbone, *Multiparty Asynchronous Session Types*, POPL 2008.（MPST 的 global/local protocol 与 projection 理论根，v3.5）
+- P.-M. Deniélou, N. Yoshida, *Multiparty Session Types Meet Communicating Automata*, ESOP 2012.（MPST 与 CFSM/monitor 的桥，v3.5）
+- R. Alur, D. L. Dill, *A Theory of Timed Automata*, Theoretical Computer Science 126(2), 1994.（时序状态机与实时谓词背景，v3.5）
+- A. Benveniste et al., *Contracts for System Design*, Foundations and Trends in Electronic Design Automation 12(2–3), 2018.（assume-guarantee / contract-based design 背景，v3.5）
 
 **标准 / 规范**
 - IEC 61158 / 61784（现场总线族;PROFIBUS/PROFINET、EtherCAT 等 CP 收编）
@@ -459,6 +645,6 @@ afate/tools               esi_gen · gsdml_gen · eds_gen(编译期器件/夹具
 
 ---
 
-### 一句话定位（Isochronon v3.4）
+### 一句话定位（Isochronon v3.5）
 
-**Isochronon = 一条能力谱上的多协议确定性模拟栈。** 内核(v2)不动;**没有两个域,只有一条能力谱**——单 initiator / 有界延迟 / 全序 / 分区 / 时钟同步五分量构成的向量,标定每个协议落在谱上哪一点,E2 强度、包络类型、义务集、故障词汇全部由读分量触发;多协议化仍是三张表一个层,清单并回**一套模板**(现场总线 = 向量取严格端的特例);MoonBit 接缝不变——**virtual package 选世界、trait object 叠装饰器、extenum 开词汇表、moonchor 四后端当投影器与监视器、显式 import 当能力边界、codegen 只剩厂商数据、pcapng 让 Wireshark(连同 zenoh-dissector)白打工**。v3.4 路线序:W0(CiA 402)→ W1(CANopen)→ **{K1, W4′}(zenoh,提前)** → W2(Modbus)→ W5(PROFINET,殿后);PROFINET 太重,移出关键路径,zenoh 那个"两个节点、一次分区、一次愈合、本地周期不抖"的零 FFI 演示先落地。
+**Isochronon = 能力向量驱动的多协议确定性模拟与符合性验证栈，v3.5 起显式加入对象契约与 MPST-style 控制协议。** 内核(v2)不动；**没有两个域，只有一条能力谱**——单 initiator / 有界延迟 / 全序 / 分区 / 时钟同步五分量构成的向量，标定每个协议落在谱上哪一点，E2 强度、包络类型、义务集、故障词汇全部由读分量触发。v3.5 在此之上补两层：**Object Contract** 把 Signal / Command / Query / Event / Lifecycle 的 freshness、deadline、authority、validity、binding 显式化；**Protocol Contract** 把 MPST-style global protocol / local projection / monitor 变成 Concord/spec 的静态工件，moonchor 继续负责可执行编舞。接入清单升为**六件套**：Medium、节点模型、对象契约、包络、Oracle、Profile/编舞/协议契约。路线序调整为：**W−1(Contract Kernel)** → W0(CiA 402) → W1(CANopen) → **{K1, W4′}(zenoh, Object mirror + Protocol session)** → W2(Modbus) → W5(PROFINET)。这样 Isochronon 不只是“协议桥接”或“总线仿真”，而是把现场硬实时、分布式数据空间、对象语义、控制协议正确性放进同一套可复放、可差分、可监控的研究框架。
