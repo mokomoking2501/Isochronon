@@ -1,0 +1,6 @@
+///|
+fn main {
+  println(
+    "{\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Project files changed. Before final handoff, run the audit checklist when behavior changed, run the relevant validation, and update TASKS.md plus affected docs/checklists or explicitly state why no task backfill is needed.\"}}",
+  )
+}

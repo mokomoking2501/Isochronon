@@ -1,0 +1,189 @@
+///|
+import {
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+
+///|
+fn arg_at(args : Array[String], index : Int) -> String {
+  match args.get(index) {
+    Some(value) => value
+    None => ""
+  }
+}
+
+///|
+fn json_last_assistant_message(event_json : String) -> String {
+  let source = event_json.trim().to_owned()
+  if source == "" {
+    return ""
+  }
+  try @json.parse(source) catch {
+    _ => ""
+  } noraise {
+    Object(members) =>
+      match members.get("last_assistant_message") {
+        Some(String(message)) => message
+        _ => ""
+      }
+    _ => ""
+  }
+}
+
+///|
+fn hook_marker_text(event_json : String) -> String {
+  let message = json_last_assistant_message(event_json)
+  if message != "" {
+    message
+  } else {
+    event_json
+  }
+}
+
+///|
+fn path_from_status_line(line : String) -> String {
+  let raw = if line.length() > 3 {
+    line[3:].to_owned()
+  } else {
+    line
+  }
+  let renamed = raw.split(" -> ").to_array()
+  let path = if renamed.length() > 1 {
+    renamed[renamed.length() - 1].to_owned()
+  } else {
+    raw
+  }
+  path.trim().to_owned().replace_all(old="\\", new="/")
+}
+
+///|
+fn changed_paths(status_text : String) -> Array[String] {
+  let paths : Array[String] = []
+  for view in status_text.split("\n") {
+    let line = view.to_owned()
+    if line.trim().to_owned() != "" {
+      let path = path_from_status_line(line)
+      if path != "" {
+        paths.push(path)
+      }
+    }
+  }
+  paths
+}
+
+///|
+fn contains_any(text : String, markers : Array[String]) -> Bool {
+  let lowered = text.to_lower()
+  for marker in markers {
+    if lowered.contains(marker.to_lower()) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn has_task_change(paths : Array[String]) -> Bool {
+  for path in paths {
+    if path == "TASKS.md" {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn is_code_path(path : String) -> Bool {
+  path.has_suffix(".mbt") ||
+  path.has_suffix(".mbtx") ||
+  path.has_suffix(".c") ||
+  path.has_suffix(".h") ||
+  path == "moon.pkg" ||
+  path == "moon.mod" ||
+  path.has_suffix("/moon.pkg") ||
+  path.has_suffix("/moon.mod")
+}
+
+///|
+fn has_code_change(paths : Array[String]) -> Bool {
+  for path in paths {
+    if is_code_path(path) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn block(reason : String) -> Unit {
+  println("{\"decision\":\"block\",\"reason\":\"\{reason}\"}")
+}
+
+///|
+fn main {
+  let args = @env.args()
+  let status_text = match @env.get_env_var("CODEX_HOOK_STATUS") {
+    Some(value) => value
+    None => arg_at(args, 1)
+  }
+  let event_json = match @env.get_env_var("CODEX_HOOK_EVENT") {
+    Some(value) => value
+    None => arg_at(args, 2)
+  }
+  let paths = changed_paths(status_text)
+  if paths.length() == 0 {
+    println("{\"continue\":true}")
+    return
+  }
+
+  let task_markers = [
+    "TASKS.md",
+    "TASKS.md not needed",
+    "no task backfill needed",
+    "task backfill not needed",
+    "无需回填",
+    "无需更新任务",
+    "任务清单无需",
+  ]
+  let audit_markers = ["audit", "审计", "reviewed", "PASS", "FAIL"]
+  let validation_markers = [
+    "moon check",
+    "moon test",
+    "git diff --check",
+    "validation",
+    "验证",
+    "未运行",
+  ]
+  let assistant_message = json_last_assistant_message(event_json)
+  let message = hook_marker_text(event_json)
+  let can_check_message = assistant_message != "" ||
+    contains_any(event_json, task_markers) ||
+    contains_any(event_json, audit_markers) ||
+    contains_any(event_json, validation_markers)
+
+  let task_backfill_explained = has_task_change(paths) ||
+    contains_any(message, task_markers)
+  if !task_backfill_explained {
+    block(
+      "Project files changed but TASKS.md was not updated and the final message did not explicitly say task backfill is unnecessary. Update TASKS.md/docs or state why no backfill is needed.",
+    )
+    return
+  }
+
+  let code_changed = has_code_change(paths)
+  if code_changed && can_check_message && !contains_any(message, audit_markers) {
+    block(
+      "Code files changed but the final message does not mention audit/review. Run or summarize the audit checklist before stopping.",
+    )
+    return
+  }
+
+  if code_changed && can_check_message && !contains_any(message, validation_markers) {
+    block(
+      "Code files changed but the final message does not mention validation. Run relevant validation or explicitly report why it was not run.",
+    )
+    return
+  }
+
+  println("{\"continue\":true}")
+}

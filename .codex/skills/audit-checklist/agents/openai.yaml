@@ -1,0 +1,4 @@
+interface:
+  display_name: "Audit Checklist"
+  short_description: "Review diffs against project invariants."
+  default_prompt: "Use $audit-checklist to review this project diff with fresh eyes and return PASS or FAIL with findings."

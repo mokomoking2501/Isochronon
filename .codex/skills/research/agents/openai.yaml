@@ -1,0 +1,4 @@
+interface:
+  display_name: "Project Research"
+  short_description: "Research refs into Chinese task notes."
+  default_prompt: "Use $research to research the next project task and write Chinese docs/research notes with 现有实现综述 and 抽象与接口提案."
