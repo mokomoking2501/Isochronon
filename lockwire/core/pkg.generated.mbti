@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/lockwire/core"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn backend_profile_label(BackendProfile) -> String
+
+pub fn backend_profiles() -> Array[BackendProfile]
+
+pub fn mvp_stage_label(MvpStage) -> String
+
+pub fn mvp_stages() -> Array[MvpStage]
+
+pub fn package_id() -> String
+
+// Errors
+
+// Types and methods
+pub(all) enum BackendProfile {
+  SimNative
+  SimWasm
+  Replay
+  RealLinux
+  RealEmbedded
+} derive(Eq, @debug.Debug)
+pub fn BackendProfile::is_deterministic(Self) -> Bool
+
+pub(all) enum MvpStage {
+  M0Skeleton
+  M1CoreP2p
+  M2ScenarioEvent
+  M3TraceReplay
+  M4FaultResource
+  M5NativeWasmDiff
+  M6SegmentToy
+  M7Packaging
+} derive(Eq, @debug.Debug)
+
+// Type aliases
+
+// Traits
+

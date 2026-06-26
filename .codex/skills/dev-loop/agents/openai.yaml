@@ -1,4 +1,4 @@
 interface:
   display_name: "Project Dev Loop"
-  short_description: "Run task intake, research, audit, backfill."
-  default_prompt: "Use $dev-loop to break down planning docs into Chinese tasks if needed, then run the next open item in TASKS.md."
+  short_description: "Run task intake, research, audit, archive-aware backfill."
+  default_prompt: "Use $dev-loop to break down planning docs into Chinese tasks if needed, then run the next open item from TASKS.md Current Unfinished Tasks and archive Done rows with evidence."

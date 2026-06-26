@@ -28,6 +28,7 @@ Do not pass the implementer's intended rationale unless the audit explicitly nee
 6. Tests: Is coverage at the right level: unit, white-box, fixture/replay, native, or live?
 7. Validation: Were `moon check`, targeted tests, `moon info`, and `moon fmt` run as appropriate?
 8. Docs/state: Were `TASKS.md` and relevant docs/checklists updated with evidence and blockers?
+   - Are `Open` / `Blocked` / `Deferred` rows under `Current Unfinished Tasks`, and are `Done` rows moved to `Archived Tasks` with evidence?
 9. Hook/skill surface: If `.codex/` files changed, were hook JSON, hook scripts, skill frontmatter, `agents/openai.yaml`, and workflow docs validated or explicitly marked not runnable?
 10. Task breakdown: If backlog rows were added or reordered, does each row preserve source coverage, required columns, dependency order, and correct `Open` / `Blocked` / `Deferred` / `Done` status?
 11. Generated Markdown language: Are new task/research Markdown titles, headings, table headers, and durable prose written in Chinese, while preserving stable ASCII file names, code symbols, commands, and protocol constants?
@@ -46,6 +47,7 @@ Return `FAIL` if any of these are true:
 - A project skill changed with stale `agents/openai.yaml` or invalid frontmatter.
 - Task-breakdown changes add or reorder backlog rows without required columns, source-to-task coverage, blocker wording for missing physical evidence, or an explicit no-dropped-source-bullets explanation.
 - A generated backlog item is marked `Done` without existing implementation, audit, validation, and checklist evidence.
+- `TASKS.md` leaves a `Done` row in `Current Unfinished Tasks` or leaves an `Open` / `Blocked` / `Deferred` row only in `Archived Tasks`.
 - New generated `docs/research/<task-slug>.md` or task placeholder Markdown uses English section headings instead of the Chinese project template.
 
 Return `PASS` only when no blocking findings remain.
@@ -57,6 +59,7 @@ For pure `TASKS.md`, Markdown, workflow, or skill-instruction changes, do not re
 - `git diff --check`
 - skill frontmatter and `agents/openai.yaml` validation when `.codex/skills/` changed
 - required backlog columns: `Status / ID / Scope / Reference or Trigger / Target / Acceptance / Blocker`
+- active/archive split: `Current Unfinished Tasks` contains unfinished rows, `Archived Tasks` contains `Done` rows with evidence
 - source bullets mapped, merged, marked duplicate, or rejected with reason
 - missing hardware, packet capture, long-run soak, credentials, or external references kept `Blocked`
 - generated task/research Markdown uses Chinese headings and table headers such as `范围`, `现有实现综述`, `抽象与接口提案`, `实现目标`, and `来源`

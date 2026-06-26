@@ -1,0 +1,7 @@
+import {
+  "afate/lockwire" @lib,
+}
+
+options(
+  "is-main": true,
+)

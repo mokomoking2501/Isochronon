@@ -26,6 +26,12 @@ Update `TASKS.md` with backlog rows that include at least:
 
 Use the existing table names and column style when possible. In this repository, write new backlog scopes, references, acceptance notes, blockers, and durable task prose in Chinese. Keep status words, IDs, commands, file paths, symbols, and protocol constants in their original spelling. If a new backlog is needed, add a short Chinese source note above it that names the input docs and date.
 
+Maintain the `TASKS.md` split:
+
+- `Current Unfinished Tasks`: all `Open`, `Blocked`, and `Deferred` rows. The dev loop selects the next implementation item only from this section.
+- `Archived Tasks`: all `Done` rows, with audit result, validation commands, and evidence preserved in the row.
+- When converting an `Open` item to `Done`, move the row into `Archived Tasks` instead of leaving it in the active backlog.
+
 Statuses:
 
 - `Open`: implementation-sized work that can start now with local/static evidence.
@@ -73,6 +79,7 @@ Run `$audit-checklist` after adding or reordering backlog items. For pure task-b
 
 - `git diff --check`
 - confirm every new row has the required columns
+- confirm active rows are under `Current Unfinished Tasks` and `Done` rows are under `Archived Tasks`
 - confirm source bullets were mapped, merged, marked duplicate, or explicitly rejected
 - confirm `Blocked` is used when physical evidence is missing
 - confirm no row is marked `Done` without existing audit, validation, and checklist evidence

@@ -1,0 +1,10 @@
+import {
+  "afate/lockwire/clock",
+  "afate/lockwire/core",
+  "afate/lockwire/fault",
+  "afate/lockwire/observe",
+  "afate/lockwire/resource",
+  "afate/lockwire/scenario",
+  "afate/lockwire/sim",
+  "afate/lockwire/trace",
+}

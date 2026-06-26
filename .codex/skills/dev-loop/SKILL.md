@@ -11,6 +11,7 @@ Use this skill as the orchestrator. It composes `$task-breakdown`, `$research`, 
 
 - Read `TASKS.md` at the start of every loop.
 - Do not mark an item done before implementation, audit, validation, and backfill are complete.
+- Keep `TASKS.md` split into `Current Unfinished Tasks` and `Archived Tasks`: `Open` / `Blocked` / `Deferred` stay current; `Done` rows move to archive with evidence.
 - Keep research output, implementation changes, audit findings, and task-state updates distinct.
 - Write generated `docs/research/<task-slug>.md` and task placeholder Markdown in Chinese; keep stable ASCII file names, code symbols, commands, and protocol constants unchanged.
 - Treat task breakdown as Phase 0: convert architecture or planning docs into `TASKS.md` before selecting implementation work.
@@ -33,6 +34,7 @@ Use `$task-breakdown` before implementation selection when the user points at ar
 1. Select item:
    - Read `TASKS.md`.
    - Pick the user-specified item, or the next open item.
+   - Select only from `Current Unfinished Tasks`; ignore `Archived Tasks` except as historical evidence.
    - If `TASKS.md` contains a named backlog such as `RT/AR Follow-up Backlog`, prefer the first `Open` item there over vague `Next` prose.
    - Identify affected docs and validation level.
 2. Research:
@@ -54,6 +56,7 @@ Use `$task-breakdown` before implementation selection when the user points at ar
    - Run `moon info` and `moon fmt` before handoff when MoonBit code or public API surfaces changed.
 7. Backfill:
    - Update `TASKS.md` with status, evidence, commands, and next tasks.
+   - When a task reaches `Done`, move it from `Current Unfinished Tasks` to `Archived Tasks` and preserve audit plus validation evidence.
    - Update `docs/live-regression-checklist.md`, `docs/protocol-feature-acceptance.md`, or related docs when affected.
    - For RT/AR work, keep `docs/rt-pitfalls-and-lessons.md`, `docs/protocol-feature-pending.md`, and `docs/rt-clock-plan.md` aligned when the change alters diagnosis, acceptance, or clock semantics.
    - Add newly discovered tasks instead of silently dropping scope.

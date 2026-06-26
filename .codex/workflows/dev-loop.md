@@ -4,7 +4,7 @@ Use this saved playbook when the user asks for the persistent project loop.
 
 0. Phase 0 task intake: if the user points at architecture/plan/pitfalls/lessons/acceptance/checklist docs, or if `TASKS.md` has no suitable `Open` item, use `$task-breakdown` to convert source docs into `TASKS.md` backlog rows before implementation selection.
 1. Read `TASKS.md`.
-2. Select the explicit user task or the next open item.
+2. Select the explicit user task or the next open item from `Current Unfinished Tasks`; treat `Archived Tasks` as historical evidence only.
 3. Use `$research` and write `docs/research/<task-slug>.md`.
 4. Implement with `$impl-conventions`.
 5. Audit with `$audit-checklist`; prefer an isolated subagent using `.codex/agents/auditor.md` when available.
@@ -13,6 +13,8 @@ Use this saved playbook when the user asks for the persistent project loop.
 8. Stop after one item unless the user asked to continue through the queue.
 
 Task-breakdown output rows must include `Status / ID / Scope / Reference or Trigger / Target / Acceptance / Blocker`. Split tasks to one dev-loop iteration, order by dependency/stage, and mark missing hardware or packet evidence as `Blocked`.
+
+Keep `TASKS.md` split into `Current Unfinished Tasks` and `Archived Tasks`. `Open`, `Blocked`, and `Deferred` rows stay current; `Done` rows move to archive with audit and validation evidence.
 
 Generated task and research Markdown must use Chinese titles, headings, table headers, and durable prose. Keep stable ASCII file names such as `rt-008-monotonic-ms.md`, command names, symbol names, and protocol constants unchanged.
 

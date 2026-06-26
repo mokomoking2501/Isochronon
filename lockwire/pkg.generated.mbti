@@ -1,0 +1,35 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/lockwire"
+
+import {
+  "afate/lockwire/core",
+}
+
+// Values
+pub fn backend_profile_label(@core.BackendProfile) -> String
+
+pub fn backend_profiles() -> Array[@core.BackendProfile]
+
+pub let framework_name : String
+
+pub fn m0_scope() -> String
+
+pub fn mvp_stage_label(@core.MvpStage) -> String
+
+pub fn mvp_stages() -> Array[@core.MvpStage]
+
+pub fn package_ids() -> Array[String]
+
+pub let project_name : String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @core {type BackendProfile}
+
+pub using @core {type MvpStage}
+
+// Traits
+
