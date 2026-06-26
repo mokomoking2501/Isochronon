@@ -31,10 +31,33 @@ pub fn package_ids() -> Array[String] {
 
 ///|
 pub using @core {
+  type ChannelId,
+  type Channel,
+  type Duration,
+  type EndpointId,
+  type Frame,
+  type FrameState,
+  type PortId,
+  type RxEvent,
+  type SimDigest,
+  type TransportError,
+  type TxEvent,
+  type VTime,
   type BackendProfile,
   type MvpStage,
   backend_profile_label,
   backend_profiles,
+  check_rx_invariants,
   mvp_stage_label,
   mvp_stages,
+  tx_event_precedes,
+}
+
+///|
+pub using @sim {
+  type BenchmarkSample,
+  type P2pLink,
+  type SimRun,
+  run_p2p_demo,
+  same_seed_digest_stable,
 }

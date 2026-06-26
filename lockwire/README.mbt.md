@@ -4,11 +4,11 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 
 ## Package Structure
 
-| Package | Layer | M0 role |
+| Package | Layer | Current role |
 | --- | --- | --- |
-| `core` | Core contracts | MVP stage and backend profile vocabulary |
+| `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Clock package placeholder for P0-CLOCK-KERNEL |
-| `sim` | Simulation | PDES package placeholder |
+| `sim` | Simulation | Deterministic P2P smoke runner |
 | `scenario` | Scenario layer | Event/scenario package placeholder |
 | `trace` | Trace/replay | Trace package placeholder |
 | `fault` | Fault injection | Fault package placeholder |
@@ -34,7 +34,15 @@ test "readme smoke" {
 }
 ```
 
+```mbt check
+///|
+test "p2p digest smoke" {
+  let run = run_p2p_demo(seed=42)
+  assert_eq(run.events.length(), 2)
+  assert_true(same_seed_digest_stable(seed=42))
+}
+```
+
 ## Current Boundary
 
-M0 only establishes package shape, public smoke vocabulary, and local validation. It does not implement PDES scheduling, trace replay, fault injection, resource contention, native I/O, wasm visualization, object contracts, or MPST monitors.
-
+M1 establishes the minimal protocol-agnostic core contracts and a deterministic P2P simulation smoke runner. It does not implement full PDES parallelism, FramePool zero-copy ownership, trace replay, fault injection, resource contention, native I/O, wasm visualization, object contracts, or MPST monitors.

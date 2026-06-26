@@ -1,12 +1,42 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "afate/lockwire/sim"
 
+import {
+  "afate/lockwire/core",
+  "moonbitlang/core/debug",
+}
+
 // Values
 pub fn package_id() -> String
+
+pub fn run_p2p_demo(seed~ : Int) -> SimRun
+
+pub fn same_seed_digest_stable(seed~ : Int) -> Bool
 
 // Errors
 
 // Types and methods
+pub(all) struct BenchmarkSample {
+  events_per_run : Int
+  nominal_events_per_second : Int
+  copies_per_frame : Int
+} derive(Eq, @debug.Debug)
+
+pub(all) struct P2pLink {
+  a : @core.EndpointId
+  b : @core.EndpointId
+  delay : @core.Duration
+} derive(Eq, @debug.Debug)
+pub fn P2pLink::new(a~ : @core.EndpointId, b~ : @core.EndpointId, delay~ : @core.Duration) -> Self
+pub impl @core.Medium for P2pLink
+pub impl @core.PointToPointMedium for P2pLink
+
+pub(all) struct SimRun {
+  seed : Int
+  events : Array[@core.RxEvent]
+  digest : @core.SimDigest
+  benchmark : BenchmarkSample
+} derive(Eq, @debug.Debug)
 
 // Type aliases
 

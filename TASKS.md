@@ -10,7 +10,6 @@
 
 | Status | ID | Scope | Reference / Trigger | Target | Acceptance / Blocker |
 | --- | --- | --- | --- | --- | --- |
-| Open | M1-CORE-P2P | 实现 `lockwire/core` 的 Frame/Endpoint/Medium/Reactor 最小契约、Channel 线性化骨架、PDES MVP 和 P2P medium。 | `doc/lockwire-plan.md` §5、§6、§10、§14.3 `M1 Core+P2P`。 | `lockwire/core`、`lockwire/sim`。 | 同 seed 双跑 digest 一致；因果/FIFO/程序序 property/smoke test 通过；events/s 基准占位入库。 |
 | Open | M2-SCENARIO-EVENT | 实现 `SimEnv`、`Event[T]`、`Timeout`、`ProcessHandle`、`AnyOf` / `AllOf`、`run/step/peek/checkpoint` 的最小闭环。 | `doc/lockwire-plan.md` §7、§13.2、§14.3 `M2 Scenario/Event`。 | `lockwire/scenario`。 | 一个复杂场景能 `run_until_event`、单步、checkpoint；API 不依赖协议包、OS 能力或环境随机数。 |
 | Open | M3-TRACE-REPLAY | 实现 Recording/Replay/digest/golden trace 和 Probe 最小 hook。 | `doc/lockwire-plan.md` §8、§13.4、§14.3 `M3 Trace+Replay`。 | `lockwire/trace`、`lockwire/observe`。 | 录制后回放 digest 一致；trace 事件包含 vtime、domain、seed、rng step 与 payload digest 占位。 |
 | Open | M4-FAULT-RESOURCE | 实现基础故障注入和 Resource/Container/Store 最小资源竞争模型。 | `doc/lockwire-plan.md` §7.4、§9、§14.3 `M4 Fault+Resource`。 | `lockwire/fault`、`lockwire/resource`。 | delay/drop/corrupt/dup/reorder 和一个资源竞争场景可复现；失败 seed 可报告。 |
@@ -34,5 +33,6 @@
 
 | Status | ID | Scope | Reference / Trigger | Target | Evidence |
 | --- | --- | --- | --- | --- | --- |
+| Done | M1-CORE-P2P | 实现 `lockwire/core` 的 Frame/Endpoint/Medium/Reactor 最小契约、Channel 线性化骨架、PDES MVP 和 P2P medium。 | `doc/lockwire-plan.md` §5、§6、§10、§14.3 `M1 Core+P2P`；`doc/research/m1-core-p2p.md`。 | `lockwire/core/core.mbt`、`lockwire/sim/sim.mbt`、`lockwire/Lockwire.mbt`、`lockwire/*/pkg.generated.mbti`、README。 | Done 2026-06-26：audit PASS；`moon check`、`moon test lockwire\\core`、`moon test lockwire\\sim`、`moon test`、`moon fmt`、`moon info`、`moon check --target all`、`git diff --check` 均通过；M1 是 simulation/offline，未声称 native/wasm diff、trace replay、fault 注入或真实 I/O。 |
 | Done | TASK-ARCHIVE-WORKFLOW | 将 `TASKS.md` 拆为当前未完成任务与归档任务，并补齐 dev-loop 相关 skill 的 current/archive 规则。 | 用户要求“task分成归档或者当前未完成的任务，查看skill是否实现了，并补充”；`doc/research/task-archive-workflow.md`。 | `TASKS.md`、`.codex/skills/dev-loop/SKILL.md`、`.codex/skills/task-breakdown/SKILL.md`、`.codex/skills/audit-checklist/SKILL.md`、`.codex/workflows/dev-loop.md`、`.codex/skills/*/agents/openai.yaml`。 | Done 2026-06-26：audit PASS；`git diff --check`、`moon check`、`moon test`、skill frontmatter shape check、`agents/openai.yaml` shape check 均通过；后续 dev-loop 只从 `Current Unfinished Tasks` 选项。 |
 | Done | M0-SKELETON | 建立 MoonBit workspace 骨架、`lockwire` 成员模块、Lockwire 包命名入口、CLI smoke 入口、README 和本地测试入口。 | `doc/lockwire-plan.md` §14.3 `M0 Skeleton`；用户确认 Isochronon 是框架/workspace。 | `moon.work`、`lockwire/moon.mod`、`lockwire/moon.pkg`、`README.mbt.md`、`lockwire/README.mbt.md`、`lockwire/cmd/main`、`lockwire/*` 包骨架。 | Done 2026-06-26：audit PASS；`moon check`、`moon test`、`moon run lockwire/cmd/main`、`moon fmt`、`moon info`、`moon check --target all`、`git diff --check` 均通过；未实现 PDES、trace、fault 真实逻辑，留给 M1-M4。 |
