@@ -10,10 +10,10 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `clock` | Clock layer | Clock package placeholder for P0-CLOCK-KERNEL |
 | `sim` | Simulation | Deterministic P2P smoke runner |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
-| `trace` | Trace/replay | Trace package placeholder |
+| `trace` | Trace/replay | Recording/Replay/TraceLog digest and golden text |
 | `fault` | Fault injection | Fault package placeholder |
 | `resource` | Resource modeling | Resource package placeholder |
-| `observe` | Observation | Probe/metric package placeholder |
+| `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
 | `cmd/main` | CLI | Smoke entry point |
 
 ## Quick Start
@@ -56,6 +56,40 @@ test "scenario event smoke" {
 }
 ```
 
+```mbt check
+///|
+test "trace replay smoke" {
+  let frame = Frame::acquire(id=1).filled(payload=b"x")
+  let tx = TxEvent::make(
+    id=1,
+    vtime=VTime::from_ns(0L),
+    channel_id=ChannelId(1),
+    seq=1,
+    source=EndpointId(1),
+    target=EndpointId(2),
+    frame~,
+  )
+  let recording = Recording::new()
+  ignore(
+    recording.record_tx(
+      tx,
+      seed=42,
+      rng_step=1,
+      clock_domain="sim",
+      node_id="n1",
+      medium_id="p2p",
+      backend=@core.SimNative,
+    ),
+  )
+  let replay = Replay::from_log(recording.get_log())
+  assert_eq(replay.remaining(), 1)
+  assert_eq(
+    replay.digest(seed=42).state_digest,
+    recording.digest(seed=42).state_digest,
+  )
+}
+```
+
 ## Current Boundary
 
-M2 establishes the minimal scenario/event layer above the M1 core and P2P smoke runner. It does not implement full PDES parallelism, FramePool zero-copy ownership, trace replay, fault injection, resource contention, native I/O, wasm visualization, object contracts, or MPST monitors.
+M3 establishes the minimal offline trace/replay layer above the M1 core and M2 scenario/event layer. It does not implement full PDES parallelism, FramePool zero-copy ownership, pcapng import/export, fault injection, resource contention, native I/O, wasm visualization, object contracts, or MPST monitors.

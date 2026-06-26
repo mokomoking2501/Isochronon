@@ -81,3 +81,18 @@ pub using @scenario {
   succeed,
   timeout,
 }
+
+///|
+pub using @trace {
+  type Recording,
+  type Replay,
+  type TraceDirection,
+  type TraceEvent,
+  type TraceLog,
+  payload_digest_placeholder,
+  rx_event_to_trace,
+  tx_event_to_trace,
+}
+
+///|
+pub using @observe {type MetricPoint, type TimelineProbe}
