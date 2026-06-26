@@ -3,7 +3,9 @@ package "afate/lockwire"
 
 import {
   "afate/lockwire/core",
+  "afate/lockwire/fault",
   "afate/lockwire/observe",
+  "afate/lockwire/resource",
   "afate/lockwire/scenario",
   "afate/lockwire/sim",
   "afate/lockwire/trace",
@@ -73,6 +75,8 @@ pub using @core {type Channel}
 
 pub using @core {type ChannelId}
 
+pub using @resource {type Container}
+
 pub using @core {type Duration}
 
 pub using @core {type EndpointId}
@@ -80,6 +84,20 @@ pub using @core {type EndpointId}
 pub using @scenario {type Event}
 
 pub using @scenario {type EventState}
+
+pub using @fault {type FaultHit}
+
+pub using @fault {type FaultKind}
+
+pub using @fault {type FaultOutcome}
+
+pub using @fault {type FaultPlan}
+
+pub using @fault {type FaultReport}
+
+pub using @fault {type FaultRule}
+
+pub using @fault {type FaultSchedule}
 
 pub using @core {type Frame}
 
@@ -99,6 +117,12 @@ pub using @trace {type Recording}
 
 pub using @trace {type Replay}
 
+pub using @resource {type Resource}
+
+pub using @resource {type ResourceLease}
+
+pub using @resource {type ResourceSnapshot}
+
 pub using @core {type RxEvent}
 
 pub using @core {type SimDigest}
@@ -108,6 +132,8 @@ pub using @scenario {type SimEnv}
 pub using @sim {type SimRun}
 
 pub using @scenario {type StepResult}
+
+pub using @resource {type Store}
 
 pub using @observe {type TimelineProbe}
 

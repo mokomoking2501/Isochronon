@@ -1,12 +1,77 @@
 // Generated using `moon info`, DON'T EDIT IT
 package "afate/lockwire/fault"
 
+import {
+  "afate/lockwire/core",
+  "afate/lockwire/trace",
+  "moonbitlang/core/debug",
+}
+
 // Values
 pub fn package_id() -> String
 
 // Errors
 
 // Types and methods
+pub(all) struct FaultHit {
+  seed : Int
+  step : Int
+  kind : FaultKind
+  label : String
+} derive(Eq, @debug.Debug)
+pub fn FaultHit::to_trace_event(Self, event_id~ : Int, vtime~ : @core.VTime, clock_domain~ : String, node_id~ : String, medium_id~ : String, backend~ : @core.BackendProfile) -> @trace.TraceEvent
+
+pub(all) enum FaultKind {
+  Delay(@core.Duration)
+  Drop
+  Corrupt(offset~ : Int, value~ : Byte)
+  Duplicate
+  Reorder
+} derive(Eq, @debug.Debug)
+pub fn FaultKind::code(Self) -> Int
+pub fn FaultKind::label(Self) -> String
+
+pub(all) struct FaultOutcome {
+  hit : FaultHit?
+  frames : Array[Bytes]
+  delayed_by : @core.Duration?
+  dropped : Bool
+} derive(Eq, @debug.Debug)
+pub fn FaultOutcome::is_faulted(Self) -> Bool
+
+pub struct FaultPlan {
+  // private fields
+}
+pub fn FaultPlan::add_rule(Self, FaultRule) -> Unit
+pub fn FaultPlan::apply(Self, Bytes) -> FaultOutcome
+pub fn FaultPlan::apply_pair(Self, Bytes, Bytes) -> FaultOutcome
+pub fn FaultPlan::from_seed(seed~ : Int) -> Self
+pub fn FaultPlan::hit_count(Self) -> Int
+pub fn FaultPlan::new(seed~ : Int) -> Self
+pub fn FaultPlan::report(Self) -> FaultReport
+pub fn FaultPlan::step(Self) -> Int
+
+pub(all) struct FaultReport {
+  seed : Int
+  total_steps : Int
+  hits : Array[FaultHit]
+} derive(Eq, @debug.Debug)
+
+pub(all) struct FaultRule {
+  kind : FaultKind
+  schedule : FaultSchedule
+  mut fired_count : Int
+} derive(Eq, @debug.Debug)
+pub fn FaultRule::new(FaultKind, FaultSchedule) -> Self
+pub fn FaultRule::should_fire(Self, Int) -> Bool
+
+pub(all) enum FaultSchedule {
+  Always
+  Once
+  CountDown(Int)
+  AfterStep(Int)
+  AtStep(Int)
+} derive(Eq, @debug.Debug)
 
 // Type aliases
 

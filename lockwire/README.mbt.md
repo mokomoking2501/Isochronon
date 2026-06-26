@@ -11,8 +11,8 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `sim` | Simulation | Deterministic P2P smoke runner |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest and golden text |
-| `fault` | Fault injection | Fault package placeholder |
-| `resource` | Resource modeling | Resource package placeholder |
+| `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder |
+| `resource` | Resource modeling | Resource/Container/Store capacity model |
 | `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
 | `cmd/main` | CLI | Smoke entry point |
 
@@ -90,6 +90,23 @@ test "trace replay smoke" {
 }
 ```
 
+```mbt check
+///|
+test "fault resource smoke" {
+  let plan = FaultPlan::new(seed=7)
+  plan.add_rule(FaultRule::new(@fault.Drop, @fault.Once))
+  let dropped = plan.apply(b"x")
+  assert_true(dropped.dropped)
+
+  let env = SimEnv::new(seed=8)
+  let resource = Resource::new(name="rt-cpu", capacity=1)
+  let lease = env.run_until_event(resource.request(env))
+  assert_eq(resource.in_use(), 1)
+  resource.release(env, lease)
+  assert_eq(resource.in_use(), 0)
+}
+```
+
 ## Current Boundary
 
-M3 establishes the minimal offline trace/replay layer above the M1 core and M2 scenario/event layer. It does not implement full PDES parallelism, FramePool zero-copy ownership, pcapng import/export, fault injection, resource contention, native I/O, wasm visualization, object contracts, or MPST monitors.
+M4 establishes the minimal offline fault/resource layer above the M1-M3 core, scenario, and trace layers. It does not implement full PDES parallelism, FramePool zero-copy ownership, pcapng import/export, complete preemptive scheduling, partition/heal, clock-skew, buggify, native I/O, wasm visualization, object contracts, or MPST monitors.

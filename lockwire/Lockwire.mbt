@@ -96,3 +96,23 @@ pub using @trace {
 
 ///|
 pub using @observe {type MetricPoint, type TimelineProbe}
+
+///|
+pub using @fault {
+  type FaultHit,
+  type FaultKind,
+  type FaultOutcome,
+  type FaultPlan,
+  type FaultReport,
+  type FaultRule,
+  type FaultSchedule,
+}
+
+///|
+pub using @resource {
+  type Container,
+  type Resource,
+  type ResourceLease,
+  type ResourceSnapshot,
+  type Store,
+}
