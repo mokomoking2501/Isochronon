@@ -7,7 +7,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | Package | Layer | Current role |
 | --- | --- | --- |
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
-| `clock` | Clock layer | Clock package placeholder for P0-CLOCK-KERNEL |
+| `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
 | `sim` | Simulation | Deterministic P2P smoke runner |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest and golden text |
@@ -40,6 +40,25 @@ test "p2p digest smoke" {
   let run = run_p2p_demo(seed=42)
   assert_eq(run.events.length(), 2)
   assert_true(same_seed_digest_stable(seed=42))
+}
+```
+
+```mbt check
+///|
+test "clock virtual sequence smoke" {
+  let domain = DomainId::new(name="sim")
+  let seq : Array[Instant[SimTruth]] = deterministic_sequence(
+    domain~,
+    seed=42,
+    count=3,
+    step=Duration::from_ns(5L),
+  )
+  assert_eq(seq.length(), 3)
+  assert_eq(seq[2].ns(), 10L)
+  assert_eq(
+    ghost_domain_status(),
+    "instant-ghost-domain-supported; trait-domainid-fallback",
+  )
 }
 ```
 
@@ -109,4 +128,4 @@ test "fault resource smoke" {
 
 ## Current Boundary
 
-M4 establishes the minimal offline fault/resource layer above the M1-M3 core, scenario, and trace layers. It does not implement full PDES parallelism, FramePool zero-copy ownership, pcapng import/export, complete preemptive scheduling, partition/heal, clock-skew, buggify, native I/O, wasm visualization, object contracts, or MPST monitors.
+P0 establishes the typed clock/domain layer and deterministic `VirtualClock` above the M1-M4 substrate. It does not implement OS/HAL/web clocks, PHC/PTP, `timerfd`, HLC/Allan servo logic, full `core.VTime` migration, real I/O, wasm visualization, object contracts, or MPST monitors.

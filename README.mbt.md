@@ -9,7 +9,7 @@ Isochronon is a MoonBit workspace and framework for deterministic run-test simul
 | `moon.work` | Workspace manifest | Lists MoonBit member modules |
 | `lockwire/` | Lockwire module | Deterministic run-test substrate |
 | `lockwire/core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
-| `lockwire/clock` | Clock layer | Clock package placeholder for P0-CLOCK-KERNEL |
+| `lockwire/clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
 | `lockwire/sim` | Simulation | Deterministic P2P smoke runner |
 | `lockwire/scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `lockwire/trace` | Trace/replay | Recording/Replay/TraceLog digest and golden text |
@@ -28,4 +28,4 @@ moon run lockwire/cmd/main
 
 ## Current Boundary
 
-M4 establishes the minimal offline fault/resource layer above the M1-M3 core, scenario, and trace layers. It does not implement full PDES parallelism, FramePool zero-copy ownership, pcapng import/export, complete preemptive scheduling, partition/heal, clock-skew, buggify, native I/O, wasm visualization, object contracts, or MPST monitors.
+P0 establishes the typed clock/domain layer and deterministic `VirtualClock` above the M1-M4 substrate. It does not implement OS/HAL/web clocks, PHC/PTP, `timerfd`, HLC/Allan servo logic, full `core.VTime` migration, real I/O, wasm visualization, object contracts, or MPST monitors.

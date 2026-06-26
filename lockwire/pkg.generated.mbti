@@ -2,6 +2,7 @@
 package "afate/lockwire"
 
 import {
+  "afate/lockwire/clock",
   "afate/lockwire/core",
   "afate/lockwire/fault",
   "afate/lockwire/observe",
@@ -24,11 +25,15 @@ pub fn[T] cancel(@scenario.Event[T], @scenario.CancelReason) -> Unit
 
 pub fn check_rx_invariants(ArrayView[@core.RxEvent]) -> Bool
 
+pub fn[D] deterministic_sequence(domain~ : @clock.DomainId, seed~ : Int, count~ : Int, step~ : @core.Duration) -> Array[@clock.Instant[D]]
+
 pub fn[T] event(@scenario.SimEnv) -> @scenario.Event[T]
 
 pub fn[T] fail(@scenario.Event[T], String) -> Unit
 
 pub let framework_name : String
+
+pub fn ghost_domain_status() -> String
 
 pub fn m0_scope() -> String
 
@@ -75,7 +80,19 @@ pub using @core {type Channel}
 
 pub using @core {type ChannelId}
 
+pub using @clock {type ClockRelation}
+
 pub using @resource {type Container}
+
+pub using @clock {type CrossStamp}
+
+pub using @clock {type DcDomain}
+
+pub using @clock {type DomainCrossStamp}
+
+pub using @clock {type DomainId}
+
+pub using @clock {type DomainInstant}
 
 pub using @core {type Duration}
 
@@ -103,6 +120,8 @@ pub using @core {type Frame}
 
 pub using @core {type FrameState}
 
+pub using @clock {type Instant}
+
 pub using @observe {type MetricPoint}
 
 pub using @core {type MvpStage}
@@ -129,7 +148,11 @@ pub using @core {type SimDigest}
 
 pub using @scenario {type SimEnv}
 
+pub type SimInstant = @clock.Instant[@clock.SimTruth]
+
 pub using @sim {type SimRun}
+
+pub using @clock {type SimTruth}
 
 pub using @scenario {type StepResult}
 
@@ -149,7 +172,15 @@ pub using @core {type TransportError}
 
 pub using @core {type TxEvent}
 
+pub using @clock {type Uncertain}
+
 pub using @core {type VTime}
+
+pub using @clock {type VirtualClock}
+
+pub using @clock {type VirtualCrossStamper}
+
+pub using @clock {type WallDomain}
 
 // Traits
 

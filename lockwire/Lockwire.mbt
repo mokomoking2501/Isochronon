@@ -54,6 +54,25 @@ pub using @core {
 }
 
 ///|
+pub using @clock {
+  type ClockRelation,
+  type CrossStamp,
+  type DcDomain,
+  type DomainCrossStamp,
+  type DomainId,
+  type DomainInstant,
+  type Instant,
+  type SimInstant,
+  type SimTruth,
+  type Uncertain,
+  type VirtualClock,
+  type VirtualCrossStamper,
+  type WallDomain,
+  deterministic_sequence,
+  ghost_domain_status,
+}
+
+///|
 pub using @sim {
   type BenchmarkSample,
   type P2pLink,

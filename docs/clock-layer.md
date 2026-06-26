@@ -119,18 +119,20 @@ pub struct Uncertain[T] { est : T, bound : Duration }   // 真值 ∈ [est−bou
 
 【风险预案】若 MoonBit 对未使用类型参数的告警/trait 域绑定造成阻碍（P0 第一周即试验），回退方案：运行时 `DomainId` 字段 + spec lint。损失编译期保证、保留纪律——v3.2 本就规划了 lint 通道，回退不伤架构。
 
+【P0 实测 2026-06-26】`Instant[D]` 与 `ClockRelation[A,B]` 的幽灵域参数可编译并通过测试；当前 MoonBit trait 语法不接受 `trait Foo[D]` 形态，因此 P0 落地为：类型化数据路径保留 `Instant[D]`，能力 trait 返回/接收带 `DomainId` 的 `DomainInstant` / `DomainCrossStamp`，跨域误用的剩余检查交给后续 spec lint。
+
 ### 3.3 能力 trait 与 ClockRelation
 
 ```moonbit
 pub trait MonotonicClock {
-  now(Self) -> Instant[D]            // P0 试验点：域如何随 impl 固定
+  now(Self) -> DomainInstant         // P0 实测：trait 层采用 DomainId fallback
   resolution(Self) -> Duration       // 名义粒度，如实上报（浏览器实现报粗化后值）
 }
 pub trait TimerDriver {
-  sleep_until(Self, Instant[D]) -> Unit   // async；不早醒保证；迟醒量可观测
+  sleep_until(Self, DomainInstant) -> Unit   // async；不早醒保证；迟醒量可观测
 }
 pub trait CrossStamper {
-  cross_stamp(Self) -> (Instant[D], DcTime, Duration)   // (本地, 对端, 不确定度半径)
+  cross_stamp(Self) -> DomainCrossStamp   // (本地, 对端, 不确定度半径)
 }
 pub trait WallClock { now_wall(Self) -> WallTime }      // 单列，调度禁用
 ```
