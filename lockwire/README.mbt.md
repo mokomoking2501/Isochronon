@@ -8,7 +8,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | --- | --- | --- |
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
-| `sim` | Simulation | Deterministic P2P smoke runner |
+| `sim` | Simulation | Deterministic P2P and segment toy runners |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest and golden text |
 | `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder |
@@ -26,6 +26,7 @@ moon check
 moon test
 moon run lockwire/cmd/main
 powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 42
+moon run lockwire/cmd/main -- m6-segment --seed 42
 ```
 
 ```mbt check
@@ -71,6 +72,17 @@ test "native wasm digest smoke" {
   let line = p2p_digest_line(seed=42)
   assert_true(line.contains("scenario=p2p|seed=42|trace_digest="))
   assert_true(line.contains("|rng_steps=1|event_count=2"))
+}
+```
+
+```mbt check
+///|
+test "segment toy smoke" {
+  let run = run_segment_toy(seed=42)
+  assert_eq(run.final_payload, b"ABz")
+  assert_eq(run.total_delay.ns(), 10L)
+  let timeline = run.timeline_text()
+  assert_true(timeline.contains("hop=2|node=drive-3|arrive_ns=5|depart_ns=10"))
 }
 ```
 
@@ -140,4 +152,4 @@ test "fault resource smoke" {
 
 ## Current Boundary
 
-M5 establishes a CLI/script native-vs-wasm digest comparison for the P2P simulation smoke scenario above the M1-M4/P0 substrate. It does not implement a browser timeline viewer, seed-pool matrix, segment/fabric media, OS/HAL/web clocks, real I/O, object contracts, or MPST monitors.
+M6 establishes a protocol-neutral segment toy with line-order traversal, in-flight frame windows, accumulated port delay, and a text timeline. It does not implement EtherCAT WKC/ESM/SDO/PDO/FMMU/SM semantics, DC latch verdicts, browser timeline UI, real I/O, object contracts, or MPST monitors.

@@ -11,6 +11,8 @@ pub fn package_id() -> String
 
 pub fn run_p2p_demo(seed~ : Int) -> SimRun
 
+pub fn run_segment_toy(seed~ : Int) -> SegmentRun
+
 pub fn same_seed_digest_stable(seed~ : Int) -> Bool
 
 // Errors
@@ -22,6 +24,14 @@ pub(all) struct BenchmarkSample {
   copies_per_frame : Int
 } derive(Eq, @debug.Debug)
 
+pub(all) struct FrameWindow {
+  node_id : @core.EndpointId
+  offset : Int
+  length : Int
+  before_digest : Int
+  after_digest : Int
+} derive(Eq, @debug.Debug)
+
 pub(all) struct P2pLink {
   a : @core.EndpointId
   b : @core.EndpointId
@@ -30,6 +40,44 @@ pub(all) struct P2pLink {
 pub fn P2pLink::new(a~ : @core.EndpointId, b~ : @core.EndpointId, delay~ : @core.Duration) -> Self
 pub impl @core.Medium for P2pLink
 pub impl @core.PointToPointMedium for P2pLink
+
+pub(all) struct SegmentHop {
+  index : Int
+  node_id : @core.EndpointId
+  node_name : String
+  arrive : @core.VTime
+  depart : @core.VTime
+  port_delay : @core.Duration
+  window : FrameWindow
+} derive(Eq, @debug.Debug)
+
+pub(all) struct SegmentLine {
+  name : String
+  nodes : Array[SegmentNode]
+} derive(Eq, @debug.Debug)
+pub fn SegmentLine::new(name~ : String, nodes~ : Array[SegmentNode]) -> Self
+pub fn SegmentLine::run(Self, payload~ : Bytes, start~ : @core.VTime, seed~ : Int) -> SegmentRun
+
+pub(all) struct SegmentNode {
+  id : @core.EndpointId
+  name : String
+  port_delay : @core.Duration
+  window_offset : Int
+  window_length : Int
+  rewrite_value : Byte?
+} derive(Eq, @debug.Debug)
+pub fn SegmentNode::new(id~ : @core.EndpointId, name~ : String, port_delay~ : @core.Duration) -> Self
+pub fn SegmentNode::with_window_write(Self, offset~ : Int, length~ : Int, value~ : Byte) -> Self
+
+pub(all) struct SegmentRun {
+  seed : Int
+  line_name : String
+  hops : Array[SegmentHop]
+  final_payload : Bytes
+  total_delay : @core.Duration
+  digest : @core.SimDigest
+} derive(Eq, @debug.Debug)
+pub fn SegmentRun::timeline_text(Self) -> String
 
 pub(all) struct SimRun {
   seed : Int

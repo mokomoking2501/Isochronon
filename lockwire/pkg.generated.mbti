@@ -58,6 +58,8 @@ pub let project_name : String
 
 pub fn run_p2p_demo(seed~ : Int) -> @sim.SimRun
 
+pub fn run_segment_toy(seed~ : Int) -> @sim.SegmentRun
+
 pub fn rx_event_to_trace(@core.RxEvent, seed~ : Int, rng_step~ : Int, clock_domain~ : String, node_id~ : String, medium_id~ : String, backend~ : @core.BackendProfile) -> @trace.TraceEvent
 
 pub fn same_seed_digest_stable(seed~ : Int) -> Bool
@@ -131,6 +133,8 @@ pub using @core {type Frame}
 
 pub using @core {type FrameState}
 
+pub using @sim {type FrameWindow}
+
 pub using @clock {type Instant}
 
 pub using @observe {type MetricPoint}
@@ -154,6 +158,14 @@ pub using @resource {type ResourceLease}
 pub using @resource {type ResourceSnapshot}
 
 pub using @core {type RxEvent}
+
+pub using @sim {type SegmentHop}
+
+pub using @sim {type SegmentLine}
+
+pub using @sim {type SegmentNode}
+
+pub using @sim {type SegmentRun}
 
 pub using @core {type SimDigest}
 

@@ -5,6 +5,12 @@ fn main {
     println(@wasm.p2p_digest_line(seed=parse_seed(args, default=42)))
     return
   }
+  if args.length() >= 2 && args[1] == "m6-segment" {
+    println(
+      @sim.run_segment_toy(seed=parse_seed(args, default=42)).timeline_text(),
+    )
+    return
+  }
   println("\{@lib.framework_name} / \{@lib.project_name}")
   println(@lib.m0_scope())
   println("packages:")

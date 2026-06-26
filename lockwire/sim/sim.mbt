@@ -130,3 +130,218 @@ pub fn run_p2p_demo(seed~ : Int) -> SimRun {
 pub fn same_seed_digest_stable(seed~ : Int) -> Bool {
   run_p2p_demo(seed~).digest == run_p2p_demo(seed~).digest
 }
+
+///|
+pub(all) struct SegmentNode {
+  id : @core.EndpointId
+  name : String
+  port_delay : @core.Duration
+  window_offset : Int
+  window_length : Int
+  rewrite_value : Byte?
+} derive(Eq, Debug)
+
+///|
+pub fn SegmentNode::new(
+  id~ : @core.EndpointId,
+  name~ : String,
+  port_delay~ : @core.Duration,
+) -> SegmentNode {
+  {
+    id,
+    name,
+    port_delay,
+    window_offset: 0,
+    window_length: 0,
+    rewrite_value: None,
+  }
+}
+
+///|
+pub fn SegmentNode::with_window_write(
+  self : SegmentNode,
+  offset~ : Int,
+  length~ : Int,
+  value~ : Byte,
+) -> SegmentNode {
+  {
+    id: self.id,
+    name: self.name,
+    port_delay: self.port_delay,
+    window_offset: offset,
+    window_length: length,
+    rewrite_value: Some(value),
+  }
+}
+
+///|
+pub(all) struct FrameWindow {
+  node_id : @core.EndpointId
+  offset : Int
+  length : Int
+  before_digest : Int
+  after_digest : Int
+} derive(Eq, Debug)
+
+///|
+pub(all) struct SegmentHop {
+  index : Int
+  node_id : @core.EndpointId
+  node_name : String
+  arrive : @core.VTime
+  depart : @core.VTime
+  port_delay : @core.Duration
+  window : FrameWindow
+} derive(Eq, Debug)
+
+///|
+pub(all) struct SegmentRun {
+  seed : Int
+  line_name : String
+  hops : Array[SegmentHop]
+  final_payload : Bytes
+  total_delay : @core.Duration
+  digest : @core.SimDigest
+} derive(Eq, Debug)
+
+///|
+pub(all) struct SegmentLine {
+  name : String
+  nodes : Array[SegmentNode]
+} derive(Eq, Debug)
+
+///|
+pub fn SegmentLine::new(
+  name~ : String,
+  nodes~ : Array[SegmentNode],
+) -> SegmentLine {
+  { name, nodes }
+}
+
+///|
+pub fn SegmentLine::run(
+  self : SegmentLine,
+  payload~ : Bytes,
+  start~ : @core.VTime,
+  seed~ : Int,
+) -> SegmentRun {
+  let mut now = start
+  let mut frame = payload
+  let hops : Array[SegmentHop] = []
+  let mut digest = @core.SimDigest::empty(seed~).step_rng()
+  for i, node in self.nodes {
+    let arrive = now
+    let before_digest = segment_payload_digest(frame)
+    frame = apply_segment_window(node, frame)
+    let after_digest = segment_payload_digest(frame)
+    now = now.add(node.port_delay)
+    let hop : SegmentHop = {
+      index: i,
+      node_id: node.id,
+      node_name: node.name,
+      arrive,
+      depart: now,
+      port_delay: node.port_delay,
+      window: {
+        node_id: node.id,
+        offset: node.window_offset,
+        length: node.window_length,
+        before_digest,
+        after_digest,
+      },
+    }
+    hops.push(hop)
+    digest = digest
+      .mix(node.id.value())
+      .mix(arrive.ns().to_int())
+      .mix(now.ns().to_int())
+      .mix(before_digest)
+      .mix(after_digest)
+  }
+  {
+    seed,
+    line_name: self.name,
+    hops,
+    final_payload: frame,
+    total_delay: @core.Duration::from_ns(now.ns() - start.ns()),
+    digest,
+  }
+}
+
+///|
+pub fn SegmentRun::timeline_text(self : SegmentRun) -> String {
+  let buf = StringBuilder::new()
+  buf.write_string("segment=")
+  buf.write_string(self.line_name)
+  buf.write_string("|seed=")
+  buf.write_string(self.seed.to_string())
+  buf.write_string("|total_delay_ns=")
+  buf.write_string(self.total_delay.ns().to_string())
+  for hop in self.hops {
+    buf.write_char('\n')
+    buf.write_string("hop=")
+    buf.write_string(hop.index.to_string())
+    buf.write_string("|node=")
+    buf.write_string(hop.node_name)
+    buf.write_string("|arrive_ns=")
+    buf.write_string(hop.arrive.ns().to_string())
+    buf.write_string("|depart_ns=")
+    buf.write_string(hop.depart.ns().to_string())
+    buf.write_string("|port_delay_ns=")
+    buf.write_string(hop.port_delay.ns().to_string())
+    buf.write_string("|before=")
+    buf.write_string(hop.window.before_digest.to_string())
+    buf.write_string("|after=")
+    buf.write_string(hop.window.after_digest.to_string())
+  }
+  buf.to_string()
+}
+
+///|
+pub fn run_segment_toy(seed~ : Int) -> SegmentRun {
+  let line = SegmentLine::new(name="line-3", nodes=[
+    SegmentNode::new(
+      id=@core.EndpointId(1),
+      name="drive-1",
+      port_delay=@core.Duration::from_ns(2L),
+    ).with_window_write(offset=0, length=1, value=b'A'),
+    SegmentNode::new(
+      id=@core.EndpointId(2),
+      name="drive-2",
+      port_delay=@core.Duration::from_ns(3L),
+    ).with_window_write(offset=1, length=1, value=b'B'),
+    SegmentNode::new(
+      id=@core.EndpointId(3),
+      name="drive-3",
+      port_delay=@core.Duration::from_ns(5L),
+    ),
+  ])
+  line.run(payload=b"xyz", start=@core.VTime::from_ns(0L), seed~)
+}
+
+///|
+fn apply_segment_window(node : SegmentNode, payload : Bytes) -> Bytes {
+  guard node.rewrite_value is Some(value) else { return payload }
+  if node.window_length <= 0 {
+    return payload
+  }
+  let offset = node.window_offset
+  if offset < 0 || offset >= payload.length() {
+    return payload
+  }
+  let buf = FixedArray::make(payload.length(), b'\x00')
+  for i in 0..<payload.length() {
+    buf[i] = payload[i]
+  }
+  buf[offset] = value
+  Bytes::from_array(buf)
+}
+
+///|
+fn segment_payload_digest(payload : Bytes) -> Int {
+  let mut digest = 23
+  for i in 0..<payload.length() {
+    digest = digest * 131 + payload[i].to_int()
+  }
+  digest
+}

@@ -76,9 +76,15 @@ pub using @clock {
 ///|
 pub using @sim {
   type BenchmarkSample,
+  type FrameWindow,
   type P2pLink,
+  type SegmentHop,
+  type SegmentLine,
+  type SegmentNode,
+  type SegmentRun,
   type SimRun,
   run_p2p_demo,
+  run_segment_toy,
   same_seed_digest_stable,
 }
 

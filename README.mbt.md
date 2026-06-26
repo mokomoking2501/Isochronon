@@ -10,7 +10,7 @@ Isochronon is a MoonBit workspace and framework for deterministic run-test simul
 | `lockwire/` | Lockwire module | Deterministic run-test substrate |
 | `lockwire/core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `lockwire/clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
-| `lockwire/sim` | Simulation | Deterministic P2P smoke runner |
+| `lockwire/sim` | Simulation | Deterministic P2P and segment toy runners |
 | `lockwire/scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `lockwire/trace` | Trace/replay | Recording/Replay/TraceLog digest and golden text |
 | `lockwire/fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder |
@@ -26,8 +26,9 @@ moon check
 moon test
 moon run lockwire/cmd/main
 powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 42
+moon run lockwire/cmd/main -- m6-segment --seed 42
 ```
 
 ## Current Boundary
 
-M5 establishes a CLI/script native-vs-wasm digest comparison for the P2P simulation smoke scenario above the M1-M4/P0 substrate. It does not implement a browser timeline viewer, seed-pool matrix, segment/fabric media, OS/HAL/web clocks, real I/O, object contracts, or MPST monitors.
+M6 establishes a protocol-neutral segment toy with line-order traversal, in-flight frame windows, accumulated port delay, and a text timeline. It does not implement EtherCAT WKC/ESM/SDO/PDO/FMMU/SM semantics, DC latch verdicts, browser timeline UI, real I/O, object contracts, or MPST monitors.
