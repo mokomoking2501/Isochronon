@@ -9,7 +9,7 @@ Use this skill when changing project code or docs after a task has been scoped.
 
 ## Before Editing
 
-1. Read `AGENTS.md`, `TASKS.md`, and the relevant `docs/*checklist*.md` or research note.
+1. Read `AGENTS.md`, `TASKS.md`, and the relevant checklist or research note under `docs/`.
 2. Identify the package boundary by locating the nearest `moon.pkg`.
 3. Use `moon ide` navigation before adding new public names:
    - `moon ide outline <dir-or-file>`

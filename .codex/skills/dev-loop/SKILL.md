@@ -13,7 +13,8 @@ Use this skill as the orchestrator. It composes `$task-breakdown`, `$research`, 
 - Do not mark an item done before implementation, audit, validation, and backfill are complete.
 - Keep `TASKS.md` split into `Current Unfinished Tasks` and `Archived Tasks`: `Open` / `Blocked` / `Deferred` stay current; `Done` rows move to archive with evidence.
 - Keep research output, implementation changes, audit findings, and task-state updates distinct.
-- Write generated `docs/research/<task-slug>.md` and task placeholder Markdown in Chinese; keep stable ASCII file names, code symbols, commands, and protocol constants unchanged.
+- Write generated research notes to `docs/research/<task-slug>.md` and task placeholder Markdown in Chinese; keep stable ASCII file names, code symbols, commands, and protocol constants unchanged.
+- During research recording, external reference repositories may be cloned under `References/` when existing local material is insufficient. Capture clone URL, commit/tag, local path, access date, inspected source paths, and adopted/rejected behavior before implementation.
 - Treat task breakdown as Phase 0: convert architecture or planning docs into `TASKS.md` before selecting implementation work.
 - Preserve blocked status when hardware, packet capture, or external evidence is missing.
 - Prefer a real isolated audit subagent when available; otherwise run the audit checklist after rebuilding context from the diff and task text.
@@ -41,6 +42,7 @@ Use `$task-breakdown` before implementation selection when the user points at ar
    - Use `$research`.
    - Write `docs/research/<task-slug>.md`.
    - Produce both `现有实现综述` and `抽象与接口提案`.
+   - If a reference repository was cloned under `References/`, record its URL, commit/tag, local path, access date, and inspected files in the research note.
 3. Plan:
    - List files to edit, tests to add, and docs/checklists to update.
    - State non-goals and live-validation limits.

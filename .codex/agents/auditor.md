@@ -24,7 +24,8 @@ Review the task, diff, validation output, and checklist updates with fresh eyes.
 5. Check `TASKS.md` and docs/checklist backfill last.
 6. For task-breakdown diffs, check required backlog columns, source-to-task coverage, dependency order, blocker status for missing physical evidence, and no `Done` rows without existing evidence.
 7. For generated task/research Markdown, check Chinese titles, headings, table headers, and durable prose while preserving file names, symbols, commands, and protocol constants.
-8. Return `PASS` only if no blocking finding remains.
+8. If the implementation relies on a cloned reference repository under `References/`, verify the research note records URL, commit/tag, local path, access date, inspected files, and adopted/rejected behavior.
+9. Return `PASS` only if no blocking finding remains.
 
 ## Output
 

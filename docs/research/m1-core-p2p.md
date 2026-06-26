@@ -9,13 +9,13 @@
 
 | 来源 | 位置 | 具体现有行为 | 采纳/拒绝 | 原因 |
 | --- | --- | --- | --- | --- |
-| `doc/lockwire-plan.md` | §5.1 | `Medium` 的最小义务是把 `TxEvent` 转为 0..n 个 `RxEvent`，并声明保守 `lookahead`。 | 采纳 | M1 的 P2P medium 可直接返回一个或零个 `RxEvent`，不需要协议语义。 |
-| `doc/lockwire-plan.md` | §5.2 | 介质有家族特化，`PointToPointMedium` 是最薄 MVP 候选。 | 采纳 | P2P 最适合先证明 seed、事件队列和 digest。 |
-| `doc/lockwire-plan.md` | §5.3 | `Endpoint` 是节点暴露给介质的形态，具体状态机不进入 Lockwire。 | 部分采纳 | M1 定义 trait，但不做动态 endpoint dispatch；实际节点行为留给 M2/M3 场景层。 |
-| `doc/lockwire-plan.md` | §5.4 | 同刻线性化遵守因果序、物理 FIFO、程序序。 | 采纳 | M1 提供可测试的 `linearization_key`、`tx_event_precedes` 和 `check_rx_invariants`。 |
-| `doc/lockwire-plan.md` | §5.5 | `FrameState` 生命周期包含 `Free -> Acquired -> Filled -> Sending -> Sent -> Receiving -> Received -> Released`。 | 采纳 | M1 先以不可变 `Frame` 转换方法表达合法路径；FramePool 与零拷贝留后续。 |
-| `doc/lockwire-plan.md` | §6.1 | 事件按 `VTime` 分桶，同刻桶内由 seeded PRNG 抽取合法 linear extension，并把 RNG 步数写入 digest。 | 部分采纳 | M1 的 runner 使用 seed 奇偶做确定性 tie-break，保留 `rng_steps` 计数；完整 PRNG/swarm 留后续。 |
-| `doc/lockwire-plan.md` | §10.1 | P2P 语义是字节/帧流、延迟、丢损、损坏；MVP 首选 P2P。 | 部分采纳 | M1 只实现固定延迟的无故障 P2P，drop/corrupt/reorder 留给 M4。 |
+| `docs/lockwire-plan.md` | §5.1 | `Medium` 的最小义务是把 `TxEvent` 转为 0..n 个 `RxEvent`，并声明保守 `lookahead`。 | 采纳 | M1 的 P2P medium 可直接返回一个或零个 `RxEvent`，不需要协议语义。 |
+| `docs/lockwire-plan.md` | §5.2 | 介质有家族特化，`PointToPointMedium` 是最薄 MVP 候选。 | 采纳 | P2P 最适合先证明 seed、事件队列和 digest。 |
+| `docs/lockwire-plan.md` | §5.3 | `Endpoint` 是节点暴露给介质的形态，具体状态机不进入 Lockwire。 | 部分采纳 | M1 定义 trait，但不做动态 endpoint dispatch；实际节点行为留给 M2/M3 场景层。 |
+| `docs/lockwire-plan.md` | §5.4 | 同刻线性化遵守因果序、物理 FIFO、程序序。 | 采纳 | M1 提供可测试的 `linearization_key`、`tx_event_precedes` 和 `check_rx_invariants`。 |
+| `docs/lockwire-plan.md` | §5.5 | `FrameState` 生命周期包含 `Free -> Acquired -> Filled -> Sending -> Sent -> Receiving -> Received -> Released`。 | 采纳 | M1 先以不可变 `Frame` 转换方法表达合法路径；FramePool 与零拷贝留后续。 |
+| `docs/lockwire-plan.md` | §6.1 | 事件按 `VTime` 分桶，同刻桶内由 seeded PRNG 抽取合法 linear extension，并把 RNG 步数写入 digest。 | 部分采纳 | M1 的 runner 使用 seed 奇偶做确定性 tie-break，保留 `rng_steps` 计数；完整 PRNG/swarm 留后续。 |
+| `docs/lockwire-plan.md` | §10.1 | P2P 语义是字节/帧流、延迟、丢损、损坏；MVP 首选 P2P。 | 部分采纳 | M1 只实现固定延迟的无故障 P2P，drop/corrupt/reorder 留给 M4。 |
 | `References/MoonECAT/hal` | `hal.mbt`、`error.mbt` | 参考项目用 `Duration(Int64)`、`pub(open) trait` 和 `pub(all) suberror` 表达 HAL 契约。 | 采纳 | 本仓库沿用 `pub(open) trait`、`suberror`、wrapper enum 的 MoonBit 形态。 |
 
 ## 抽象与接口提案
@@ -43,7 +43,7 @@
 - `TASKS.md`：M1 完成后移动到 `Archived Tasks` 并保留证据。
 
 ## 来源
-- `doc/lockwire-plan.md`，访问日期 2026-06-26：Core 契约、PDES MVP、P2P 介质和 S0/M1 验收。
+- `docs/lockwire-plan.md`，访问日期 2026-06-26：Core 契约、PDES MVP、P2P 介质和 S0/M1 验收。
 - `TASKS.md`，访问日期 2026-06-26：`M1-CORE-P2P` 当前任务与验收标准。
 - `AGENTS.md`，访问日期 2026-06-26：workspace、中文研究文档、MoonBit 验证要求。
 - `References/MoonECAT/hal/hal.mbt` 与 `References/MoonECAT/hal/error.mbt`，访问日期 2026-06-26：MoonBit trait、wrapper 时间类型和 `suberror` 参考形态。

@@ -29,6 +29,7 @@ Do not pass the implementer's intended rationale unless the audit explicitly nee
 7. Validation: Were `moon check`, targeted tests, `moon info`, and `moon fmt` run as appropriate?
 8. Docs/state: Were `TASKS.md` and relevant docs/checklists updated with evidence and blockers?
    - Are `Open` / `Blocked` / `Deferred` rows under `Current Unfinished Tasks`, and are `Done` rows moved to `Archived Tasks` with evidence?
+   - If research cloned or used an external reference repository under `References/`, does the note record URL, commit/tag, access date, local path, concrete inspected source files, and adopted/rejected behavior?
 9. Hook/skill surface: If `.codex/` files changed, were hook JSON, hook scripts, skill frontmatter, `agents/openai.yaml`, and workflow docs validated or explicitly marked not runnable?
 10. Task breakdown: If backlog rows were added or reordered, does each row preserve source coverage, required columns, dependency order, and correct `Open` / `Blocked` / `Deferred` / `Done` status?
 11. Generated Markdown language: Are new task/research Markdown titles, headings, table headers, and durable prose written in Chinese, while preserving stable ASCII file names, code symbols, commands, and protocol constants?
@@ -45,6 +46,7 @@ Return `FAIL` if any of these are true:
 - `moon test` passed but warning cleanup was requested and `moon check` was not inspected.
 - `.codex/hooks.json` or hook scripts changed without at least JSON/script smoke tests.
 - A project skill changed with stale `agents/openai.yaml` or invalid frontmatter.
+- An implementation relies on an external cloned reference repository without research evidence naming the clone URL, commit/tag, local `References/...` path, inspected files, and adopted/rejected behavior.
 - Task-breakdown changes add or reorder backlog rows without required columns, source-to-task coverage, blocker wording for missing physical evidence, or an explicit no-dropped-source-bullets explanation.
 - A generated backlog item is marked `Done` without existing implementation, audit, validation, and checklist evidence.
 - `TASKS.md` leaves a `Done` row in `Current Unfinished Tasks` or leaves an `Open` / `Blocked` / `Deferred` row only in `Archived Tasks`.
@@ -63,6 +65,7 @@ For pure `TASKS.md`, Markdown, workflow, or skill-instruction changes, do not re
 - source bullets mapped, merged, marked duplicate, or rejected with reason
 - missing hardware, packet capture, long-run soak, credentials, or external references kept `Blocked`
 - generated task/research Markdown uses Chinese headings and table headers such as `范围`, `现有实现综述`, `抽象与接口提案`, `实现目标`, and `来源`
+- cloned-reference evidence when applicable: URL, commit/tag, access date, local `References/...` path, concrete inspected source paths, and adoption/rejection reasons
 
 Run MoonBit validation only when `.mbt`, `.mbtx`, `moon.pkg`, `moon.mod`, C stubs, or generated interfaces changed.
 

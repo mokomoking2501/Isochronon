@@ -10,10 +10,11 @@ Use this skill before implementing protocol, RT, CLI, or architecture work that 
 ## Source Order
 
 1. Read `TASKS.md`, `AGENTS.md`, relevant docs, and current code paths first.
-2. Prefer repository references under `references/` when available:
+2. Prefer existing repository references under `References/` when available. Do not create the misspelled `Refernces/` directory.
 3. Use `moon ide outline`, `peek-def`, `find-references`, and `doc` for MoonBit symbols before broad text search.
-4. Search the web or attached MCP sources only when local material is missing, stale, or insufficient.
-5. Record every adopted source with path or URL, date accessed, and the exact behavior or abstraction extracted.
+4. Search the web, attached MCP sources, or external repositories only when local material is missing, stale, or insufficient.
+5. During research recording, external reference repositories may be cloned under `References/<stable-slug>/` or a topic subdirectory when the reference implementation is central to the task. `git clone` requires approval/escalation because it uses network access; do not clone into the implementation package tree.
+6. Record every adopted source with path or URL, date accessed, and the exact behavior or abstraction extracted. For cloned repositories, also record the clone URL, checked-out commit hash or tag, local `References/...` path, and concrete source file paths inspected.
 
 ## Required Output
 
@@ -46,6 +47,7 @@ Use this shape:
 
 ## 来源
 - `path/or/url`，访问日期 YYYY-MM-DD：简短说明
+- 克隆参考仓库时：`References/<stable-slug>`，URL `<clone-url>`，commit/tag `<hash-or-tag>`，访问日期 YYYY-MM-DD：已检查 `path/in/repo`
 ```
 
 ## Extraction Rules
@@ -55,5 +57,6 @@ Use this shape:
 - Classify PROFINET work by stage: DCP, Endpoint Mapper, Connect, PrmEnd, AppReady, RT exchange, alarm path, release.
 - Do not treat offline fixtures, static parsing, or synthetic frames as live validation.
 - When comparing source implementations, capture names, state machines, packet fields, timeout defaults, and error/status handling.
+- Treat cloned reference repositories as research evidence only until their concrete source paths and behavior are inspected and cited in the note.
 - When proposing an interface, name the package owner, public/private boundary, CLI impact, and generated `.mbti` impact.
 - If a reference is rejected, keep the rejection reason. Rejections are useful audit evidence.

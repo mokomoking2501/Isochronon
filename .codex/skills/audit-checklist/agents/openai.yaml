@@ -1,4 +1,4 @@
 interface:
   display_name: "Audit Checklist"
   short_description: "Review diffs against project and task-state invariants."
-  default_prompt: "Use $audit-checklist to review this project diff with fresh eyes, including TASKS.md current/archive placement, and return PASS or FAIL with findings."
+  default_prompt: "Use $audit-checklist to review this project diff with fresh eyes, including TASKS.md current/archive placement, skill/agent freshness, and cloned-reference evidence under References/ when implementation relies on it. Return PASS or FAIL with findings."
