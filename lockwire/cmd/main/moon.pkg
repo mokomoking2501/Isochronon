@@ -1,5 +1,8 @@
 import {
   "afate/lockwire" @lib,
+  "afate/lockwire/wasm",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
 }
 
 options(

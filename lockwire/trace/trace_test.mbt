@@ -105,3 +105,33 @@ test "payload digest placeholder is deterministic" {
   assert_eq(digest_a, @trace.payload_digest_placeholder(b"abc"))
   assert_true(digest_a != @trace.payload_digest_placeholder(b"abd"))
 }
+
+///|
+test "portable trace digest ignores backend label only" {
+  let native = @trace.TraceLog::new()
+  let wasm = @trace.TraceLog::new()
+  native.append(
+    @trace.rx_event_to_trace(
+      sample_rx_event(),
+      seed=42,
+      rng_step=1,
+      clock_domain="sim",
+      node_id="n2",
+      medium_id="p2p",
+      backend=@core.SimNative,
+    ),
+  )
+  wasm.append(
+    @trace.rx_event_to_trace(
+      sample_rx_event(),
+      seed=42,
+      rng_step=1,
+      clock_domain="sim",
+      node_id="n2",
+      medium_id="p2p",
+      backend=@core.SimWasm,
+    ),
+  )
+  assert_true(native.digest(seed=42) != wasm.digest(seed=42))
+  assert_true(native.portable_digest(seed=42) == wasm.portable_digest(seed=42))
+}

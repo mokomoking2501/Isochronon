@@ -10,6 +10,7 @@ import {
   "afate/lockwire/scenario",
   "afate/lockwire/sim",
   "afate/lockwire/trace",
+  "afate/lockwire/wasm",
 }
 
 // Values
@@ -40,6 +41,14 @@ pub fn m0_scope() -> String
 pub fn mvp_stage_label(@core.MvpStage) -> String
 
 pub fn mvp_stages() -> Array[@core.MvpStage]
+
+pub fn p2p_digest_line(seed~ : Int) -> String
+
+pub fn p2p_fingerprint(seed~ : Int, backend~ : @core.BackendProfile) -> @wasm.DiffFingerprint
+
+pub fn p2p_native_wasm_match(seed~ : Int) -> Bool
+
+pub fn p2p_trace_log(seed~ : Int, backend~ : @core.BackendProfile) -> @trace.TraceLog
 
 pub fn package_ids() -> Array[String]
 
@@ -87,6 +96,8 @@ pub using @resource {type Container}
 pub using @clock {type CrossStamp}
 
 pub using @clock {type DcDomain}
+
+pub using @wasm {type DiffFingerprint}
 
 pub using @clock {type DomainCrossStamp}
 

@@ -1,0 +1,33 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/lockwire/wasm"
+
+import {
+  "afate/lockwire/core",
+  "afate/lockwire/trace",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn p2p_digest_line(seed~ : Int) -> String
+
+pub fn p2p_fingerprint(seed~ : Int, backend~ : @core.BackendProfile) -> DiffFingerprint
+
+pub fn p2p_native_wasm_match(seed~ : Int) -> Bool
+
+pub fn p2p_trace_log(seed~ : Int, backend~ : @core.BackendProfile) -> @trace.TraceLog
+
+pub fn package_id() -> String
+
+// Errors
+
+// Types and methods
+pub(all) struct DiffFingerprint {
+  scenario : String
+  seed : Int
+  digest : @core.SimDigest
+} derive(Eq, @debug.Debug)
+
+// Type aliases
+
+// Traits
+

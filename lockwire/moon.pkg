@@ -7,4 +7,5 @@ import {
   "afate/lockwire/scenario",
   "afate/lockwire/sim",
   "afate/lockwire/trace",
+  "afate/lockwire/wasm",
 }

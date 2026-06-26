@@ -16,6 +16,7 @@ Isochronon is a MoonBit workspace and framework for deterministic run-test simul
 | `lockwire/fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder |
 | `lockwire/resource` | Resource modeling | Resource/Container/Store capacity model |
 | `lockwire/observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
+| `lockwire/wasm` | Wasm/diff runner | Portable trace digest for native/wasm comparison |
 | `lockwire/cmd/main` | CLI | Smoke entry point |
 
 ## Quick Start
@@ -24,8 +25,9 @@ Isochronon is a MoonBit workspace and framework for deterministic run-test simul
 moon check
 moon test
 moon run lockwire/cmd/main
+powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 42
 ```
 
 ## Current Boundary
 
-P0 establishes the typed clock/domain layer and deterministic `VirtualClock` above the M1-M4 substrate. It does not implement OS/HAL/web clocks, PHC/PTP, `timerfd`, HLC/Allan servo logic, full `core.VTime` migration, real I/O, wasm visualization, object contracts, or MPST monitors.
+M5 establishes a CLI/script native-vs-wasm digest comparison for the P2P simulation smoke scenario above the M1-M4/P0 substrate. It does not implement a browser timeline viewer, seed-pool matrix, segment/fabric media, OS/HAL/web clocks, real I/O, object contracts, or MPST monitors.

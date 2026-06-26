@@ -14,6 +14,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder |
 | `resource` | Resource modeling | Resource/Container/Store capacity model |
 | `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
+| `wasm` | Wasm/diff runner | Portable trace digest for native/wasm comparison |
 | `cmd/main` | CLI | Smoke entry point |
 
 ## Quick Start
@@ -24,13 +25,14 @@ Run from the workspace root:
 moon check
 moon test
 moon run lockwire/cmd/main
+powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 42
 ```
 
 ```mbt check
 ///|
 test "readme smoke" {
   inspect(project_name, content="Lockwire")
-  assert_eq(package_ids().length(), 8)
+  assert_eq(package_ids().length(), 9)
 }
 ```
 
@@ -59,6 +61,16 @@ test "clock virtual sequence smoke" {
     ghost_domain_status(),
     "instant-ghost-domain-supported; trait-domainid-fallback",
   )
+}
+```
+
+```mbt check
+///|
+test "native wasm digest smoke" {
+  assert_true(p2p_native_wasm_match(seed=42))
+  let line = p2p_digest_line(seed=42)
+  assert_true(line.contains("scenario=p2p|seed=42|trace_digest="))
+  assert_true(line.contains("|rng_steps=1|event_count=2"))
 }
 ```
 
@@ -128,4 +140,4 @@ test "fault resource smoke" {
 
 ## Current Boundary
 
-P0 establishes the typed clock/domain layer and deterministic `VirtualClock` above the M1-M4 substrate. It does not implement OS/HAL/web clocks, PHC/PTP, `timerfd`, HLC/Allan servo logic, full `core.VTime` migration, real I/O, wasm visualization, object contracts, or MPST monitors.
+M5 establishes a CLI/script native-vs-wasm digest comparison for the P2P simulation smoke scenario above the M1-M4/P0 substrate. It does not implement a browser timeline viewer, seed-pool matrix, segment/fabric media, OS/HAL/web clocks, real I/O, object contracts, or MPST monitors.

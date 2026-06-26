@@ -205,6 +205,26 @@ pub fn TraceLog::digest(self : TraceLog, seed~ : Int) -> @core.SimDigest {
 }
 
 ///|
+pub fn TraceLog::portable_digest(
+  self : TraceLog,
+  seed~ : Int,
+) -> @core.SimDigest {
+  let mut digest = @core.SimDigest::empty(seed~)
+  let mut max_rng_step = 0
+  for event in self.events {
+    digest = mix_portable_event(digest, event)
+    if event.rng_step > max_rng_step {
+      max_rng_step = event.rng_step
+    }
+  }
+  {
+    state_digest: digest.state_digest,
+    rng_steps: max_rng_step,
+    event_count: self.events.length(),
+  }
+}
+
+///|
 pub fn TraceLog::to_golden_text(self : TraceLog) -> String {
   let buf = StringBuilder::new()
   for i, event in self.events {
@@ -373,6 +393,27 @@ fn mix_event(digest : @core.SimDigest, event : TraceEvent) -> @core.SimDigest {
     .mix(event.rng_step)
     .mix(event.seed)
     .mix(backend_code(event.backend))
+  let digest = mix_int_option(digest, event.parent_id)
+  let digest = mix_channel_option(digest, event.channel_id)
+  let digest = mix_int_option(digest, event.payload_digest)
+  let digest = mix_string(digest, event.clock_domain)
+  let digest = mix_string(digest, event.node_id)
+  let digest = mix_string(digest, event.medium_id)
+  mix_string(digest, event.label)
+}
+
+///|
+fn mix_portable_event(
+  digest : @core.SimDigest,
+  event : TraceEvent,
+) -> @core.SimDigest {
+  let digest = digest
+    .mix(event.event_id)
+    .mix(event.vtime.ns().to_int())
+    .mix(event.raw_ns.to_int())
+    .mix(event.direction.code())
+    .mix(event.rng_step)
+    .mix(event.seed)
   let digest = mix_int_option(digest, event.parent_id)
   let digest = mix_channel_option(digest, event.channel_id)
   let digest = mix_int_option(digest, event.payload_digest)

@@ -26,6 +26,7 @@ pub fn package_ids() -> Array[String] {
     @fault.package_id(),
     @resource.package_id(),
     @observe.package_id(),
+    @wasm.package_id(),
   ]
 }
 
@@ -134,4 +135,13 @@ pub using @resource {
   type ResourceLease,
   type ResourceSnapshot,
   type Store,
+}
+
+///|
+pub using @wasm {
+  type DiffFingerprint,
+  p2p_digest_line,
+  p2p_fingerprint,
+  p2p_native_wasm_match,
+  p2p_trace_log,
 }

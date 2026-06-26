@@ -78,6 +78,7 @@ pub fn TraceLog::append(Self, TraceEvent) -> Unit
 pub fn TraceLog::digest(Self, seed~ : Int) -> @core.SimDigest
 pub fn TraceLog::len(Self) -> Int
 pub fn TraceLog::new() -> Self
+pub fn TraceLog::portable_digest(Self, seed~ : Int) -> @core.SimDigest
 pub fn TraceLog::to_golden_text(Self) -> String
 
 // Type aliases
