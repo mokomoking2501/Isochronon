@@ -1,0 +1,21 @@
+name = "afate/fieldbus_core"
+
+version = "0.1.0"
+
+import {
+  "afate/concord@0.1.0",
+  "afate/isocontract@0.1.0",
+  "afate/lockwire@0.1.0",
+}
+
+readme = "README.mbt.md"
+
+repository = ""
+
+license = "Apache-2.0"
+
+keywords = [ "fieldbus", "profile", "cia402" ]
+
+description = "Protocol-neutral fieldbus profile layer for Isochronon"
+
+preferred_target = "wasm-gc"

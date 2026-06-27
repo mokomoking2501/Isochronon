@@ -29,6 +29,7 @@ pub fn ObjectKind::label(self : ObjectKind) -> String {
 ///|
 pub(all) enum Schema {
   Bool
+  I8
   I32
   U16
   State
@@ -39,6 +40,7 @@ pub(all) enum Schema {
 pub fn Schema::label(self : Schema) -> String {
   match self {
     Bool => "bool"
+    I8 => "i8"
     I32 => "i32"
     U16 => "u16"
     State => "state"

@@ -1,0 +1,56 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/fieldbus_core"
+
+import {
+  "afate/concord/protocol_ast",
+  "afate/fieldbus_core/profile_cia402",
+  "afate/isocontract",
+}
+
+// Values
+pub let cia402_actual_position_index : UInt
+
+pub fn cia402_coe_bindings() -> Array[@profile_cia402.Cia402CoeBinding]
+
+pub let cia402_controlword_index : UInt
+
+pub fn cia402_enable_fault_reset_protocol() -> @protocol_ast.GlobalProtocol
+
+pub let cia402_fault_index : UInt
+
+pub let cia402_mode_of_operation_index : UInt
+
+pub fn cia402_object_contracts() -> @isocontract.ContractRegistry
+
+pub let cia402_statusword_index : UInt
+
+pub let cia402_target_position_index : UInt
+
+pub fn decode_statusword(UInt) -> @profile_cia402.Cia402State?
+
+pub fn package_id() -> String
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @profile_cia402 {type Cia402CoeBinding}
+
+pub using @profile_cia402 {type Cia402State}
+
+pub using @profile_cia402 {type Cia402Transition}
+
+pub using @profile_cia402 {type ControlwordCommand}
+
+pub using @profile_cia402 {type DriveFault}
+
+pub using @profile_cia402 {type DriveOperationEnabled}
+
+pub using @profile_cia402 {type DriveReadyToSwitchOn}
+
+pub using @profile_cia402 {type DriveSwitchOnDisabled}
+
+pub using @profile_cia402 {type DriveSwitchedOn}
+
+// Traits

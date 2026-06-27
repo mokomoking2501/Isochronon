@@ -21,6 +21,8 @@ Isochronon is a MoonBit workspace and framework for deterministic run-test simul
 | `isocontract/` | Object Contract module | Protocol-neutral object contracts, bindings, lint, and ObjectMonitor |
 | `concord/` | Protocol Contract module | Protocol AST facade |
 | `concord/protocol_ast` | Protocol AST | Linear MPST-style messages, local projection, lint, and ProtocolMonitor |
+| `fieldbus_core/` | Profile module | Protocol-neutral fieldbus profile facade |
+| `fieldbus_core/profile_cia402` | CiA 402 profile | State machine, typestate wrappers, CoE object bindings, object contracts, and enable/fault/reset protocol |
 
 ## Quick Start
 
@@ -34,4 +36,4 @@ moon run lockwire/cmd/main -- m6-segment --seed 42
 
 ## Current Boundary
 
-W-1 establishes local `isocontract` and `concord/protocol_ast` packages. The current framework validates the same offline `TraceLog` through ObjectMonitor and ProtocolMonitor for the `AxisAuthority` example. It still does not publish mooncakes, implement YAML/JSON text ingest, generate hot-path code, or couple the contract layer to MoonECAT internals.
+W0 establishes a local `fieldbus_core/profile_cia402` package on top of W-1 contracts. The current framework validates CiA 402 object contracts and an enable/fault/reset protocol flow over offline `TraceLog` data. It still does not publish mooncakes, implement a MoonECAT adapter package, run native/live I/O, or claim real-device conformance.

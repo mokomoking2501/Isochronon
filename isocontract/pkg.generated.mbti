@@ -111,6 +111,7 @@ pub fn SafetyContract::make(authority? : Authority, min_payload_digest? : Int, m
 
 pub(all) enum Schema {
   Bool
+  I8
   I32
   U16
   State
