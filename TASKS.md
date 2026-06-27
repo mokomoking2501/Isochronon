@@ -12,10 +12,31 @@
 | --- | --- | --- | --- | --- | --- |
 | Blocked | M7-PACKAGING | mooncakes 发布、第三方安装复现、发布文档整理；用户已明确 M7 先搁浅后置，待本地框架包闭环后再发布。 | `docs/lockwire-plan.md` §14.3 `M7 Packaging`；用户要求“先以本地包的形式执行，最后做出一套框架后再发布”。 | `README.mbt.md`、包元数据、发布脚本。 | Blocked：需要发布凭据、最终包名裁决，以及 W-1/W0 本地框架闭环后的发布裁决。 |
 
-### Contract / Protocol Backlog
+### Closed-loop Framework Backlog
+
+来源：根据 `docs/Isochronon-architecture.md` §4/§7、`docs/lockwire-plan.md` §13/§15、`docs/research/w-1-contract-kernel.md` 与 `docs/research/w0-cia402-profile.md` 在 2026-06-27 追加；优先目标是先以本地包完成一套可运行、可回放、可监控的闭环系统，再进入发布和实机认证。
 
 | Status | ID | Scope | Reference / Trigger | Target | Acceptance / Blocker |
 | --- | --- | --- | --- | --- | --- |
+| Open | CL1-CONTRACT-INGEST | 为 Object Contract / Protocol Contract 增加本地文本摄取入口，先支持仓库内 YAML/JSON fixture 到 typed builder 的确定性转换。 | `docs/Isochronon-architecture.md` §4 清单③、§7 W-1；`docs/research/w-1-contract-kernel.md` 风险项“YAML/JSON 文本 ingest 暂不进入 MVP”；`docs/research/closed-loop-system-breakdown.md`。 | `isocontract/`、`concord/protocol_ast/`、`docs/research/` fixture。 | `axis` / `cia402` 对象契约和协议流程可从文本 fixture 装载；装载结果与现有 typed builder registry/protocol 等价；坏 schema、重复 object id、未知 binding、非法 role 有负例测试；`moon check`、targeted `moon test`、`moon info`、`git diff --check` 通过。 |
+| Open | CL2-BINDING-PRIMITIVES | 扩展 binding AST，使 CoE/PDO/SDO/key expression 绑定具备 index/subindex/channel/key 等结构字段，并把能力向量/对象类型 lint 接进契约层。 | `docs/Isochronon-architecture.md` §1.2、§4 清单③；`docs/research/w0-cia402-profile.md` 风险项“ObjectBinding 还没有 index/subindex 字段”。 | `isocontract/contract.mbt`、`fieldbus_core/profile_cia402/`、generated `.mbti`。 | `cia402_coe_bindings()` 不再需要与 trace label binding 分裂表达 index/subindex；Command/Signal/Event 的 direction、authority、freshness、deadline lint 有正负例；现有 W-1/W0 tests 不回退，`.mbti` diff 被审计。 |
+| Open | CL3-OBSERVER-BACKEND | 在 Concord 侧补 ObserverBackend/combined conformance report，把 ObjectMonitor 与 ProtocolMonitor 对同一 trace 的结果组合为一个可归档 verdict。 | `docs/Isochronon-architecture.md` §1.3、§4 清单⑥、§5.5；`docs/research/w-1-contract-kernel.md` ProtocolMonitor 后续边界。 | `concord/`、`concord/protocol_ast/`、`isocontract/`。 | 同一 `TraceLog` 输出 object/protocol 两类 verdict、matched steps、checked events、首个失败事件和原因；负例覆盖 orphan receive、mixed role、过期 command、fault 后继续 command；不把 observe 层变成协议判官。 |
+| Open | CL4-MOONECAT-CIA402-ADAPTER | 新增本地 MoonECAT CiA 402 adapter 包，把本地 `MoonECAT/` DS402 资产映射成 `fieldbus_core/profile_cia402` 对象绑定和 trace 事件，不改 MoonECAT 源码。 | `docs/research/w0-cia402-profile.md` 采纳的 `MoonECAT/runtime/run.mbt` 与 `runtime_wbtest.mbt` 证据；用户要求协议资产先以本地包形式执行。 | 新本地 adapter 包、`fieldbus_core/profile_cia402/`、`moon.work` staged 版本。 | adapter 可从本地 DS402 controlword/statusword/mode/target/actual/fault 资产生成 canonical binding/trace fixture；fixture 同时通过 ObjectMonitor、ProtocolMonitor/ObserverBackend；父仓库提交不纳入 `MoonECAT/` 子仓库内容。 |
+| Open | CL5-CIA402-SCENARIO-LOOP | 用 Lockwire scenario/replay/fault 跑一条 CiA 402 controller-gateway-drive 闭环：enable → set target → actual feedback → fault → reset。 | `docs/lockwire-plan.md` §13.2/§13.4/§13.6、`docs/Isochronon-architecture.md` §4 横切验收、W0 profile。 | `lockwire/scenario` 使用面、`fieldbus_core/profile_cia402/`、Concord observer。 | 同一 seed 下 native/wasm-gc digest 一致；Recording→Replay digest 一致；正常路径和 stale command / out-of-order status / injected fault 负例均可复现；combined conformance report 可归档；不声明真实设备行为。 |
+| Open | CL6-PCAPNG-CONFORMANCE-ARTIFACT | 为闭环 trace 增加可交换 artifact 层，先稳定 pcapng/sidecar 或等价导出入口，使后续 real/replay/oracle 能消费同一证据。 | `docs/Isochronon-architecture.md` §5.7；`docs/lockwire-plan.md` §8、§13.4；闭环系统需要可归档 trace。 | `lockwire/trace/`、Concord observer report、docs。 | 闭环场景可导出 trace artifact 和 conformance summary；导入后 replay digest 不变；文档明确自有 trace、pcapng、sidecar 的边界；若首轮不实现完整 pcapng，需保留兼容路线和 TODO blocker。 |
+
+### Protocol Expansion Backlog
+
+来源：根据 `docs/Isochronon-architecture.md` §7 路线图追加；这些任务在闭环主线之后推进，避免在 ObserverBackend、binding primitives、scenario loop 未闭合前扩散协议面。
+
+| Status | ID | Scope | Reference / Trigger | Target | Acceptance / Blocker |
+| --- | --- | --- | --- | --- | --- |
+| Open | W1A-CANOPEN-CIA402-LOCAL | 先做纯 MoonBit CANopen/CiA 402 本地接入骨架，复用 W0 profile/object contract，不依赖 SocketCAN/vcan。 | `docs/Isochronon-architecture.md` §7 W1；`docs/research/closed-loop-system-breakdown.md`。 | 新本地 `mooncanopen` 或 `fieldbus_core/canopen` 包、`fieldbus_core/profile_cia402/`。 | CiA 402 对象契约在 CoE 与 CANopen-style binding 间复用，contract 不分叉；提供 NMT/SDO/PDO 最小 trace fixture 和 monitor 测试；不声称外部 CAN oracle。 |
+| Open | K1-FABRIC-PARTITION-MIN | 实现最小 Fabric partition/heal 场景编排，用 seed 可复放的延迟、丢失、乱序、分组隔离验证 `partitionable=true` 故障词汇。 | `docs/Isochronon-architecture.md` §2.3、§7 K1；`docs/lockwire-plan.md` §9、§10.3、§15 L4。 | `lockwire/sim`、`lockwire/fault`、`lockwire/scenario`。 | 同 seed partition/heal 脚本可复放；trace 记录分区、愈合、drop/late delivery；不含背景流量发生器或 PROFINET netload；native/wasm-gc digest 对齐。 |
+| Deferred | W4-ZENOH-MIRROR-PROTOCOL | 在闭环 trace 和最小 Fabric 之上实现纯 MoonBit zenoh object mirror + protocol session MVP。 | `docs/Isochronon-architecture.md` §7 K1 + W4′；依赖 `CL5-CIA402-SCENARIO-LOOP` 与 `K1-FABRIC-PARTITION-MIN`。 | 后续 `moonzenoh` 本地包、Object mirror、Concord protocol session。 | Deferred：先完成本地 CiA 402 闭环、ObserverBackend 和 Fabric partition；验收需证明 mirror 不扰动本地周期，扰动计入 κ，并记录随机包络口径。 |
+| Deferred | W2-MODBUS-REGISTER-PROFILE | 增加 Modbus TCP/RTU register-backed Query/Command 与 event-less lifecycle 退化模型。 | `docs/Isochronon-architecture.md` §7 W2；依赖 binding primitives 与最小 Fabric/P2P framing。 | 后续 `moonmodbus` 或 `fieldbus_core/modbus` 包。 | Deferred：闭环主线完成后再做；RTU t3.5 定界、TCP fabric binding、register contract lint 和 replay fixture 需分批落地。 |
+| Blocked | W1B-CANOPEN-ORACLE-VCAN | 用 SocketCAN/vcan、CANopenNode 或等价外部实现对 W1A 做 oracle/diff。 | `docs/Isochronon-architecture.md` §7 W1、§4 清单⑤。 | `mooncanopen`、外部 CAN oracle 记录、docs/research。 | Blocked：需要 Linux SocketCAN/vcan 或等价 CAN 环境、CANopenNode/python-canopen 参考实现和可归档 trace；本地纯 MoonBit W1A 不被该 blocker 阻塞。 |
+| Blocked | W5-PROFINET-RT-FABRIC | 后置 PROFINET RT：完整 SwitchedFabricMedium、背景流量/netload、p-net/ART 差分和 PI 认证路线。 | `docs/Isochronon-architecture.md` §7 W5；用户已要求 M7/发布后置，PROFINET 工程量重。 | `profinet_master/` 本地资产、后续 `moonpnio`/fabric 包、oracle/认证记录。 | Blocked：需要完整 Fabric、外部 p-net/ART 或认证工具、PROFINET 设备/pcap/netload 证据；当前仅保留为后置路线，不进入本地闭环关键路径。 |
 
 ## Archived Tasks
 
