@@ -1,0 +1,3 @@
+import {
+  "afate/concord/protocol_ast",
+}

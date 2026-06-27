@@ -1,0 +1,4 @@
+import {
+  "afate/lockwire/core",
+  "afate/lockwire/trace",
+}

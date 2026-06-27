@@ -1,6 +1,6 @@
 # Isochronon
 
-Isochronon is a MoonBit workspace and framework for deterministic run-test simulation, replay, fault injection, and conformance work. The first implemented workspace member is `lockwire`.
+Isochronon is a MoonBit workspace and framework for deterministic run-test simulation, replay, fault injection, object contracts, protocol contracts, and conformance work. The first implemented runtime substrate is `lockwire`; W-1 adds local contract packages before publication.
 
 ## Package Structure
 
@@ -18,6 +18,9 @@ Isochronon is a MoonBit workspace and framework for deterministic run-test simul
 | `lockwire/observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
 | `lockwire/wasm` | Wasm/diff runner | Portable trace digest for native/wasm comparison |
 | `lockwire/cmd/main` | CLI | Smoke entry point |
+| `isocontract/` | Object Contract module | Protocol-neutral object contracts, bindings, lint, and ObjectMonitor |
+| `concord/` | Protocol Contract module | Protocol AST facade |
+| `concord/protocol_ast` | Protocol AST | Linear MPST-style messages, local projection, lint, and ProtocolMonitor |
 
 ## Quick Start
 
@@ -31,4 +34,4 @@ moon run lockwire/cmd/main -- m6-segment --seed 42
 
 ## Current Boundary
 
-M6 establishes a protocol-neutral segment toy with line-order traversal, in-flight frame windows, accumulated port delay, and a text timeline. It does not implement EtherCAT WKC/ESM/SDO/PDO/FMMU/SM semantics, DC latch verdicts, browser timeline UI, real I/O, object contracts, or MPST monitors.
+W-1 establishes local `isocontract` and `concord/protocol_ast` packages. The current framework validates the same offline `TraceLog` through ObjectMonitor and ProtocolMonitor for the `AxisAuthority` example. It still does not publish mooncakes, implement YAML/JSON text ingest, generate hot-path code, or couple the contract layer to MoonECAT internals.

@@ -1,0 +1,132 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/isocontract"
+
+import {
+  "afate/lockwire/trace",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn axis_authority_contracts() -> ContractRegistry
+
+pub fn package_id() -> String
+
+// Errors
+
+// Types and methods
+pub(all) enum Authority {
+  Any
+  ReadOnly
+  Role(String)
+} derive(Eq, @debug.Debug)
+pub fn Authority::allows(Self, String) -> Bool
+pub fn Authority::label(Self) -> String
+
+pub(all) enum BindingKind {
+  TraceLabel
+  EtherCatPdo
+  CoeSdo
+  CanopenPdo
+  ZenohKey
+} derive(Eq, @debug.Debug)
+pub fn BindingKind::label(Self) -> String
+
+pub(all) struct ContractLintIssue {
+  object_id : String?
+  binding_id : String?
+  message : String
+} derive(Eq, @debug.Debug)
+
+pub(all) struct ContractLintReport {
+  issues : Array[ContractLintIssue]
+} derive(Eq, @debug.Debug)
+pub fn ContractLintReport::passes(Self) -> Bool
+
+pub(all) struct ContractRegistry {
+  objects : Array[ObjectContract]
+} derive(@debug.Debug)
+pub fn ContractRegistry::contains_object(Self, String) -> Bool
+pub fn ContractRegistry::lint(Self) -> ContractLintReport
+pub fn ContractRegistry::new() -> Self
+pub fn ContractRegistry::register(Self, ObjectContract) -> Unit
+pub fn ContractRegistry::with_object(Self, ObjectContract) -> Self
+
+pub(all) struct ObjectBinding {
+  object_id : String
+  binding_id : String
+  medium_id : String
+  label : String
+  direction : @trace.TraceDirection?
+  kind : BindingKind
+  authority : Authority
+} derive(Eq, @debug.Debug)
+pub fn ObjectBinding::make(object_id~ : String, binding_id~ : String, medium_id? : String, label~ : String, direction? : @trace.TraceDirection, kind? : BindingKind, authority? : Authority) -> Self
+pub fn ObjectBinding::matches(Self, @trace.TraceEvent) -> Bool
+
+pub(all) struct ObjectContract {
+  id : String
+  kind : ObjectKind
+  schema : Schema
+  timing : TimingContract
+  safety : SafetyContract
+  bindings : Array[ObjectBinding]
+} derive(Eq, @debug.Debug)
+pub fn ObjectContract::make(id~ : String, kind~ : ObjectKind, schema~ : Schema, timing~ : TimingContract, safety~ : SafetyContract) -> Self
+pub fn ObjectContract::with_binding(Self, ObjectBinding) -> Self
+
+pub(all) enum ObjectKind {
+  Signal
+  Command
+  Query
+  Event
+  Lifecycle
+} derive(Eq, @debug.Debug)
+pub fn ObjectKind::label(Self) -> String
+
+pub(all) struct ObjectMonitor {
+  registry : ContractRegistry
+} derive(@debug.Debug)
+pub fn ObjectMonitor::check_trace(Self, @trace.TraceLog) -> ObjectMonitorReport
+pub fn ObjectMonitor::new(registry~ : ContractRegistry) -> Self
+
+pub(all) struct ObjectMonitorReport {
+  checked_events : Int
+  violations : Array[ObjectViolation]
+} derive(Eq, @debug.Debug)
+pub fn ObjectMonitorReport::passes(Self) -> Bool
+
+pub(all) struct ObjectViolation {
+  object_id : String
+  event_id : Int?
+  reason : String
+} derive(Eq, @debug.Debug)
+
+pub(all) struct SafetyContract {
+  authority : Authority
+  min_payload_digest : Int?
+  max_payload_digest : Int?
+  timeout_action : String
+} derive(Eq, @debug.Debug)
+pub fn SafetyContract::make(authority? : Authority, min_payload_digest? : Int, max_payload_digest? : Int, timeout_action? : String) -> Self
+
+pub(all) enum Schema {
+  Bool
+  I32
+  U16
+  State
+  Text
+} derive(Eq, @debug.Debug)
+pub fn Schema::label(Self) -> String
+
+pub(all) struct TimingContract {
+  period_ns : Int64?
+  max_age_ns : Int64?
+  deadline_ns : Int64?
+  valid_for_ns : Int64?
+} derive(Eq, @debug.Debug)
+pub fn TimingContract::empty() -> Self
+pub fn TimingContract::make(period_ns? : Int64, max_age_ns? : Int64, deadline_ns? : Int64, valid_for_ns? : Int64) -> Self
+
+// Type aliases
+
+// Traits

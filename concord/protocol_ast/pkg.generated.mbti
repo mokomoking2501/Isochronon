@@ -1,0 +1,100 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/concord/protocol_ast"
+
+import {
+  "afate/isocontract",
+  "afate/lockwire/core",
+  "afate/lockwire/trace",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn axis_authority_protocol() -> GlobalProtocol
+
+pub fn package_id() -> String
+
+pub fn role(name~ : String) -> Role
+
+// Errors
+
+// Types and methods
+pub(all) struct GlobalProtocol {
+  protocol_id : String
+  messages : Array[ProtocolMessage]
+  terminal_labels : Array[String]
+} derive(@debug.Debug)
+pub fn GlobalProtocol::lint(Self, @isocontract.ContractRegistry) -> ProtocolLintReport
+pub fn GlobalProtocol::new(protocol_id~ : String) -> Self
+pub fn GlobalProtocol::project(Self, Role) -> LocalProtocol
+pub fn GlobalProtocol::send(Self, from~ : Role, to~ : Role, label~ : String, object_id~ : String) -> Self
+pub fn GlobalProtocol::with_terminal_label(Self, label~ : String) -> Self
+
+pub(all) enum LocalDirection {
+  Send
+  Receive
+} derive(Eq, @debug.Debug)
+pub fn LocalDirection::label(Self) -> String
+
+pub(all) struct LocalProtocol {
+  protocol_id : String
+  role : Role
+  steps : Array[LocalStep]
+  terminal_labels : Array[String]
+} derive(@debug.Debug)
+
+pub(all) struct LocalStep {
+  index : Int
+  direction : LocalDirection
+  label : String
+  peer : Role
+  object_id : String
+} derive(Eq, @debug.Debug)
+
+pub(all) struct ProtocolLintIssue {
+  protocol_id : String
+  step_index : Int?
+  message : String
+} derive(Eq, @debug.Debug)
+
+pub(all) struct ProtocolLintReport {
+  issues : Array[ProtocolLintIssue]
+} derive(Eq, @debug.Debug)
+pub fn ProtocolLintReport::passes(Self) -> Bool
+
+pub(all) struct ProtocolMessage {
+  from : Role
+  to : Role
+  label : String
+  object_id : String
+} derive(Eq, @debug.Debug)
+pub fn ProtocolMessage::make(from~ : Role, to~ : Role, label~ : String, object_id~ : String) -> Self
+
+pub(all) struct ProtocolMonitor {
+  protocol : LocalProtocol
+} derive(@debug.Debug)
+pub fn ProtocolMonitor::check_trace(Self, @trace.TraceLog) -> ProtocolMonitorReport
+pub fn ProtocolMonitor::new(local_protocol~ : LocalProtocol) -> Self
+
+pub(all) struct ProtocolMonitorReport {
+  matched_steps : Int
+  violations : Array[ProtocolViolation]
+  last_event_time : @core.VTime?
+} derive(Eq, @debug.Debug)
+pub fn ProtocolMonitorReport::passes(Self) -> Bool
+
+pub(all) struct ProtocolViolation {
+  protocol_id : String
+  event_id : Int?
+  expected_label : String?
+  observed_label : String
+  reason : String
+} derive(Eq, @debug.Debug)
+
+pub(all) enum Role {
+  Role(String)
+} derive(Eq, @debug.Debug)
+pub fn Role::label(Self) -> String
+
+// Type aliases
+
+// Traits

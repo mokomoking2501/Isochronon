@@ -1,3 +1,5 @@
 members = [
   "./lockwire",
+  "./isocontract",
+  "./concord",
 ]

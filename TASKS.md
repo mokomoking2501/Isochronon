@@ -10,18 +10,23 @@
 
 | Status | ID | Scope | Reference / Trigger | Target | Acceptance / Blocker |
 | --- | --- | --- | --- | --- | --- |
-| Blocked | M7-PACKAGING | mooncakes 发布、第三方安装复现、发布文档整理。 | `docs/lockwire-plan.md` §14.3 `M7 Packaging`。 | `README.mbt.md`、包元数据、发布脚本。 | Blocked：需要发布凭据和最终包名裁决。 |
+| Blocked | M7-PACKAGING | mooncakes 发布、第三方安装复现、发布文档整理；用户已明确 M7 先搁浅后置，待本地框架包闭环后再发布。 | `docs/lockwire-plan.md` §14.3 `M7 Packaging`；用户要求“先以本地包的形式执行，最后做出一套框架后再发布”。 | `README.mbt.md`、包元数据、发布脚本。 | Blocked：需要发布凭据、最终包名裁决，以及 W-1/W0 本地框架闭环后的发布裁决。 |
 
 ### Contract / Protocol Backlog
 
 | Status | ID | Scope | Reference / Trigger | Target | Acceptance / Blocker |
 | --- | --- | --- | --- | --- | --- |
-| Deferred | W-1-CONTRACT-KERNEL | `isocontract` 与 `concord/protocol_ast` 的最小闭环：Object Contract、binding AST、contract lint、Protocol AST、local projection、monitor。 | `docs/Isochronon-architecture.md` §7 `W−1 Contract Kernel`。 | 后续 `isocontract`、`concord` 包。 | 依赖 Lockwire skeleton 与 trace/monitor 基础；同一 trace 同时过 ObjectMonitor 与 ProtocolMonitor。 |
-| Deferred | W0-CIA402-PROFILE | 将 CiA 402 状态机抽为 profile + object contract 层。 | `docs/Isochronon-architecture.md` §7 `W0`。 | 后续 profile 包与协议适配包。 | 依赖 Contract Kernel；需要 moonecat 或等价协议资产接入。 |
+| Open | W0-CIA402-PROFILE | 将 CiA 402 状态机抽为 profile + object contract 层，先以本地包形式接入协议资产，不做发布。 | `docs/Isochronon-architecture.md` §7 `W0`；用户要求“协议资产拿出来了，M7先搁浅后置，W-1和W-0依次执行”。 | 后续 profile 包与协议适配包；本地 `MoonECAT/` 资产。 | Contract Kernel 已完成；登记 controlword/statusword/mode/target/actual/fault 对象契约，绑定 lint 通过，Protocol AST 的 enable/fault/reset 流程可投影。 |
 
 ## Archived Tasks
 
 归档任务只包含 `Done`。归档行保留完成证据、audit 结论和验证命令；不得作为 dev-loop 的下一项候选。
+
+### Contract / Protocol Archive
+
+| Status | ID | Scope | Reference / Trigger | Target | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| Done | W-1-CONTRACT-KERNEL | `isocontract` 与 `concord/protocol_ast` 的最小闭环：Object Contract、binding AST、contract lint、Protocol AST、local projection、monitor。 | `docs/Isochronon-architecture.md` §7 `W−1 Contract Kernel`；`docs/research/w-1-contract-kernel.md`；用户要求“W-1和W-0依次执行，先以本地包的形式执行”。 | `isocontract/`、`concord/`、`concord/protocol_ast/`、`moon.work`、`README.mbt.md`。 | Done 2026-06-27：audit PASS；新增 `afate/isocontract` 与 `afate/concord` 本地 workspace member，`AxisAuthority` 示例对象覆盖 `axis.actual_position / axis.target_position / axis.statusword / axis.lifecycle`，同一 `TraceLog` 同时通过 ObjectMonitor 与 ProtocolMonitor；负例覆盖越权 command、过期 command、乱序 Ack、fault 后继续 command；`moon check`、`moon test isocontract`、`moon test concord`、`moon test concord\protocol_ast`、`moon test isocontract --target wasm-gc`、`moon test concord --target wasm-gc`、`moon test concord\protocol_ast --target wasm-gc`、`moon check isocontract --target all`、`moon check concord --target all`、`moon check concord\protocol_ast --target all`、`moon fmt isocontract concord`、`moon fmt --check isocontract concord`、`moon info isocontract concord`、`moon info concord\protocol_ast`、`git diff --check` 均通过；`moon test` 全量在 wasm-gc 阶段 60 项通过，但 native 阶段被用户新增协议资产的 C 头文件/toolchain 缺失阻塞（`stddef.h`、`stdint.h`、`windows.h`、`errno.h`），显式 `--target all` 测试对 W-1 新包的 wasm/wasm-gc/js 阶段通过、native 同样受本机 C toolchain 阻塞；本轮未实现 YAML/JSON 文本 ingest、Choice/Rec/Timeout/Fault 完整 AST、真实 payload 解码、MoonECAT 内部改造或发布。 |
 
 ### Workflow / Skill Archive
 
