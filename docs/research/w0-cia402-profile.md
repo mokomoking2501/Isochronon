@@ -28,7 +28,7 @@
 - 本轮不改 MoonECAT 源码，也不让 MoonECAT import `fieldbus_core`；真正协议适配包留给后续任务。
 - CiA 402 完整状态机还有 Quick Stop、Fault Reaction Active 等细节；W0 MVP 覆盖 enable/fault/reset 主路径，并保留封闭状态枚举。
 - `ObjectBinding` 还没有 index/subindex 字段，因此 profile 同时提供 `Cia402ObjectBinding` 数据表和 trace label binding；后续可扩展 binding AST。
-- native/full workspace 测试仍会被用户导入协议资产的 C toolchain 或 target-gated live 面阻塞，W0 验证限定到本地纯 MoonBit profile 包。
+- Windows native/full workspace 测试需要先加载 VS/MSVC 环境；普通 shell 下会因 `INCLUDE/LIB` 缺失报 `stddef.h` 找不到，使用 `vcvars64.bat` 后已验证全量 `moon test` 可通过。
 
 ## 实现目标
 - `fieldbus_core/`：新增本地 MoonBit module 与 facade。
@@ -37,9 +37,15 @@
 - `README.mbt.md`：登记 W0 本地 package。
 - `TASKS.md`：W0 完成后归档，保留 M7 后置。
 
+## 验证补记
+- 2026-06-27 在普通 PowerShell 下直接跑 native/all 测试时，native C 编译阶段报 `C:\Users\afate\.moon\include\moonbit.h(27): fatal error C1083: 无法打开包括文件: “stddef.h”: No such file or directory`。
+- 2026-06-27 使用 `cmd.exe /d /c '"C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat" && moon test'` 复测，`vcvars64.bat` 输出 `Environment initialized for: 'x64'`，随后全量 `moon test` 通过：`67 passed, 0 failed [wasm-gc]`，`2238 passed, 0 failed [native]`。
+- 结论：该问题不是 W0 profile 或协议资产源码缺陷，而是 Windows native target 缺少临时 MSVC include/lib 环境；后续 native 验证应显式包裹 `vcvars64.bat` 或等价 VS Developer Command Prompt。
+
 ## 来源
 - `docs/Isochronon-architecture.md`，访问日期 2026-06-27：W0 scope、typestate 约束、对象契约与 Protocol AST 验收。
 - `isocontract/contract.mbt`，访问日期 2026-06-27：Object Contract、binding、lint 与 ObjectMonitor API。
 - `concord/protocol_ast/protocol_ast.mbt`，访问日期 2026-06-27：Protocol AST、local projection 与 ProtocolMonitor API。
 - `MoonECAT/runtime/run.mbt`，访问日期 2026-06-27：DS402 startup outputs 使用 `0x6040` controlword 与 `0x6060` mode。
 - `MoonECAT/runtime/runtime_wbtest.mbt`，访问日期 2026-06-27：DS402 PDO/SDO 测试覆盖 `0x6040`、`0x6041`、`0x6060`、`0x607A`、`0x6064`。
+- `C:\Program Files\Microsoft Visual Studio\18\Enterprise\VC\Auxiliary\Build\vcvars64.bat`，访问日期 2026-06-27：初始化 x64 MSVC native 编译环境后全量 `moon test` 通过。
