@@ -5,14 +5,13 @@ import {
   "afate/concord/protocol_ast",
   "afate/isocontract",
   "afate/lockwire/core",
-  "afate/lockwire/trace",
   "moonbitlang/core/debug",
 }
 
 // Values
 pub let cia402_actual_position_index : UInt
 
-pub fn cia402_coe_bindings() -> Array[Cia402CoeBinding]
+pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding]
 
 pub let cia402_controlword_index : UInt
 
@@ -39,15 +38,6 @@ pub fn transition(Cia402State, ControlwordCommand) -> Cia402Transition
 // Errors
 
 // Types and methods
-pub(all) struct Cia402CoeBinding {
-  object_id : String
-  index : UInt
-  subindex : Byte
-  label : String
-  binding_kind : @isocontract.BindingKind
-  direction : @trace.TraceDirection
-} derive(Eq, @debug.Debug)
-
 pub(all) enum Cia402State {
   NotReadyToSwitchOn
   SwitchOnDisabled

@@ -8,7 +8,6 @@ pub fn package_id() -> String {
 
 ///|
 pub using @profile_cia402 {
-  type Cia402CoeBinding,
   type Cia402State,
   type Cia402Transition,
   type ControlwordCommand,
@@ -27,4 +26,23 @@ pub using @profile_cia402 {
   cia402_statusword_index,
   cia402_target_position_index,
   decode_statusword,
+}
+
+///|
+pub using @moonecat_cia402_adapter {
+  type MoonEcatCia402Asset,
+  moonecat_cia402_assets,
+  moonecat_cia402_bindings,
+  moonecat_cia402_contracts,
+  moonecat_cia402_observer_backend,
+  moonecat_cia402_observer_report,
+  moonecat_cia402_protocol,
+  moonecat_cia402_trace_fixture,
+}
+
+///|
+pub using @cia402_scenario_loop {
+  type Cia402ScenarioReport,
+  type Cia402ScenarioVariant,
+  run_cia402_scenario,
 }

@@ -259,66 +259,80 @@ pub fn DriveFault::fault_reset(self : DriveFault) -> DriveSwitchOnDisabled {
 }
 
 ///|
-pub(all) struct Cia402CoeBinding {
-  object_id : String
-  index : UInt
-  subindex : Byte
-  label : String
-  binding_kind : @isocontract.BindingKind
-  direction : @trace.TraceDirection
-} derive(Eq, Debug)
-
-///|
-pub fn cia402_coe_bindings() -> Array[Cia402CoeBinding] {
+pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding] {
   [
-    {
-      object_id: "axis.controlword",
-      index: cia402_controlword_index,
-      subindex: b'\x00',
-      label: "cia402.controlword",
-      binding_kind: @isocontract.CoeSdo,
-      direction: @trace.Tx,
-    },
-    {
-      object_id: "axis.statusword",
-      index: cia402_statusword_index,
-      subindex: b'\x00',
-      label: "cia402.statusword",
-      binding_kind: @isocontract.CoeSdo,
-      direction: @trace.Rx,
-    },
-    {
-      object_id: "axis.mode",
-      index: cia402_mode_of_operation_index,
-      subindex: b'\x00',
-      label: "cia402.mode",
-      binding_kind: @isocontract.CoeSdo,
-      direction: @trace.Tx,
-    },
-    {
-      object_id: "axis.target_position",
-      index: cia402_target_position_index,
-      subindex: b'\x00',
-      label: "cia402.target_position",
-      binding_kind: @isocontract.EtherCatPdo,
-      direction: @trace.Tx,
-    },
-    {
-      object_id: "axis.actual_position",
-      index: cia402_actual_position_index,
-      subindex: b'\x00',
-      label: "cia402.actual_position",
-      binding_kind: @isocontract.EtherCatPdo,
-      direction: @trace.Rx,
-    },
-    {
-      object_id: "axis.fault",
-      index: cia402_fault_index,
-      subindex: b'\x00',
-      label: "cia402.fault",
-      binding_kind: @isocontract.CoeSdo,
-      direction: @trace.Rx,
-    },
+    @isocontract.ObjectBinding::make(
+      object_id="axis.controlword",
+      binding_id="coe." + cia402_controlword_index.to_string() + ".write",
+      medium_id="trace",
+      label="cia402.controlword.write",
+      direction=@trace.Tx,
+      kind=@isocontract.CoeSdo,
+      index=cia402_controlword_index,
+      subindex=b'\x00',
+      channel="sdo",
+      authority=@isocontract.Role("controller"),
+    ),
+    @isocontract.ObjectBinding::make(
+      object_id="axis.statusword",
+      binding_id="coe." + cia402_statusword_index.to_string() + ".read",
+      medium_id="trace",
+      label="cia402.statusword.read",
+      direction=@trace.Rx,
+      kind=@isocontract.CoeSdo,
+      index=cia402_statusword_index,
+      subindex=b'\x00',
+      channel="sdo",
+      authority=@isocontract.Role("controller"),
+    ),
+    @isocontract.ObjectBinding::make(
+      object_id="axis.mode",
+      binding_id="coe." + cia402_mode_of_operation_index.to_string() + ".write",
+      medium_id="trace",
+      label="cia402.mode.write",
+      direction=@trace.Tx,
+      kind=@isocontract.CoeSdo,
+      index=cia402_mode_of_operation_index,
+      subindex=b'\x00',
+      channel="sdo",
+      authority=@isocontract.Role("controller"),
+    ),
+    @isocontract.ObjectBinding::make(
+      object_id="axis.target_position",
+      binding_id="coe." + cia402_target_position_index.to_string() + ".write",
+      medium_id="trace",
+      label="cia402.target_position.write",
+      direction=@trace.Tx,
+      kind=@isocontract.EtherCatPdo,
+      index=cia402_target_position_index,
+      subindex=b'\x00',
+      channel="rxpdo",
+      authority=@isocontract.Role("controller"),
+    ),
+    @isocontract.ObjectBinding::make(
+      object_id="axis.actual_position",
+      binding_id="coe." + cia402_actual_position_index.to_string() + ".read",
+      medium_id="trace",
+      label="cia402.actual_position.read",
+      direction=@trace.Rx,
+      kind=@isocontract.EtherCatPdo,
+      index=cia402_actual_position_index,
+      subindex=b'\x00',
+      channel="txpdo",
+      authority=@isocontract.Role("controller"),
+    ),
+    @isocontract.ObjectBinding::make(
+      object_id="axis.fault",
+      binding_id="coe." + cia402_fault_index.to_string() + ".detected",
+      medium_id="trace",
+      label="cia402.fault.detected",
+      direction=@trace.Rx,
+      kind=@isocontract.CoeSdo,
+      index=cia402_fault_index,
+      subindex=b'\x00',
+      channel="sdo",
+      authority=@isocontract.Role("controller"),
+    ),
   ]
 }
 
@@ -332,7 +346,9 @@ pub fn cia402_object_contracts() -> @isocontract.ContractRegistry {
 }
 
 ///|
-fn contract_for_binding(binding : Cia402CoeBinding) -> @isocontract.ObjectContract {
+fn contract_for_binding(
+  binding : @isocontract.ObjectBinding,
+) -> @isocontract.ObjectContract {
   match binding.object_id {
     "axis.controlword" =>
       command_contract(
@@ -366,7 +382,7 @@ fn contract_for_binding(binding : Cia402CoeBinding) -> @isocontract.ObjectContra
         schema=@isocontract.Bool,
         timing=@isocontract.TimingContract::make(max_age_ns=5_000_000L),
         safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
-      ).with_binding(binding.to_object_binding(label_suffix="detected"))
+      ).with_binding(binding)
     _ =>
       @isocontract.ObjectContract::make(
         id=binding.object_id,
@@ -374,13 +390,13 @@ fn contract_for_binding(binding : Cia402CoeBinding) -> @isocontract.ObjectContra
         schema=@isocontract.Text,
         timing=@isocontract.TimingContract::empty(),
         safety=@isocontract.SafetyContract::make(),
-      ).with_binding(binding.to_object_binding(label_suffix="query"))
+      ).with_binding(binding)
   }
 }
 
 ///|
 fn command_contract(
-  binding : Cia402CoeBinding,
+  binding : @isocontract.ObjectBinding,
   schema~ : @isocontract.Schema,
   max_age_ns~ : Int64,
   valid_for_ns~ : Int64,
@@ -394,12 +410,12 @@ fn command_contract(
       authority=@isocontract.Role("controller"),
       timeout_action="hold_last",
     ),
-  ).with_binding(binding.to_object_binding(label_suffix="write"))
+  ).with_binding(binding)
 }
 
 ///|
 fn signal_contract(
-  binding : Cia402CoeBinding,
+  binding : @isocontract.ObjectBinding,
   schema~ : @isocontract.Schema,
   max_age_ns~ : Int64,
 ) -> @isocontract.ObjectContract {
@@ -412,23 +428,7 @@ fn signal_contract(
       max_age_ns~,
     ),
     safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
-  ).with_binding(binding.to_object_binding(label_suffix="read"))
-}
-
-///|
-fn Cia402CoeBinding::to_object_binding(
-  self : Cia402CoeBinding,
-  label_suffix~ : String,
-) -> @isocontract.ObjectBinding {
-  @isocontract.ObjectBinding::make(
-    object_id=self.object_id,
-    binding_id="coe." + self.index.to_string() + "." + label_suffix,
-    medium_id="trace",
-    label=self.label + "." + label_suffix,
-    direction=self.direction,
-    kind=self.binding_kind,
-    authority=@isocontract.Role("controller"),
-  )
+  ).with_binding(binding)
 }
 
 ///|

@@ -1,0 +1,44 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/fieldbus_core/moonecat_cia402_adapter"
+
+import {
+  "afate/concord/protocol_ast",
+  "afate/isocontract",
+  "afate/lockwire/trace",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn moonecat_cia402_assets() -> Array[MoonEcatCia402Asset]
+
+pub fn moonecat_cia402_bindings() -> Array[@isocontract.ObjectBinding]
+
+pub fn moonecat_cia402_contracts() -> @isocontract.ContractRegistry
+
+pub fn moonecat_cia402_observer_backend() -> @protocol_ast.ObserverBackend
+
+pub fn moonecat_cia402_observer_report() -> @protocol_ast.ConformanceReport
+
+pub fn moonecat_cia402_protocol() -> @protocol_ast.GlobalProtocol
+
+pub fn moonecat_cia402_trace_fixture() -> @trace.TraceLog
+
+pub fn package_id() -> String
+
+// Errors
+
+// Types and methods
+pub(all) struct MoonEcatCia402Asset {
+  object_id : String
+  label : String
+  index : UInt
+  subindex : Byte
+  channel : String
+  source_path : String
+  source_symbol : String
+  behavior : String
+} derive(Eq, @debug.Debug)
+
+// Type aliases
+
+// Traits

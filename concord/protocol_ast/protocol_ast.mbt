@@ -235,6 +235,106 @@ pub fn ProtocolMonitorReport::passes(self : ProtocolMonitorReport) -> Bool {
 }
 
 ///|
+pub(all) enum ConformanceFailureSource {
+  ObjectContractFailure
+  ProtocolContractFailure
+} derive(Eq, Debug)
+
+///|
+pub fn ConformanceFailureSource::label(
+  self : ConformanceFailureSource,
+) -> String {
+  match self {
+    ObjectContractFailure => "object"
+    ProtocolContractFailure => "protocol"
+  }
+}
+
+///|
+pub(all) struct ConformanceFailure {
+  source : ConformanceFailureSource
+  event_id : Int?
+  role : Role?
+  reason : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct RoleProtocolReport {
+  role : Role
+  matched_steps : Int
+  violations : Array[ProtocolViolation]
+  last_event_time : @core.VTime?
+} derive(Eq, Debug)
+
+///|
+pub fn RoleProtocolReport::passes(self : RoleProtocolReport) -> Bool {
+  self.violations.length() == 0
+}
+
+///|
+pub(all) struct ConformanceReport {
+  protocol_id : String
+  checked_events : Int
+  matched_steps : Int
+  object_report : @isocontract.ObjectMonitorReport
+  protocol_reports : Array[RoleProtocolReport]
+  first_failure : ConformanceFailure?
+} derive(Eq, Debug)
+
+///|
+pub fn ConformanceReport::passes(self : ConformanceReport) -> Bool {
+  self.first_failure is None
+}
+
+///|
+pub(all) struct ObserverBackend {
+  registry : @isocontract.ContractRegistry
+  protocol : GlobalProtocol
+  roles : Array[Role]
+} derive(Debug)
+
+///|
+pub fn ObserverBackend::new(
+  registry~ : @isocontract.ContractRegistry,
+  protocol~ : GlobalProtocol,
+  roles~ : Array[Role],
+) -> ObserverBackend {
+  { registry, protocol, roles: copy_roles(roles) }
+}
+
+///|
+pub fn ObserverBackend::check_trace(
+  self : ObserverBackend,
+  log : @trace.TraceLog,
+) -> ConformanceReport {
+  let object_report = @isocontract.ObjectMonitor::new(
+    registry=self.registry,
+  ).check_trace(log)
+  let protocol_reports : Array[RoleProtocolReport] = []
+  let mut matched_steps = 0
+  for role in self.roles {
+    let monitor_report = ProtocolMonitor::new(
+      local_protocol=self.protocol.project(role),
+    ).check_trace(log)
+    matched_steps += monitor_report.matched_steps
+    protocol_reports.push({
+      role,
+      matched_steps: monitor_report.matched_steps,
+      violations: copy_protocol_violations(monitor_report.violations),
+      last_event_time: monitor_report.last_event_time,
+    })
+  }
+  {
+    protocol_id: self.protocol.protocol_id,
+    checked_events: object_report.checked_events,
+    matched_steps,
+    object_report,
+    protocol_reports,
+    first_failure: first_conformance_failure(object_report, protocol_reports),
+  }
+}
+
+///|
 pub(all) struct ProtocolMonitor {
   protocol : LocalProtocol
 } derive(Debug)
@@ -340,6 +440,46 @@ fn LocalStep::matches_event(
 }
 
 ///|
+fn first_conformance_failure(
+  object_report : @isocontract.ObjectMonitorReport,
+  protocol_reports : Array[RoleProtocolReport],
+) -> ConformanceFailure? {
+  match object_report.violations.get(0) {
+    Some(violation) =>
+      Some({
+        source: ObjectContractFailure,
+        event_id: violation.event_id,
+        role: None,
+        reason: violation.reason,
+      })
+    None =>
+      first_protocol_failure(protocol_reports)
+  }
+}
+
+///|
+fn first_protocol_failure(
+  protocol_reports : Array[RoleProtocolReport],
+) -> ConformanceFailure? {
+  let mut found : ConformanceFailure? = None
+  for report in protocol_reports {
+    if found is None {
+      match report.violations.get(0) {
+        Some(violation) =>
+          found = Some({
+            source: ProtocolContractFailure,
+            event_id: violation.event_id,
+            role: Some(report.role),
+            reason: violation.reason,
+          })
+        None => ()
+      }
+    }
+  }
+  found
+}
+
+///|
 pub fn axis_authority_protocol() -> GlobalProtocol {
   let controller = role(name="controller")
   let drive = role(name="drive")
@@ -383,6 +523,26 @@ fn copy_messages(messages : Array[ProtocolMessage]) -> Array[ProtocolMessage] {
 ///|
 fn copy_strings(values : Array[String]) -> Array[String] {
   let out : Array[String] = []
+  for value in values {
+    out.push(value)
+  }
+  out
+}
+
+///|
+fn copy_roles(values : Array[Role]) -> Array[Role] {
+  let out : Array[Role] = []
+  for value in values {
+    out.push(value)
+  }
+  out
+}
+
+///|
+fn copy_protocol_violations(
+  values : Array[ProtocolViolation],
+) -> Array[ProtocolViolation] {
+  let out : Array[ProtocolViolation] = []
   for value in values {
     out.push(value)
   }

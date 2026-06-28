@@ -11,7 +11,18 @@ pub fn axis_authority_contracts() -> ContractRegistry
 
 pub fn package_id() -> String
 
+pub fn parse_contract_registry_json(String) -> ContractRegistry raise ContractIngestError
+
+pub fn parse_contract_registry_text(String) -> ContractRegistry raise ContractIngestError
+
+pub fn parse_contract_registry_yaml(String) -> ContractRegistry raise ContractIngestError
+
 // Errors
+pub(all) suberror ContractIngestError {
+  ParseFailed(String)
+  MissingField(String)
+  InvalidField(String, String)
+} derive(@debug.Debug)
 
 // Types and methods
 pub(all) enum Authority {
@@ -58,9 +69,13 @@ pub(all) struct ObjectBinding {
   label : String
   direction : @trace.TraceDirection?
   kind : BindingKind
+  index : UInt?
+  subindex : Byte?
+  channel : String
+  key : String
   authority : Authority
 } derive(Eq, @debug.Debug)
-pub fn ObjectBinding::make(object_id~ : String, binding_id~ : String, medium_id? : String, label~ : String, direction? : @trace.TraceDirection, kind? : BindingKind, authority? : Authority) -> Self
+pub fn ObjectBinding::make(object_id~ : String, binding_id~ : String, medium_id? : String, label~ : String, direction? : @trace.TraceDirection, kind? : BindingKind, index? : UInt, subindex? : Byte, channel? : String, key? : String, authority? : Authority) -> Self
 pub fn ObjectBinding::matches(Self, @trace.TraceEvent) -> Bool
 
 pub(all) struct ObjectContract {

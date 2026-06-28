@@ -1,0 +1,8 @@
+import {
+  "afate/concord/protocol_ast",
+  "afate/fieldbus_core/moonecat_cia402_adapter",
+  "afate/lockwire/core",
+  "afate/lockwire/fault",
+  "afate/lockwire/scenario",
+  "afate/lockwire/trace",
+}

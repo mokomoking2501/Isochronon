@@ -3,4 +3,6 @@ members = [
   "./isocontract",
   "./concord",
   "./fieldbus_core",
+  "./MoonECAT",
+  "./profinet_master"
 ]

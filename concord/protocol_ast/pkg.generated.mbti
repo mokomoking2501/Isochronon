@@ -13,11 +13,45 @@ pub fn axis_authority_protocol() -> GlobalProtocol
 
 pub fn package_id() -> String
 
+pub fn parse_global_protocol_json(String) -> GlobalProtocol raise ProtocolIngestError
+
+pub fn parse_global_protocol_text(String) -> GlobalProtocol raise ProtocolIngestError
+
+pub fn parse_global_protocol_yaml(String) -> GlobalProtocol raise ProtocolIngestError
+
 pub fn role(name~ : String) -> Role
 
 // Errors
+pub(all) suberror ProtocolIngestError {
+  ParseFailed(String)
+  MissingField(String)
+  InvalidField(String, String)
+} derive(@debug.Debug)
 
 // Types and methods
+pub(all) struct ConformanceFailure {
+  source : ConformanceFailureSource
+  event_id : Int?
+  role : Role?
+  reason : String
+} derive(Eq, @debug.Debug)
+
+pub(all) enum ConformanceFailureSource {
+  ObjectContractFailure
+  ProtocolContractFailure
+} derive(Eq, @debug.Debug)
+pub fn ConformanceFailureSource::label(Self) -> String
+
+pub(all) struct ConformanceReport {
+  protocol_id : String
+  checked_events : Int
+  matched_steps : Int
+  object_report : @isocontract.ObjectMonitorReport
+  protocol_reports : Array[RoleProtocolReport]
+  first_failure : ConformanceFailure?
+} derive(Eq, @debug.Debug)
+pub fn ConformanceReport::passes(Self) -> Bool
+
 pub(all) struct GlobalProtocol {
   protocol_id : String
   messages : Array[ProtocolMessage]
@@ -49,6 +83,14 @@ pub(all) struct LocalStep {
   peer : Role
   object_id : String
 } derive(Eq, @debug.Debug)
+
+pub(all) struct ObserverBackend {
+  registry : @isocontract.ContractRegistry
+  protocol : GlobalProtocol
+  roles : Array[Role]
+} derive(@debug.Debug)
+pub fn ObserverBackend::check_trace(Self, @trace.TraceLog) -> ConformanceReport
+pub fn ObserverBackend::new(registry~ : @isocontract.ContractRegistry, protocol~ : GlobalProtocol, roles~ : Array[Role]) -> Self
 
 pub(all) struct ProtocolLintIssue {
   protocol_id : String
@@ -94,6 +136,14 @@ pub(all) enum Role {
   Role(String)
 } derive(Eq, @debug.Debug)
 pub fn Role::label(Self) -> String
+
+pub(all) struct RoleProtocolReport {
+  role : Role
+  matched_steps : Int
+  violations : Array[ProtocolViolation]
+  last_event_time : @core.VTime?
+} derive(Eq, @debug.Debug)
+pub fn RoleProtocolReport::passes(Self) -> Bool
 
 // Type aliases
 

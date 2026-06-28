@@ -8,16 +8,21 @@ pub fn package_id() -> String {
 
 ///|
 pub using @protocol_ast {
+  type ConformanceFailure,
+  type ConformanceFailureSource,
+  type ConformanceReport,
   type GlobalProtocol,
   type LocalDirection,
   type LocalProtocol,
   type LocalStep,
+  type ObserverBackend,
   type ProtocolLintIssue,
   type ProtocolLintReport,
   type ProtocolMessage,
   type ProtocolMonitor,
   type ProtocolMonitorReport,
   type ProtocolViolation,
+  type RoleProtocolReport,
   type Role,
   axis_authority_protocol,
   role,

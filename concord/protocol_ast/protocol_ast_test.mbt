@@ -107,6 +107,180 @@ test "same trace passes object monitor and protocol monitor" {
 }
 
 ///|
+fn axis_observer_backend() -> @protocol_ast.ObserverBackend {
+  @protocol_ast.ObserverBackend::new(
+    registry=@isocontract.axis_authority_contracts(),
+    protocol=@protocol_ast.axis_authority_protocol(),
+    roles=[@protocol_ast.role(name="controller")],
+  )
+}
+
+///|
+fn assert_first_failure(
+  report : @protocol_ast.ConformanceReport,
+  source : @protocol_ast.ConformanceFailureSource,
+  event_id : Int,
+  reason : String,
+) -> Unit raise {
+  guard report.first_failure is Some(failure) else {
+    fail("expected first conformance failure")
+  }
+  assert_true(failure.source == source)
+  assert_true(failure.event_id == Some(event_id))
+  assert_eq(failure.reason, reason)
+}
+
+///|
+test "observer backend combines object and protocol verdicts" {
+  let report = axis_observer_backend().check_trace(positive_axis_trace())
+  assert_true(report.passes())
+  assert_eq(report.protocol_id, "AxisAuthority")
+  assert_eq(report.checked_events, 4)
+  assert_eq(report.matched_steps, 4)
+  assert_true(report.object_report.passes())
+  assert_eq(report.protocol_reports.length(), 1)
+  assert_true(report.protocol_reports[0].passes())
+  assert_eq(report.protocol_reports[0].matched_steps, 4)
+  assert_true(report.first_failure is None)
+}
+
+///|
+test "observer backend reports orphan receive as protocol failure" {
+  let log = @trace.TraceLog::new()
+  log.append(
+    trace_event(
+      30,
+      "axis.statusword.ack",
+      "controller",
+      @trace.Rx,
+      0L,
+      0L,
+      Some(10),
+    ),
+  )
+  let report = axis_observer_backend().check_trace(log)
+  assert_true(!report.passes())
+  assert_true(report.object_report.passes())
+  assert_eq(report.protocol_reports[0].violations.length(), 2)
+  assert_first_failure(
+    report,
+    @protocol_ast.ProtocolContractFailure,
+    30,
+    "unexpected protocol message",
+  )
+}
+
+///|
+test "observer backend reports mixed role protocol event" {
+  let log = @trace.TraceLog::new()
+  log.append(
+    trace_event(
+      31,
+      "axis.lifecycle.enable",
+      "controller",
+      @trace.Tx,
+      0L,
+      0L,
+      None,
+    ),
+  )
+  log.append(
+    trace_event(
+      32,
+      "axis.statusword.ack",
+      "drive",
+      @trace.Rx,
+      1L,
+      1L,
+      Some(10),
+    ),
+  )
+  let report = axis_observer_backend().check_trace(log)
+  assert_true(!report.passes())
+  assert_true(report.object_report.passes())
+  assert_eq(report.protocol_reports[0].matched_steps, 1)
+  assert_first_failure(
+    report,
+    @protocol_ast.ProtocolContractFailure,
+    32,
+    "unexpected protocol message",
+  )
+}
+
+///|
+test "observer backend reports stale command as object failure" {
+  let log = @trace.TraceLog::new()
+  log.append(
+    trace_event(
+      40,
+      "axis.target_position.command",
+      "controller",
+      @trace.Tx,
+      0L,
+      1_500_000L,
+      Some(1234),
+    ),
+  )
+  let report = axis_observer_backend().check_trace(log)
+  assert_true(!report.passes())
+  assert_eq(report.object_report.violations.length(), 2)
+  assert_first_failure(
+    report,
+    @protocol_ast.ObjectContractFailure,
+    40,
+    "max_age_ns exceeded",
+  )
+}
+
+///|
+test "observer backend reports command after fault in both verdicts" {
+  let log = @trace.TraceLog::new()
+  log.append(
+    trace_event(
+      50,
+      "axis.lifecycle.enable",
+      "controller",
+      @trace.Tx,
+      0L,
+      0L,
+      None,
+    ),
+  )
+  log.append(
+    trace_event(
+      51,
+      "axis.lifecycle.fault",
+      "controller",
+      @trace.Fault,
+      1L,
+      1L,
+      None,
+    ),
+  )
+  log.append(
+    trace_event(
+      52,
+      "axis.target_position.command",
+      "controller",
+      @trace.Tx,
+      2L,
+      2L,
+      Some(1),
+    ),
+  )
+  let report = axis_observer_backend().check_trace(log)
+  assert_true(!report.passes())
+  assert_true(!report.object_report.passes())
+  assert_true(!report.protocol_reports[0].passes())
+  assert_first_failure(
+    report,
+    @protocol_ast.ObjectContractFailure,
+    52,
+    "command observed after terminal fault",
+  )
+}
+
+///|
 test "protocol monitor rejects out of order ack" {
   let log = @trace.TraceLog::new()
   log.append(
@@ -201,4 +375,143 @@ test "protocol lint rejects unknown object" {
     )
   let report = protocol.lint(@isocontract.axis_authority_contracts())
   assert_true(!report.passes())
+}
+
+///|
+fn axis_protocol_json_fixture() -> String {
+  let text =
+    #|{
+  #|  "protocol_id": "AxisAuthority",
+  #|  "messages": [
+  #|    {
+  #|      "from": "controller",
+  #|      "to": "drive",
+  #|      "label": "axis.lifecycle.enable",
+  #|      "object_id": "axis.lifecycle"
+  #|    },
+  #|    {
+  #|      "from": "drive",
+  #|      "to": "controller",
+  #|      "label": "axis.statusword.ack",
+  #|      "object_id": "axis.statusword"
+  #|    },
+  #|    {
+  #|      "from": "controller",
+  #|      "to": "drive",
+  #|      "label": "axis.target_position.command",
+  #|      "object_id": "axis.target_position"
+  #|    },
+  #|    {
+  #|      "from": "drive",
+  #|      "to": "controller",
+  #|      "label": "axis.actual_position.signal",
+  #|      "object_id": "axis.actual_position"
+  #|    }
+  #|  ],
+  #|  "terminal_labels": ["axis.lifecycle.fault"]
+  #|}
+  text
+}
+
+///|
+fn axis_protocol_yaml_fixture() -> String {
+  let text =
+    #|protocol_id: AxisAuthority
+  #|message: controller,drive,axis.lifecycle.enable,axis.lifecycle
+  #|message: drive,controller,axis.statusword.ack,axis.statusword
+  #|message: controller,drive,axis.target_position.command,axis.target_position
+  #|message: drive,controller,axis.actual_position.signal,axis.actual_position
+  #|terminal_label: axis.lifecycle.fault
+  text
+}
+
+///|
+fn assert_axis_protocol_equivalent(
+  loaded : @protocol_ast.GlobalProtocol,
+) -> Unit raise {
+  let expected = @protocol_ast.axis_authority_protocol()
+  assert_eq(loaded.protocol_id, expected.protocol_id)
+  assert_eq(loaded.messages.length(), expected.messages.length())
+  for index in 0..<expected.messages.length() {
+    assert_true(loaded.messages[index] == expected.messages[index])
+  }
+  assert_eq(loaded.terminal_labels.length(), expected.terminal_labels.length())
+  for index in 0..<expected.terminal_labels.length() {
+    assert_eq(loaded.terminal_labels[index], expected.terminal_labels[index])
+  }
+  assert_true(loaded.lint(@isocontract.axis_authority_contracts()).passes())
+  assert_eq(
+    loaded.project(@protocol_ast.role(name="controller")).steps.length(),
+    4,
+  )
+}
+
+///|
+test "protocol ingest loads axis JSON fixture equivalent to typed builder" {
+  assert_axis_protocol_equivalent(
+    @protocol_ast.parse_global_protocol_json(axis_protocol_json_fixture()),
+  )
+}
+
+///|
+test "protocol ingest loads axis YAML fixture equivalent to typed builder" {
+  assert_axis_protocol_equivalent(
+    @protocol_ast.parse_global_protocol_yaml(axis_protocol_yaml_fixture()),
+  )
+}
+
+///|
+test "protocol ingest text auto-detects JSON and YAML fixtures" {
+  assert_axis_protocol_equivalent(
+    @protocol_ast.parse_global_protocol_text(axis_protocol_json_fixture()),
+  )
+  assert_axis_protocol_equivalent(
+    @protocol_ast.parse_global_protocol_text(axis_protocol_yaml_fixture()),
+  )
+}
+
+///|
+test "protocol ingest rejects empty role" {
+  let bad =
+    #|protocol_id: AxisAuthority
+    #|message: ,drive,axis.lifecycle.enable,axis.lifecycle
+  let result : Result[@protocol_ast.GlobalProtocol, Error] = Result::Ok(
+    @protocol_ast.parse_global_protocol_yaml(bad),
+  ) catch {
+    err => Result::Err(err)
+  }
+  guard result is Err(@protocol_ast.ProtocolIngestError::InvalidField(_, _)) else {
+    fail("expected invalid role ingest error")
+  }
+}
+
+///|
+test "protocol ingest lint reports self send" {
+  let text =
+    #|protocol_id: AxisAuthority
+    #|message: controller,controller,axis.lifecycle.enable,axis.lifecycle
+  let protocol = @protocol_ast.parse_global_protocol_yaml(text)
+  let report = protocol.lint(@isocontract.axis_authority_contracts())
+  assert_true(!report.passes())
+  assert_eq(report.issues[0].message, "self send is not allowed")
+}
+
+///|
+test "protocol ingest lint reports unknown object" {
+  let text =
+    #|{
+    #|  "protocol_id": "AxisAuthority",
+    #|  "messages": [
+    #|    {
+    #|      "from": "controller",
+    #|      "to": "drive",
+    #|      "label": "axis.bad",
+    #|      "object_id": "axis.missing"
+    #|    }
+    #|  ]
+    #|}
+  let protocol = @protocol_ast.parse_global_protocol_json(text)
+  let report = protocol.lint(@isocontract.axis_authority_contracts())
+  assert_true(!report.passes())
+  assert_eq(report.issues[0].message, "unknown object_id axis.missing")
 }

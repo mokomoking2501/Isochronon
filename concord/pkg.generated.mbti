@@ -17,6 +17,12 @@ pub fn role(name~ : String) -> @protocol_ast.Role
 // Types and methods
 
 // Type aliases
+pub using @protocol_ast {type ConformanceFailure}
+
+pub using @protocol_ast {type ConformanceFailureSource}
+
+pub using @protocol_ast {type ConformanceReport}
+
 pub using @protocol_ast {type GlobalProtocol}
 
 pub using @protocol_ast {type LocalDirection}
@@ -24,6 +30,8 @@ pub using @protocol_ast {type LocalDirection}
 pub using @protocol_ast {type LocalProtocol}
 
 pub using @protocol_ast {type LocalStep}
+
+pub using @protocol_ast {type ObserverBackend}
 
 pub using @protocol_ast {type ProtocolLintIssue}
 
@@ -38,5 +46,7 @@ pub using @protocol_ast {type ProtocolMonitorReport}
 pub using @protocol_ast {type ProtocolViolation}
 
 pub using @protocol_ast {type Role}
+
+pub using @protocol_ast {type RoleProtocolReport}
 
 // Traits

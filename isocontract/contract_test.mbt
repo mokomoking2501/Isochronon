@@ -174,3 +174,522 @@ test "contract lint rejects duplicates and invalid timing" {
   assert_true(!report.passes())
   assert_true(report.issues.length() >= 3)
 }
+
+///|
+fn axis_contracts_json_fixture() -> String {
+  let text =
+    #|{
+    #|  "objects": [
+    #|    {
+    #|      "id": "axis.actual_position",
+    #|      "kind": "signal",
+    #|      "schema": "i32",
+    #|      "period_ns": 1000000,
+    #|      "max_age_ns": 2000000,
+    #|      "authority": "read_only",
+    #|      "bindings": [
+    #|        {
+    #|          "binding_id": "trace.axis.actual_position",
+    #|          "medium_id": "trace",
+    #|          "label": "axis.actual_position.signal",
+    #|          "direction": "rx"
+    #|        }
+    #|      ]
+    #|    },
+    #|    {
+    #|      "id": "axis.target_position",
+    #|      "kind": "command",
+    #|      "schema": "i32",
+    #|      "max_age_ns": 1000000,
+    #|      "valid_for_ns": 1000000,
+    #|      "authority": "controller",
+    #|      "min_payload_digest": 0,
+    #|      "max_payload_digest": 1000000,
+    #|      "timeout_action": "hold_last",
+    #|      "bindings": [
+    #|        {
+    #|          "binding_id": "trace.axis.target_position",
+    #|          "medium_id": "trace",
+    #|          "label": "axis.target_position.command",
+    #|          "direction": "tx",
+    #|          "authority": "controller"
+    #|        }
+    #|      ]
+    #|    },
+    #|    {
+    #|      "id": "axis.statusword",
+    #|      "kind": "signal",
+    #|      "schema": "u16",
+    #|      "period_ns": 1000000,
+    #|      "max_age_ns": 2000000,
+    #|      "authority": "read_only",
+    #|      "bindings": [
+    #|        {
+    #|          "binding_id": "trace.axis.statusword",
+    #|          "medium_id": "trace",
+    #|          "label": "axis.statusword.ack",
+    #|          "direction": "rx"
+    #|        }
+    #|      ]
+    #|    },
+    #|    {
+    #|      "id": "axis.lifecycle",
+    #|      "kind": "lifecycle",
+    #|      "schema": "state",
+    #|      "max_age_ns": 5000000,
+    #|      "authority": "controller",
+    #|      "bindings": [
+    #|        {
+    #|          "binding_id": "trace.axis.lifecycle.enable",
+    #|          "medium_id": "trace",
+    #|          "label": "axis.lifecycle.enable",
+    #|          "direction": "tx",
+    #|          "authority": "controller"
+    #|        },
+    #|        {
+    #|          "binding_id": "trace.axis.lifecycle.fault",
+    #|          "medium_id": "trace",
+    #|          "label": "axis.lifecycle.fault",
+    #|          "direction": "fault"
+    #|        }
+    #|      ]
+    #|    }
+    #|  ]
+    #|}
+  text
+}
+
+///|
+fn axis_contracts_yaml_fixture() -> String {
+  let text =
+    #|object: axis.actual_position
+    #|kind: signal
+    #|schema: i32
+    #|period_ns: 1000000
+    #|max_age_ns: 2000000
+    #|authority: read_only
+    #|binding: trace.axis.actual_position,axis.actual_position.signal,trace,rx,any,trace_label
+    #|---
+    #|object: axis.target_position
+    #|kind: command
+    #|schema: i32
+    #|max_age_ns: 1000000
+    #|valid_for_ns: 1000000
+    #|authority: controller
+    #|min_payload_digest: 0
+    #|max_payload_digest: 1000000
+    #|timeout_action: hold_last
+    #|binding: trace.axis.target_position,axis.target_position.command,trace,tx,controller,trace_label
+    #|---
+    #|object: axis.statusword
+    #|kind: signal
+    #|schema: u16
+    #|period_ns: 1000000
+    #|max_age_ns: 2000000
+    #|authority: read_only
+    #|binding: trace.axis.statusword,axis.statusword.ack,trace,rx,any,trace_label
+    #|---
+    #|object: axis.lifecycle
+    #|kind: lifecycle
+    #|schema: state
+    #|max_age_ns: 5000000
+    #|authority: controller
+    #|binding: trace.axis.lifecycle.enable,axis.lifecycle.enable,trace,tx,controller,trace_label
+    #|binding: trace.axis.lifecycle.fault,axis.lifecycle.fault,trace,fault,any,trace_label
+  text
+}
+
+///|
+fn assert_axis_registry_equivalent(
+  loaded : @isocontract.ContractRegistry,
+) -> Unit raise {
+  let expected = @isocontract.axis_authority_contracts()
+  assert_eq(loaded.objects.length(), expected.objects.length())
+  for index in 0..<expected.objects.length() {
+    assert_true(loaded.objects[index] == expected.objects[index])
+  }
+  assert_true(loaded.lint().passes())
+}
+
+///|
+fn lint_has_message(
+  report : @isocontract.ContractLintReport,
+  message : String,
+) -> Bool {
+  let mut found = false
+  for issue in report.issues {
+    if issue.message == message {
+      found = true
+    }
+  }
+  found
+}
+
+///|
+test "contract ingest loads axis JSON fixture equivalent to typed builder" {
+  let loaded = @isocontract.parse_contract_registry_json(
+    axis_contracts_json_fixture(),
+  )
+  assert_axis_registry_equivalent(loaded)
+}
+
+///|
+test "contract ingest loads axis YAML fixture equivalent to typed builder" {
+  let loaded = @isocontract.parse_contract_registry_yaml(
+    axis_contracts_yaml_fixture(),
+  )
+  assert_axis_registry_equivalent(loaded)
+}
+
+///|
+test "contract ingest text auto-detects JSON and YAML fixtures" {
+  assert_axis_registry_equivalent(
+    @isocontract.parse_contract_registry_text(axis_contracts_json_fixture()),
+  )
+  assert_axis_registry_equivalent(
+    @isocontract.parse_contract_registry_text(axis_contracts_yaml_fixture()),
+  )
+}
+
+///|
+test "contract ingest parses structured binding JSON fields" {
+  let text =
+    #|{
+    #|  "objects": [
+    #|    {
+    #|      "id": "axis.controlword",
+    #|      "kind": "command",
+    #|      "schema": "u16",
+    #|      "valid_for_ns": 1000000,
+    #|      "authority": "controller",
+    #|      "bindings": [
+    #|        {
+    #|          "binding_id": "coe.24640.write",
+    #|          "medium_id": "trace",
+    #|          "label": "cia402.controlword.write",
+    #|          "direction": "tx",
+    #|          "kind": "coe_sdo",
+    #|          "index": 24640,
+    #|          "subindex": 0,
+    #|          "channel": "sdo",
+    #|          "authority": "controller"
+    #|        }
+    #|      ]
+    #|    }
+    #|  ]
+    #|}
+  let registry = @isocontract.parse_contract_registry_json(text)
+  assert_true(registry.lint().passes())
+  let binding = registry.objects[0].bindings[0]
+  assert_true(binding.index is Some(0x6040U))
+  assert_true(binding.subindex is Some(b'\x00'))
+  assert_eq(binding.channel, "sdo")
+}
+
+///|
+test "contract ingest rejects bad schema" {
+  let bad =
+    #|object: axis.bad
+    #|kind: signal
+    #|schema: not_a_schema
+  let result : Result[@isocontract.ContractRegistry, Error] = Result::Ok(
+    @isocontract.parse_contract_registry_yaml(bad),
+  ) catch {
+    err => Result::Err(err)
+  }
+  guard result is Err(@isocontract.ContractIngestError::InvalidField(_, _)) else {
+    fail("expected invalid schema ingest error")
+  }
+}
+
+///|
+test "contract ingest lint reports duplicate object id" {
+  let duplicate =
+    #|object: axis.duplicate
+    #|kind: signal
+    #|schema: i32
+    #|---
+    #|object: axis.duplicate
+    #|kind: signal
+    #|schema: i32
+  let report = @isocontract.parse_contract_registry_yaml(duplicate).lint()
+  assert_true(!report.passes())
+  assert_eq(report.issues[0].message, "duplicate object id")
+}
+
+///|
+test "contract ingest lint reports unknown binding target" {
+  let bad_binding =
+    #|object: axis.actual_position
+    #|kind: signal
+    #|schema: i32
+    #|binding: trace.axis.actual_position,axis.actual_position.signal,trace,rx,any,trace_label,axis.missing
+  let report = @isocontract.parse_contract_registry_yaml(bad_binding).lint()
+  assert_true(!report.passes())
+  assert_true(lint_has_message(report, "binding references unknown object"))
+}
+
+///|
+test "contract ingest lint reports read only command" {
+  let bad_authority =
+    #|object: axis.command
+    #|kind: command
+    #|schema: i32
+    #|authority: read_only
+  let report = @isocontract.parse_contract_registry_yaml(bad_authority).lint()
+  assert_true(!report.passes())
+  assert_true(lint_has_message(report, "command object cannot be read_only"))
+}
+
+///|
+test "contract lint accepts structured coe pdo canopen and zenoh bindings" {
+  let controller = @isocontract.Role("controller")
+  let command = @isocontract.ObjectContract::make(
+    id="axis.controlword",
+    kind=@isocontract.Command,
+    schema=@isocontract.U16,
+    timing=@isocontract.TimingContract::make(valid_for_ns=1_000_000L),
+    safety=@isocontract.SafetyContract::make(authority=controller),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.controlword",
+      binding_id="coe.24640.write",
+      medium_id="trace",
+      label="cia402.controlword.write",
+      direction=@trace.Tx,
+      kind=@isocontract.CoeSdo,
+      index=0x6040U,
+      subindex=b'\x00',
+      channel="sdo",
+      authority=controller,
+    ),
+  )
+  let ethercat_signal = @isocontract.ObjectContract::make(
+    id="axis.actual_position",
+    kind=@isocontract.Signal,
+    schema=@isocontract.I32,
+    timing=@isocontract.TimingContract::make(max_age_ns=2_000_000L),
+    safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.actual_position",
+      binding_id="pdo.24676.read",
+      medium_id="trace",
+      label="cia402.actual_position.read",
+      direction=@trace.Rx,
+      kind=@isocontract.EtherCatPdo,
+      index=0x6064U,
+      subindex=b'\x00',
+      channel="txpdo",
+    ),
+  )
+  let canopen_signal = @isocontract.ObjectContract::make(
+    id="axis.canopen_actual",
+    kind=@isocontract.Signal,
+    schema=@isocontract.I32,
+    timing=@isocontract.TimingContract::make(max_age_ns=2_000_000L),
+    safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.canopen_actual",
+      binding_id="pdo.6064.read",
+      medium_id="trace",
+      label="canopen.actual_position.read",
+      direction=@trace.Rx,
+      kind=@isocontract.CanopenPdo,
+      index=0x6064U,
+      subindex=b'\x00',
+      channel="tpdo1",
+    ),
+  )
+  let event = @isocontract.ObjectContract::make(
+    id="axis.fault",
+    kind=@isocontract.Event,
+    schema=@isocontract.Bool,
+    timing=@isocontract.TimingContract::make(max_age_ns=5_000_000L),
+    safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.fault",
+      binding_id="zenoh.axis.fault",
+      medium_id="trace",
+      label="axis.fault.detected",
+      direction=@trace.Fault,
+      kind=@isocontract.ZenohKey,
+      key="cell/axis/fault",
+    ),
+  )
+  let report = @isocontract.ContractRegistry::new()
+    .with_object(command)
+    .with_object(ethercat_signal)
+    .with_object(canopen_signal)
+    .with_object(event)
+    .lint()
+  assert_true(report.passes())
+}
+
+///|
+test "contract lint rejects malformed binding primitives" {
+  let coe = @isocontract.ObjectContract::make(
+    id="axis.query",
+    kind=@isocontract.Query,
+    schema=@isocontract.Text,
+    timing=@isocontract.TimingContract::empty(),
+    safety=@isocontract.SafetyContract::make(),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.query",
+      binding_id="coe.missing",
+      medium_id="trace",
+      label="axis.query",
+      kind=@isocontract.CoeSdo,
+    ),
+  )
+  let pdo = @isocontract.ObjectContract::make(
+    id="axis.signal",
+    kind=@isocontract.Signal,
+    schema=@isocontract.I32,
+    timing=@isocontract.TimingContract::make(max_age_ns=2_000_000L),
+    safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.signal",
+      binding_id="pdo.missing_channel",
+      medium_id="trace",
+      label="axis.signal",
+      direction=@trace.Rx,
+      kind=@isocontract.EtherCatPdo,
+      index=0x6064U,
+      subindex=b'\x00',
+    ),
+  )
+  let key = @isocontract.ObjectContract::make(
+    id="axis.event",
+    kind=@isocontract.Event,
+    schema=@isocontract.Bool,
+    timing=@isocontract.TimingContract::make(max_age_ns=5_000_000L),
+    safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.event",
+      binding_id="zenoh.missing_key",
+      medium_id="trace",
+      label="axis.event",
+      direction=@trace.Fault,
+      kind=@isocontract.ZenohKey,
+    ),
+  )
+  let report = @isocontract.ContractRegistry::new()
+    .with_object(coe)
+    .with_object(pdo)
+    .with_object(key)
+    .lint()
+  assert_true(lint_has_message(report, "coe_sdo binding requires index"))
+  assert_true(lint_has_message(report, "coe_sdo binding requires subindex"))
+  assert_true(lint_has_message(report, "ethercat_pdo binding requires channel"))
+  assert_true(lint_has_message(report, "zenoh_key binding requires key"))
+}
+
+///|
+test "contract lint rejects object type direction authority freshness and deadline issues" {
+  let controller = @isocontract.Role("controller")
+  let wrong_command_direction = @isocontract.ObjectContract::make(
+    id="axis.command_direction",
+    kind=@isocontract.Command,
+    schema=@isocontract.I32,
+    timing=@isocontract.TimingContract::make(valid_for_ns=1_000_000L),
+    safety=@isocontract.SafetyContract::make(authority=controller),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.command_direction",
+      binding_id="trace.command_direction",
+      medium_id="trace",
+      label="axis.command_direction",
+      direction=@trace.Rx,
+    ),
+  )
+  let missing_authority = @isocontract.ObjectContract::make(
+    id="axis.command_authority",
+    kind=@isocontract.Command,
+    schema=@isocontract.I32,
+    timing=@isocontract.TimingContract::make(valid_for_ns=1_000_000L),
+    safety=@isocontract.SafetyContract::make(),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.command_authority",
+      binding_id="trace.command_authority",
+      medium_id="trace",
+      label="axis.command_authority",
+      direction=@trace.Tx,
+    ),
+  )
+  let missing_command_deadline = @isocontract.ObjectContract::make(
+    id="axis.command_deadline",
+    kind=@isocontract.Command,
+    schema=@isocontract.I32,
+    timing=@isocontract.TimingContract::make(max_age_ns=1_000_000L),
+    safety=@isocontract.SafetyContract::make(authority=controller),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.command_deadline",
+      binding_id="trace.command_deadline",
+      medium_id="trace",
+      label="axis.command_deadline",
+      direction=@trace.Tx,
+    ),
+  )
+  let stale_signal = @isocontract.ObjectContract::make(
+    id="axis.signal_freshness",
+    kind=@isocontract.Signal,
+    schema=@isocontract.I32,
+    timing=@isocontract.TimingContract::empty(),
+    safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.signal_freshness",
+      binding_id="trace.signal_freshness",
+      medium_id="trace",
+      label="axis.signal_freshness",
+      direction=@trace.Tx,
+    ),
+  )
+  let undated_event = @isocontract.ObjectContract::make(
+    id="axis.event_deadline",
+    kind=@isocontract.Event,
+    schema=@isocontract.Bool,
+    timing=@isocontract.TimingContract::empty(),
+    safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.event_deadline",
+      binding_id="trace.event_deadline",
+      medium_id="trace",
+      label="axis.event_deadline",
+      direction=@trace.Tx,
+    ),
+  )
+  let report = @isocontract.ContractRegistry::new()
+    .with_object(wrong_command_direction)
+    .with_object(missing_authority)
+    .with_object(missing_command_deadline)
+    .with_object(stale_signal)
+    .with_object(undated_event)
+    .lint()
+  assert_true(lint_has_message(report, "command binding direction must be tx"))
+  assert_true(
+    lint_has_message(report, "command object requires explicit authority"),
+  )
+  assert_true(
+    lint_has_message(
+      report, "command object requires valid_for_ns or deadline_ns",
+    ),
+  )
+  assert_true(lint_has_message(report, "signal object requires max_age_ns"))
+  assert_true(lint_has_message(report, "signal binding direction must be rx"))
+  assert_true(
+    lint_has_message(report, "event object requires max_age_ns or deadline_ns"),
+  )
+  assert_true(
+    lint_has_message(report, "event binding direction must be rx or fault"),
+  )
+}

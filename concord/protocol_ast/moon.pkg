@@ -2,4 +2,5 @@ import {
   "afate/isocontract",
   "afate/lockwire/core",
   "afate/lockwire/trace",
+  "moonbitlang/core/json",
 }

@@ -142,6 +142,10 @@ pub(all) struct ObjectBinding {
   label : String
   direction : @trace.TraceDirection?
   kind : BindingKind
+  index : UInt?
+  subindex : Byte?
+  channel : String
+  key : String
   authority : Authority
 } derive(Eq, Debug)
 
@@ -153,9 +157,25 @@ pub fn ObjectBinding::make(
   label~ : String,
   direction? : @trace.TraceDirection,
   kind? : BindingKind = TraceLabel,
+  index? : UInt,
+  subindex? : Byte,
+  channel? : String = "",
+  key? : String = "",
   authority? : Authority = Any,
 ) -> ObjectBinding {
-  { object_id, binding_id, medium_id, label, direction, kind, authority }
+  {
+    object_id,
+    binding_id,
+    medium_id,
+    label,
+    direction,
+    kind,
+    index,
+    subindex,
+    channel,
+    key,
+    authority,
+  }
 }
 
 ///|
@@ -306,6 +326,8 @@ pub fn ContractRegistry::lint(self : ContractRegistry) -> ContractLintReport {
           message: "binding label is empty",
         })
       }
+      lint_binding_shape(issues, object, binding)
+      lint_binding_object_shape(issues, object, binding)
     }
   }
   { issues, }
@@ -335,6 +357,33 @@ fn lint_timing(
     "valid_for_ns",
     object.timing.valid_for_ns,
   )
+  match object.kind {
+    Command =>
+      if object.timing.valid_for_ns is None && object.timing.deadline_ns is None {
+        issues.push({
+          object_id: Some(object.id),
+          binding_id: None,
+          message: "command object requires valid_for_ns or deadline_ns",
+        })
+      }
+    Signal =>
+      if object.timing.max_age_ns is None {
+        issues.push({
+          object_id: Some(object.id),
+          binding_id: None,
+          message: "signal object requires max_age_ns",
+        })
+      }
+    Event =>
+      if object.timing.max_age_ns is None && object.timing.deadline_ns is None {
+        issues.push({
+          object_id: Some(object.id),
+          binding_id: None,
+          message: "event object requires max_age_ns or deadline_ns",
+        })
+      }
+    _ => ()
+  }
 }
 
 ///|
@@ -367,6 +416,13 @@ fn lint_safety(
       message: "command object cannot be read_only",
     })
   }
+  if object.kind is Command && object.safety.authority is Any {
+    issues.push({
+      object_id: Some(object.id),
+      binding_id: None,
+      message: "command object requires explicit authority",
+    })
+  }
   match (object.safety.min_payload_digest, object.safety.max_payload_digest) {
     (Some(min_value), Some(max_value)) if min_value > max_value =>
       issues.push({
@@ -374,6 +430,106 @@ fn lint_safety(
         binding_id: None,
         message: "min_payload_digest exceeds max_payload_digest",
       })
+    _ => ()
+  }
+}
+
+///|
+fn lint_binding_shape(
+  issues : Array[ContractLintIssue],
+  object : ObjectContract,
+  binding : ObjectBinding,
+) -> Unit {
+  match binding.kind {
+    TraceLabel => ()
+    CoeSdo => {
+      require_binding_index(issues, object.id, binding)
+      require_binding_subindex(issues, object.id, binding)
+    }
+    EtherCatPdo | CanopenPdo => {
+      require_binding_index(issues, object.id, binding)
+      require_binding_subindex(issues, object.id, binding)
+      if binding.channel == "" {
+        issues.push({
+          object_id: Some(object.id),
+          binding_id: Some(binding.binding_id),
+          message: binding.kind.label() + " binding requires channel",
+        })
+      }
+    }
+    ZenohKey =>
+      if binding.key == "" {
+        issues.push({
+          object_id: Some(object.id),
+          binding_id: Some(binding.binding_id),
+          message: "zenoh_key binding requires key",
+        })
+      }
+  }
+}
+
+///|
+fn require_binding_index(
+  issues : Array[ContractLintIssue],
+  object_id : String,
+  binding : ObjectBinding,
+) -> Unit {
+  if binding.index is None {
+    issues.push({
+      object_id: Some(object_id),
+      binding_id: Some(binding.binding_id),
+      message: binding.kind.label() + " binding requires index",
+    })
+  }
+}
+
+///|
+fn require_binding_subindex(
+  issues : Array[ContractLintIssue],
+  object_id : String,
+  binding : ObjectBinding,
+) -> Unit {
+  if binding.subindex is None {
+    issues.push({
+      object_id: Some(object_id),
+      binding_id: Some(binding.binding_id),
+      message: binding.kind.label() + " binding requires subindex",
+    })
+  }
+}
+
+///|
+fn lint_binding_object_shape(
+  issues : Array[ContractLintIssue],
+  object : ObjectContract,
+  binding : ObjectBinding,
+) -> Unit {
+  match object.kind {
+    Command =>
+      if !(binding.direction is Some(@trace.Tx)) {
+        issues.push({
+          object_id: Some(object.id),
+          binding_id: Some(binding.binding_id),
+          message: "command binding direction must be tx",
+        })
+      }
+    Signal =>
+      if !(binding.direction is Some(@trace.Rx)) {
+        issues.push({
+          object_id: Some(object.id),
+          binding_id: Some(binding.binding_id),
+          message: "signal binding direction must be rx",
+        })
+      }
+    Event =>
+      if !(binding.direction is Some(@trace.Rx) ||
+        binding.direction is Some(@trace.Fault)) {
+        issues.push({
+          object_id: Some(object.id),
+          binding_id: Some(binding.binding_id),
+          message: "event binding direction must be rx or fault",
+        })
+      }
     _ => ()
   }
 }
