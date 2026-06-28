@@ -135,3 +135,112 @@ test "portable trace digest ignores backend label only" {
   assert_true(native.digest(seed=42) != wasm.digest(seed=42))
   assert_true(native.portable_digest(seed=42) == wasm.portable_digest(seed=42))
 }
+
+///|
+test "trace artifact exports imports and preserves replay digest" {
+  let log = @trace.TraceLog::new()
+  log.append(
+    @trace.TraceEvent::make(
+      event_id=1,
+      parent_id=None,
+      vtime=@core.VTime::from_ns(10L),
+      clock_domain="sim",
+      raw_ns=10L,
+      node_id="node|a",
+      medium_id="p2p",
+      channel_id=Some(@core.ChannelId(7)),
+      direction=@trace.Meta,
+      payload_digest=None,
+      rng_step=1,
+      seed=42,
+      backend=@core.SimNative,
+      label="artifact|roundtrip",
+    ),
+  )
+  log.append(
+    @trace.rx_event_to_trace(
+      sample_rx_event(),
+      seed=42,
+      rng_step=2,
+      clock_domain="sim",
+      node_id="n2",
+      medium_id="p2p",
+      backend=@core.SimNative,
+    ),
+  )
+  let artifact = log.to_artifact(seed=42)
+  assert_true(artifact.format is @trace.IsoTraceTextV1)
+  assert_eq(artifact.sidecar.event_count, 2)
+  assert_true(artifact.sidecar.clock_domains == ["sim"])
+  assert_true(artifact.sidecar.backend_labels == ["sim-native"])
+  assert_true(artifact.sidecar.pcapng_blocker is Some(_))
+  let imported = artifact.import_log()
+  assert_eq(imported.len(), log.len())
+  assert_true(imported.digest(seed=42) == log.digest(seed=42))
+  assert_true(artifact.replay_digest() == log.digest(seed=42))
+}
+
+///|
+test "trace artifact text parser preserves sidecar and trace digest" {
+  let log = @trace.TraceLog::new()
+  log.append(
+    @trace.tx_event_to_trace(
+      sample_tx_event(),
+      seed=42,
+      rng_step=1,
+      clock_domain="sim",
+      node_id="n1",
+      medium_id="p2p",
+      backend=@core.SimNative,
+    ),
+  )
+  let artifact = @trace.TraceArtifact::from_log(log, seed=42)
+  let text = artifact.to_text()
+  assert_true(text.contains("# lockwire-trace-artifact-v1"))
+  assert_true(text.contains("pcapng_route=pcapng+custom-block-sidecar-v1"))
+  assert_true(text.contains("-- trace --"))
+  let parsed = @trace.parse_trace_artifact_text(text)
+  assert_eq(parsed.sidecar.digest_state, artifact.sidecar.digest_state)
+  assert_true(parsed.replay_digest() == artifact.replay_digest())
+}
+
+///|
+test "trace artifact parser rejects missing header" {
+  let result : Result[@trace.TraceArtifact, Error] = Result::Ok(
+    @trace.parse_trace_artifact_text("format=isotrace-text-v1"),
+  ) catch {
+    err => Result::Err(err)
+  }
+  guard result is Err(@trace.TraceArtifactError::InvalidArtifact(_)) else {
+    fail("expected invalid artifact error")
+  }
+}
+
+///|
+test "trace artifact parser rejects sidecar metadata mismatch" {
+  let log = @trace.TraceLog::new()
+  log.append(
+    @trace.tx_event_to_trace(
+      sample_tx_event(),
+      seed=42,
+      rng_step=1,
+      clock_domain="sim",
+      node_id="n1",
+      medium_id="p2p",
+      backend=@core.SimNative,
+    ),
+  )
+  let text = @trace.TraceArtifact::from_log(log, seed=42).to_text()
+  let tampered = text.replace(
+    old="backend_labels=sim-native",
+    new="backend_labels=sim-wasm",
+  )
+  let result : Result[@trace.TraceArtifact, Error] = Result::Ok(
+    @trace.parse_trace_artifact_text(tampered),
+  ) catch {
+    err => Result::Err(err)
+  }
+  guard result is Err(@trace.TraceArtifactError::InvalidArtifact(_)) else {
+    fail("expected sidecar mismatch")
+  }
+}

@@ -48,6 +48,8 @@ pub fn moonecat_cia402_trace_fixture() -> @trace.TraceLog
 
 pub fn package_id() -> String
 
+pub fn run_cia402_conformance_artifact(seed~ : Int, backend? : @core.BackendProfile, variant? : @cia402_scenario_loop.Cia402ScenarioVariant) -> @cia402_scenario_loop.Cia402ConformanceArtifact
+
 pub fn run_cia402_scenario(seed~ : Int, backend? : @core.BackendProfile, variant? : @cia402_scenario_loop.Cia402ScenarioVariant) -> @cia402_scenario_loop.Cia402ScenarioReport
 
 // Errors
@@ -55,6 +57,8 @@ pub fn run_cia402_scenario(seed~ : Int, backend? : @core.BackendProfile, variant
 // Types and methods
 
 // Type aliases
+pub using @cia402_scenario_loop {type Cia402ConformanceArtifact}
+
 pub using @cia402_scenario_loop {type Cia402ScenarioReport}
 
 pub using @cia402_scenario_loop {type Cia402ScenarioVariant}

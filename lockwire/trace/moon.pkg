@@ -1,3 +1,4 @@
 import {
   "afate/lockwire/core",
+  "moonbitlang/core/string",
 }

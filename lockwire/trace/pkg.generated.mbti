@@ -9,6 +9,10 @@ import {
 // Values
 pub fn package_id() -> String
 
+pub fn parse_trace_artifact_text(String) -> TraceArtifact raise TraceArtifactError
+
+pub fn parse_trace_log_text(String) -> TraceLog raise TraceArtifactError
+
 pub fn payload_digest_placeholder(Bytes) -> Int
 
 pub fn rx_event_to_trace(@core.RxEvent, seed~ : Int, rng_step~ : Int, clock_domain~ : String, node_id~ : String, medium_id~ : String, backend~ : @core.BackendProfile) -> TraceEvent
@@ -16,6 +20,11 @@ pub fn rx_event_to_trace(@core.RxEvent, seed~ : Int, rng_step~ : Int, clock_doma
 pub fn tx_event_to_trace(@core.TxEvent, seed~ : Int, rng_step~ : Int, clock_domain~ : String, node_id~ : String, medium_id~ : String, backend~ : @core.BackendProfile) -> TraceEvent
 
 // Errors
+pub(all) suberror TraceArtifactError {
+  InvalidArtifact(String)
+  MissingField(String)
+  InvalidField(String, String)
+} derive(@debug.Debug)
 
 // Types and methods
 pub struct Recording {
@@ -37,6 +46,34 @@ pub fn Replay::is_exhausted(Self) -> Bool
 pub fn Replay::next_event(Self) -> TraceEvent?
 pub fn Replay::peek(Self) -> TraceEvent?
 pub fn Replay::remaining(Self) -> Int
+
+pub(all) struct TraceArtifact {
+  format : TraceArtifactFormat
+  sidecar : TraceArtifactSidecar
+  trace_text : String
+} derive(Eq, @debug.Debug)
+pub fn TraceArtifact::from_log(TraceLog, seed~ : Int) -> Self
+pub fn TraceArtifact::import_log(Self) -> TraceLog raise TraceArtifactError
+pub fn TraceArtifact::replay_digest(Self) -> @core.SimDigest raise TraceArtifactError
+pub fn TraceArtifact::to_text(Self) -> String
+
+pub(all) enum TraceArtifactFormat {
+  IsoTraceTextV1
+} derive(Eq, @debug.Debug)
+pub fn TraceArtifactFormat::label(Self) -> String
+
+pub(all) struct TraceArtifactSidecar {
+  schema : String
+  pcapng_route : String
+  pcapng_blocker : String?
+  seed : Int
+  event_count : Int
+  rng_steps : Int
+  digest_state : Int64
+  portable_digest_state : Int64
+  clock_domains : Array[String]
+  backend_labels : Array[String]
+} derive(Eq, @debug.Debug)
 
 pub(all) enum TraceDirection {
   Tx
@@ -79,6 +116,7 @@ pub fn TraceLog::digest(Self, seed~ : Int) -> @core.SimDigest
 pub fn TraceLog::len(Self) -> Int
 pub fn TraceLog::new() -> Self
 pub fn TraceLog::portable_digest(Self, seed~ : Int) -> @core.SimDigest
+pub fn TraceLog::to_artifact(Self, seed~ : Int) -> TraceArtifact
 pub fn TraceLog::to_golden_text(Self) -> String
 
 // Type aliases

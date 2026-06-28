@@ -39,6 +39,13 @@ pub(all) struct Cia402ScenarioReport {
 } derive(Debug)
 
 ///|
+pub(all) struct Cia402ConformanceArtifact {
+  scenario : Cia402ScenarioReport
+  trace_artifact : @trace.TraceArtifact
+  summary : String
+} derive(Debug)
+
+///|
 pub fn Cia402ScenarioReport::passes(self : Cia402ScenarioReport) -> Bool {
   self.conformance.passes() && self.replay_digest_matches()
 }
@@ -48,6 +55,63 @@ pub fn Cia402ScenarioReport::replay_digest_matches(
   self : Cia402ScenarioReport,
 ) -> Bool {
   self.recording_digest == self.replay_digest
+}
+
+///|
+pub fn Cia402ScenarioReport::conformance_summary(
+  self : Cia402ScenarioReport,
+) -> String {
+  "scenario=cia402" +
+  "|variant=" +
+  self.variant.label() +
+  "|seed=" +
+  self.seed.to_string() +
+  "|backend=" +
+  @core.backend_profile_label(self.backend) +
+  "|passes=" +
+  bool_text(self.passes()) +
+  "|event_count=" +
+  self.trace.len().to_string() +
+  "|matched_steps=" +
+  self.conformance.matched_steps.to_string() +
+  "|replay_digest_matches=" +
+  bool_text(self.replay_digest_matches()) +
+  "|first_failure=" +
+  conformance_failure_text(self.conformance.first_failure)
+}
+
+///|
+pub fn Cia402ScenarioReport::to_conformance_artifact(
+  self : Cia402ScenarioReport,
+) -> Cia402ConformanceArtifact {
+  {
+    scenario: self,
+    trace_artifact: self.trace.to_artifact(seed=self.seed),
+    summary: self.conformance_summary(),
+  }
+}
+
+///|
+pub fn Cia402ConformanceArtifact::passes(
+  self : Cia402ConformanceArtifact,
+) -> Bool {
+  self.scenario.passes()
+}
+
+///|
+pub fn Cia402ConformanceArtifact::artifact_replay_digest_matches(
+  self : Cia402ConformanceArtifact,
+) -> Bool raise @trace.TraceArtifactError {
+  self.trace_artifact.replay_digest() == self.scenario.recording_digest
+}
+
+///|
+pub fn run_cia402_conformance_artifact(
+  seed~ : Int,
+  backend? : @core.BackendProfile = @core.SimNative,
+  variant? : Cia402ScenarioVariant = Nominal,
+) -> Cia402ConformanceArtifact {
+  run_cia402_scenario(seed~, backend~, variant~).to_conformance_artifact()
 }
 
 ///|
@@ -344,4 +408,46 @@ fn emit_profile_event(
       label~,
     ),
   )
+}
+
+///|
+fn bool_text(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
+  }
+}
+
+///|
+fn conformance_failure_text(
+  failure : @protocol_ast.ConformanceFailure?,
+) -> String {
+  match failure {
+    None => "none"
+    Some(failure) =>
+      failure.source.label() +
+      ":" +
+      event_option_text(failure.event_id) +
+      ":" +
+      role_option_text(failure.role) +
+      ":" +
+      failure.reason
+  }
+}
+
+///|
+fn event_option_text(value : Int?) -> String {
+  match value {
+    Some(v) => v.to_string()
+    None => "none"
+  }
+}
+
+///|
+fn role_option_text(value : @protocol_ast.Role?) -> String {
+  match value {
+    Some(role) => role.label()
+    None => "none"
+  }
 }

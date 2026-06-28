@@ -12,11 +12,21 @@ import {
 // Values
 pub fn package_id() -> String
 
+pub fn run_cia402_conformance_artifact(seed~ : Int, backend? : @core.BackendProfile, variant? : Cia402ScenarioVariant) -> Cia402ConformanceArtifact
+
 pub fn run_cia402_scenario(seed~ : Int, backend? : @core.BackendProfile, variant? : Cia402ScenarioVariant) -> Cia402ScenarioReport
 
 // Errors
 
 // Types and methods
+pub(all) struct Cia402ConformanceArtifact {
+  scenario : Cia402ScenarioReport
+  trace_artifact : @trace.TraceArtifact
+  summary : String
+} derive(@debug.Debug)
+pub fn Cia402ConformanceArtifact::artifact_replay_digest_matches(Self) -> Bool raise @trace.TraceArtifactError
+pub fn Cia402ConformanceArtifact::passes(Self) -> Bool
+
 pub(all) struct Cia402ScenarioReport {
   seed : Int
   backend : @core.BackendProfile
@@ -29,8 +39,10 @@ pub(all) struct Cia402ScenarioReport {
   fault_report : @fault.FaultReport
   conformance : @protocol_ast.ConformanceReport
 } derive(@debug.Debug)
+pub fn Cia402ScenarioReport::conformance_summary(Self) -> String
 pub fn Cia402ScenarioReport::passes(Self) -> Bool
 pub fn Cia402ScenarioReport::replay_digest_matches(Self) -> Bool
+pub fn Cia402ScenarioReport::to_conformance_artifact(Self) -> Cia402ConformanceArtifact
 
 pub(all) enum Cia402ScenarioVariant {
   Nominal

@@ -52,6 +52,10 @@ pub fn p2p_trace_log(seed~ : Int, backend~ : @core.BackendProfile) -> @trace.Tra
 
 pub fn package_ids() -> Array[String]
 
+pub fn parse_trace_artifact_text(String) -> @trace.TraceArtifact raise @trace.TraceArtifactError
+
+pub fn parse_trace_log_text(String) -> @trace.TraceLog raise @trace.TraceArtifactError
+
 pub fn payload_digest_placeholder(Bytes) -> Int
 
 pub let project_name : String
@@ -184,6 +188,14 @@ pub using @resource {type Store}
 pub using @observe {type TimelineProbe}
 
 pub type Timeout = @scenario.Event[Unit]
+
+pub using @trace {type TraceArtifact}
+
+pub using @trace {type TraceArtifactError}
+
+pub using @trace {type TraceArtifactFormat}
+
+pub using @trace {type TraceArtifactSidecar}
 
 pub using @trace {type TraceDirection}
 

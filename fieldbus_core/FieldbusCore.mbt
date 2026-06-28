@@ -42,7 +42,9 @@ pub using @moonecat_cia402_adapter {
 
 ///|
 pub using @cia402_scenario_loop {
+  type Cia402ConformanceArtifact,
   type Cia402ScenarioReport,
   type Cia402ScenarioVariant,
+  run_cia402_conformance_artifact,
   run_cia402_scenario,
 }

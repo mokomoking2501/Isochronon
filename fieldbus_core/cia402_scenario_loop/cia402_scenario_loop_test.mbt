@@ -86,3 +86,34 @@ test "cia402 injected terminal fault scenario fails command after fault" {
   )
   assert_true(report.replay_digest_matches())
 }
+
+///|
+test "cia402 conformance artifact exports trace and summary" {
+  let artifact = @cia402_scenario_loop.run_cia402_conformance_artifact(seed=42)
+  assert_true(artifact.passes())
+  assert_true(artifact.artifact_replay_digest_matches())
+  assert_true(artifact.summary.contains("scenario=cia402|variant=nominal"))
+  assert_true(artifact.summary.contains("|passes=true|"))
+  assert_true(artifact.summary.contains("|first_failure=none"))
+  assert_eq(artifact.trace_artifact.sidecar.event_count, 8)
+  assert_true(artifact.trace_artifact.sidecar.pcapng_blocker is Some(_))
+  let imported = artifact.trace_artifact.import_log()
+  assert_eq(imported.len(), artifact.scenario.trace.len())
+  assert_true(
+    imported.digest(seed=artifact.scenario.seed) ==
+    artifact.scenario.recording_digest,
+  )
+}
+
+///|
+test "cia402 conformance artifact records failing summary" {
+  let artifact = @cia402_scenario_loop.run_cia402_conformance_artifact(
+    seed=42,
+    variant=@cia402_scenario_loop.StaleCommand,
+  )
+  assert_true(!artifact.passes())
+  assert_true(artifact.artifact_replay_digest_matches())
+  assert_true(artifact.summary.contains("|passes=false|"))
+  assert_true(artifact.summary.contains("|first_failure=object:1:none:"))
+  assert_true(artifact.summary.contains("max_age_ns exceeded"))
+}
