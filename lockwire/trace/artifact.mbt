@@ -49,10 +49,8 @@ pub fn TraceArtifact::from_log(log : TraceLog, seed~ : Int) -> TraceArtifact {
     format: IsoTraceTextV1,
     sidecar: {
       schema: "lockwire.trace.artifact.sidecar.v1",
-      pcapng_route: "pcapng+custom-block-sidecar-v1",
-      pcapng_blocker: Some(
-        "TODO pcapng writer reader and Wireshark parse validation are not implemented in this offline artifact",
-      ),
+      pcapng_route: "pcapng-epb+custom-block-sidecar-v1",
+      pcapng_blocker: None,
       seed,
       event_count: log.len(),
       rng_steps: digest.rng_steps,

@@ -12,7 +12,7 @@ Isochronon is a MoonBit workspace and framework for deterministic run-test simul
 | `lockwire/clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
 | `lockwire/sim` | Simulation | Deterministic P2P and segment toy runners |
 | `lockwire/scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
-| `lockwire/trace` | Trace/replay | Recording/Replay/TraceLog digest and golden text |
+| `lockwire/trace` | Trace/replay | Recording/Replay/TraceLog digest, golden text, and pcapng artifact bridge |
 | `lockwire/fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder |
 | `lockwire/resource` | Resource modeling | Resource/Container/Store capacity model |
 | `lockwire/observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
@@ -32,8 +32,9 @@ moon test
 moon run lockwire/cmd/main
 powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 42
 moon run lockwire/cmd/main -- m6-segment --seed 42
+moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
 ```
 
 ## Current Boundary
 
-W0 establishes a local `fieldbus_core/profile_cia402` package on top of W-1 contracts. The current framework validates CiA 402 object contracts and an enable/fault/reset protocol flow over offline `TraceLog` data. It still does not publish mooncakes, implement a MoonECAT adapter package, run native/live I/O, or claim real-device conformance.
+CL7 establishes a pure MoonBit pcapng bridge for offline `TraceLog` artifacts: synthetic Ethernet EPB packets make the file readable by Wireshark/tshark, and a custom block preserves the CL6 `TraceArtifact` sidecar for replay. The current framework still does not publish mooncakes, run native/live I/O, parse real captures, or claim protocol/device oracle conformance.

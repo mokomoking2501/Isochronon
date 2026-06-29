@@ -10,7 +10,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
 | `sim` | Simulation | Deterministic P2P and segment toy runners |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
-| `trace` | Trace/replay | Recording/Replay/TraceLog digest and golden text |
+| `trace` | Trace/replay | Recording/Replay/TraceLog digest, golden text, and pcapng artifact bridge |
 | `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder |
 | `resource` | Resource modeling | Resource/Container/Store capacity model |
 | `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
@@ -27,6 +27,7 @@ moon test
 moon run lockwire/cmd/main
 powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 42
 moon run lockwire/cmd/main -- m6-segment --seed 42
+moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
 ```
 
 ```mbt check
@@ -152,4 +153,4 @@ test "fault resource smoke" {
 
 ## Current Boundary
 
-M6 establishes a protocol-neutral segment toy with line-order traversal, in-flight frame windows, accumulated port delay, and a text timeline. It does not implement EtherCAT WKC/ESM/SDO/PDO/FMMU/SM semantics, DC latch verdicts, browser timeline UI, real I/O, object contracts, or MPST monitors.
+CL7 establishes a protocol-neutral pcapng artifact bridge for offline trace/replay work. It writes synthetic Ethernet packets for Wireshark/tshark readability and stores the full Lockwire trace artifact in a custom block. It does not implement protocol dissector payloads, real I/O, live capture ingest, external oracle fixtures, or device conformance claims.

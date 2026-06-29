@@ -96,7 +96,7 @@ test "cia402 conformance artifact exports trace and summary" {
   assert_true(artifact.summary.contains("|passes=true|"))
   assert_true(artifact.summary.contains("|first_failure=none"))
   assert_eq(artifact.trace_artifact.sidecar.event_count, 8)
-  assert_true(artifact.trace_artifact.sidecar.pcapng_blocker is Some(_))
+  assert_true(artifact.trace_artifact.sidecar.pcapng_blocker is None)
   let imported = artifact.trace_artifact.import_log()
   assert_eq(imported.len(), artifact.scenario.trace.len())
   assert_true(

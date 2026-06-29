@@ -1,6 +1,8 @@
 import {
   "afate/lockwire" @lib,
+  "afate/lockwire/core",
   "afate/lockwire/sim",
+  "afate/lockwire/trace",
   "afate/lockwire/wasm",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",

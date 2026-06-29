@@ -56,7 +56,13 @@ pub fn parse_trace_artifact_text(String) -> @trace.TraceArtifact raise @trace.Tr
 
 pub fn parse_trace_log_text(String) -> @trace.TraceLog raise @trace.TraceArtifactError
 
+pub fn parse_trace_pcapng(Bytes) -> @trace.TraceArtifact raise @trace.TraceArtifactError
+
 pub fn payload_digest_placeholder(Bytes) -> Int
+
+pub fn pcapng_custom_block_type() -> Int
+
+pub fn pcapng_linktype_ethernet() -> Int
 
 pub let project_name : String
 

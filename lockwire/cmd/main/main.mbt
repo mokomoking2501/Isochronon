@@ -5,6 +5,14 @@ fn main {
     println(@wasm.p2p_digest_line(seed=parse_seed(args, default=42)))
     return
   }
+  if args.length() >= 2 && args[1] == "cl7-pcapng-hex" {
+    let seed = parse_seed(args, default=42)
+    let bytes = @wasm.p2p_trace_log(seed~, backend=@core.SimNative).to_pcapng(
+      seed~,
+    )
+    println(bytes_to_hex(bytes))
+    return
+  }
   if args.length() >= 2 && args[1] == "m6-segment" {
     println(
       @sim.run_segment_toy(seed=parse_seed(args, default=42)).timeline_text(),
@@ -17,6 +25,10 @@ fn main {
   for id in @lib.package_ids() {
     println("  - \{id}")
   }
+  println("commands:")
+  println("  - m5-digest --seed N")
+  println("  - m6-segment --seed N")
+  println("  - cl7-pcapng-hex --seed N")
 }
 
 ///|
@@ -43,4 +55,24 @@ fn parse_positive_int(text : String, default~ : Int) -> Int {
     value = value * 10 + ch.to_int() - b'0'.to_int()
   }
   value
+}
+
+///|
+fn bytes_to_hex(bytes : Bytes) -> String {
+  let buf = StringBuilder::new()
+  for byte in bytes {
+    let value = byte.to_int()
+    buf.write_char(hex_digit(value / 16))
+    buf.write_char(hex_digit(value % 16))
+  }
+  buf.to_string()
+}
+
+///|
+fn hex_digit(value : Int) -> Char {
+  if value < 10 {
+    (b'0'.to_int() + value).to_byte().to_char()
+  } else {
+    (b'a'.to_int() + value - 10).to_byte().to_char()
+  }
 }

@@ -173,7 +173,7 @@ test "trace artifact exports imports and preserves replay digest" {
   assert_eq(artifact.sidecar.event_count, 2)
   assert_true(artifact.sidecar.clock_domains == ["sim"])
   assert_true(artifact.sidecar.backend_labels == ["sim-native"])
-  assert_true(artifact.sidecar.pcapng_blocker is Some(_))
+  assert_true(artifact.sidecar.pcapng_blocker is None)
   let imported = artifact.import_log()
   assert_eq(imported.len(), log.len())
   assert_true(imported.digest(seed=42) == log.digest(seed=42))
@@ -197,11 +197,69 @@ test "trace artifact text parser preserves sidecar and trace digest" {
   let artifact = @trace.TraceArtifact::from_log(log, seed=42)
   let text = artifact.to_text()
   assert_true(text.contains("# lockwire-trace-artifact-v1"))
-  assert_true(text.contains("pcapng_route=pcapng+custom-block-sidecar-v1"))
+  assert_true(text.contains("pcapng_route=pcapng-epb+custom-block-sidecar-v1"))
   assert_true(text.contains("-- trace --"))
   let parsed = @trace.parse_trace_artifact_text(text)
   assert_eq(parsed.sidecar.digest_state, artifact.sidecar.digest_state)
   assert_true(parsed.replay_digest() == artifact.replay_digest())
+}
+
+///|
+test "trace artifact pcapng round trips through custom block" {
+  let log = @trace.TraceLog::new()
+  log.append(
+    @trace.tx_event_to_trace(
+      sample_tx_event(),
+      seed=42,
+      rng_step=1,
+      clock_domain="sim",
+      node_id="n1",
+      medium_id="p2p",
+      backend=@core.SimNative,
+    ),
+  )
+  log.append(
+    @trace.TraceEvent::make(
+      event_id=77,
+      parent_id=Some(10),
+      vtime=@core.VTime::from_ns(12000L),
+      clock_domain="sim",
+      raw_ns=12000L,
+      node_id="node-a",
+      medium_id="p2p",
+      channel_id=Some(@core.ChannelId(3)),
+      direction=@trace.Meta,
+      payload_digest=None,
+      rng_step=2,
+      seed=42,
+      backend=@core.SimNative,
+      label="pcapng-sidecar",
+    ),
+  )
+  let artifact = log.to_artifact(seed=42)
+  let bytes = artifact.to_pcapng()
+  assert_true(bytes.length() > artifact.to_text().length())
+  assert_eq(bytes[0].to_int(), 0x0A)
+  assert_eq(bytes[1].to_int(), 0x0D)
+  assert_eq(bytes[2].to_int(), 0x0D)
+  assert_eq(bytes[3].to_int(), 0x0A)
+  let parsed = @trace.parse_trace_pcapng(bytes)
+  assert_true(parsed.sidecar.pcapng_blocker is None)
+  assert_eq(parsed.sidecar.pcapng_route, "pcapng-epb+custom-block-sidecar-v1")
+  assert_true(parsed.import_log().digest(seed=42) == log.digest(seed=42))
+  assert_true(parsed.replay_digest() == artifact.replay_digest())
+}
+
+///|
+test "trace pcapng parser rejects missing custom block" {
+  let result : Result[@trace.TraceArtifact, Error] = Result::Ok(
+    @trace.parse_trace_pcapng(b"\x0A\x0D\x0D\x0A"),
+  ) catch {
+    err => Result::Err(err)
+  }
+  guard result is Err(@trace.TraceArtifactError::InvalidArtifact(_)) else {
+    fail("expected invalid pcapng")
+  }
 }
 
 ///|

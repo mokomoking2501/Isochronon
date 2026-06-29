@@ -13,7 +13,13 @@ pub fn parse_trace_artifact_text(String) -> TraceArtifact raise TraceArtifactErr
 
 pub fn parse_trace_log_text(String) -> TraceLog raise TraceArtifactError
 
+pub fn parse_trace_pcapng(Bytes) -> TraceArtifact raise TraceArtifactError
+
 pub fn payload_digest_placeholder(Bytes) -> Int
+
+pub fn pcapng_custom_block_type() -> Int
+
+pub fn pcapng_linktype_ethernet() -> Int
 
 pub fn rx_event_to_trace(@core.RxEvent, seed~ : Int, rng_step~ : Int, clock_domain~ : String, node_id~ : String, medium_id~ : String, backend~ : @core.BackendProfile) -> TraceEvent
 
@@ -55,6 +61,7 @@ pub(all) struct TraceArtifact {
 pub fn TraceArtifact::from_log(TraceLog, seed~ : Int) -> Self
 pub fn TraceArtifact::import_log(Self) -> TraceLog raise TraceArtifactError
 pub fn TraceArtifact::replay_digest(Self) -> @core.SimDigest raise TraceArtifactError
+pub fn TraceArtifact::to_pcapng(Self) -> Bytes raise TraceArtifactError
 pub fn TraceArtifact::to_text(Self) -> String
 
 pub(all) enum TraceArtifactFormat {
@@ -118,6 +125,7 @@ pub fn TraceLog::new() -> Self
 pub fn TraceLog::portable_digest(Self, seed~ : Int) -> @core.SimDigest
 pub fn TraceLog::to_artifact(Self, seed~ : Int) -> TraceArtifact
 pub fn TraceLog::to_golden_text(Self) -> String
+pub fn TraceLog::to_pcapng(Self, seed~ : Int) -> Bytes
 
 // Type aliases
 
