@@ -53,6 +53,11 @@
 | MC1E | `Isochronon` 父仓库 | 在 MC1A-D 之后做只读消费 adapter，把 MoonECAT artifact 映射为 `TraceLog`、Object/Protocol monitor 输入。 | 后续 `fieldbus_core` 或独立 adapter 包。 | adapter 只读消费 artifact，不让 MoonECAT 反向 import Isochronon；单独审计 `.mbti` 与测试。 |
 | MC1F | `MoonECAT/` + 实机环境 | 真实 NIC、真实从站、WKC/DC live、tshark/认证工具链验证。 | `MoonECAT/hal/native`、脚本、pcap/live evidence。 | Blocked：需要硬件、权限、pcap 和外部认证证据；不作为 MC1A-D 完成门槛。 |
 
+当前状态：
+
+- MC1A 已在 MoonECAT 分支 `isochronon-medium-sixpack` 完成并提交为 `6398c2c Add medium evidence schema smoke`；schema、virtual slot、simulation provider、companion vocab、smoke/cmd 与 generated `.mbti` 均已纳入 MoonECAT 提交。
+- MC1B 已在 `TASKS.md` 解锁为下一项，目标从 schema 可行性转向 EtherCAT medium 语义 evidence：frame kind、segment traversal、WKC、ESM、DC/fault/lookahead 分类和 mock/native HAL 事件边界。
+
 硬性验收门槛：
 
 - 核心包不得反向 import MoonECAT 或其他外部协议资产；协议资产只能作为 provider/companion/entry 层插件进入调用链。
