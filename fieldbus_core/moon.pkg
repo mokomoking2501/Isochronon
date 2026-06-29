@@ -1,4 +1,5 @@
 import {
+  "afate/fieldbus_core/canopen",
   "afate/fieldbus_core/cia402_scenario_loop",
   "afate/fieldbus_core/moonecat_cia402_adapter",
   "afate/fieldbus_core/profile_cia402",

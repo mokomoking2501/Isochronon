@@ -270,6 +270,7 @@ fn parse_binding_kind(value : String?) -> BindingKind raise ContractIngestError 
         "" | "trace_label" | "trace-label" | "trace" => TraceLabel
         "ethercat_pdo" | "ethercat-pdo" => EtherCatPdo
         "coe_sdo" | "coe-sdo" => CoeSdo
+        "canopen_sdo" | "canopen-sdo" => CanopenSdo
         "canopen_pdo" | "canopen-pdo" => CanopenPdo
         "zenoh_key" | "zenoh-key" => ZenohKey
         other => raise ContractIngestError::InvalidField("kind", other)

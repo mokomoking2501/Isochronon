@@ -1,0 +1,87 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/fieldbus_core/canopen"
+
+import {
+  "afate/concord/protocol_ast",
+  "afate/isocontract",
+  "afate/lockwire/trace",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn canopen_cia402_assets(node_id? : Int) -> Array[CanopenCia402Asset]
+
+pub fn canopen_cia402_bindings(node_id? : Int) -> Array[@isocontract.ObjectBinding]
+
+pub fn canopen_cia402_contracts(node_id? : Int) -> @isocontract.ContractRegistry
+
+pub fn canopen_cia402_observer_backend(node_id? : Int) -> @protocol_ast.ObserverBackend
+
+pub fn canopen_cia402_observer_report(node_id? : Int) -> @protocol_ast.ConformanceReport
+
+pub fn canopen_cia402_protocol() -> @protocol_ast.GlobalProtocol
+
+pub fn canopen_cia402_trace_fixture(node_id? : Int) -> @trace.TraceLog
+
+pub let canopen_heartbeat_base_cob_id : Int
+
+pub fn canopen_heartbeat_cob_id(node_id~ : Int) -> Int
+
+pub fn canopen_medium_id() -> String
+
+pub let canopen_nmt_cob_id : Int
+
+pub let canopen_rpdo1_base_cob_id : Int
+
+pub fn canopen_rpdo1_cob_id(node_id~ : Int) -> Int
+
+pub let canopen_sdo_download_base_cob_id : Int
+
+pub fn canopen_sdo_download_cob_id(node_id~ : Int) -> Int
+
+pub let canopen_sdo_upload_base_cob_id : Int
+
+pub fn canopen_sdo_upload_cob_id(node_id~ : Int) -> Int
+
+pub let canopen_tpdo1_base_cob_id : Int
+
+pub fn canopen_tpdo1_cob_id(node_id~ : Int) -> Int
+
+pub fn package_id() -> String
+
+// Errors
+
+// Types and methods
+pub(all) struct CanopenCia402Asset {
+  object_id : String
+  label : String
+  index : UInt
+  subindex : Byte
+  channel : String
+  cob_id : Int
+  direction : @trace.TraceDirection
+  behavior : String
+} derive(Eq, @debug.Debug)
+
+pub(all) enum CanopenNmtCommand {
+  EnterOperational
+  EnterStopped
+  EnterPreOperational
+  ResetNode
+  ResetCommunication
+} derive(Eq, @debug.Debug)
+pub fn CanopenNmtCommand::code(Self) -> Int
+pub fn CanopenNmtCommand::label(Self) -> String
+
+pub(all) enum CanopenNmtState {
+  Bootup
+  PreOperational
+  Operational
+  Stopped
+} derive(Eq, @debug.Debug)
+pub fn CanopenNmtState::code(Self) -> Int
+pub fn CanopenNmtState::label(Self) -> String
+
+// Type aliases
+
+// Traits

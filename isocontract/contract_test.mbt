@@ -442,7 +442,7 @@ test "contract ingest lint reports read only command" {
 }
 
 ///|
-test "contract lint accepts structured coe pdo canopen and zenoh bindings" {
+test "contract lint accepts structured coe pdo canopen sdo and zenoh bindings" {
   let controller = @isocontract.Role("controller")
   let command = @isocontract.ObjectContract::make(
     id="axis.controlword",
@@ -502,6 +502,26 @@ test "contract lint accepts structured coe pdo canopen and zenoh bindings" {
       channel="tpdo1",
     ),
   )
+  let canopen_mode = @isocontract.ObjectContract::make(
+    id="axis.canopen_mode",
+    kind=@isocontract.Command,
+    schema=@isocontract.I8,
+    timing=@isocontract.TimingContract::make(valid_for_ns=1_000_000L),
+    safety=@isocontract.SafetyContract::make(authority=controller),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.canopen_mode",
+      binding_id="sdo.6060.write",
+      medium_id="trace",
+      label="canopen.mode.write",
+      direction=@trace.Tx,
+      kind=@isocontract.CanopenSdo,
+      index=0x6060U,
+      subindex=b'\x00',
+      channel="sdo-download",
+      authority=controller,
+    ),
+  )
   let event = @isocontract.ObjectContract::make(
     id="axis.fault",
     kind=@isocontract.Event,
@@ -523,6 +543,7 @@ test "contract lint accepts structured coe pdo canopen and zenoh bindings" {
     .with_object(command)
     .with_object(ethercat_signal)
     .with_object(canopen_signal)
+    .with_object(canopen_mode)
     .with_object(event)
     .lint()
   assert_true(report.passes())
@@ -563,6 +584,21 @@ test "contract lint rejects malformed binding primitives" {
       subindex=b'\x00',
     ),
   )
+  let canopen_sdo = @isocontract.ObjectContract::make(
+    id="axis.canopen_query",
+    kind=@isocontract.Query,
+    schema=@isocontract.Text,
+    timing=@isocontract.TimingContract::empty(),
+    safety=@isocontract.SafetyContract::make(),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.canopen_query",
+      binding_id="canopen.sdo.missing",
+      medium_id="trace",
+      label="axis.canopen_query",
+      kind=@isocontract.CanopenSdo,
+    ),
+  )
   let key = @isocontract.ObjectContract::make(
     id="axis.event",
     kind=@isocontract.Event,
@@ -582,11 +618,15 @@ test "contract lint rejects malformed binding primitives" {
   let report = @isocontract.ContractRegistry::new()
     .with_object(coe)
     .with_object(pdo)
+    .with_object(canopen_sdo)
     .with_object(key)
     .lint()
   assert_true(lint_has_message(report, "coe_sdo binding requires index"))
   assert_true(lint_has_message(report, "coe_sdo binding requires subindex"))
   assert_true(lint_has_message(report, "ethercat_pdo binding requires channel"))
+  assert_true(lint_has_message(report, "canopen_sdo binding requires index"))
+  assert_true(lint_has_message(report, "canopen_sdo binding requires subindex"))
+  assert_true(lint_has_message(report, "canopen_sdo binding requires channel"))
   assert_true(lint_has_message(report, "zenoh_key binding requires key"))
 }
 

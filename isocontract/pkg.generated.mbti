@@ -37,6 +37,7 @@ pub(all) enum BindingKind {
   TraceLabel
   EtherCatPdo
   CoeSdo
+  CanopenSdo
   CanopenPdo
   ZenohKey
 } derive(Eq, @debug.Debug)

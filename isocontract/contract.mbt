@@ -119,6 +119,7 @@ pub(all) enum BindingKind {
   TraceLabel
   EtherCatPdo
   CoeSdo
+  CanopenSdo
   CanopenPdo
   ZenohKey
 } derive(Eq, Debug)
@@ -129,6 +130,7 @@ pub fn BindingKind::label(self : BindingKind) -> String {
     TraceLabel => "trace_label"
     EtherCatPdo => "ethercat_pdo"
     CoeSdo => "coe_sdo"
+    CanopenSdo => "canopen_sdo"
     CanopenPdo => "canopen_pdo"
     ZenohKey => "zenoh_key"
   }
@@ -446,16 +448,15 @@ fn lint_binding_shape(
       require_binding_index(issues, object.id, binding)
       require_binding_subindex(issues, object.id, binding)
     }
+    CanopenSdo => {
+      require_binding_index(issues, object.id, binding)
+      require_binding_subindex(issues, object.id, binding)
+      require_binding_channel(issues, object.id, binding)
+    }
     EtherCatPdo | CanopenPdo => {
       require_binding_index(issues, object.id, binding)
       require_binding_subindex(issues, object.id, binding)
-      if binding.channel == "" {
-        issues.push({
-          object_id: Some(object.id),
-          binding_id: Some(binding.binding_id),
-          message: binding.kind.label() + " binding requires channel",
-        })
-      }
+      require_binding_channel(issues, object.id, binding)
     }
     ZenohKey =>
       if binding.key == "" {
@@ -494,6 +495,21 @@ fn require_binding_subindex(
       object_id: Some(object_id),
       binding_id: Some(binding.binding_id),
       message: binding.kind.label() + " binding requires subindex",
+    })
+  }
+}
+
+///|
+fn require_binding_channel(
+  issues : Array[ContractLintIssue],
+  object_id : String,
+  binding : ObjectBinding,
+) -> Unit {
+  if binding.channel == "" {
+    issues.push({
+      object_id: Some(object_id),
+      binding_id: Some(binding.binding_id),
+      message: binding.kind.label() + " binding requires channel",
     })
   }
 }

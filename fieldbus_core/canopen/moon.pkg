@@ -1,0 +1,7 @@
+import {
+  "afate/concord/protocol_ast",
+  "afate/fieldbus_core/profile_cia402",
+  "afate/isocontract",
+  "afate/lockwire/core",
+  "afate/lockwire/trace",
+}

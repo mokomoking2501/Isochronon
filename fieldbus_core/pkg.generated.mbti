@@ -3,6 +3,7 @@ package "afate/fieldbus_core"
 
 import {
   "afate/concord/protocol_ast",
+  "afate/fieldbus_core/canopen",
   "afate/fieldbus_core/cia402_scenario_loop",
   "afate/fieldbus_core/moonecat_cia402_adapter",
   "afate/fieldbus_core/profile_cia402",
@@ -12,9 +13,49 @@ import {
 }
 
 // Values
+pub fn canopen_cia402_assets(node_id? : Int) -> Array[@canopen.CanopenCia402Asset]
+
+pub fn canopen_cia402_bindings(node_id? : Int) -> Array[@isocontract.ObjectBinding]
+
+pub fn canopen_cia402_contracts(node_id? : Int) -> @isocontract.ContractRegistry
+
+pub fn canopen_cia402_observer_backend(node_id? : Int) -> @protocol_ast.ObserverBackend
+
+pub fn canopen_cia402_observer_report(node_id? : Int) -> @protocol_ast.ConformanceReport
+
+pub fn canopen_cia402_protocol() -> @protocol_ast.GlobalProtocol
+
+pub fn canopen_cia402_trace_fixture(node_id? : Int) -> @trace.TraceLog
+
+pub let canopen_heartbeat_base_cob_id : Int
+
+pub fn canopen_heartbeat_cob_id(node_id~ : Int) -> Int
+
+pub fn canopen_medium_id() -> String
+
+pub let canopen_nmt_cob_id : Int
+
+pub let canopen_rpdo1_base_cob_id : Int
+
+pub fn canopen_rpdo1_cob_id(node_id~ : Int) -> Int
+
+pub let canopen_sdo_download_base_cob_id : Int
+
+pub fn canopen_sdo_download_cob_id(node_id~ : Int) -> Int
+
+pub let canopen_sdo_upload_base_cob_id : Int
+
+pub fn canopen_sdo_upload_cob_id(node_id~ : Int) -> Int
+
+pub let canopen_tpdo1_base_cob_id : Int
+
+pub fn canopen_tpdo1_cob_id(node_id~ : Int) -> Int
+
 pub let cia402_actual_position_index : UInt
 
 pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding]
+
+pub fn cia402_contracts_for_bindings(Array[@isocontract.ObjectBinding]) -> @isocontract.ContractRegistry
 
 pub let cia402_controlword_index : UInt
 
@@ -57,6 +98,12 @@ pub fn run_cia402_scenario(seed~ : Int, backend? : @core.BackendProfile, variant
 // Types and methods
 
 // Type aliases
+pub using @canopen {type CanopenCia402Asset}
+
+pub using @canopen {type CanopenNmtCommand}
+
+pub using @canopen {type CanopenNmtState}
+
 pub using @cia402_scenario_loop {type Cia402ConformanceArtifact}
 
 pub using @cia402_scenario_loop {type Cia402ScenarioReport}

@@ -19,6 +19,7 @@ pub using @profile_cia402 {
   cia402_actual_position_index,
   cia402_coe_bindings,
   cia402_controlword_index,
+  cia402_contracts_for_bindings,
   cia402_enable_fault_reset_protocol,
   cia402_fault_index,
   cia402_mode_of_operation_index,
@@ -26,6 +27,32 @@ pub using @profile_cia402 {
   cia402_statusword_index,
   cia402_target_position_index,
   decode_statusword,
+}
+
+///|
+pub using @canopen {
+  type CanopenCia402Asset,
+  type CanopenNmtCommand,
+  type CanopenNmtState,
+  canopen_cia402_assets,
+  canopen_cia402_bindings,
+  canopen_cia402_contracts,
+  canopen_cia402_observer_backend,
+  canopen_cia402_observer_report,
+  canopen_cia402_protocol,
+  canopen_cia402_trace_fixture,
+  canopen_heartbeat_base_cob_id,
+  canopen_heartbeat_cob_id,
+  canopen_medium_id,
+  canopen_nmt_cob_id,
+  canopen_rpdo1_base_cob_id,
+  canopen_rpdo1_cob_id,
+  canopen_sdo_download_base_cob_id,
+  canopen_sdo_download_cob_id,
+  canopen_sdo_upload_base_cob_id,
+  canopen_sdo_upload_cob_id,
+  canopen_tpdo1_base_cob_id,
+  canopen_tpdo1_cob_id,
 }
 
 ///|

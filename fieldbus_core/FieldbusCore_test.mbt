@@ -9,6 +9,12 @@ test "root re-exports moonecat cia402 adapter" {
 }
 
 ///|
+test "root re-exports canopen cia402 binding" {
+  assert_eq(@fieldbus_core.canopen_cia402_bindings().length(), 6)
+  assert_true(@fieldbus_core.canopen_cia402_observer_report().passes())
+}
+
+///|
 test "root re-exports cia402 scenario loop" {
   assert_true(@fieldbus_core.run_cia402_scenario(seed=42).passes())
 }

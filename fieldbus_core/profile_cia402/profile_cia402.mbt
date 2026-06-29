@@ -338,8 +338,15 @@ pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding] {
 
 ///|
 pub fn cia402_object_contracts() -> @isocontract.ContractRegistry {
+  cia402_contracts_for_bindings(cia402_coe_bindings())
+}
+
+///|
+pub fn cia402_contracts_for_bindings(
+  bindings : Array[@isocontract.ObjectBinding],
+) -> @isocontract.ContractRegistry {
   let registry = @isocontract.ContractRegistry::new()
-  for binding in cia402_coe_bindings() {
+  for binding in bindings {
     registry.register(contract_for_binding(binding))
   }
   registry

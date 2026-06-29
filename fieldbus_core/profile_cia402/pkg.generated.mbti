@@ -13,6 +13,8 @@ pub let cia402_actual_position_index : UInt
 
 pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding]
 
+pub fn cia402_contracts_for_bindings(Array[@isocontract.ObjectBinding]) -> @isocontract.ContractRegistry
+
 pub let cia402_controlword_index : UInt
 
 pub fn cia402_enable_fault_reset_protocol() -> @protocol_ast.GlobalProtocol
