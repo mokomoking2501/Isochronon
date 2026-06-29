@@ -3,11 +3,14 @@ package "afate/lockwire/sim"
 
 import {
   "afate/lockwire/core",
+  "afate/lockwire/trace",
   "moonbitlang/core/debug",
 }
 
 // Values
 pub fn package_id() -> String
+
+pub fn run_fabric_partition_heal(seed~ : Int) -> FabricRun
 
 pub fn run_p2p_demo(seed~ : Int) -> SimRun
 
@@ -24,6 +27,57 @@ pub(all) struct BenchmarkSample {
   copies_per_frame : Int
 } derive(Eq, @debug.Debug)
 
+pub(all) struct FabricCapabilities {
+  single_initiator : Bool
+  bounded_delay : Bool
+  total_order_delivery : Bool
+  partitionable : Bool
+  clock_sync_guarantee : Bool
+  background_load : Bool
+} derive(Eq, @debug.Debug)
+pub fn FabricCapabilities::minimal_partitionable() -> Self
+pub fn FabricCapabilities::unlocks_partition_faults(Self) -> Bool
+
+pub(all) struct FabricDelivery {
+  tx_id : Int
+  source : @core.EndpointId
+  target : @core.EndpointId
+  submitted_at : @core.VTime
+  delivered_at : @core.VTime?
+  label : String
+  dropped : Bool
+  delayed_by : @core.Duration
+} derive(Eq, @debug.Debug)
+
+pub(all) struct FabricNode {
+  id : @core.EndpointId
+  name : String
+} derive(Eq, @debug.Debug)
+pub fn FabricNode::new(id~ : @core.EndpointId, name~ : String) -> Self
+
+pub(all) struct FabricPartitionScript {
+  seed : Int
+  partition_at : @core.VTime
+  heal_at : @core.VTime
+  groups : Array[PortGroup]
+} derive(Eq, @debug.Debug)
+pub fn FabricPartitionScript::minimal(seed~ : Int) -> Self
+
+pub(all) struct FabricRun {
+  seed : Int
+  capabilities : FabricCapabilities
+  script : FabricPartitionScript
+  deliveries : Array[FabricDelivery]
+  trace : @trace.TraceLog
+  digest : @core.SimDigest
+  partition_count : Int
+  heal_count : Int
+  drop_count : Int
+  late_count : Int
+  reorder_count : Int
+} derive(@debug.Debug)
+pub fn FabricRun::timeline_text(Self) -> String
+
 pub(all) struct FrameWindow {
   node_id : @core.EndpointId
   offset : Int
@@ -31,6 +85,19 @@ pub(all) struct FrameWindow {
   before_digest : Int
   after_digest : Int
 } derive(Eq, @debug.Debug)
+
+pub(all) struct MinimalFabric {
+  nodes : Array[FabricNode]
+  base_delay : @core.Duration
+  mut partitioned : Bool
+  mut groups : Array[PortGroup]
+} derive(@debug.Debug)
+pub fn MinimalFabric::can_deliver(Self, @core.EndpointId, @core.EndpointId) -> Bool
+pub fn MinimalFabric::heal(Self) -> Unit
+pub fn MinimalFabric::is_partitioned(Self) -> Bool
+pub fn MinimalFabric::isolate(Self, Array[PortGroup]) -> Unit
+pub fn MinimalFabric::new(nodes~ : Array[FabricNode], base_delay~ : @core.Duration) -> Self
+pub impl @core.Medium for MinimalFabric
 
 pub(all) struct P2pLink {
   a : @core.EndpointId
@@ -40,6 +107,13 @@ pub(all) struct P2pLink {
 pub fn P2pLink::new(a~ : @core.EndpointId, b~ : @core.EndpointId, delay~ : @core.Duration) -> Self
 pub impl @core.Medium for P2pLink
 pub impl @core.PointToPointMedium for P2pLink
+
+pub(all) struct PortGroup {
+  name : String
+  members : Array[@core.EndpointId]
+} derive(Eq, @debug.Debug)
+pub fn PortGroup::contains(Self, @core.EndpointId) -> Bool
+pub fn PortGroup::new(name~ : String, members~ : Array[@core.EndpointId]) -> Self
 
 pub(all) struct SegmentHop {
   index : Int

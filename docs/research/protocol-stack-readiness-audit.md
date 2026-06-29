@@ -6,6 +6,7 @@
 - 运行阶段：dev-loop / task-breakdown / research；本轮不实现 MoonBit 代码。
 - 证据类别：本地源码、本地 `pkg.generated.mbti`、架构文档、已归档任务证据。
 - 审查对象：`fieldbus_core/canopen`、`MoonECAT/`、`profinet_master/`、`lockwire/trace`、`isocontract`、`concord/protocol_ast`。
+- 后续校正：readiness 审查只回答“可接入边界在哪里”，不应直接跳到 bridge 实现；若主架构仍缺 `partitionable=true`、Fabric、partition/heal 等最近支撑面，应先补 K1，再考虑协议栈桥接。
 
 ## 现有实现综述
 
@@ -25,7 +26,7 @@
 
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| 第一阶段接入形态 | `StackTraceBridge` 风格的本地包：协议资产产物转 `@trace.TraceLog` | `fieldbus_core/moonecat_stack_bridge` 或 `fieldbus_core/profinet_trace_bridge` | 避免让 `lockwire/core` 直接依赖 EtherCAT/PROFINET runtime；先把接入压在 conformance 层。 |
+| 第一阶段接入形态 | `StackTraceBridge` 风格的本地包：协议资产产物转 `@trace.TraceLog` | `fieldbus_core/moonecat_stack_bridge` 或 `fieldbus_core/profinet_trace_bridge` | 避免让 `lockwire/core` 直接依赖 EtherCAT/PROFINET runtime；但 bridge 只能在 K1 等主架构缺口补齐后推进。 |
 | MoonECAT 接入 | `MoonEcatRuntimeTraceBridge`：读取 mock/runtime report、monitor result、DS402 asset，生成 canonical trace artifact | 后续 `PS1-MOONECAT-RUNTIME-TRACE-BRIDGE` | MoonECAT runtime 已有 `RunReport`/monitor/verdict，但 root 包不导出，需要子包级 import；先用 mock/offline，避免 native NIC。 |
 | PROFINET 接入 | `ProfinetOfflineTraceBridge`：`rpc/ar/io/record` parse summary 转阶段化 trace label | 后续 `PN1-PROFINET-OFFLINE-TRACE-BRIDGE` | `profinet_master` 子包 parse surface 足够，但 live Connect/RT/Alarm 仍应保留 blocked。 |
 | CANopen 接入 | 保持 W1A 本地 binding；下一步先做 frame/medium 或 external oracle，而不是继续扩对象契约 | `fieldbus_core/canopen` + 后续 `W1B` / ArbitratedBus task | 对象契约已证明可复用，真正缺口是 frame/SDO/PDO 编解码、vcan/CANopenNode oracle 和 CAN medium。 |
@@ -37,7 +38,7 @@
 - MoonECAT root 包只导出 `version`；真正 runtime 接入需要 import 子包，public API 面较大且带泛型 `N : @hal.Nic`。第一步应使用 mock/offline report，不碰真实 NIC。
 - PROFINET root public API 包含 live 操作，不能因为 parser 可用就声称 W5 可做。Endpoint Mapper/Connect/PrmEnd/AppReady/RT/alarm 仍需要阶段化 trace 和 pcap/live 证据。
 - W1B 仍 blocked：缺 SocketCAN/vcan、CANopenNode/python-canopen oracle 和可归档 CAN trace。
-- K1 仍是 zenoh/W4′ 的前置，因为分区/愈合故障词汇和最小 Fabric 仍未实现。
+- K1 已由 `docs/research/k1-fabric-partition-min.md` 和 `lockwire/sim/fabric.mbt` 补齐最小 `partitionable=true`、partition/heal、drop/late/reorder trace vocabulary；完整 Fabric、背景流量和 netload 仍后置到 W5。
 
 ## 实现目标
 

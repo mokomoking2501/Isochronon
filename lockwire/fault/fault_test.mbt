@@ -107,3 +107,36 @@ test "fault hit can be written as trace event" {
   assert_eq(event.rng_step, hit.step)
   assert_eq(event.label, hit.label)
 }
+
+///|
+test "topology fault hit records partition and heal trace labels" {
+  let partition = @fault.TopologyFaultHit::make(
+    seed=91,
+    step=2,
+    kind=@fault.Partition,
+  )
+  let partition_event = partition.to_trace_event(
+    event_id=10,
+    vtime=@core.VTime::from_ns(20L),
+    clock_domain="sim",
+    node_id="fabric",
+    medium_id="fabric-min",
+    backend=@core.SimNative,
+  )
+  assert_true(partition_event.direction is @trace.Fault)
+  assert_eq(partition_event.label, "fabric.partition")
+  assert_true(partition_event.payload_digest == Some(101))
+
+  let heal = @fault.TopologyFaultHit::make(seed=91, step=3, kind=@fault.Heal)
+  let heal_event = heal.to_trace_event(
+    event_id=11,
+    vtime=@core.VTime::from_ns(80L),
+    clock_domain="sim",
+    node_id="fabric",
+    medium_id="fabric-min",
+    backend=@core.SimNative,
+  )
+  assert_true(heal_event.direction is @trace.Meta)
+  assert_eq(heal_event.label, "fabric.heal")
+  assert_true(heal_event.payload_digest == Some(102))
+}

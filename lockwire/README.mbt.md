@@ -8,10 +8,10 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | --- | --- | --- |
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
-| `sim` | Simulation | Deterministic P2P and segment toy runners |
+| `sim` | Simulation | Deterministic P2P, segment toy, and minimal fabric partition/heal runners |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, golden text, and pcapng artifact bridge |
-| `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder |
+| `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder and topology-level partition/heal labels |
 | `resource` | Resource modeling | Resource/Container/Store capacity model |
 | `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
 | `wasm` | Wasm/diff runner | Portable trace digest for native/wasm comparison |
@@ -27,6 +27,7 @@ moon test
 moon run lockwire/cmd/main
 powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 42
 moon run lockwire/cmd/main -- m6-segment --seed 42
+moon run lockwire/cmd/main -- k1-partition-heal --seed 42
 moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
 ```
 
@@ -84,6 +85,18 @@ test "segment toy smoke" {
   assert_eq(run.total_delay.ns(), 10L)
   let timeline = run.timeline_text()
   assert_true(timeline.contains("hop=2|node=drive-3|arrive_ns=5|depart_ns=10"))
+}
+```
+
+```mbt check
+///|
+test "fabric partition heal smoke" {
+  let run = run_fabric_partition_heal(seed=42)
+  assert_true(run.capabilities.unlocks_partition_faults())
+  assert_eq(run.partition_count, 1)
+  assert_eq(run.heal_count, 1)
+  assert_eq(run.drop_count, 1)
+  assert_true(run.trace.to_golden_text().contains("label=fabric.rx.late"))
 }
 ```
 
@@ -153,4 +166,4 @@ test "fault resource smoke" {
 
 ## Current Boundary
 
-CL7 establishes a protocol-neutral pcapng artifact bridge for offline trace/replay work. It writes synthetic Ethernet packets for Wireshark/tshark readability and stores the full Lockwire trace artifact in a custom block. It does not implement protocol dissector payloads, real I/O, live capture ingest, external oracle fixtures, or device conformance claims.
+K1 adds a minimal partitionable fabric runner for architecture-level scenario completeness: delay/drop/reorder plus partition/heal trace vocabulary. It does not implement background traffic, netload, PROFINET ART behavior, real I/O, or a complete switched-fabric queueing model.

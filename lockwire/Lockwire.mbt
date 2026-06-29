@@ -76,13 +76,21 @@ pub using @clock {
 ///|
 pub using @sim {
   type BenchmarkSample,
+  type FabricCapabilities,
+  type FabricDelivery,
+  type FabricNode,
+  type FabricPartitionScript,
+  type FabricRun,
   type FrameWindow,
+  type MinimalFabric,
   type P2pLink,
+  type PortGroup,
   type SegmentHop,
   type SegmentLine,
   type SegmentNode,
   type SegmentRun,
   type SimRun,
+  run_fabric_partition_heal,
   run_p2p_demo,
   run_segment_toy,
   same_seed_digest_stable,
@@ -141,6 +149,8 @@ pub using @fault {
   type FaultReport,
   type FaultRule,
   type FaultSchedule,
+  type TopologyFaultHit,
+  type TopologyFaultKind,
 }
 
 ///|

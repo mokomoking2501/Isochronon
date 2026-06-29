@@ -66,6 +66,8 @@ pub fn pcapng_linktype_ethernet() -> Int
 
 pub let project_name : String
 
+pub fn run_fabric_partition_heal(seed~ : Int) -> @sim.FabricRun
+
 pub fn run_p2p_demo(seed~ : Int) -> @sim.SimRun
 
 pub fn run_segment_toy(seed~ : Int) -> @sim.SegmentRun
@@ -125,6 +127,16 @@ pub using @scenario {type Event}
 
 pub using @scenario {type EventState}
 
+pub using @sim {type FabricCapabilities}
+
+pub using @sim {type FabricDelivery}
+
+pub using @sim {type FabricNode}
+
+pub using @sim {type FabricPartitionScript}
+
+pub using @sim {type FabricRun}
+
 pub using @fault {type FaultHit}
 
 pub using @fault {type FaultKind}
@@ -149,9 +161,13 @@ pub using @clock {type Instant}
 
 pub using @observe {type MetricPoint}
 
+pub using @sim {type MinimalFabric}
+
 pub using @core {type MvpStage}
 
 pub using @sim {type P2pLink}
+
+pub using @sim {type PortGroup}
 
 pub using @core {type PortId}
 
@@ -194,6 +210,10 @@ pub using @resource {type Store}
 pub using @observe {type TimelineProbe}
 
 pub type Timeout = @scenario.Event[Unit]
+
+pub using @fault {type TopologyFaultHit}
+
+pub using @fault {type TopologyFaultKind}
 
 pub using @trace {type TraceArtifact}
 

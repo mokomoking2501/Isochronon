@@ -19,6 +19,13 @@ fn main {
     )
     return
   }
+  if args.length() >= 2 && args[1] == "k1-partition-heal" {
+    println(
+      @sim.run_fabric_partition_heal(seed=parse_seed(args, default=42))
+      .timeline_text(),
+    )
+    return
+  }
   println("\{@lib.framework_name} / \{@lib.project_name}")
   println(@lib.m0_scope())
   println("packages:")
@@ -28,6 +35,7 @@ fn main {
   println("commands:")
   println("  - m5-digest --seed N")
   println("  - m6-segment --seed N")
+  println("  - k1-partition-heal --seed N")
   println("  - cl7-pcapng-hex --seed N")
 }
 

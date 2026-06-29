@@ -1,3 +1,6 @@
 import {
   "afate/lockwire/core",
+  "afate/lockwire/fault",
+  "afate/lockwire/scenario",
+  "afate/lockwire/trace",
 }

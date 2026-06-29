@@ -110,6 +110,81 @@ pub fn FaultHit::to_trace_event(
 }
 
 ///|
+pub(all) enum TopologyFaultKind {
+  Partition
+  Heal
+} derive(Eq, Debug)
+
+///|
+pub fn TopologyFaultKind::label(self : TopologyFaultKind) -> String {
+  match self {
+    Partition => "partition"
+    Heal => "heal"
+  }
+}
+
+///|
+pub fn TopologyFaultKind::code(self : TopologyFaultKind) -> Int {
+  match self {
+    Partition => 101
+    Heal => 102
+  }
+}
+
+///|
+pub(all) struct TopologyFaultHit {
+  seed : Int
+  step : Int
+  kind : TopologyFaultKind
+  label : String
+} derive(Eq, Debug)
+
+///|
+pub fn TopologyFaultHit::make(
+  seed~ : Int,
+  step~ : Int,
+  kind~ : TopologyFaultKind,
+) -> TopologyFaultHit {
+  { seed, step, kind, label: "fabric." + kind.label() }
+}
+
+///|
+pub fn TopologyFaultHit::to_trace_event(
+  self : TopologyFaultHit,
+  event_id~ : Int,
+  vtime~ : @core.VTime,
+  clock_domain~ : String,
+  node_id~ : String,
+  medium_id~ : String,
+  backend~ : @core.BackendProfile,
+) -> @trace.TraceEvent {
+  @trace.TraceEvent::make(
+    event_id~,
+    parent_id=None,
+    vtime~,
+    clock_domain~,
+    raw_ns=vtime.ns(),
+    node_id~,
+    medium_id~,
+    channel_id=None,
+    direction=topology_fault_direction(self.kind),
+    payload_digest=Some(self.kind.code()),
+    rng_step=self.step,
+    seed=self.seed,
+    backend~,
+    label=self.label,
+  )
+}
+
+///|
+fn topology_fault_direction(kind : TopologyFaultKind) -> @trace.TraceDirection {
+  match kind {
+    Partition => @trace.Fault
+    Heal => @trace.Meta
+  }
+}
+
+///|
 pub(all) struct FaultOutcome {
   hit : FaultHit?
   frames : Array[Bytes]
@@ -239,7 +314,12 @@ fn FaultPlan::next_kind(self : FaultPlan) -> FaultKind? {
 
 ///|
 fn FaultPlan::record_hit(self : FaultPlan, kind : FaultKind) -> FaultHit {
-  let hit = { seed: self.seed, step: self.step, kind, label: kind.label() }
+  let hit : FaultHit = {
+    seed: self.seed,
+    step: self.step,
+    kind,
+    label: kind.label(),
+  }
   self.hits.push(hit)
   hit
 }
