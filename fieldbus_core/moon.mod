@@ -6,6 +6,7 @@ import {
   "afate/concord@0.1.0",
   "afate/isocontract@0.1.0",
   "afate/lockwire@0.1.0",
+  "mokomoking2501/MoonECAT@0.1.0",
 }
 
 readme = "README.mbt.md"

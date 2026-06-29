@@ -1,0 +1,68 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/fieldbus_core/moonecat_medium_evidence_adapter"
+
+import {
+  "afate/concord/protocol_ast",
+  "afate/isocontract",
+  "afate/lockwire/core",
+  "afate/lockwire/trace",
+  "mokomoking2501/MoonECAT/runtime/medium_envelope_oracle_evidence",
+  "mokomoking2501/MoonECAT/runtime/medium_evidence",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn moonecat_medium_evidence_adapter_report(@medium_evidence.MediumEvidenceReport) -> MoonEcatMediumEvidenceAdapterReport
+
+pub fn moonecat_medium_evidence_adapter_role() -> @protocol_ast.Role
+
+pub fn moonecat_medium_evidence_contracts() -> @isocontract.ContractRegistry
+
+pub fn moonecat_medium_evidence_medium_id() -> String
+
+pub fn moonecat_medium_evidence_monitor_input(@medium_evidence.MediumEvidenceReport) -> MoonEcatMediumEvidenceMonitorInput
+
+pub fn moonecat_medium_evidence_protocol() -> @protocol_ast.GlobalProtocol
+
+pub fn moonecat_medium_evidence_provider_role() -> @protocol_ast.Role
+
+pub fn moonecat_medium_evidence_trace(@medium_evidence.MediumEvidenceReport) -> @trace.TraceLog
+
+pub fn moonecat_runtime_envelope_oracle_report() -> @medium_envelope_oracle_evidence.RuntimeEnvelopeOracleEvidenceReport
+
+pub fn package_id() -> String
+
+// Errors
+
+// Types and methods
+pub(all) struct MoonEcatMediumEvidenceAdapterReport {
+  provider_id : String
+  provider_kind : String
+  section_count : Int
+  covers_sixpack : Bool
+  live_claimed : Bool
+  read_only : Bool
+  trace_event_count : Int
+  object_checked_events : Int
+  protocol_matched_steps : Int
+  monitor_passes : Bool
+  runtime_oracle_covers_mc1d : Bool
+  runtime_envelope_artifact_ref : String
+  oracle_artifact_ref : String
+  trace_digest : @core.SimDigest
+} derive(Eq, @debug.Debug)
+pub fn MoonEcatMediumEvidenceAdapterReport::passes(Self) -> Bool
+
+pub(all) struct MoonEcatMediumEvidenceMonitorInput {
+  registry : @isocontract.ContractRegistry
+  protocol : @protocol_ast.GlobalProtocol
+  roles : Array[@protocol_ast.Role]
+  trace : @trace.TraceLog
+} derive(@debug.Debug)
+pub fn MoonEcatMediumEvidenceMonitorInput::conformance_report(Self) -> @protocol_ast.ConformanceReport
+pub fn MoonEcatMediumEvidenceMonitorInput::object_report(Self) -> @isocontract.ObjectMonitorReport
+pub fn MoonEcatMediumEvidenceMonitorInput::observer_backend(Self) -> @protocol_ast.ObserverBackend
+
+// Type aliases
+
+// Traits
