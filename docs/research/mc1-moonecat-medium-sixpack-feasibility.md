@@ -57,7 +57,8 @@
 
 - MC1A 已在 MoonECAT 分支 `isochronon-medium-sixpack` 完成并提交为 `6398c2c Add medium evidence schema smoke`；schema、virtual slot、simulation provider、companion vocab、smoke/cmd 与 generated `.mbti` 均已纳入 MoonECAT 提交。
 - MC1B 已在 MoonECAT 分支完成并提交为 `4480291 Add medium semantics evidence`；`runtime/medium_semantics_evidence` 已输出 `MediumSemanticsReport`，覆盖 VirtualBus segment traversal、`LRD/LWR/LRW`、WKC、ESM、DC/fault/HAL/lookahead mock/offline 语义，并可挂回 MC1A `MediumTransport` section。
-- MC1C 已在 `TASKS.md` 解锁为下一项，目标从 medium 语义 evidence 转向节点模型与对象绑定 evidence：virtual slave、SII/ESI、PDO/CoE/DS402 object index/subindex/channel/source path/process image offset。
+- MC1C 已在 MoonECAT 分支完成并提交为 `d7f4210 Add node object evidence`；`runtime/node_object_evidence` 已输出 `NodeObjectEvidenceReport`，覆盖 ESI/SII PDO object binding、`VirtualSlaveTemplate` node model、startup SDO、mock `VirtualMailbox.od` 和 MC1A `NodeModel`/`ObjectBinding` section interop。
+- MC1D 已在 `TASKS.md` 解锁为下一项，目标从节点/Object evidence 转向 record/replay、runtime metrics、diagnostic/report artifact 与 oracle envelope 对齐。
 
 硬性验收门槛：
 
