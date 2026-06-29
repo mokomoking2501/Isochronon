@@ -1,0 +1,9 @@
+import {
+  "afate/lockwire/plugin_mock_vocab",
+  "afate/lockwire/plugin_slot",
+  "afate/lockwire/plugin_vocab",
+}
+
+options(
+  overrides: [ "afate/lockwire/plugin_mock" ],
+)

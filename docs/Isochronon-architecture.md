@@ -415,18 +415,30 @@ CausalityViolationCount(HLC_trace) = 0
 
 **判断**：世界选择（sim vs Linux vs ThreadX）是构建轴——你永远不会把 SimReactor 和真 NIC 混在一个二进制里；装饰器组合是运行轴——swarm 每个场景的 FaultPlan 不同。所以：**编译期 virtual package 选世界，运行期 trait object 叠装饰器**。
 
-```jsonc
-// lockwire/reactor/moon.pkg.json —— 虚拟包，接口由 reactor.mbti 声明
-{ "virtual": { "has-default": false } }
+```moonbit
+// lockwire/reactor/moon.pkg —— 虚拟包，接口由 pkg.mbti 声明
+options(
+  "virtual": { "has-default": false },
+)
 
-// lockwire/reactor_sim/moon.pkg.json —— PDES 内核在此实现接口
-{ "implement": "afate/lockwire/reactor" }
+// lockwire/reactor_sim/moon.pkg —— PDES 内核在此实现接口
+options(
+  "implement": "afate/lockwire/reactor",
+)
 
 // 固件主包 / DST 主包：同一份协议代码，只改 overrides
-{ "is-main": true,
-  "import":    [ "afate/lockwire/reactor", "afate/moonecat/protocol" ],
-  "overrides": [ "afate/lockwire/reactor_threadx" ] }   // DST 包写 reactor_sim
+import {
+  "afate/lockwire/reactor",
+  "afate/moonecat/protocol",
+}
+
+options(
+  "is-main": true,
+  "overrides": [ "afate/lockwire/reactor_threadx" ], // DST 包写 reactor_sim
+)
 ```
+
+当前工具链验证出的插件边界（K2）：`implement` 包不能被普通包直接 `import`，只能由最终入口或测试入口通过 `overrides` 选择；`overrides` 不从被依赖包自动继承。因此外部协议资产要拆两层：**provider implementation 包**负责实现 virtual slot，**companion vocabulary/evidence 包**作为普通包暴露可 import 的 `extenum` 扩展、artifact helper、evidence helper。这样核心包不反向依赖外部资产，入口包又能显式选择真实/仿真/插件世界。
 
 ```moonbit
 // 示意（非完整语法）。Medium 为 pub(open) trait，方法单态（trait object 约束）。
@@ -486,7 +498,7 @@ CiA 402 状态机用幽灵参数写**一次**，CoE 与 CANopen 两条传输共�
 
 **extenum：开放词汇表 / 封闭状态空间二分（v3.1）**
 
-`extenum`（v0.9.2）允许跨包扩展构造子——插件包写 `pub(all) extenum @lockwire.FaultKind += { BusOff }`，匹配带 `@pkg.C` 前缀，且**穷尽性检查强制通配符**。最后一条直接划出适用边界：
+`extenum`（v0.9.2）允许跨包扩展构造子——插件包写 `pub(all) extenum @lockwire.FaultKind += { BusOff }`，扩展 constructor 属于扩展包命名空间，且**穷尽性检查强制通配符**。当前工具链下 extensible enum 不能 `derive(Debug/Eq)`，这进一步说明它只适合作开放词汇表。最后一条直接划出适用边界：
 
 - **用 extenum**：天然需要"未知者跳过"语义的插件面。`TraceEvent`（与 pcapng 自定义块的 skip-unknown 规则同构——工具遇到不认识的事件应跳过而非崩溃）、`FaultKind`（CAN 包 `+=` ErrorFrame/BusOff/ArbitrationLoss，DP 包 `+=` TokenLost）、诊断与统计词汇。核心代码的通配符兜底在这里是**正确语义**而非妥协。
 - **禁用 extenum**：协议状态空间——ESM、CiA 402、NMT、CAN 错误禁闭。这些地方穷尽性检查是承重的，漏一个状态分支必须是编译错误；封闭 `enum` + typestate 不动。

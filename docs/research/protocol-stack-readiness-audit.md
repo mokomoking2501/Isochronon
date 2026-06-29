@@ -21,12 +21,14 @@
 | PROFINET AR/RPC/IO/record 子包 | `profinet_master/ar/pkg.generated.mbti`、`rpc/pkg.generated.mbti`、`io/pkg.generated.mbti`、`record/pkg.generated.mbti` | 暴露 DCE/RPC header、Endpoint Mapper、AR/IOCR block、ApplicationReady/PrmEnd/Release、cyclic IO frame、IOD read/write/control 类型和 encode/parse。 | 采纳为 offline trace bridge 候选 | 子包依赖集中在 frame/rpc/record/io，适合先把解析结果映射为 `TraceEvent` 和 `ProtocolMessage`，不触碰 live NIC。 |
 | Isochronon trace/conformance 层 | `lockwire/trace/pkg.generated.mbti`、`concord/protocol_ast/pkg.generated.mbti`、`isocontract/pkg.generated.mbti` | 已有 `TraceLog`、`TraceArtifact`、pcapng custom block、`ObjectBinding`、`ObjectMonitor`、`ObserverBackend`。 | 采纳为协议栈接入落点 | 当前最稳妥的接入方式是“协议栈输出/解析结果 -> TraceLog -> Object/Protocol monitor”，而不是把第三方 runtime 直接塞入 PDES kernel。 |
 | 架构接入清单 | `docs/Isochronon-architecture.md` §4 | 协议接入需跑 Medium、节点模型、Object Contract、包络、Oracle、Profile/Protocol Contract 六件套。 | 采纳为判定标准 | 当前只完成 W1A 的清单③/⑥局部，未完成真实 Medium、节点模型、包络和 oracle。 |
+| K2 插件调用链 | `lockwire/plugin_vocab`、`plugin_slot`、`plugin_mock`、`plugin_mock_vocab`、`plugin_smoke` | 已验证 `virtual package` slot、`implement` provider、entry `overrides`、companion `extenum` vocabulary 的最小调用链。 | 采纳并修正接入边界 | 外部资产依赖不是一律拒绝，而是必须落在插件 provider/companion/entry 层；核心包不能反向依赖外部资产。 |
 
 ## 抽象与接口提案
 
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
 | 第一阶段接入形态 | `MediumSixpackEvidence` 风格的协议栈内证据面：协议资产先在自身仓库暴露 Medium 六件套证据，再由 Isochronon 只读消费 | `MoonECAT/` 分支 `isochronon-medium-sixpack`，后续才考虑 `fieldbus_core` adapter | 避免让 `fieldbus_core` 过早反向塑造 MoonECAT；先验证 MoonECAT 自身能否表达 Medium、节点模型、对象绑定、包络、oracle、profile/protocol 六件套。 |
+| 插件化依赖链 | 核心 `plugin_vocab` / virtual `plugin_slot`；协议资产 provider 用 `implement`；可 import evidence 放 companion package；最终入口显式 `overrides` | K2 已验证，MC1A 应按此形状改造 MoonECAT 接入面 | 解决本地协议资产的插件化问题：允许依赖外部资产，但依赖方向和入口选择必须可审计。 |
 | MoonECAT 接入 | `MoonEcatMediumSixpack`：在 MoonECAT runtime/HAL/mock/diagnosis 层增加中立 evidence/report/artifact surface | 后续 `MC1A-MOONECAT-EVIDENCE-SCHEMA` 到 `MC1D-MOONECAT-ENVELOPE-ORACLE-ARTIFACT`，`MC1E` 才进入 Isochronon 只读 adapter | MoonECAT runtime 已有 `RunReport`/monitor/verdict，但缺六件套显式证据；第一步应在 MoonECAT 分支内改造，而不是在 Isochronon 侧直接写 runtime trace bridge。 |
 | PROFINET 接入 | `ProfinetOfflineTraceBridge`：`rpc/ar/io/record` parse summary 转阶段化 trace label | 后续 `PN1-PROFINET-OFFLINE-TRACE-BRIDGE` | `profinet_master` 子包 parse surface 足够，但 live Connect/RT/Alarm 仍应保留 blocked。 |
 | CANopen 接入 | 保持 W1A 本地 binding；下一步先做 frame/medium 或 external oracle，而不是继续扩对象契约 | `fieldbus_core/canopen` + 后续 `W1B` / ArbitratedBus task | 对象契约已证明可复用，真正缺口是 frame/SDO/PDO 编解码、vcan/CANopenNode oracle 和 CAN medium。 |
@@ -34,7 +36,7 @@
 
 ## 风险与开放问题
 
-- `moon.work` 已把 `MoonECAT/`、`profinet_master/` 列为成员，但它们仍是未跟踪本地资产目录；任何父仓库提交若直接 import 这些模块，会让干净 checkout 依赖外部本地资产。MoonECAT 六件套验证应先在 MoonECAT 自身分支提交，父仓库仅记录任务和研究。
+- `moon.work` 已把 `MoonECAT/`、`profinet_master/` 列为成员，但它们仍是未跟踪本地资产目录；后续不是禁止依赖它们，而是必须用 K2 验证过的 provider/companion/entry 分层控制依赖方向。核心包不得直接 import 本地协议资产；可选插件包或入口包可以依赖并显式 `overrides`。
 - MoonECAT root 包只导出 `version`；真正 runtime 接入需要改造子包，public API 面较大且带泛型 `N : @hal.Nic`。第一步应在 MoonECAT 分支内定义中立 evidence/report surface，不碰真实 NIC。
 - PROFINET root public API 包含 live 操作，不能因为 parser 可用就声称 W5 可做。Endpoint Mapper/Connect/PrmEnd/AppReady/RT/alarm 仍需要阶段化 trace 和 pcap/live 证据。
 - W1B 仍 blocked：缺 SocketCAN/vcan、CANopenNode/python-canopen oracle 和可归档 CAN trace。
@@ -42,7 +44,7 @@
 
 ## 实现目标
 
-- `TASKS.md`：归档本轮 readiness 审查，新增后续协议栈接入切片；后续已校正为 `MC1-MOONECAT-MEDIUM-SIXPACK-BRANCH` umbrella，并拆为 `MC1A` 到 `MC1F`。
+- `TASKS.md`：归档本轮 readiness 审查，新增后续协议栈接入切片；后续已校正为 `MC1-MOONECAT-MEDIUM-SIXPACK-BRANCH` umbrella，并拆为 `MC1A` 到 `MC1F`；K2 已补插件化调用链 smoke。
 - 后续 `MoonECAT/` 分支：`MC1A` 先做 Medium 六件套 evidence/report schema，`MC1B-D` 依次验证 EtherCAT medium 语义、节点/对象 evidence、包络/oracle artifact，再决定 `MC1E` Isochronon 侧是否需要只读 adapter。
 - 后续 `fieldbus_core/profinet_trace_bridge/`：先做 PROFINET offline parser summary 到 `TraceLog` 的阶段化 bridge。
 
@@ -59,3 +61,4 @@
 - `profinet_master/pkg.generated.mbti`，访问日期 2026-06-29：root public API 包含 parser、formatter 和 live API。
 - `profinet_master/ar/pkg.generated.mbti`、`rpc/pkg.generated.mbti`、`io/pkg.generated.mbti`、`record/pkg.generated.mbti`，访问日期 2026-06-29：offline parse/encode 子包接入面。
 - `lockwire/trace/pkg.generated.mbti`、`concord/protocol_ast/pkg.generated.mbti`、`isocontract/pkg.generated.mbti`，访问日期 2026-06-29：TraceLog、TraceArtifact、Object/Protocol monitor 接入落点。
+- `docs/research/k2-plugin-call-chain-smoke.md`、`lockwire/plugin_*`，访问日期 2026-06-29：插件化调用链工具链验证。

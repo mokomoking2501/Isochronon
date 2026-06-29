@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/lockwire/plugin_smoke"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn run_plugin_call_chain_smoke() -> PluginCallChainReport
+
+// Errors
+
+// Types and methods
+pub(all) struct PluginCallChainReport {
+  provider_id : String
+  medium_family : String
+  diagnostic_label : String
+} derive(Eq, @debug.Debug)
+
+// Type aliases
+
+// Traits
+

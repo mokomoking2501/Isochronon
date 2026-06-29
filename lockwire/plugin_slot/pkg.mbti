@@ -1,0 +1,8 @@
+package "afate/lockwire/plugin_slot"
+
+import {
+  "afate/lockwire/plugin_vocab",
+}
+
+// Values
+fn describe_asset() -> @plugin_vocab.PluginAssetDescriptor

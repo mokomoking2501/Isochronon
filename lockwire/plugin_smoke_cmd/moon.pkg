@@ -1,0 +1,8 @@
+import {
+  "afate/lockwire/plugin_smoke",
+}
+
+options(
+  "is-main": true,
+  overrides: [ "afate/lockwire/plugin_mock" ],
+)

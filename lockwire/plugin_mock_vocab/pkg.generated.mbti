@@ -1,0 +1,23 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/lockwire/plugin_mock_vocab"
+
+import {
+  "afate/lockwire/plugin_vocab",
+}
+
+// Values
+pub fn diagnostic_kind() -> @plugin_vocab.PluginDiagnosticKind
+
+// Errors
+
+// Types and methods
+
+// Extensible enum extensions
+pub(all) extenum @plugin_vocab.PluginDiagnosticKind += {
+  MockBackendSelected
+}
+
+// Type aliases
+
+// Traits
+
