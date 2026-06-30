@@ -57,11 +57,24 @@ pub using @canopen {
 
 ///|
 pub using @modbus {
+  type ModbusApplicationPdu,
+  type ModbusFramingSimulationReport,
+  type ModbusMbapEnvelope,
+  type ModbusPduKind,
+  type ModbusRtuFrame,
+  type ModbusRtuFrameBoundary,
+  type ModbusRtuTiming,
   type ModbusRegisterArea,
   type ModbusRegisterProfile,
   type ModbusRegisterProfileReport,
+  type ModbusTcpFrame,
+  modbus_fabric_framing_trace,
+  modbus_framing_simulation_report,
   modbus_medium_id,
+  modbus_p2p_framing_trace,
   modbus_query_trace_fixture,
+  modbus_read_holding_pdu,
+  modbus_read_input_pdu,
   modbus_register_bindings,
   modbus_register_contracts,
   modbus_register_observer_backend,
@@ -70,6 +83,9 @@ pub using @modbus {
   modbus_register_profiles,
   modbus_register_protocol,
   modbus_register_trace_fixture,
+  modbus_rtu_boundary_fixture,
+  modbus_rtu_read_input_fixture,
+  modbus_tcp_read_holding_fixture,
 }
 
 ///|

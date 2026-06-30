@@ -75,9 +75,19 @@ pub let cia402_target_position_index : UInt
 
 pub fn decode_statusword(UInt) -> @profile_cia402.Cia402State?
 
+pub fn modbus_fabric_framing_trace(seed? : Int) -> @trace.TraceLog
+
+pub fn modbus_framing_simulation_report(seed? : Int) -> @modbus.ModbusFramingSimulationReport
+
 pub fn modbus_medium_id() -> String
 
+pub fn modbus_p2p_framing_trace(seed? : Int) -> @trace.TraceLog
+
 pub fn modbus_query_trace_fixture(unit_id? : Int) -> @trace.TraceLog
+
+pub fn modbus_read_holding_pdu(address? : UInt, quantity? : Int) -> @modbus.ModbusApplicationPdu
+
+pub fn modbus_read_input_pdu(address? : UInt, quantity? : Int) -> @modbus.ModbusApplicationPdu
 
 pub fn modbus_register_bindings(unit_id? : Int) -> Array[@isocontract.ObjectBinding]
 
@@ -94,6 +104,12 @@ pub fn modbus_register_profiles(unit_id? : Int) -> Array[@modbus.ModbusRegisterP
 pub fn modbus_register_protocol() -> @protocol_ast.GlobalProtocol
 
 pub fn modbus_register_trace_fixture(unit_id? : Int) -> @trace.TraceLog
+
+pub fn modbus_rtu_boundary_fixture(baud_rate? : Int) -> @modbus.ModbusRtuFrameBoundary
+
+pub fn modbus_rtu_read_input_fixture(unit_id? : Int, baud_rate? : Int) -> @modbus.ModbusRtuFrame
+
+pub fn modbus_tcp_read_holding_fixture(transaction_id? : Int, unit_id? : Int) -> @modbus.ModbusTcpFrame
 
 pub fn moonecat_cia402_assets() -> Array[@moonecat_cia402_adapter.MoonEcatCia402Asset]
 
@@ -172,11 +188,27 @@ pub using @profile_cia402 {type DriveSwitchOnDisabled}
 
 pub using @profile_cia402 {type DriveSwitchedOn}
 
+pub using @modbus {type ModbusApplicationPdu}
+
+pub using @modbus {type ModbusFramingSimulationReport}
+
+pub using @modbus {type ModbusMbapEnvelope}
+
+pub using @modbus {type ModbusPduKind}
+
 pub using @modbus {type ModbusRegisterArea}
 
 pub using @modbus {type ModbusRegisterProfile}
 
 pub using @modbus {type ModbusRegisterProfileReport}
+
+pub using @modbus {type ModbusRtuFrame}
+
+pub using @modbus {type ModbusRtuFrameBoundary}
+
+pub using @modbus {type ModbusRtuTiming}
+
+pub using @modbus {type ModbusTcpFrame}
 
 pub using @moonecat_cia402_adapter {type MoonEcatCia402Asset}
 
