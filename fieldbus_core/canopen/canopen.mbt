@@ -126,9 +126,7 @@ pub(all) struct CanopenCia402Asset {
 } derive(Eq, Debug)
 
 ///|
-pub fn canopen_cia402_assets(
-  node_id? : Int = 1,
-) -> Array[CanopenCia402Asset] {
+pub fn canopen_cia402_assets(node_id? : Int = 1) -> Array[CanopenCia402Asset] {
   [
     {
       object_id: "axis.controlword",
@@ -314,14 +312,7 @@ pub fn canopen_cia402_trace_fixture(node_id? : Int = 1) -> @trace.TraceLog {
     ),
   )
   log.append(
-    canopen_event(
-      4,
-      "cia402.mode.write",
-      @trace.Tx,
-      30L,
-      Some(0x08),
-      node_id~,
-    ),
+    canopen_event(4, "cia402.mode.write", @trace.Tx, 30L, Some(0x08), node_id~),
   )
   log.append(
     canopen_event(
@@ -344,14 +335,7 @@ pub fn canopen_cia402_trace_fixture(node_id? : Int = 1) -> @trace.TraceLog {
     ),
   )
   log.append(
-    canopen_event(
-      7,
-      "cia402.fault.detected",
-      @trace.Rx,
-      60L,
-      Some(1),
-      node_id~,
-    ),
+    canopen_event(7, "cia402.fault.detected", @trace.Rx, 60L, Some(1), node_id~),
   )
   log.append(
     canopen_event(

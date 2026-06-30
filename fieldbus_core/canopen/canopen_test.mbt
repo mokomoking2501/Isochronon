@@ -50,7 +50,9 @@ test "canopen cia402 contracts reuse profile semantics with different bindings" 
   }
   assert_true(canopen.objects[0].bindings[0].kind == @isocontract.CanopenPdo)
   assert_true(canopen.objects[2].bindings[0].kind == @isocontract.CanopenSdo)
-  assert_true(canopen.objects[0].bindings[0].kind != coe.objects[0].bindings[0].kind)
+  assert_true(
+    canopen.objects[0].bindings[0].kind != coe.objects[0].bindings[0].kind,
+  )
 }
 
 ///|

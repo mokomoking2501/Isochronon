@@ -1,0 +1,142 @@
+///|
+test "canopen frame envelope keeps standard data frame shape" {
+  let rpdo = @canopen.canopen_rpdo1_frame_fixture(node_id=2)
+  assert_eq(rpdo.frame.envelope.cob_id, 0x202)
+  assert_eq(rpdo.frame.envelope.dlc, 8)
+  assert_true(!rpdo.frame.envelope.rtr)
+  assert_true(!rpdo.frame.envelope.extended)
+  assert_true(rpdo.frame.valid())
+  let invalid = @canopen.CanopenFrameEnvelope::make(
+    cob_id=0x800,
+    node_id=2,
+    dlc=9,
+    kind=@canopen.Rpdo1Frame,
+    payload_digest=1,
+  )
+  assert_true(!invalid.valid_standard_data_frame())
+}
+
+///|
+test "canopen expedited sdo fixtures carry download and upload cob ids" {
+  let download = @canopen.canopen_sdo_expedited_download_fixture(node_id=1)
+  let upload = @canopen.canopen_sdo_expedited_upload_fixture(node_id=1)
+  assert_true(download.valid())
+  assert_true(upload.valid())
+  assert_eq(download.frame.envelope.cob_id, 0x601)
+  assert_eq(upload.frame.envelope.cob_id, 0x581)
+  assert_eq(download.command_specifier, 0x23)
+  assert_eq(upload.command_specifier, 0x43)
+  guard download.frame.object_index is Some(download_index) else {
+    fail("expected download object index")
+  }
+  guard upload.frame.object_index is Some(upload_index) else {
+    fail("expected upload object index")
+  }
+  assert_eq(download_index, @profile_cia402.cia402_mode_of_operation_index)
+  assert_eq(upload_index, @profile_cia402.cia402_fault_index)
+}
+
+///|
+test "canopen pdo fixtures expose mapped cia402 objects" {
+  let rpdo = @canopen.canopen_rpdo1_frame_fixture(node_id=1)
+  let tpdo = @canopen.canopen_tpdo1_frame_fixture(node_id=1)
+  assert_true(rpdo.valid())
+  assert_true(tpdo.valid())
+  assert_eq(rpdo.channel, "rpdo1")
+  assert_eq(tpdo.channel, "tpdo1")
+  assert_true(rpdo.direction == @trace.Tx)
+  assert_true(tpdo.direction == @trace.Rx)
+  assert_eq(rpdo.mapped_objects.length(), 2)
+  assert_eq(tpdo.mapped_objects.length(), 2)
+  assert_eq(rpdo.mapped_objects[0], "axis.controlword")
+  assert_eq(tpdo.mapped_objects[1], "axis.actual_position")
+}
+
+///|
+test "canopen arbitration and error state skeletons are deterministic" {
+  let arbitration = @canopen.canopen_arbitration_sample_fixture(node_id=1)
+  assert_true(arbitration.passes())
+  assert_eq(arbitration.winner.envelope.cob_id, 0x181)
+  assert_eq(arbitration.loser.envelope.cob_id, 0x201)
+  let active : @canopen.CanopenErrorCounters = {
+    tx_error_count: 0,
+    rx_error_count: 0,
+  }
+  let passive : @canopen.CanopenErrorCounters = {
+    tx_error_count: 127,
+    rx_error_count: 128,
+  }
+  let bus_off : @canopen.CanopenErrorCounters = {
+    tx_error_count: 256,
+    rx_error_count: 0,
+  }
+  assert_true(active.state() == @canopen.ErrorActive)
+  assert_true(passive.state() == @canopen.ErrorPassive)
+  assert_true(bus_off.state() == @canopen.BusOff)
+  assert_true(@canopen.canopen_error_state_sample_fixture().passes())
+}
+
+///|
+test "canopen frame medium trace replays and preserves cia402 monitors" {
+  let trace = @canopen.canopen_frame_medium_trace_fixture(node_id=1, seed=401)
+  assert_eq(trace.len(), 16)
+  assert_true(
+    canopen_frame_trace_has_label(trace, "canopen.frame.sdo.download.expedited"),
+  )
+  assert_true(
+    canopen_frame_trace_has_label(trace, "canopen.frame.sdo.upload.expedited"),
+  )
+  assert_true(canopen_frame_trace_has_label(trace, "canopen.frame.rpdo1.tx"))
+  assert_true(canopen_frame_trace_has_label(trace, "canopen.frame.tpdo1.rx"))
+  assert_true(
+    canopen_frame_trace_has_label(trace, "canopen.arbitration.winner.tpdo1"),
+  )
+  assert_true(
+    canopen_frame_trace_has_label(trace, "canopen.error_state.error_passive"),
+  )
+  let replay = @trace.Replay::from_log(trace)
+  for _ in 0..<trace.len() {
+    assert_true(replay.next_event() is Some(_))
+  }
+  assert_true(replay.is_exhausted())
+  let observer = @canopen.canopen_cia402_observer_backend(node_id=1).check_trace(
+    trace,
+  )
+  assert_true(observer.passes())
+  assert_eq(observer.checked_events, 8)
+  assert_eq(observer.matched_steps, 8)
+  let left = trace.portable_digest(seed=401)
+  let right = @canopen.canopen_frame_medium_trace_fixture(node_id=1, seed=401).portable_digest(
+    seed=401,
+  )
+  assert_true(left == right)
+}
+
+///|
+test "canopen frame medium report passes without live can evidence" {
+  let report = @canopen.canopen_frame_medium_report(node_id=1, seed=402)
+  assert_true(report.passes())
+  assert_true(report.sdo_expedited_valid)
+  assert_true(report.pdo_frames_valid)
+  assert_true(report.arbitration_valid)
+  assert_true(report.error_state_valid)
+  assert_eq(report.trace_event_count, 16)
+  assert_eq(report.replay_count, report.trace_event_count)
+  assert_eq(report.observer_checked_events, 8)
+  assert_eq(report.protocol_matched_steps, 8)
+  assert_true(!report.live_can_evidence)
+}
+
+///|
+fn canopen_frame_trace_has_label(
+  trace : @trace.TraceLog,
+  label : String,
+) -> Bool {
+  let mut found = false
+  for event in trace.events {
+    if event.label == label {
+      found = true
+    }
+  }
+  found
+}
