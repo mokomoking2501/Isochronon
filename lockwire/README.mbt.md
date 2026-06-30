@@ -9,6 +9,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
 | `driver` | Driver seam | Native link-driver catalog, minimal master harness metadata, and trace evidence |
+| `driver/native` | Native driver stubs | Lockwire-owned C ABI, highres clock, and local pcap writer smoke |
 | `sim` | Simulation | Deterministic P2P, segment toy, and minimal fabric partition/heal runners |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, golden text, and pcapng artifact bridge |
@@ -36,7 +37,7 @@ moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
 ///|
 test "readme smoke" {
   inspect(project_name, content="Lockwire")
-  assert_eq(package_ids().length(), 10)
+  assert_eq(package_ids().length(), 11)
 }
 ```
 

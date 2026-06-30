@@ -2,6 +2,7 @@ import {
   "afate/lockwire/clock",
   "afate/lockwire/core",
   "afate/lockwire/driver",
+  "afate/lockwire/driver/native",
   "afate/lockwire/fault",
   "afate/lockwire/observe",
   "afate/lockwire/resource",

@@ -2,7 +2,7 @@
 test "root package metadata" {
   assert_eq(@lockwire.project_name, "Lockwire")
   assert_eq(@lockwire.framework_name, "Isochronon")
-  assert_eq(@lockwire.package_ids().length(), 10)
+  assert_eq(@lockwire.package_ids().length(), 11)
 }
 
 ///|

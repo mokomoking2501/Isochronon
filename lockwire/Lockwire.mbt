@@ -21,6 +21,7 @@ pub fn package_ids() -> Array[String] {
     @core.package_id(),
     @clock.package_id(),
     @driver.package_id(),
+    @native.package_id(),
     @sim.package_id(),
     @scenario.package_id(),
     @trace.package_id(),
@@ -90,6 +91,18 @@ pub using @driver {
   native_link_driver_merge_report,
   native_link_driver_trace_fixture,
   profinet_link_driver_specs,
+}
+
+///|
+pub using @native {
+  type NativeLinkError,
+  type NativeLinkStubReport,
+  type NativePcapWriter,
+  highres_micros,
+  native_last_error_code,
+  native_last_error_message,
+  native_link_stub_report,
+  native_stub_version,
 }
 
 ///|

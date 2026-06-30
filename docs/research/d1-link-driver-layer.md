@@ -5,7 +5,7 @@
 - 运行阶段：dev-loop / research / implementation。
 - 证据类别：本地 `MoonECAT/hal`、`MoonECAT/hal/native`、`profinet_master/ffi/*`、`lockwire/core`、`lockwire/trace`。
 - 目标澄清：Lockwire 要能接协议栈和主站控制库，形成最小主站 harness；但协议语义仍由 MoonECAT / `profinet_master` 等 provider 包拥有，Lockwire 拥有驱动、运行、测试、trace 接缝。
-- 非目标：不把 MoonECAT 或 PROFINET 协议语义反向内置进 `lockwire/core`；不实现真实 Npcap/raw socket/UDP/pcapdump C FFI；不声称 live NIC、设备互操作、pcap/tshark 或认证通过。
+- 非目标：不把 MoonECAT 或 PROFINET 协议语义反向内置进 `lockwire/core`；D1 catalog 本身不实现真实 Npcap/raw socket/UDP C FFI；不声称 live NIC、设备互操作、pcap/tshark 或认证通过。
 
 ## 现有实现综述
 | 来源 | 位置 | 具体现有行为 | 采纳/拒绝 | 原因 |
@@ -37,8 +37,9 @@
 ## 风险与开放问题
 - D1 是 architecture/catalog/harness 层，不是可发送真实 UDP/raw/Npcap frame 的 adapter。
 - 最小主站的协议状态机、DCP/RPC/CoE/ESM 等仍归协议栈 provider 所有；Lockwire 负责接入、调度、trace、replay、fault 和 native gate。
-- 真实 native C stub 合并需要单独裁决：Lockwire 自己拥有 C stubs，还是保持协议资产 provider 包并通过 adapter 接入。
-- Windows Npcap、Linux raw socket、UDP socket、pcapdump 和 highres timer 的 runtime 权限、动态库、设备接口名仍需 native smoke 与 live evidence。
+- 用户已裁决 Lockwire 自己拥有 C stubs；后续以 `lockwire/driver/native` 承接，不再要求协议资产 provider 拥有公共底层驱动。
+- 具体最小主站 harness 不应继续在 Lockwire 内深耦合协议栈交付件；更适合由 MoonECAT / PROFINET provider 包导出 descriptor，Lockwire 只消费 schema、driver runtime 和 trace evidence。
+- Windows Npcap、Linux raw socket、UDP socket、pcapdump 和 highres timer 的 runtime 权限、动态库、设备接口名仍需 native smoke 与 live evidence；D1N 只先落成本地 pcap writer/highres C ABI。
 - `lockwire` 不应 import `MoonECAT/` 或 `profinet_master/`；否则底层 substrate 会被协议资产反向污染。
 - `extenum` 不应进入封闭 driver 分类或协议状态空间；仅用于插件 evidence/diagnostic 这类 skip-unknown 语义正确的开放词汇。
 
@@ -47,6 +48,7 @@
 - `lockwire/driver/driver_test.mbt`：覆盖 raw Ethernet、UDP、Npcap/pcap、zero-copy、master harness、protocol-import-free、replay/digest。
 - `lockwire/Lockwire.mbt`：re-export driver 层 public API。
 - `TASKS.md`：归档 D1，保留 native FFI smoke / live runtime 验证锁定项。
+- `docs/research/d1n-lockwire-native-link-stubs.md`：记录 Lockwire-owned C stub 第一阶段实现与 PcapPlusPlus/MoonECAT/profinet_master 参考审计。
 
 ## 来源
 - `docs/lockwire-plan.md`，访问日期 2026-06-30：Lockwire 跑测一体、RealBackend、`lockwire/hal` 和 NicMedium 迁移目标。

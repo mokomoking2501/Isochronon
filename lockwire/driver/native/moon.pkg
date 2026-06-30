@@ -1,0 +1,13 @@
+import {
+  "moonbitlang/core/encoding/ascii",
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "stub.c" ],
+  targets: {
+    "ffi_native.mbt": [ "native" ],
+    "ffi_fallback.mbt": [ "not", "native" ],
+    "native_wbtest.mbt": [ "native" ],
+  },
+)
