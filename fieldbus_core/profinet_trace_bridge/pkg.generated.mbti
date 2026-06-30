@@ -1,0 +1,77 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/fieldbus_core/profinet_trace_bridge"
+
+import {
+  "afate/concord/protocol_ast",
+  "afate/lockwire/core",
+  "afate/lockwire/trace",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn package_id() -> String
+
+pub fn profinet_offline_protocol() -> @protocol_ast.GlobalProtocol
+
+pub fn profinet_offline_protocol_report(seed? : Int) -> @protocol_ast.ProtocolMonitorReport
+
+pub fn profinet_offline_stage_summaries() -> Array[ProfinetOfflineStageSummary]
+
+pub fn profinet_offline_steps() -> Array[ProfinetOfflineStep]
+
+pub fn profinet_offline_trace_bridge_report(seed? : Int) -> ProfinetOfflineTraceBridgeReport
+
+pub fn profinet_offline_trace_fixture(seed? : Int) -> @trace.TraceLog
+
+// Errors
+
+// Types and methods
+pub(all) enum ProfinetOfflineStage {
+  DcpStage
+  EndpointMapperStage
+  ConnectStage
+  PrmEndStage
+  AppReadyStage
+  RtExchangeStage
+  RecordStage
+  AlarmStage
+  ReleaseStage
+} derive(Eq, @debug.Debug)
+pub fn ProfinetOfflineStage::code(Self) -> Int
+pub fn ProfinetOfflineStage::label(Self) -> String
+
+pub(all) struct ProfinetOfflineStageSummary {
+  stage : ProfinetOfflineStage
+  label : String
+  step_count : Int
+  payload_octets : Int
+  source_package : String
+  live_evidence : Bool
+} derive(Eq, @debug.Debug)
+
+pub(all) struct ProfinetOfflineStep {
+  stage : ProfinetOfflineStage
+  label : String
+  direction : @trace.TraceDirection
+  payload_octets : Int
+  delay_ms : Int
+  source_package : String
+  live_evidence : Bool
+} derive(Eq, @debug.Debug)
+
+pub(all) struct ProfinetOfflineTraceBridgeReport {
+  stage_count : Int
+  trace_event_count : Int
+  replay_count : Int
+  protocol_matched_steps : Int
+  protocol_passes : Bool
+  trace_digest : @core.SimDigest
+  source_scenario_count : Int
+  live_rawnet_evidence : Bool
+  root_reexported : Bool
+} derive(Eq, @debug.Debug)
+pub fn ProfinetOfflineTraceBridgeReport::passes(Self) -> Bool
+
+// Type aliases
+
+// Traits

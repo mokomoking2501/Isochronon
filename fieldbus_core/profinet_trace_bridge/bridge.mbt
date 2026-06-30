@@ -1,0 +1,457 @@
+///|
+/// Offline PROFINET trace bridge for W5A.
+
+///|
+pub fn package_id() -> String {
+  "fieldbus_core/profinet_trace_bridge"
+}
+
+///|
+pub(all) enum ProfinetOfflineStage {
+  DcpStage
+  EndpointMapperStage
+  ConnectStage
+  PrmEndStage
+  AppReadyStage
+  RtExchangeStage
+  RecordStage
+  AlarmStage
+  ReleaseStage
+} derive(Eq, Debug)
+
+///|
+pub fn ProfinetOfflineStage::label(self : ProfinetOfflineStage) -> String {
+  match self {
+    DcpStage => "profinet.dcp"
+    EndpointMapperStage => "profinet.endpoint_mapper"
+    ConnectStage => "profinet.connect"
+    PrmEndStage => "profinet.prmend"
+    AppReadyStage => "profinet.appready"
+    RtExchangeStage => "profinet.rt_exchange"
+    RecordStage => "profinet.record"
+    AlarmStage => "profinet.alarm"
+    ReleaseStage => "profinet.release"
+  }
+}
+
+///|
+pub fn ProfinetOfflineStage::code(self : ProfinetOfflineStage) -> Int {
+  match self {
+    DcpStage => 1
+    EndpointMapperStage => 2
+    ConnectStage => 3
+    PrmEndStage => 4
+    AppReadyStage => 5
+    RtExchangeStage => 6
+    RecordStage => 7
+    AlarmStage => 8
+    ReleaseStage => 9
+  }
+}
+
+///|
+pub(all) struct ProfinetOfflineStep {
+  stage : ProfinetOfflineStage
+  label : String
+  direction : @trace.TraceDirection
+  payload_octets : Int
+  delay_ms : Int
+  source_package : String
+  live_evidence : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProfinetOfflineStageSummary {
+  stage : ProfinetOfflineStage
+  label : String
+  step_count : Int
+  payload_octets : Int
+  source_package : String
+  live_evidence : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProfinetOfflineTraceBridgeReport {
+  stage_count : Int
+  trace_event_count : Int
+  replay_count : Int
+  protocol_matched_steps : Int
+  protocol_passes : Bool
+  trace_digest : @core.SimDigest
+  source_scenario_count : Int
+  live_rawnet_evidence : Bool
+  root_reexported : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn ProfinetOfflineTraceBridgeReport::passes(
+  self : ProfinetOfflineTraceBridgeReport,
+) -> Bool {
+  self.stage_count == 9 &&
+  self.trace_event_count > self.stage_count &&
+  self.replay_count == self.trace_event_count &&
+  self.protocol_passes &&
+  self.protocol_matched_steps == self.trace_event_count &&
+  self.source_scenario_count >= 5 &&
+  !self.live_rawnet_evidence &&
+  !self.root_reexported
+}
+
+///|
+pub fn profinet_offline_stage_summaries() -> Array[ProfinetOfflineStageSummary] {
+  let summaries : Array[ProfinetOfflineStageSummary] = []
+  summaries.push(
+    stage_summary_from_scenario(
+      DcpStage,
+      @simulation.fixture_dcp_identify(),
+      source_package="Afate2023/profinet_master/simulation",
+    ),
+  )
+  summaries.push(
+    synthetic_stage_summary(
+      EndpointMapperStage,
+      step_count=2,
+      payload_octets=@rpc.endpoint_mapper_opnum_lookup + @rpc.rpc_udp_port,
+      source_package="Afate2023/profinet_master/rpc",
+    ),
+  )
+  summaries.push(
+    stage_summary_from_scenario(
+      ConnectStage,
+      @simulation.fixture_rpc_connect(),
+      source_package="Afate2023/profinet_master/simulation",
+    ),
+  )
+  summaries.push(
+    synthetic_stage_summary(
+      PrmEndStage,
+      step_count=1,
+      payload_octets=@record.control_command_prmend,
+      source_package="Afate2023/profinet_master/record",
+    ),
+  )
+  summaries.push(
+    synthetic_stage_summary(
+      AppReadyStage,
+      step_count=1,
+      payload_octets=@record.control_command_application_ready,
+      source_package="Afate2023/profinet_master/record",
+    ),
+  )
+  summaries.push(
+    stage_summary_from_scenario(
+      RtExchangeStage,
+      @simulation.fixture_io_cyclic(),
+      source_package="Afate2023/profinet_master/simulation",
+    ),
+  )
+  summaries.push(
+    stage_summary_from_scenario(
+      RecordStage,
+      @simulation.fixture_record_read_im0(),
+      source_package="Afate2023/profinet_master/simulation",
+    ),
+  )
+  summaries.push(
+    stage_summary_from_scenario(
+      AlarmStage,
+      @simulation.fixture_alarm_pull(),
+      source_package="Afate2023/profinet_master/simulation",
+    ),
+  )
+  summaries.push(
+    synthetic_stage_summary(
+      ReleaseStage,
+      step_count=1,
+      payload_octets=@record.control_command_release,
+      source_package="Afate2023/profinet_master/record",
+    ),
+  )
+  summaries
+}
+
+///|
+pub fn profinet_offline_steps() -> Array[ProfinetOfflineStep] {
+  let steps : Array[ProfinetOfflineStep] = []
+  append_scenario_steps(
+    steps,
+    DcpStage,
+    @simulation.fixture_dcp_identify(),
+    source_package="Afate2023/profinet_master/simulation",
+  )
+  append_synthetic_exchange_steps(
+    steps,
+    EndpointMapperStage,
+    tx_payload_octets=@rpc.endpoint_mapper_opnum_lookup,
+    rx_payload_octets=@rpc.rpc_udp_port,
+    source_package="Afate2023/profinet_master/rpc",
+  )
+  append_scenario_steps(
+    steps,
+    ConnectStage,
+    @simulation.fixture_rpc_connect(),
+    source_package="Afate2023/profinet_master/simulation",
+  )
+  append_synthetic_control_step(
+    steps,
+    PrmEndStage,
+    payload_octets=@record.control_command_prmend,
+    source_package="Afate2023/profinet_master/record",
+  )
+  append_synthetic_control_step(
+    steps,
+    AppReadyStage,
+    payload_octets=@record.control_command_application_ready,
+    source_package="Afate2023/profinet_master/record",
+  )
+  append_scenario_steps(
+    steps,
+    RtExchangeStage,
+    @simulation.fixture_io_cyclic(),
+    source_package="Afate2023/profinet_master/simulation",
+  )
+  append_scenario_steps(
+    steps,
+    RecordStage,
+    @simulation.fixture_record_read_im0(),
+    source_package="Afate2023/profinet_master/simulation",
+  )
+  append_scenario_steps(
+    steps,
+    AlarmStage,
+    @simulation.fixture_alarm_pull(),
+    source_package="Afate2023/profinet_master/simulation",
+  )
+  append_synthetic_control_step(
+    steps,
+    ReleaseStage,
+    payload_octets=@record.control_command_release,
+    source_package="Afate2023/profinet_master/record",
+  )
+  steps
+}
+
+///|
+pub fn profinet_offline_trace_fixture(seed? : Int = 501) -> @trace.TraceLog {
+  let log = @trace.TraceLog::new()
+  let mut time_ns = 0L
+  for event_id, step in profinet_offline_steps() {
+    time_ns += Int64::from_int(step.delay_ms) * 1_000_000L + 1L
+    log.append(
+      @trace.TraceEvent::make(
+        event_id=event_id + 1,
+        parent_id=None,
+        vtime=@core.VTime::from_ns(time_ns),
+        clock_domain="sim",
+        raw_ns=time_ns,
+        node_id="controller",
+        medium_id="profinet.offline",
+        channel_id=None,
+        direction=step.direction,
+        payload_digest=Some(step.stage.code() * 1000 + step.payload_octets),
+        rng_step=event_id + 1,
+        seed~,
+        backend=@core.SimNative,
+        label=step.label,
+      ),
+    )
+  }
+  log
+}
+
+///|
+pub fn profinet_offline_protocol() -> @protocol_ast.GlobalProtocol {
+  let controller = @protocol_ast.role(name="controller")
+  let device = @protocol_ast.role(name="device")
+  let mut protocol = @protocol_ast.GlobalProtocol::new(
+    protocol_id="ProfinetOfflineStageTrace",
+  )
+  for step in profinet_offline_steps() {
+    if step.direction == @trace.Tx {
+      protocol = protocol.send(
+        from=controller,
+        to=device,
+        label=step.label,
+        object_id=step.stage.label(),
+      )
+    } else {
+      protocol = protocol.send(
+        from=device,
+        to=controller,
+        label=step.label,
+        object_id=step.stage.label(),
+      )
+    }
+  }
+  protocol
+}
+
+///|
+pub fn profinet_offline_protocol_report(
+  seed? : Int = 501,
+) -> @protocol_ast.ProtocolMonitorReport {
+  @protocol_ast.ProtocolMonitor::new(
+    local_protocol=profinet_offline_protocol().project(
+      @protocol_ast.role(name="controller"),
+    ),
+  ).check_trace(profinet_offline_trace_fixture(seed~))
+}
+
+///|
+pub fn profinet_offline_trace_bridge_report(
+  seed? : Int = 501,
+) -> ProfinetOfflineTraceBridgeReport {
+  let trace = profinet_offline_trace_fixture(seed~)
+  let protocol_report = profinet_offline_protocol_report(seed~)
+  {
+    stage_count: profinet_offline_stage_summaries().length(),
+    trace_event_count: trace.len(),
+    replay_count: replay_count(trace),
+    protocol_matched_steps: protocol_report.matched_steps,
+    protocol_passes: protocol_report.passes(),
+    trace_digest: trace.portable_digest(seed~),
+    source_scenario_count: 5,
+    live_rawnet_evidence: false,
+    root_reexported: false,
+  }
+}
+
+///|
+fn stage_summary_from_scenario(
+  stage : ProfinetOfflineStage,
+  scenario : @simulation.ReplayScenario,
+  source_package~ : String,
+) -> ProfinetOfflineStageSummary {
+  {
+    stage,
+    label: stage.label(),
+    step_count: scenario.steps.length(),
+    payload_octets: scenario_payload_octets(scenario),
+    source_package,
+    live_evidence: false,
+  }
+}
+
+///|
+fn synthetic_stage_summary(
+  stage : ProfinetOfflineStage,
+  step_count~ : Int,
+  payload_octets~ : Int,
+  source_package~ : String,
+) -> ProfinetOfflineStageSummary {
+  {
+    stage,
+    label: stage.label(),
+    step_count,
+    payload_octets,
+    source_package,
+    live_evidence: false,
+  }
+}
+
+///|
+fn append_scenario_steps(
+  out : Array[ProfinetOfflineStep],
+  stage : ProfinetOfflineStage,
+  scenario : @simulation.ReplayScenario,
+  source_package~ : String,
+) -> Unit {
+  for step in scenario.steps {
+    let direction = replay_direction_to_trace(step.direction)
+    out.push({
+      stage,
+      label: stage.label() + "." + direction.label(),
+      direction,
+      payload_octets: step.payload.length(),
+      delay_ms: step.delay_ms,
+      source_package,
+      live_evidence: false,
+    })
+  }
+}
+
+///|
+fn append_synthetic_exchange_steps(
+  out : Array[ProfinetOfflineStep],
+  stage : ProfinetOfflineStage,
+  tx_payload_octets~ : Int,
+  rx_payload_octets~ : Int,
+  source_package~ : String,
+) -> Unit {
+  out.push(
+    synthetic_step(
+      stage,
+      direction=@trace.Tx,
+      payload_octets=tx_payload_octets,
+      source_package~,
+    ),
+  )
+  out.push(
+    synthetic_step(
+      stage,
+      direction=@trace.Rx,
+      payload_octets=rx_payload_octets,
+      source_package~,
+    ),
+  )
+}
+
+///|
+fn append_synthetic_control_step(
+  out : Array[ProfinetOfflineStep],
+  stage : ProfinetOfflineStage,
+  payload_octets~ : Int,
+  source_package~ : String,
+) -> Unit {
+  out.push(
+    synthetic_step(stage, direction=@trace.Tx, payload_octets~, source_package~),
+  )
+}
+
+///|
+fn synthetic_step(
+  stage : ProfinetOfflineStage,
+  direction~ : @trace.TraceDirection,
+  payload_octets~ : Int,
+  source_package~ : String,
+) -> ProfinetOfflineStep {
+  {
+    stage,
+    label: stage.label() + "." + direction.label(),
+    direction,
+    payload_octets,
+    delay_ms: 0,
+    source_package,
+    live_evidence: false,
+  }
+}
+
+///|
+fn replay_direction_to_trace(
+  direction : @simulation.ReplayDirection,
+) -> @trace.TraceDirection {
+  match direction {
+    @simulation.Send => @trace.Tx
+    @simulation.Receive => @trace.Rx
+  }
+}
+
+///|
+fn scenario_payload_octets(scenario : @simulation.ReplayScenario) -> Int {
+  let mut total = 0
+  for step in scenario.steps {
+    total += step.payload.length()
+  }
+  total
+}
+
+///|
+fn replay_count(log : @trace.TraceLog) -> Int {
+  let replay = @trace.Replay::from_log(log)
+  let mut count = 0
+  while !replay.is_exhausted() {
+    ignore(replay.next_event())
+    count += 1
+  }
+  count
+}

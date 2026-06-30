@@ -1,0 +1,8 @@
+import {
+  "Afate2023/profinet_master/record",
+  "Afate2023/profinet_master/rpc",
+  "Afate2023/profinet_master/simulation",
+  "afate/concord/protocol_ast",
+  "afate/lockwire/core",
+  "afate/lockwire/trace",
+}
