@@ -3,4 +3,5 @@ import {
   "afate/fieldbus_core/cia402_scenario_loop",
   "afate/fieldbus_core/moonecat_cia402_adapter",
   "afate/fieldbus_core/profile_cia402",
+  "afate/fieldbus_core/zenoh_mirror",
 }

@@ -1,0 +1,81 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/fieldbus_core/zenoh_mirror"
+
+import {
+  "afate/concord/protocol_ast",
+  "afate/isocontract",
+  "afate/lockwire/trace",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn package_id() -> String
+
+pub fn zenoh_cia402_bindings(axis_id? : Int) -> Array[@isocontract.ObjectBinding]
+
+pub fn zenoh_cia402_contracts(axis_id? : Int) -> @isocontract.ContractRegistry
+
+pub fn zenoh_cia402_mirror_report(axis_id? : Int) -> ZenohMirrorReport
+
+pub fn zenoh_cia402_mirrors(axis_id? : Int) -> Array[ZenohCia402Mirror]
+
+pub fn zenoh_cia402_observer_backend(axis_id? : Int) -> @protocol_ast.ObserverBackend
+
+pub fn zenoh_cia402_observer_report(axis_id? : Int) -> @protocol_ast.ConformanceReport
+
+pub fn zenoh_cia402_protocol() -> @protocol_ast.GlobalProtocol
+
+pub fn zenoh_cia402_trace_fixture(axis_id? : Int) -> @trace.TraceLog
+
+pub fn zenoh_mirror_medium_id() -> String
+
+// Errors
+
+// Types and methods
+pub(all) struct ZenohCia402Mirror {
+  object_id : String
+  label : String
+  key : String
+  mirror_kind : ZenohMirrorKind
+  direction : @trace.TraceDirection
+  source_medium_id : String
+  behavior : String
+} derive(Eq, @debug.Debug)
+
+pub(all) struct ZenohMirrorCapabilities {
+  medium_id : String
+  object_mirror : Bool
+  protocol_session : Bool
+  partitionable : Bool
+  bounded_delay : Bool
+  total_order_delivery : Bool
+  hard_realtime_sink : Bool
+  validation_scope : String
+} derive(Eq, @debug.Debug)
+pub fn ZenohMirrorCapabilities::is_hard_realtime_evidence(Self) -> Bool
+pub fn ZenohMirrorCapabilities::local_non_live() -> Self
+
+pub(all) enum ZenohMirrorKind {
+  SignalMirror
+  CommandBuffer
+  QueryableMirror
+  EventStreamMirror
+  LifecycleMirror
+} derive(Eq, @debug.Debug)
+pub fn ZenohMirrorKind::label(Self) -> String
+
+pub(all) struct ZenohMirrorReport {
+  capabilities : ZenohMirrorCapabilities
+  object_count : Int
+  binding_count : Int
+  trace_event_count : Int
+  checked_events : Int
+  matched_steps : Int
+  hard_realtime_evidence : Bool
+  conformance : @protocol_ast.ConformanceReport
+} derive(@debug.Debug)
+pub fn ZenohMirrorReport::passes(Self) -> Bool
+
+// Type aliases
+
+// Traits

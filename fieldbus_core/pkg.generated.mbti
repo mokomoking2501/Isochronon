@@ -7,6 +7,7 @@ import {
   "afate/fieldbus_core/cia402_scenario_loop",
   "afate/fieldbus_core/moonecat_cia402_adapter",
   "afate/fieldbus_core/profile_cia402",
+  "afate/fieldbus_core/zenoh_mirror",
   "afate/isocontract",
   "afate/lockwire/core",
   "afate/lockwire/trace",
@@ -93,6 +94,24 @@ pub fn run_cia402_conformance_artifact(seed~ : Int, backend? : @core.BackendProf
 
 pub fn run_cia402_scenario(seed~ : Int, backend? : @core.BackendProfile, variant? : @cia402_scenario_loop.Cia402ScenarioVariant) -> @cia402_scenario_loop.Cia402ScenarioReport
 
+pub fn zenoh_cia402_bindings(axis_id? : Int) -> Array[@isocontract.ObjectBinding]
+
+pub fn zenoh_cia402_contracts(axis_id? : Int) -> @isocontract.ContractRegistry
+
+pub fn zenoh_cia402_mirror_report(axis_id? : Int) -> @zenoh_mirror.ZenohMirrorReport
+
+pub fn zenoh_cia402_mirrors(axis_id? : Int) -> Array[@zenoh_mirror.ZenohCia402Mirror]
+
+pub fn zenoh_cia402_observer_backend(axis_id? : Int) -> @protocol_ast.ObserverBackend
+
+pub fn zenoh_cia402_observer_report(axis_id? : Int) -> @protocol_ast.ConformanceReport
+
+pub fn zenoh_cia402_protocol() -> @protocol_ast.GlobalProtocol
+
+pub fn zenoh_cia402_trace_fixture(axis_id? : Int) -> @trace.TraceLog
+
+pub fn zenoh_mirror_medium_id() -> String
+
 // Errors
 
 // Types and methods
@@ -127,5 +146,13 @@ pub using @profile_cia402 {type DriveSwitchOnDisabled}
 pub using @profile_cia402 {type DriveSwitchedOn}
 
 pub using @moonecat_cia402_adapter {type MoonEcatCia402Asset}
+
+pub using @zenoh_mirror {type ZenohCia402Mirror}
+
+pub using @zenoh_mirror {type ZenohMirrorCapabilities}
+
+pub using @zenoh_mirror {type ZenohMirrorKind}
+
+pub using @zenoh_mirror {type ZenohMirrorReport}
 
 // Traits

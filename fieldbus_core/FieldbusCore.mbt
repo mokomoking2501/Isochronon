@@ -56,6 +56,23 @@ pub using @canopen {
 }
 
 ///|
+pub using @zenoh_mirror {
+  type ZenohCia402Mirror,
+  type ZenohMirrorCapabilities,
+  type ZenohMirrorKind,
+  type ZenohMirrorReport,
+  zenoh_cia402_bindings,
+  zenoh_cia402_contracts,
+  zenoh_cia402_mirror_report,
+  zenoh_cia402_mirrors,
+  zenoh_cia402_observer_backend,
+  zenoh_cia402_observer_report,
+  zenoh_cia402_protocol,
+  zenoh_cia402_trace_fixture,
+  zenoh_mirror_medium_id,
+}
+
+///|
 pub using @moonecat_cia402_adapter {
   type MoonEcatCia402Asset,
   moonecat_cia402_assets,
