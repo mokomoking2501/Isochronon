@@ -5,3 +5,5 @@ _build/
 *.js.map
 References/
 .moon-hooks/
+
+pkg.generated.mbti
