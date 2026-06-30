@@ -10,9 +10,17 @@ import {
 // Values
 pub fn package_id() -> String
 
+pub fn profinet_rt_load_profile(seed? : Int) -> FabricLoadProfile
+
+pub fn profinet_rt_load_profile_report(seed? : Int) -> ProfinetRtLoadTraceReport
+
+pub fn profinet_rt_load_trace_fixture(seed? : Int) -> @trace.TraceLog
+
 pub fn run_fabric_partition_heal(seed~ : Int) -> FabricRun
 
 pub fn run_p2p_demo(seed~ : Int) -> SimRun
+
+pub fn run_profinet_rt_load_profile(seed? : Int) -> FabricLoadProfileRun
 
 pub fn run_segment_toy(seed~ : Int) -> SegmentRun
 
@@ -26,6 +34,18 @@ pub(all) struct BenchmarkSample {
   nominal_events_per_second : Int
   copies_per_frame : Int
 } derive(Eq, @debug.Debug)
+
+pub(all) struct FabricBackgroundFlow {
+  flow_id : Int
+  source : @core.EndpointId
+  target : @core.EndpointId
+  label : String
+  frame_size_octets : Int
+  period_ns : Int64
+  load_class : FabricLoadClass
+} derive(Eq, @debug.Debug)
+pub fn FabricBackgroundFlow::is_background(Self) -> Bool
+pub fn FabricBackgroundFlow::is_rt(Self) -> Bool
 
 pub(all) struct FabricCapabilities {
   single_initiator : Bool
@@ -48,6 +68,37 @@ pub(all) struct FabricDelivery {
   dropped : Bool
   delayed_by : @core.Duration
 } derive(Eq, @debug.Debug)
+
+pub(all) enum FabricLoadClass {
+  ProfinetRtLoad
+  BackgroundBestEffortLoad
+  AcyclicRecordLoad
+  NetloadPlaceholderLoad
+} derive(Eq, @debug.Debug)
+pub fn FabricLoadClass::label(Self) -> String
+
+pub(all) struct FabricLoadProfile {
+  name : String
+  flows : Array[FabricBackgroundFlow]
+  netload_semantics : String
+  complete_switched_fabric : Bool
+  real_netload_evidence : Bool
+  art_pi_certification_evidence : Bool
+} derive(Eq, @debug.Debug)
+pub fn FabricLoadProfile::background_load_enabled(Self) -> Bool
+pub fn FabricLoadProfile::declared_fixture_octets(Self) -> Int
+
+pub(all) struct FabricLoadProfileRun {
+  seed : Int
+  profile : FabricLoadProfile
+  fabric_event_count : Int
+  rt_event_count : Int
+  background_event_count : Int
+  netload_placeholder_event_count : Int
+  trace : @trace.TraceLog
+  digest : @core.SimDigest
+} derive(@debug.Debug)
+pub fn FabricLoadProfileRun::passes(Self) -> Bool
 
 pub(all) struct FabricNode {
   id : @core.EndpointId
@@ -114,6 +165,20 @@ pub(all) struct PortGroup {
 } derive(Eq, @debug.Debug)
 pub fn PortGroup::contains(Self, @core.EndpointId) -> Bool
 pub fn PortGroup::new(name~ : String, members~ : Array[@core.EndpointId]) -> Self
+
+pub(all) struct ProfinetRtLoadTraceReport {
+  trace_event_count : Int
+  replay_count : Int
+  same_seed_stable : Bool
+  digest : @core.SimDigest
+  rt_event_count : Int
+  background_event_count : Int
+  netload_placeholder_event_count : Int
+  complete_switched_fabric : Bool
+  real_netload_evidence : Bool
+  art_pi_certification_evidence : Bool
+} derive(Eq, @debug.Debug)
+pub fn ProfinetRtLoadTraceReport::passes(Self) -> Bool
 
 pub(all) struct SegmentHop {
   index : Int

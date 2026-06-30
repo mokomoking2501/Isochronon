@@ -64,11 +64,19 @@ pub fn pcapng_custom_block_type() -> Int
 
 pub fn pcapng_linktype_ethernet() -> Int
 
+pub fn profinet_rt_load_profile(seed? : Int) -> @sim.FabricLoadProfile
+
+pub fn profinet_rt_load_profile_report(seed? : Int) -> @sim.ProfinetRtLoadTraceReport
+
+pub fn profinet_rt_load_trace_fixture(seed? : Int) -> @trace.TraceLog
+
 pub let project_name : String
 
 pub fn run_fabric_partition_heal(seed~ : Int) -> @sim.FabricRun
 
 pub fn run_p2p_demo(seed~ : Int) -> @sim.SimRun
+
+pub fn run_profinet_rt_load_profile(seed? : Int) -> @sim.FabricLoadProfileRun
 
 pub fn run_segment_toy(seed~ : Int) -> @sim.SegmentRun
 
@@ -127,9 +135,17 @@ pub using @scenario {type Event}
 
 pub using @scenario {type EventState}
 
+pub using @sim {type FabricBackgroundFlow}
+
 pub using @sim {type FabricCapabilities}
 
 pub using @sim {type FabricDelivery}
+
+pub using @sim {type FabricLoadClass}
+
+pub using @sim {type FabricLoadProfile}
+
+pub using @sim {type FabricLoadProfileRun}
 
 pub using @sim {type FabricNode}
 
@@ -172,6 +188,8 @@ pub using @sim {type PortGroup}
 pub using @core {type PortId}
 
 pub using @scenario {type ProcessHandle}
+
+pub using @sim {type ProfinetRtLoadTraceReport}
 
 pub using @trace {type Recording}
 
