@@ -58,6 +58,7 @@ pub using @canopen {
 ///|
 pub using @zenoh_mirror {
   type ZenohCia402Mirror,
+  type ZenohFabricSessionReport,
   type ZenohMirrorCapabilities,
   type ZenohMirrorKind,
   type ZenohMirrorReport,
@@ -69,6 +70,9 @@ pub using @zenoh_mirror {
   zenoh_cia402_observer_report,
   zenoh_cia402_protocol,
   zenoh_cia402_trace_fixture,
+  zenoh_fabric_session_observer_report,
+  zenoh_fabric_session_report,
+  zenoh_fabric_session_trace_fixture,
   zenoh_mirror_medium_id,
 }
 

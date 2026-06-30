@@ -110,6 +110,12 @@ pub fn zenoh_cia402_protocol() -> @protocol_ast.GlobalProtocol
 
 pub fn zenoh_cia402_trace_fixture(axis_id? : Int) -> @trace.TraceLog
 
+pub fn zenoh_fabric_session_observer_report(seed? : Int, axis_id? : Int) -> @protocol_ast.ConformanceReport
+
+pub fn zenoh_fabric_session_report(seed? : Int, axis_id? : Int) -> @zenoh_mirror.ZenohFabricSessionReport
+
+pub fn zenoh_fabric_session_trace_fixture(seed? : Int, axis_id? : Int) -> @trace.TraceLog
+
 pub fn zenoh_mirror_medium_id() -> String
 
 // Errors
@@ -148,6 +154,8 @@ pub using @profile_cia402 {type DriveSwitchedOn}
 pub using @moonecat_cia402_adapter {type MoonEcatCia402Asset}
 
 pub using @zenoh_mirror {type ZenohCia402Mirror}
+
+pub using @zenoh_mirror {type ZenohFabricSessionReport}
 
 pub using @zenoh_mirror {type ZenohMirrorCapabilities}
 

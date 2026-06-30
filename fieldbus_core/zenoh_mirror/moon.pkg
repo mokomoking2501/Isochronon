@@ -3,5 +3,6 @@ import {
   "afate/fieldbus_core/profile_cia402",
   "afate/isocontract",
   "afate/lockwire/core",
+  "afate/lockwire/sim",
   "afate/lockwire/trace",
 }

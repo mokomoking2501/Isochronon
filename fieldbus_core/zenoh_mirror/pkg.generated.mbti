@@ -4,6 +4,7 @@ package "afate/fieldbus_core/zenoh_mirror"
 import {
   "afate/concord/protocol_ast",
   "afate/isocontract",
+  "afate/lockwire/sim",
   "afate/lockwire/trace",
   "moonbitlang/core/debug",
 }
@@ -27,6 +28,12 @@ pub fn zenoh_cia402_protocol() -> @protocol_ast.GlobalProtocol
 
 pub fn zenoh_cia402_trace_fixture(axis_id? : Int) -> @trace.TraceLog
 
+pub fn zenoh_fabric_session_observer_report(seed? : Int, axis_id? : Int) -> @protocol_ast.ConformanceReport
+
+pub fn zenoh_fabric_session_report(seed? : Int, axis_id? : Int) -> ZenohFabricSessionReport
+
+pub fn zenoh_fabric_session_trace_fixture(seed? : Int, axis_id? : Int) -> @trace.TraceLog
+
 pub fn zenoh_mirror_medium_id() -> String
 
 // Errors
@@ -41,6 +48,26 @@ pub(all) struct ZenohCia402Mirror {
   source_medium_id : String
   behavior : String
 } derive(Eq, @debug.Debug)
+
+pub(all) struct ZenohFabricSessionReport {
+  seed : Int
+  axis_id : Int
+  capabilities : ZenohMirrorCapabilities
+  fabric_capabilities : @sim.FabricCapabilities
+  session_trace : @trace.TraceLog
+  fabric_trace_event_count : Int
+  session_trace_event_count : Int
+  partition_count : Int
+  heal_count : Int
+  drop_count : Int
+  late_count : Int
+  reorder_count : Int
+  late_delivery_boundary_ns : Int64
+  liveness_boundary : String
+  live_interop_evidence : Bool
+  conformance : @protocol_ast.ConformanceReport
+} derive(@debug.Debug)
+pub fn ZenohFabricSessionReport::passes(Self) -> Bool
 
 pub(all) struct ZenohMirrorCapabilities {
   medium_id : String
