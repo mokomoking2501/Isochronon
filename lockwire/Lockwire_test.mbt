@@ -2,7 +2,14 @@
 test "root package metadata" {
   assert_eq(@lockwire.project_name, "Lockwire")
   assert_eq(@lockwire.framework_name, "Isochronon")
-  assert_eq(@lockwire.package_ids().length(), 9)
+  assert_eq(@lockwire.package_ids().length(), 10)
+}
+
+///|
+test "driver layer exported through facade" {
+  let report = @lockwire.native_link_driver_merge_report(seed=704)
+  assert_true(report.passes())
+  assert_true(@lockwire.native_link_driver_catalog().length() >= 8)
 }
 
 ///|

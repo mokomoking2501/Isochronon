@@ -20,6 +20,7 @@ pub fn package_ids() -> Array[String] {
   [
     @core.package_id(),
     @clock.package_id(),
+    @driver.package_id(),
     @sim.package_id(),
     @scenario.package_id(),
     @trace.package_id(),
@@ -71,6 +72,24 @@ pub using @clock {
   type WallDomain,
   deterministic_sequence,
   ghost_domain_status,
+}
+
+///|
+pub using @driver {
+  type LinkDriverKind,
+  type LinkDriverMergeReport,
+  type LinkDriverRuntime,
+  type LinkDriverSource,
+  type LinkDriverSpec,
+  type LinkMasterHarness,
+  type LinkMasterStackKind,
+  minimal_master_harness_trace_fixture,
+  minimal_master_harnesses,
+  moonecat_link_driver_specs,
+  native_link_driver_catalog,
+  native_link_driver_merge_report,
+  native_link_driver_trace_fixture,
+  profinet_link_driver_specs,
 }
 
 ///|

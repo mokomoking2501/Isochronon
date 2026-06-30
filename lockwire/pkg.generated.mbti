@@ -4,6 +4,7 @@ package "afate/lockwire"
 import {
   "afate/lockwire/clock",
   "afate/lockwire/core",
+  "afate/lockwire/driver",
   "afate/lockwire/fault",
   "afate/lockwire/observe",
   "afate/lockwire/resource",
@@ -38,9 +39,21 @@ pub fn ghost_domain_status() -> String
 
 pub fn m0_scope() -> String
 
+pub fn minimal_master_harness_trace_fixture(seed? : Int) -> @trace.TraceLog
+
+pub fn minimal_master_harnesses() -> Array[@driver.LinkMasterHarness]
+
+pub fn moonecat_link_driver_specs() -> Array[@driver.LinkDriverSpec]
+
 pub fn mvp_stage_label(@core.MvpStage) -> String
 
 pub fn mvp_stages() -> Array[@core.MvpStage]
+
+pub fn native_link_driver_catalog() -> Array[@driver.LinkDriverSpec]
+
+pub fn native_link_driver_merge_report(seed? : Int) -> @driver.LinkDriverMergeReport
+
+pub fn native_link_driver_trace_fixture(seed? : Int) -> @trace.TraceLog
 
 pub fn p2p_digest_line(seed~ : Int) -> String
 
@@ -63,6 +76,8 @@ pub fn payload_digest_placeholder(Bytes) -> Int
 pub fn pcapng_custom_block_type() -> Int
 
 pub fn pcapng_linktype_ethernet() -> Int
+
+pub fn profinet_link_driver_specs() -> Array[@driver.LinkDriverSpec]
 
 pub fn profinet_rt_load_profile(seed? : Int) -> @sim.FabricLoadProfile
 
@@ -174,6 +189,20 @@ pub using @core {type FrameState}
 pub using @sim {type FrameWindow}
 
 pub using @clock {type Instant}
+
+pub using @driver {type LinkDriverKind}
+
+pub using @driver {type LinkDriverMergeReport}
+
+pub using @driver {type LinkDriverRuntime}
+
+pub using @driver {type LinkDriverSource}
+
+pub using @driver {type LinkDriverSpec}
+
+pub using @driver {type LinkMasterHarness}
+
+pub using @driver {type LinkMasterStackKind}
 
 pub using @observe {type MetricPoint}
 
