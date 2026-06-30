@@ -122,6 +122,7 @@ pub(all) enum BindingKind {
   CanopenSdo
   CanopenPdo
   ZenohKey
+  ModbusRegister
 } derive(Eq, Debug)
 
 ///|
@@ -133,6 +134,7 @@ pub fn BindingKind::label(self : BindingKind) -> String {
     CanopenSdo => "canopen_sdo"
     CanopenPdo => "canopen_pdo"
     ZenohKey => "zenoh_key"
+    ModbusRegister => "modbus_register"
   }
 }
 
@@ -466,6 +468,10 @@ fn lint_binding_shape(
           message: "zenoh_key binding requires key",
         })
       }
+    ModbusRegister => {
+      require_binding_index(issues, object.id, binding)
+      require_binding_channel(issues, object.id, binding)
+    }
   }
 }
 

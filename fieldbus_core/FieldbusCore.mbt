@@ -56,6 +56,23 @@ pub using @canopen {
 }
 
 ///|
+pub using @modbus {
+  type ModbusRegisterArea,
+  type ModbusRegisterProfile,
+  type ModbusRegisterProfileReport,
+  modbus_medium_id,
+  modbus_query_trace_fixture,
+  modbus_register_bindings,
+  modbus_register_contracts,
+  modbus_register_observer_backend,
+  modbus_register_observer_report,
+  modbus_register_profile_report,
+  modbus_register_profiles,
+  modbus_register_protocol,
+  modbus_register_trace_fixture,
+}
+
+///|
 pub using @zenoh_mirror {
   type ZenohCia402Mirror,
   type ZenohFabricSessionReport,

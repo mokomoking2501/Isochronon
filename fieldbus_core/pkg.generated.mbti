@@ -5,6 +5,7 @@ import {
   "afate/concord/protocol_ast",
   "afate/fieldbus_core/canopen",
   "afate/fieldbus_core/cia402_scenario_loop",
+  "afate/fieldbus_core/modbus",
   "afate/fieldbus_core/moonecat_cia402_adapter",
   "afate/fieldbus_core/profile_cia402",
   "afate/fieldbus_core/zenoh_mirror",
@@ -73,6 +74,26 @@ pub let cia402_statusword_index : UInt
 pub let cia402_target_position_index : UInt
 
 pub fn decode_statusword(UInt) -> @profile_cia402.Cia402State?
+
+pub fn modbus_medium_id() -> String
+
+pub fn modbus_query_trace_fixture(unit_id? : Int) -> @trace.TraceLog
+
+pub fn modbus_register_bindings(unit_id? : Int) -> Array[@isocontract.ObjectBinding]
+
+pub fn modbus_register_contracts(unit_id? : Int) -> @isocontract.ContractRegistry
+
+pub fn modbus_register_observer_backend(unit_id? : Int) -> @protocol_ast.ObserverBackend
+
+pub fn modbus_register_observer_report(unit_id? : Int) -> @protocol_ast.ConformanceReport
+
+pub fn modbus_register_profile_report(unit_id? : Int) -> @modbus.ModbusRegisterProfileReport
+
+pub fn modbus_register_profiles(unit_id? : Int) -> Array[@modbus.ModbusRegisterProfile]
+
+pub fn modbus_register_protocol() -> @protocol_ast.GlobalProtocol
+
+pub fn modbus_register_trace_fixture(unit_id? : Int) -> @trace.TraceLog
 
 pub fn moonecat_cia402_assets() -> Array[@moonecat_cia402_adapter.MoonEcatCia402Asset]
 
@@ -150,6 +171,12 @@ pub using @profile_cia402 {type DriveReadyToSwitchOn}
 pub using @profile_cia402 {type DriveSwitchOnDisabled}
 
 pub using @profile_cia402 {type DriveSwitchedOn}
+
+pub using @modbus {type ModbusRegisterArea}
+
+pub using @modbus {type ModbusRegisterProfile}
+
+pub using @modbus {type ModbusRegisterProfileReport}
 
 pub using @moonecat_cia402_adapter {type MoonEcatCia402Asset}
 

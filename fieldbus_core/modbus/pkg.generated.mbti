@@ -1,0 +1,70 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "afate/fieldbus_core/modbus"
+
+import {
+  "afate/concord/protocol_ast",
+  "afate/isocontract",
+  "afate/lockwire/trace",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub fn modbus_medium_id() -> String
+
+pub fn modbus_query_trace_fixture(unit_id? : Int) -> @trace.TraceLog
+
+pub fn modbus_register_bindings(unit_id? : Int) -> Array[@isocontract.ObjectBinding]
+
+pub fn modbus_register_contracts(unit_id? : Int) -> @isocontract.ContractRegistry
+
+pub fn modbus_register_observer_backend(unit_id? : Int) -> @protocol_ast.ObserverBackend
+
+pub fn modbus_register_observer_report(unit_id? : Int) -> @protocol_ast.ConformanceReport
+
+pub fn modbus_register_profile_report(unit_id? : Int) -> ModbusRegisterProfileReport
+
+pub fn modbus_register_profiles(unit_id? : Int) -> Array[ModbusRegisterProfile]
+
+pub fn modbus_register_protocol() -> @protocol_ast.GlobalProtocol
+
+pub fn modbus_register_trace_fixture(unit_id? : Int) -> @trace.TraceLog
+
+pub fn package_id() -> String
+
+// Errors
+
+// Types and methods
+pub(all) enum ModbusRegisterArea {
+  HoldingRegister
+  InputRegister
+} derive(Eq, @debug.Debug)
+pub fn ModbusRegisterArea::channel(Self) -> String
+pub fn ModbusRegisterArea::read_function_code(Self) -> Int
+pub fn ModbusRegisterArea::write_function_code(Self) -> Int?
+
+pub(all) struct ModbusRegisterProfile {
+  object_id : String
+  label : String
+  area : ModbusRegisterArea
+  address : UInt
+  word_count : Int
+  direction : @trace.TraceDirection
+  object_kind : @isocontract.ObjectKind
+  behavior : String
+} derive(Eq, @debug.Debug)
+
+pub(all) struct ModbusRegisterProfileReport {
+  object_count : Int
+  binding_count : Int
+  trace_event_count : Int
+  checked_events : Int
+  matched_steps : Int
+  eventless_lifecycle : Bool
+  live_device_evidence : Bool
+  conformance : @protocol_ast.ConformanceReport
+} derive(@debug.Debug)
+pub fn ModbusRegisterProfileReport::passes(Self) -> Bool
+
+// Type aliases
+
+// Traits

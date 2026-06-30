@@ -273,6 +273,7 @@ fn parse_binding_kind(value : String?) -> BindingKind raise ContractIngestError 
         "canopen_sdo" | "canopen-sdo" => CanopenSdo
         "canopen_pdo" | "canopen-pdo" => CanopenPdo
         "zenoh_key" | "zenoh-key" => ZenohKey
+        "modbus_register" | "modbus-register" => ModbusRegister
         other => raise ContractIngestError::InvalidField("kind", other)
       }
   }

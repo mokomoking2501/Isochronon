@@ -442,7 +442,7 @@ test "contract ingest lint reports read only command" {
 }
 
 ///|
-test "contract lint accepts structured coe pdo canopen sdo and zenoh bindings" {
+test "contract lint accepts structured coe pdo canopen sdo zenoh and modbus bindings" {
   let controller = @isocontract.Role("controller")
   let command = @isocontract.ObjectContract::make(
     id="axis.controlword",
@@ -539,12 +539,31 @@ test "contract lint accepts structured coe pdo canopen sdo and zenoh bindings" {
       key="cell/axis/fault",
     ),
   )
+  let modbus_parameter = @isocontract.ObjectContract::make(
+    id="axis.modbus_parameter",
+    kind=@isocontract.Query,
+    schema=@isocontract.U16,
+    timing=@isocontract.TimingContract::empty(),
+    safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.modbus_parameter",
+      binding_id="modbus.parameter",
+      medium_id="trace",
+      label="modbus.holding.parameter.query",
+      direction=@trace.Rx,
+      kind=@isocontract.ModbusRegister,
+      index=0x0010U,
+      channel="holding_register",
+    ),
+  )
   let report = @isocontract.ContractRegistry::new()
     .with_object(command)
     .with_object(ethercat_signal)
     .with_object(canopen_signal)
     .with_object(canopen_mode)
     .with_object(event)
+    .with_object(modbus_parameter)
     .lint()
   assert_true(report.passes())
 }
@@ -615,11 +634,27 @@ test "contract lint rejects malformed binding primitives" {
       kind=@isocontract.ZenohKey,
     ),
   )
+  let modbus_register = @isocontract.ObjectContract::make(
+    id="axis.modbus_query",
+    kind=@isocontract.Query,
+    schema=@isocontract.U16,
+    timing=@isocontract.TimingContract::empty(),
+    safety=@isocontract.SafetyContract::make(),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.modbus_query",
+      binding_id="modbus.missing",
+      medium_id="trace",
+      label="axis.modbus_query",
+      kind=@isocontract.ModbusRegister,
+    ),
+  )
   let report = @isocontract.ContractRegistry::new()
     .with_object(coe)
     .with_object(pdo)
     .with_object(canopen_sdo)
     .with_object(key)
+    .with_object(modbus_register)
     .lint()
   assert_true(lint_has_message(report, "coe_sdo binding requires index"))
   assert_true(lint_has_message(report, "coe_sdo binding requires subindex"))
@@ -628,6 +663,12 @@ test "contract lint rejects malformed binding primitives" {
   assert_true(lint_has_message(report, "canopen_sdo binding requires subindex"))
   assert_true(lint_has_message(report, "canopen_sdo binding requires channel"))
   assert_true(lint_has_message(report, "zenoh_key binding requires key"))
+  assert_true(
+    lint_has_message(report, "modbus_register binding requires index"),
+  )
+  assert_true(
+    lint_has_message(report, "modbus_register binding requires channel"),
+  )
 }
 
 ///|
