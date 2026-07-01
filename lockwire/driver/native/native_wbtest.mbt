@@ -138,6 +138,37 @@ test "native npcap capture pcap artifact requires allow flag" {
 }
 
 ///|
+test "native npcap capture frame pool requires allow flag" {
+  let report = native_npcap_capture_frame_pool("\\Device\\NPF_{manual}")
+  assert_true(report.native_backend_present)
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.npcap_live_adapter_surface_implemented)
+  assert_true(report.frame_pool_available)
+  assert_true(report.manual_interface_required)
+  assert_true(!report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.frame_pool_attempted)
+  assert_true(!report.frame_pool_capture_evidence)
+  assert_true(!report.live_frame_pool_evidence)
+}
+
+///|
+test "native captured frame pool helper writes and reads local slot" {
+  let frame : Bytes = [0xde, 0xad, 0xbe, 0xef, 0x4c, 0x57]
+  let result = captured_frame_to_pool(frame)
+  assert_true(result.frame_pool_created)
+  assert_true(result.frame_pool_slot >= 0)
+  assert_eq(result.written_len, frame.length())
+  assert_eq(result.read_len, frame.length())
+  assert_eq(result.payload_digest, bytes_digest(frame))
+  assert_true(result.released)
+  assert_true(result.destroyed)
+  assert_eq(result.free_count_after_release, 1)
+  assert_true(result.evidence)
+}
+
+///|
 test "native npcap interface list report does not open adapter" {
   let report = native_npcap_interface_list_report()
   assert_true(report.native_backend_present)

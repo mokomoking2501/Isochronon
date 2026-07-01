@@ -116,6 +116,35 @@ test "npcap capture pcap artifact requires explicit allow flag" {
 }
 
 ///|
+test "npcap capture frame pool skips without interface name" {
+  let report = native_npcap_capture_frame_pool("")
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_interface_required)
+  assert_true(!report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.frame_pool_attempted)
+  assert_true(!report.frame_pool_capture_evidence)
+  assert_true(!report.live_frame_pool_evidence)
+  assert_eq(report.evidence_label, "native.npcap.capture-frame-pool")
+}
+
+///|
+test "npcap capture frame pool requires explicit allow flag" {
+  let report = native_npcap_capture_frame_pool("\\Device\\NPF_{A}")
+  assert_true(report.passes_manual_boundary())
+  assert_true(!report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.frame_pool_attempted)
+  assert_true(!report.frame_pool_created)
+  assert_eq(report.frame_pool_written_len, 0)
+  assert_eq(report.frame_pool_read_len, 0)
+  assert_true(!report.frame_pool_capture_evidence)
+  assert_true(!report.live_frame_pool_evidence)
+}
+
+///|
 test "npcap interface text parser keeps pcap names copyable" {
   let interfaces = native_npcap_parse_interfaces_text(
     "\\Device\\NPF_{A}\tIntel Ethernet\r\n\\Device\\NPF_{B}\tUSB NIC\n",

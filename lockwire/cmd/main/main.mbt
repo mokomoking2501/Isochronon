@@ -75,6 +75,21 @@ fn main {
     println(npcap_capture_pcap_line(report))
     return
   }
+  if args.length() >= 2 && args[1] == "npcap-capture-frame-pool" {
+    let iface = parse_text_option(args, "--iface", default="")
+    let allow_capture = has_flag(args, "--allow-capture")
+    let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
+    let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
+    let report = @lib.native_npcap_capture_frame_pool(
+      iface,
+      allow_capture~,
+      snaplen~,
+      open_timeout_ms=timeout,
+      capture_timeout_ms=timeout,
+    )
+    println(npcap_capture_frame_pool_line(report))
+    return
+  }
   println("\{@lib.framework_name} / \{@lib.project_name}")
   println(@lib.m0_scope())
   println("packages:")
@@ -91,6 +106,9 @@ fn main {
   println("  - npcap-send-smoke --iface NAME --allow-send --timeout-ms N")
   println(
     "  - npcap-capture-pcap --iface NAME --out PATH --allow-capture --timeout-ms N",
+  )
+  println(
+    "  - npcap-capture-frame-pool --iface NAME --allow-capture --timeout-ms N",
   )
 }
 
@@ -223,6 +241,18 @@ fn npcap_capture_pcap_line(
     report.output_path
   }
   "npcap-capture-pcap iface=\{iface} out=\{out} allow_capture=\{bool_text(report.manual_capture_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} capture_attempted=\{bool_text(report.capture_attempted)} captured_bytes=\{report.captured_frame_bytes} pcap_write_attempted=\{bool_text(report.pcap_write_attempted)} pcap_written_len=\{report.pcap_written_len} artifact_evidence=\{bool_text(report.pcap_artifact_evidence)} closed=\{bool_text(report.closed)} live_capture_evidence=\{bool_text(report.live_capture_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
+}
+
+///|
+fn npcap_capture_frame_pool_line(
+  report : @lib.NativeNpcapFramePoolCaptureReport,
+) -> String {
+  let iface = if report.interface_name == "" {
+    "<missing>"
+  } else {
+    report.interface_name
+  }
+  "npcap-capture-frame-pool iface=\{iface} allow_capture=\{bool_text(report.manual_capture_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} capture_attempted=\{bool_text(report.capture_attempted)} captured_bytes=\{report.captured_frame_bytes} frame_pool_attempted=\{bool_text(report.frame_pool_attempted)} frame_pool_written_len=\{report.frame_pool_written_len} frame_pool_read_len=\{report.frame_pool_read_len} frame_pool_evidence=\{bool_text(report.frame_pool_capture_evidence)} closed=\{bool_text(report.closed)} live_capture_evidence=\{bool_text(report.live_capture_evidence)} live_frame_pool_evidence=\{bool_text(report.live_frame_pool_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
 }
 
 ///|

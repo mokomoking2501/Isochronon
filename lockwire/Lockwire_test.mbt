@@ -56,6 +56,15 @@ test "native driver stub report exported through facade" {
   assert_true(!capture.pcap_write_attempted)
   assert_true(!capture.pcap_artifact_evidence)
   assert_true(!capture.live_capture_evidence)
+  let capture_pool = @lockwire.native_npcap_capture_frame_pool(
+    "\\Device\\NPF_{A}",
+  )
+  assert_true(capture_pool.passes_manual_boundary())
+  assert_true(!capture_pool.manual_capture_allowed)
+  assert_true(!capture_pool.attempted_open)
+  assert_true(!capture_pool.frame_pool_attempted)
+  assert_true(!capture_pool.frame_pool_capture_evidence)
+  assert_true(!capture_pool.live_frame_pool_evidence)
   let frame_pool = @lockwire.native_frame_pool_smoke()
   assert_true(frame_pool.passes_no_live_boundary())
   assert_true(!frame_pool.zero_copy_live_evidence)

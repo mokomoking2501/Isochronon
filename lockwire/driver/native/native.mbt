@@ -206,6 +206,54 @@ pub(all) struct NativeNpcapCapturePcapArtifactReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeNpcapFramePoolCaptureReport {
+  native_backend_present : Bool
+  npcap_live_adapter_surface_implemented : Bool
+  npcap_runtime_available : Bool
+  frame_pool_available : Bool
+  interface_name : String
+  manual_interface_required : Bool
+  manual_capture_allowed : Bool
+  attempted_open : Bool
+  opened : Bool
+  capture_attempted : Bool
+  captured_frame_bytes : Int
+  captured_frame_digest : Int
+  frame_pool_attempted : Bool
+  frame_pool_created : Bool
+  frame_pool_slot : Int
+  frame_pool_written_len : Int
+  frame_pool_read_len : Int
+  frame_pool_payload_digest : Int
+  frame_pool_released : Bool
+  frame_pool_destroyed : Bool
+  free_count_after_release : Int
+  frame_pool_capture_evidence : Bool
+  closed : Bool
+  live_capture_evidence : Bool
+  live_frame_pool_evidence : Bool
+  snaplen : Int
+  open_timeout_ms : Int
+  capture_timeout_ms : Int
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
+struct CapturedFramePoolResult {
+  frame_pool_created : Bool
+  frame_pool_slot : Int
+  written_len : Int
+  read_len : Int
+  payload_digest : Int
+  released : Bool
+  destroyed : Bool
+  free_count_after_release : Int
+  evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub(all) struct NativeLinkStubReport {
   stub_version : Int
   native_backend_present : Bool
@@ -948,6 +996,252 @@ pub fn NativeNpcapCapturePcapArtifactReport::passes_manual_boundary(
 }
 
 ///|
+pub fn native_npcap_capture_frame_pool(
+  interface_name : String,
+  allow_capture? : Bool = false,
+  snaplen? : Int = 65_535,
+  promiscuous? : Bool = true,
+  open_timeout_ms? : Int = 50,
+  capture_timeout_ms? : Int = 50,
+) -> NativeNpcapFramePoolCaptureReport {
+  let surface = native_npcap_live_adapter_report()
+  let frame_pool_available = native_stub_version() > 0
+  if interface_name == "" || !allow_capture {
+    return {
+      native_backend_present: surface.native_backend_present,
+      npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+      npcap_runtime_available: surface.npcap_runtime_available,
+      frame_pool_available,
+      interface_name,
+      manual_interface_required: true,
+      manual_capture_allowed: allow_capture,
+      attempted_open: false,
+      opened: false,
+      capture_attempted: false,
+      captured_frame_bytes: 0,
+      captured_frame_digest: 0,
+      frame_pool_attempted: false,
+      frame_pool_created: false,
+      frame_pool_slot: -1,
+      frame_pool_written_len: 0,
+      frame_pool_read_len: 0,
+      frame_pool_payload_digest: 0,
+      frame_pool_released: false,
+      frame_pool_destroyed: false,
+      free_count_after_release: -1,
+      frame_pool_capture_evidence: false,
+      closed: false,
+      live_capture_evidence: false,
+      live_frame_pool_evidence: false,
+      snaplen,
+      open_timeout_ms,
+      capture_timeout_ms,
+      last_error_code: surface.last_error_code,
+      last_error_message: frame_pool_capture_skip_reason(
+        interface_name, allow_capture,
+      ),
+      evidence_label: "native.npcap.capture-frame-pool",
+    }
+  }
+  let opened : Result[NativeNpcapLiveAdapter, Error] = Result::Ok(
+    NativeNpcapLiveAdapter::open(
+      interface_name,
+      snaplen~,
+      promiscuous~,
+      timeout_ms=open_timeout_ms,
+    ),
+  ) catch {
+    err => Result::Err(err)
+  }
+  match opened {
+    Err(_) =>
+      {
+        native_backend_present: surface.native_backend_present,
+        npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+        npcap_runtime_available: surface.npcap_runtime_available,
+        frame_pool_available,
+        interface_name,
+        manual_interface_required: true,
+        manual_capture_allowed: true,
+        attempted_open: true,
+        opened: false,
+        capture_attempted: false,
+        captured_frame_bytes: 0,
+        captured_frame_digest: 0,
+        frame_pool_attempted: false,
+        frame_pool_created: false,
+        frame_pool_slot: -1,
+        frame_pool_written_len: 0,
+        frame_pool_read_len: 0,
+        frame_pool_payload_digest: 0,
+        frame_pool_released: false,
+        frame_pool_destroyed: false,
+        free_count_after_release: -1,
+        frame_pool_capture_evidence: false,
+        closed: false,
+        live_capture_evidence: false,
+        live_frame_pool_evidence: false,
+        snaplen,
+        open_timeout_ms,
+        capture_timeout_ms,
+        last_error_code: native_last_error_code(),
+        last_error_message: native_last_error_message(),
+        evidence_label: "native.npcap.capture-frame-pool",
+      }
+    Ok(adapter) => {
+      let captured : Result[Bytes, Error] = Result::Ok(
+        adapter.capture_one(timeout_ms=capture_timeout_ms),
+      ) catch {
+        err => Result::Err(err)
+      }
+      let capture_code = native_last_error_code()
+      let capture_message = native_last_error_message()
+      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+        err => Result::Err(err)
+      }
+      let mut captured_len = 0
+      let mut captured_digest = 0
+      let mut frame_pool_attempted = false
+      let mut frame_pool_created = false
+      let mut frame_pool_slot = -1
+      let mut frame_pool_written_len = 0
+      let mut frame_pool_read_len = 0
+      let mut frame_pool_payload_digest = 0
+      let mut frame_pool_released = false
+      let mut frame_pool_destroyed = false
+      let mut free_count_after_release = -1
+      let mut frame_pool_capture_evidence = false
+      let mut code = capture_code
+      let mut message = capture_message
+      match captured {
+        Ok(bytes) => {
+          captured_len = bytes.length()
+          captured_digest = bytes_digest(bytes)
+          if captured_len > 0 {
+            frame_pool_attempted = true
+            let pool_result : Result[CapturedFramePoolResult, Error] = Result::Ok(
+              captured_frame_to_pool(bytes),
+            ) catch {
+              err => Result::Err(err)
+            }
+            match pool_result {
+              Ok(value) => {
+                frame_pool_created = value.frame_pool_created
+                frame_pool_slot = value.frame_pool_slot
+                frame_pool_written_len = value.written_len
+                frame_pool_read_len = value.read_len
+                frame_pool_payload_digest = value.payload_digest
+                frame_pool_released = value.released
+                frame_pool_destroyed = value.destroyed
+                free_count_after_release = value.free_count_after_release
+                frame_pool_capture_evidence = value.evidence
+              }
+              Err(_) => {
+                code = native_last_error_code()
+                message = native_last_error_message()
+              }
+            }
+          }
+        }
+        Err(_) => ()
+      }
+      let close_ok = match closed {
+        Ok(_) => true
+        Err(_) => {
+          code = native_last_error_code()
+          message = native_last_error_message()
+          false
+        }
+      }
+      {
+        native_backend_present: surface.native_backend_present,
+        npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+        npcap_runtime_available: surface.npcap_runtime_available,
+        frame_pool_available,
+        interface_name,
+        manual_interface_required: true,
+        manual_capture_allowed: true,
+        attempted_open: true,
+        opened: true,
+        capture_attempted: true,
+        captured_frame_bytes: captured_len,
+        captured_frame_digest: captured_digest,
+        frame_pool_attempted,
+        frame_pool_created,
+        frame_pool_slot,
+        frame_pool_written_len,
+        frame_pool_read_len,
+        frame_pool_payload_digest,
+        frame_pool_released,
+        frame_pool_destroyed,
+        free_count_after_release,
+        frame_pool_capture_evidence,
+        closed: close_ok,
+        live_capture_evidence: captured_len > 0 && close_ok,
+        live_frame_pool_evidence: captured_len > 0 &&
+        frame_pool_capture_evidence &&
+        close_ok,
+        snaplen,
+        open_timeout_ms,
+        capture_timeout_ms,
+        last_error_code: code,
+        last_error_message: message,
+        evidence_label: "native.npcap.capture-frame-pool",
+      }
+    }
+  }
+}
+
+///|
+pub fn NativeNpcapFramePoolCaptureReport::passes_manual_boundary(
+  self : NativeNpcapFramePoolCaptureReport,
+) -> Bool {
+  if self.interface_name == "" || !self.manual_capture_allowed {
+    self.manual_interface_required &&
+    self.evidence_label == "native.npcap.capture-frame-pool" &&
+    !self.attempted_open &&
+    !self.opened &&
+    !self.capture_attempted &&
+    self.captured_frame_bytes == 0 &&
+    self.captured_frame_digest == 0 &&
+    !self.frame_pool_attempted &&
+    !self.frame_pool_created &&
+    self.frame_pool_slot == -1 &&
+    self.frame_pool_written_len == 0 &&
+    self.frame_pool_read_len == 0 &&
+    self.frame_pool_payload_digest == 0 &&
+    !self.frame_pool_released &&
+    !self.frame_pool_destroyed &&
+    self.free_count_after_release == -1 &&
+    !self.frame_pool_capture_evidence &&
+    !self.closed &&
+    !self.live_capture_evidence &&
+    !self.live_frame_pool_evidence
+  } else {
+    self.manual_interface_required &&
+    self.evidence_label == "native.npcap.capture-frame-pool" &&
+    self.captured_frame_bytes >= 0 &&
+    self.captured_frame_digest >= 0 &&
+    self.frame_pool_written_len >= 0 &&
+    self.frame_pool_read_len >= 0 &&
+    self.frame_pool_payload_digest >= 0 &&
+    self.frame_pool_attempted == (self.captured_frame_bytes > 0) &&
+    self.frame_pool_capture_evidence ==
+    (
+      self.frame_pool_written_len == self.captured_frame_bytes &&
+      self.frame_pool_read_len == self.captured_frame_bytes &&
+      self.frame_pool_payload_digest == self.captured_frame_digest &&
+      self.frame_pool_released &&
+      self.frame_pool_destroyed
+    ) &&
+    self.live_frame_pool_evidence ==
+    (self.live_capture_evidence && self.frame_pool_capture_evidence) &&
+    self.attempted_open &&
+    self.capture_attempted == self.opened
+  }
+}
+
+///|
 pub fn NativeNpcapProbeReport::passes_no_live_boundary(
   self : NativeNpcapProbeReport,
 ) -> Bool {
@@ -1545,6 +1839,60 @@ fn capture_artifact_skip_reason(
   } else {
     "ok"
   }
+}
+
+///|
+fn frame_pool_capture_skip_reason(
+  interface_name : String,
+  allow_capture : Bool,
+) -> String {
+  if interface_name == "" {
+    "manual interface required"
+  } else if !allow_capture {
+    "manual capture permission required"
+  } else {
+    "ok"
+  }
+}
+
+///|
+fn captured_frame_to_pool(
+  frame : Bytes,
+) -> CapturedFramePoolResult raise NativeLinkError {
+  let pool = NativeFramePool::create(capacity=1, frame_size=frame.length())
+  let buffer = bytes_to_fixed_array(frame)
+  let rx0 = pool.acquire_rx()
+  let written = pool.write(rx0, 0, buffer, frame.length())
+  let rx = pool.mark_received(written, written.length)
+  let dst : FixedArray[Byte] = FixedArray::make(frame.length(), b'\x00')
+  let read = pool.read_into(rx, 0, dst, frame.length())
+  let digest = fixed_array_digest(dst, read)
+  pool.release(rx)
+  let free_count = pool.free_count()
+  pool.destroy()
+  {
+    frame_pool_created: true,
+    frame_pool_slot: rx.slot,
+    written_len: written.length,
+    read_len: read,
+    payload_digest: digest,
+    released: true,
+    destroyed: true,
+    free_count_after_release: free_count,
+    evidence: written.length == frame.length() &&
+    read == frame.length() &&
+    digest == bytes_digest(frame) &&
+    free_count == 1,
+  }
+}
+
+///|
+fn bytes_to_fixed_array(bytes : Bytes) -> FixedArray[Byte] {
+  let out = FixedArray::make(bytes.length(), b'\x00')
+  for i in 0..<bytes.length() {
+    out[i] = bytes[i]
+  }
+  out
 }
 
 ///|
