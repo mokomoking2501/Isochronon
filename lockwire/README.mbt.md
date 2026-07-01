@@ -9,7 +9,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
 | `driver` | Driver seam | Native link-driver catalog, provider-owned master harness descriptors, and trace evidence |
-| `driver/native` | Native driver stubs | Lockwire-owned C ABI, highres clock, local pcap writer smoke, and UDP loopback smoke |
+| `driver/native` | Native driver stubs | Split Lockwire-owned C ABI for common state, highres clock, local pcap writer smoke, and UDP loopback smoke |
 | `sim` | Simulation | Deterministic P2P, segment toy, and minimal fabric partition/heal runners |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, golden text, and pcapng artifact bridge |
@@ -171,3 +171,5 @@ test "fault resource smoke" {
 K1 adds a minimal partitionable fabric runner for architecture-level scenario completeness: delay/drop/reorder plus partition/heal trace vocabulary. It does not implement background traffic, netload, PROFINET ART behavior, real I/O, or a complete switched-fabric queueing model.
 
 The native driver package now includes a UDP loopback smoke path. It validates local OS socket ABI, send/receive, timeout, and report plumbing without claiming raw NIC, Npcap/libpcap, pcap/tshark, or hardware evidence.
+
+Its C stubs are split by capability: `stub_common.c/.h` owns shared error and handle helpers, `stub_clock.c` owns high-resolution time, `stub_pcap.c` owns the classic pcap artifact writer, and `stub_udp_windows.c` / `stub_udp_posix.c` own the platform UDP socket ABI. This is a structure boundary only; raw Ethernet, Npcap/libpcap, zero-copy, live capture, and hardware evidence remain separate locked work.

@@ -4,7 +4,13 @@ import {
 }
 
 options(
-  "native-stub": [ "stub.c" ],
+  "native-stub": [
+    "stub_common.c",
+    "stub_clock.c",
+    "stub_pcap.c",
+    "stub_udp_windows.c",
+    "stub_udp_posix.c",
+  ],
   targets: {
     "ffi_native.mbt": [ "native" ],
     "ffi_fallback.mbt": [ "not", "native" ],
