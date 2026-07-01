@@ -26,6 +26,18 @@ test "native driver stub report exported through facade" {
   let live = @lockwire.native_npcap_live_adapter_report()
   assert_true(live.passes_surface_boundary())
   assert_true(!live.live_capture_evidence)
+  let interfaces = @lockwire.native_npcap_parse_interfaces_text(
+    "\\Device\\NPF_{A}\tIntel Ethernet\n",
+  )
+  assert_eq(interfaces.length(), 1)
+  assert_eq(interfaces[0].name, "\\Device\\NPF_{A}")
+  let interface_report = @lockwire.native_npcap_interface_list_report()
+  assert_true(interface_report.passes_no_live_boundary())
+  assert_true(!interface_report.live_capture_evidence)
+  assert_eq(
+    interface_report.interface_count,
+    interface_report.interfaces.length(),
+  )
   let manual = @lockwire.native_npcap_manual_live_smoke("")
   assert_true(manual.passes_manual_boundary())
   assert_true(!manual.attempted_open)

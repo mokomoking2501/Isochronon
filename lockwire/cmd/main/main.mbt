@@ -38,6 +38,12 @@ fn main {
     println(npcap_live_smoke_line(report))
     return
   }
+  if args.length() >= 2 && args[1] == "npcap-list-ifaces" {
+    println(
+      npcap_interface_list_text(@lib.native_npcap_interface_list_report()),
+    )
+    return
+  }
   println("\{@lib.framework_name} / \{@lib.project_name}")
   println(@lib.m0_scope())
   println("packages:")
@@ -49,6 +55,7 @@ fn main {
   println("  - m6-segment --seed N")
   println("  - k1-partition-heal --seed N")
   println("  - cl7-pcapng-hex --seed N")
+  println("  - npcap-list-ifaces")
   println("  - npcap-live-smoke --iface NAME --timeout-ms N")
 }
 
@@ -116,6 +123,32 @@ fn npcap_live_smoke_line(
     report.interface_name
   }
   "npcap-live-smoke iface=\{iface} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} capture_attempted=\{bool_text(report.capture_attempted)} captured_bytes=\{report.captured_frame_bytes} closed=\{bool_text(report.closed)} live_capture_evidence=\{bool_text(report.live_capture_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
+}
+
+///|
+fn npcap_interface_list_text(
+  report : @lib.NativeNpcapInterfaceListReport,
+) -> String {
+  let buf = StringBuilder::new()
+  buf.write_string("npcap-list-ifaces count=")
+  buf.write_string(report.interface_count.to_string())
+  buf.write_string(" runtime_available=")
+  buf.write_string(bool_text(report.npcap_runtime_available))
+  buf.write_string(" listing_supported=")
+  buf.write_string(bool_text(report.interface_listing_supported))
+  buf.write_string(" live_capture_evidence=")
+  buf.write_string(bool_text(report.live_capture_evidence))
+  buf.write_string(" label=")
+  buf.write_string(report.evidence_label)
+  for index, iface in report.interfaces {
+    buf.write_char('\n')
+    buf.write_string(index.to_string())
+    buf.write_char('\t')
+    buf.write_string(iface.name)
+    buf.write_char('\t')
+    buf.write_string(iface.description)
+  }
+  buf.to_string()
 }
 
 ///|

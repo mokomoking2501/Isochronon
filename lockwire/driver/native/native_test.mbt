@@ -43,6 +43,27 @@ test "npcap manual live smoke skips without interface name" {
 }
 
 ///|
+test "npcap interface text parser keeps pcap names copyable" {
+  let interfaces = native_npcap_parse_interfaces_text(
+    "\\Device\\NPF_{A}\tIntel Ethernet\r\n\\Device\\NPF_{B}\tUSB NIC\n",
+  )
+  assert_eq(interfaces.length(), 2)
+  assert_eq(interfaces[0].name, "\\Device\\NPF_{A}")
+  assert_eq(interfaces[0].description, "Intel Ethernet")
+  assert_eq(interfaces[1].name, "\\Device\\NPF_{B}")
+  assert_eq(interfaces[1].description, "USB NIC")
+}
+
+///|
+test "npcap interface list report stays no-live" {
+  let report = native_npcap_interface_list_report()
+  assert_true(report.passes_no_live_boundary())
+  assert_true(!report.live_capture_evidence)
+  assert_eq(report.interface_count, report.interfaces.length())
+  assert_eq(report.evidence_label, "native.npcap.interface-list")
+}
+
+///|
 test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())

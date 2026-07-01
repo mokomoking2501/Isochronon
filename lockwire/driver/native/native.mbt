@@ -97,6 +97,26 @@ pub(all) struct NativeNpcapProbeReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeNpcapInterfaceInfo {
+  name : String
+  description : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeNpcapInterfaceListReport {
+  native_backend_present : Bool
+  npcap_runtime_available : Bool
+  interface_listing_supported : Bool
+  interfaces : Array[NativeNpcapInterfaceInfo]
+  interface_count : Int
+  listing_digest : Int
+  live_capture_evidence : Bool
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
 pub(all) struct NativeNpcapLiveAdapterReport {
   native_backend_present : Bool
   npcap_live_adapter_surface_implemented : Bool
@@ -224,6 +244,42 @@ pub fn native_npcap_list_interfaces_text() -> String {
 }
 
 ///|
+pub fn native_npcap_parse_interfaces_text(
+  text : String,
+) -> Array[NativeNpcapInterfaceInfo] {
+  let interfaces : Array[NativeNpcapInterfaceInfo] = []
+  for raw_line in split_lines(text) {
+    if raw_line != "" {
+      interfaces.push(parse_npcap_interface_line(raw_line))
+    }
+  }
+  interfaces
+}
+
+///|
+pub fn native_npcap_interface_list_report() -> NativeNpcapInterfaceListReport {
+  let probe = native_npcap_runtime_probe()
+  let text = if probe.npcap_runtime_available {
+    native_npcap_list_interfaces_text()
+  } else {
+    ""
+  }
+  let interfaces = native_npcap_parse_interfaces_text(text)
+  {
+    native_backend_present: probe.native_backend_present,
+    npcap_runtime_available: probe.npcap_runtime_available,
+    interface_listing_supported: probe.interface_listing_supported,
+    interfaces,
+    interface_count: interfaces.length(),
+    listing_digest: bytes_digest(@utf8.encode(text)),
+    live_capture_evidence: false,
+    last_error_code: native_last_error_code(),
+    last_error_message: native_last_error_message(),
+    evidence_label: "native.npcap.interface-list",
+  }
+}
+
+///|
 pub fn NativeNpcapLiveAdapter::open(
   interface_name : String,
   snaplen? : Int = 65_535,
@@ -332,6 +388,17 @@ pub fn NativeNpcapLiveAdapterReport::passes_surface_boundary(
   self.capture_one_abi_present == self.npcap_live_adapter_surface_implemented &&
   self.close_abi_present == self.npcap_live_adapter_surface_implemented &&
   self.evidence_label == "native.npcap.live-adapter-surface"
+}
+
+///|
+pub fn NativeNpcapInterfaceListReport::passes_no_live_boundary(
+  self : NativeNpcapInterfaceListReport,
+) -> Bool {
+  !self.live_capture_evidence &&
+  self.interface_count == self.interfaces.length() &&
+  self.interface_count >= 0 &&
+  self.listing_digest >= 0 &&
+  self.evidence_label == "native.npcap.interface-list"
 }
 
 ///|
@@ -999,4 +1066,49 @@ fn count_non_empty_lines(bytes : Bytes) -> Int {
     count = count + 1
   }
   count
+}
+
+///|
+fn split_lines(text : String) -> Array[String] {
+  let lines : Array[String] = []
+  let buf = StringBuilder::new()
+  for c in text {
+    if c == '\n' {
+      lines.push(strip_trailing_cr(buf.to_string()))
+      buf.reset()
+    } else {
+      buf.write_char(c)
+    }
+  }
+  let remaining = strip_trailing_cr(buf.to_string())
+  if remaining != "" {
+    lines.push(remaining)
+  }
+  lines
+}
+
+///|
+fn strip_trailing_cr(text : String) -> String {
+  if text.has_suffix("\r") {
+    text[:text.length() - 1].to_owned()
+  } else {
+    text
+  }
+}
+
+///|
+fn parse_npcap_interface_line(line : String) -> NativeNpcapInterfaceInfo {
+  let name = StringBuilder::new()
+  let description = StringBuilder::new()
+  let mut after_tab = false
+  for c in line {
+    if c == '\t' && !after_tab {
+      after_tab = true
+    } else if after_tab {
+      description.write_char(c)
+    } else {
+      name.write_char(c)
+    }
+  }
+  { name: name.to_string(), description: description.to_string() }
 }

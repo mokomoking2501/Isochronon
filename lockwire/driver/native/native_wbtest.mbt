@@ -105,3 +105,12 @@ test "native npcap manual live smoke requires explicit interface" {
   assert_true(!report.attempted_open)
   assert_true(!report.live_capture_evidence)
 }
+
+///|
+test "native npcap interface list report does not open adapter" {
+  let report = native_npcap_interface_list_report()
+  assert_true(report.native_backend_present)
+  assert_true(report.passes_no_live_boundary())
+  assert_true(!report.live_capture_evidence)
+  assert_eq(report.interface_count, report.interfaces.length())
+}
