@@ -777,8 +777,30 @@ foreach ($symbol in $npcapRoster) {
     Fail "Npcap shared header must not declare public ABI roster symbol $symbol"
   }
 }
-$npcapCommonSymbols = ExtractNpcapFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_common.c')
+$npcapCommonFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_common.c'
+$npcapLiveFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live.c'
+$npcapCommonSymbols = ExtractNpcapFunctionSymbols $npcapCommonFile
 CompareExactSet 'Npcap common helper definitions' $expectedNpcapCommonSymbols $npcapCommonSymbols
+$npcapCommonText = Get-Content -Raw -LiteralPath $npcapCommonFile
+if ($npcapCommonText.Contains('MOONBIT_FFI_EXPORT')) {
+  Fail 'Npcap shared common file should not define MOONBIT_FFI_EXPORT symbols'
+}
+$npcapLiveExports = ExtractNpcapExports $npcapLiveFile
+CompareRawSocketAbi 'Npcap live session public ABI set' @(
+  'lockwire_native_npcap_live_adapter_implemented',
+  'lockwire_native_npcap_open_live',
+  'lockwire_native_npcap_close_live'
+) $npcapLiveExports
+$npcapCommonLeaks = @(
+  'lockwire_native_npcap_live_handle_get',
+  'lockwire_native_npcap_live_handle_alloc',
+  'lockwire_native_npcap_live_handle_release',
+  'lockwire_native_npcap_copy_moonbit_bytes_to_c_string'
+)
+$npcapLivePrivateLeaks = @($npcapCommonLeaks | Where-Object { $npcapLiveExports -contains $_ })
+if ($npcapLivePrivateLeaks.Count -gt 0) {
+  Fail "Npcap live session exports helper symbols that should remain in common: $($npcapLivePrivateLeaks -join ', ')"
+}
 
 $rawSocketLinuxFiles = @(
   Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_adapter.c'
