@@ -94,3 +94,14 @@ test "native npcap live adapter surface does not open a nic" {
   assert_true(report.manual_interface_required)
   assert_true(!report.live_capture_evidence)
 }
+
+///|
+test "native npcap manual live smoke requires explicit interface" {
+  let report = native_npcap_manual_live_smoke("")
+  assert_true(report.native_backend_present)
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.npcap_live_adapter_surface_implemented)
+  assert_true(report.manual_interface_required)
+  assert_true(!report.attempted_open)
+  assert_true(!report.live_capture_evidence)
+}

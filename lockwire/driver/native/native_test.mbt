@@ -30,6 +30,19 @@ test "npcap live adapter invalid handle fails without opening nic" {
 }
 
 ///|
+test "npcap manual live smoke skips without interface name" {
+  let report = native_npcap_manual_live_smoke("")
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_interface_required)
+  assert_true(!report.attempted_open)
+  assert_true(!report.opened)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.closed)
+  assert_true(!report.live_capture_evidence)
+  assert_eq(report.evidence_label, "native.npcap.manual-live-smoke")
+}
+
+///|
 test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())

@@ -113,6 +113,28 @@ pub(all) struct NativeNpcapLiveAdapterReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeNpcapManualLiveSmokeReport {
+  native_backend_present : Bool
+  npcap_live_adapter_surface_implemented : Bool
+  npcap_runtime_available : Bool
+  interface_name : String
+  manual_interface_required : Bool
+  attempted_open : Bool
+  opened : Bool
+  capture_attempted : Bool
+  captured_frame_bytes : Int
+  captured_frame_digest : Int
+  closed : Bool
+  live_capture_evidence : Bool
+  snaplen : Int
+  open_timeout_ms : Int
+  capture_timeout_ms : Int
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
 pub(all) struct NativeLinkStubReport {
   stub_version : Int
   native_backend_present : Bool
@@ -310,6 +332,146 @@ pub fn NativeNpcapLiveAdapterReport::passes_surface_boundary(
   self.capture_one_abi_present == self.npcap_live_adapter_surface_implemented &&
   self.close_abi_present == self.npcap_live_adapter_surface_implemented &&
   self.evidence_label == "native.npcap.live-adapter-surface"
+}
+
+///|
+pub fn native_npcap_manual_live_smoke(
+  interface_name : String,
+  snaplen? : Int = 65_535,
+  promiscuous? : Bool = true,
+  open_timeout_ms? : Int = 50,
+  capture_timeout_ms? : Int = 50,
+) -> NativeNpcapManualLiveSmokeReport {
+  let surface = native_npcap_live_adapter_report()
+  if interface_name == "" {
+    return {
+      native_backend_present: surface.native_backend_present,
+      npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+      npcap_runtime_available: surface.npcap_runtime_available,
+      interface_name,
+      manual_interface_required: true,
+      attempted_open: false,
+      opened: false,
+      capture_attempted: false,
+      captured_frame_bytes: 0,
+      captured_frame_digest: 0,
+      closed: false,
+      live_capture_evidence: false,
+      snaplen,
+      open_timeout_ms,
+      capture_timeout_ms,
+      last_error_code: surface.last_error_code,
+      last_error_message: "manual interface required",
+      evidence_label: "native.npcap.manual-live-smoke",
+    }
+  }
+  let opened : Result[NativeNpcapLiveAdapter, Error] = Result::Ok(
+    NativeNpcapLiveAdapter::open(
+      interface_name,
+      snaplen~,
+      promiscuous~,
+      timeout_ms=open_timeout_ms,
+    ),
+  ) catch {
+    err => Result::Err(err)
+  }
+  match opened {
+    Err(_) =>
+      {
+        native_backend_present: surface.native_backend_present,
+        npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+        npcap_runtime_available: surface.npcap_runtime_available,
+        interface_name,
+        manual_interface_required: true,
+        attempted_open: true,
+        opened: false,
+        capture_attempted: false,
+        captured_frame_bytes: 0,
+        captured_frame_digest: 0,
+        closed: false,
+        live_capture_evidence: false,
+        snaplen,
+        open_timeout_ms,
+        capture_timeout_ms,
+        last_error_code: native_last_error_code(),
+        last_error_message: native_last_error_message(),
+        evidence_label: "native.npcap.manual-live-smoke",
+      }
+    Ok(adapter) => {
+      let captured : Result[Bytes, Error] = Result::Ok(
+        adapter.capture_one(timeout_ms=capture_timeout_ms),
+      ) catch {
+        err => Result::Err(err)
+      }
+      let capture_code = native_last_error_code()
+      let capture_message = native_last_error_message()
+      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+        err => Result::Err(err)
+      }
+      let mut bytes_len = 0
+      let mut digest = 0
+      let mut code = capture_code
+      let mut message = capture_message
+      match captured {
+        Ok(bytes) => {
+          bytes_len = bytes.length()
+          digest = bytes_digest(bytes)
+        }
+        Err(_) => ()
+      }
+      let close_ok = match closed {
+        Ok(_) => true
+        Err(_) => {
+          code = native_last_error_code()
+          message = native_last_error_message()
+          false
+        }
+      }
+      {
+        native_backend_present: surface.native_backend_present,
+        npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+        npcap_runtime_available: surface.npcap_runtime_available,
+        interface_name,
+        manual_interface_required: true,
+        attempted_open: true,
+        opened: true,
+        capture_attempted: true,
+        captured_frame_bytes: bytes_len,
+        captured_frame_digest: digest,
+        closed: close_ok,
+        live_capture_evidence: bytes_len > 0 && close_ok,
+        snaplen,
+        open_timeout_ms,
+        capture_timeout_ms,
+        last_error_code: code,
+        last_error_message: message,
+        evidence_label: "native.npcap.manual-live-smoke",
+      }
+    }
+  }
+}
+
+///|
+pub fn NativeNpcapManualLiveSmokeReport::passes_manual_boundary(
+  self : NativeNpcapManualLiveSmokeReport,
+) -> Bool {
+  if self.interface_name == "" {
+    self.manual_interface_required &&
+    self.evidence_label == "native.npcap.manual-live-smoke" &&
+    self.captured_frame_bytes >= 0 &&
+    self.captured_frame_digest >= 0 &&
+    !self.attempted_open &&
+    !self.opened &&
+    !self.capture_attempted &&
+    !self.closed &&
+    !self.live_capture_evidence
+  } else {
+    self.manual_interface_required &&
+    self.evidence_label == "native.npcap.manual-live-smoke" &&
+    self.captured_frame_bytes >= 0 &&
+    self.captured_frame_digest >= 0 &&
+    self.attempted_open
+  }
 }
 
 ///|

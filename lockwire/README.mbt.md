@@ -35,6 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 4
 moon run lockwire/cmd/main -- m6-segment --seed 42
 moon run lockwire/cmd/main -- k1-partition-heal --seed 42
 moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
+moon run --target native lockwire/cmd/main -- npcap-live-smoke --iface "\\Device\\NPF_{...}" --timeout-ms 100
 ```
 
 ```mbt check
@@ -179,7 +180,7 @@ The native driver package now includes UDP loopback and FramePool smoke paths. U
 
 Its C stubs are split by capability: `stub_common.c/.h` owns shared error and handle helpers, `stub_clock.c` owns high-resolution time, `stub_pcap.c` owns the classic pcap artifact writer, `stub_udp_windows.c` / `stub_udp_posix.c` own the platform UDP socket ABI, `stub_frame_pool.c` owns the local preallocated frame-slot ABI, and `stub_npcap_windows_loader.c` / `stub_npcap_windows_listing.c` / `stub_npcap_windows_live.c` split Npcap dynamic loading, interface listing, and live adapter open/send/capture/close ABI surface. The MoonBit FFI shim follows the same ability-family split with paired `ffi_*_native.mbt` and `ffi_*_fallback.mbt` files for common, clock, pcap, UDP, Npcap, and FramePool. `native_stub_module_catalog()` mirrors those C and MoonBit shim boundaries as a public descriptor/report surface, including target gate, fallback behavior, and live boundary checks. This is still a staged boundary: Npcap live adapter symbols and wrappers exist, but live capture/send evidence, pcap/tshark, hardware interoperability, Linux raw socket, DMA/AF_XDP, and live zero-copy adapter integration remain separate locked work.
 
-The Npcap path has two local reports. `NativeNpcapProbeReport` records whether Npcap could be dynamically loaded and how many interfaces were enumerated, while keeping `live_capture_evidence=false`. `NativeNpcapLiveAdapterReport` records that the live adapter ABI surface is present on the Windows native backend and that a manual interface is required before opening a NIC; it keeps `live_capture_evidence=false` and does not claim pcap/tshark, packet exchange, device interoperability, filters, or certification evidence.
+The Npcap path has three local reports. `NativeNpcapProbeReport` records whether Npcap could be dynamically loaded and how many interfaces were enumerated, while keeping `live_capture_evidence=false`. `NativeNpcapLiveAdapterReport` records that the live adapter ABI surface is present on the Windows native backend and that a manual interface is required before opening a NIC. `NativeNpcapManualLiveSmokeReport` is the explicit manual runner behind `npcap-live-smoke --iface NAME --timeout-ms N`; without `--iface` it reports `attempted_open=false`, and with an interface it attempts open/capture/close. Only a captured frame sets `live_capture_evidence=true`; pcap/tshark, packet exchange, device interoperability, filters, and certification evidence remain separate locked work.
 
 The OS/HAL capability packages are descriptor-only gates. `os_capability_report()` and `hal_capability_report()` prove that `sim-wasm` forbids C FFI/raw NIC/IRQ/DMA/live I/O, while `native-real`, `real-linux`, and `real-embedded` declare the missing real backends as explicit capabilities. They do not implement epoll/IOCP/ThreadX, DMA, raw sockets, or embedded drivers.
 

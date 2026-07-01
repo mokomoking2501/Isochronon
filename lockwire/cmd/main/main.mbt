@@ -21,9 +21,21 @@ fn main {
   }
   if args.length() >= 2 && args[1] == "k1-partition-heal" {
     println(
-      @sim.run_fabric_partition_heal(seed=parse_seed(args, default=42))
-      .timeline_text(),
+      @sim.run_fabric_partition_heal(seed=parse_seed(args, default=42)).timeline_text(),
     )
+    return
+  }
+  if args.length() >= 2 && args[1] == "npcap-live-smoke" {
+    let iface = parse_text_option(args, "--iface", default="")
+    let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
+    let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
+    let report = @lib.native_npcap_manual_live_smoke(
+      iface,
+      snaplen~,
+      open_timeout_ms=timeout,
+      capture_timeout_ms=timeout,
+    )
+    println(npcap_live_smoke_line(report))
     return
   }
   println("\{@lib.framework_name} / \{@lib.project_name}")
@@ -37,12 +49,41 @@ fn main {
   println("  - m6-segment --seed N")
   println("  - k1-partition-heal --seed N")
   println("  - cl7-pcapng-hex --seed N")
+  println("  - npcap-live-smoke --iface NAME --timeout-ms N")
 }
 
 ///|
 fn parse_seed(args : Array[String], default~ : Int) -> Int {
   for i in 0..<args.length() {
     if args[i] == "--seed" && i + 1 < args.length() {
+      return parse_positive_int(args[i + 1], default~)
+    }
+  }
+  default
+}
+
+///|
+fn parse_text_option(
+  args : Array[String],
+  name : String,
+  default~ : String,
+) -> String {
+  for i in 0..<args.length() {
+    if args[i] == name && i + 1 < args.length() {
+      return args[i + 1]
+    }
+  }
+  default
+}
+
+///|
+fn parse_positive_int_option(
+  args : Array[String],
+  name : String,
+  default~ : Int,
+) -> Int {
+  for i in 0..<args.length() {
+    if args[i] == name && i + 1 < args.length() {
       return parse_positive_int(args[i + 1], default~)
     }
   }
@@ -63,6 +104,27 @@ fn parse_positive_int(text : String, default~ : Int) -> Int {
     value = value * 10 + ch.to_int() - b'0'.to_int()
   }
   value
+}
+
+///|
+fn npcap_live_smoke_line(
+  report : @lib.NativeNpcapManualLiveSmokeReport,
+) -> String {
+  let iface = if report.interface_name == "" {
+    "<missing>"
+  } else {
+    report.interface_name
+  }
+  "npcap-live-smoke iface=\{iface} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} capture_attempted=\{bool_text(report.capture_attempted)} captured_bytes=\{report.captured_frame_bytes} closed=\{bool_text(report.closed)} live_capture_evidence=\{bool_text(report.live_capture_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
+}
+
+///|
+fn bool_text(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
+  }
 }
 
 ///|
