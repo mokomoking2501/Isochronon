@@ -17,36 +17,6 @@ void lockwire_native_set_error(int32_t code, const char *message)
   g_last_error_message[sizeof(g_last_error_message) - 1] = '\0';
 }
 
-int lockwire_native_handle_alloc(int *used, int max_handles)
-{
-  int i;
-  for (i = 0; i < max_handles; i++)
-  {
-    if (!used[i])
-    {
-      used[i] = 1;
-      return i;
-    }
-  }
-  return -1;
-}
-
-int lockwire_native_handle_is_valid(const int *used, int max_handles, int fd)
-{
-  return fd >= 0 && fd < max_handles && used[fd];
-}
-
-uint16_t lockwire_native_u16_to_network(int32_t value)
-{
-  uint16_t normalized = (uint16_t)(value & 0xffff);
-  return (uint16_t)(((normalized & 0xff) << 8) | ((normalized >> 8) & 0xff));
-}
-
-uint16_t lockwire_native_u16_from_network(uint16_t value)
-{
-  return (uint16_t)(((value & 0xff) << 8) | ((value >> 8) & 0xff));
-}
-
 MOONBIT_FFI_EXPORT
 int32_t lockwire_native_stub_version(void)
 {

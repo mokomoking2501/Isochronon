@@ -590,8 +590,8 @@ test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())
   assert_eq(report.module_count, 22)
-  assert_eq(report.catalog_c_file_count, 31)
-  assert_eq(report.moon_pkg_native_stub_file_count, 31)
+  assert_eq(report.catalog_c_file_count, 33)
+  assert_eq(report.moon_pkg_native_stub_file_count, 33)
   assert_eq(report.catalog_native_ffi_file_count, 7)
   assert_eq(report.moon_pkg_native_ffi_file_count, 7)
   assert_eq(report.catalog_fallback_ffi_file_count, 7)
@@ -606,7 +606,9 @@ test "native stub module catalog mirrors declared C files" {
   assert_eq(report.raw_adapter_count, 5)
   assert_eq(report.live_adapter_count, 5)
   assert_eq(report.runtime_probe_only_count, 2)
-  assert_true(contains_catalog_file("stub_common.c"))
+  assert_true(contains_catalog_file("stub_common_status.c"))
+  assert_true(contains_catalog_file("stub_common_handle.c"))
+  assert_true(contains_catalog_file("stub_common_bytes.c"))
   assert_true(contains_catalog_file("stub_pcap_common.c"))
   assert_true(contains_catalog_file("stub_pcap_writer.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_loader.c"))
@@ -673,6 +675,15 @@ test "native stub module catalog declares surface-only live work" {
   assert_true(contains_file(pcap.c_files, "stub_pcap_writer.c"))
   assert_true(contains_file(pcap.support_files, "stub_common.h"))
   assert_true(contains_file(pcap.support_files, "stub_pcap.h"))
+  let root_common = find_module("native.stub.common")
+  assert_true(root_common.live_boundary == StubNoLiveIo)
+  assert_true(root_common.target_gate == StubTargetNativeAll)
+  assert_true(!root_common.raw_adapter_implemented)
+  assert_true(!root_common.live_adapter_implemented)
+  assert_true(contains_file(root_common.c_files, "stub_common_status.c"))
+  assert_true(contains_file(root_common.c_files, "stub_common_handle.c"))
+  assert_true(contains_file(root_common.c_files, "stub_common_bytes.c"))
+  assert_true(contains_file(root_common.support_files, "stub_common.h"))
   let frame_pool = find_module("native.stub.frame_pool")
   assert_true(frame_pool.live_boundary == StubLocalBufferOnly)
   assert_true(frame_pool.target_gate == StubTargetNativeAll)
@@ -754,7 +765,7 @@ test "native stub capability ledger covers every declared C file" {
   assert_true(report.passes())
   assert_eq(report.entry_count, native_stub_declared_c_files().length())
   assert_eq(report.entry_count, native_stub_catalog_c_files().length())
-  assert_eq(report.helper_only_count, 6)
+  assert_eq(report.helper_only_count, 8)
   assert_eq(report.fallback_mirror_count, 3)
   for file in native_stub_declared_c_files() {
     assert_true(contains_ledger_file(file))
@@ -778,9 +789,10 @@ test "native stub capability ledger covers every declared C file" {
 ///|
 test "native stub capability ledger classifies async-style families" {
   let required = [
-    "common", "loader", "listing", "adapter", "session", "send", "receive", "capture",
-    "filter", "pcap-common", "pcap", "fallback", "clock", "frame-pool-common", "frame-pool-lifecycle",
-    "frame-pool-state", "frame-pool-io",
+    "common-status", "common-handle", "common-bytes", "common", "loader", "listing",
+    "adapter", "session", "send", "receive", "capture", "filter", "pcap-common",
+    "pcap", "fallback", "clock", "frame-pool-common", "frame-pool-lifecycle", "frame-pool-state",
+    "frame-pool-io",
   ]
   for family in required {
     assert_true(contains_capability_family(family))
@@ -792,7 +804,25 @@ test "native stub capability ledger classifies async-style families" {
       assert_true(entry.live_boundary == StubUnsupportedOnly)
       assert_eq(entry.phase, "phase3-fallback")
     }
-    if entry.capability_family == "common" && entry.c_file != "stub_common.c" {
+    if entry.capability_family == "common-status" {
+      assert_eq(entry.c_file, "stub_common_status.c")
+      assert_true(!entry.helper_only)
+      assert_eq(entry.public_symbols.length(), 3)
+      assert_true(entry.live_boundary == StubNoLiveIo)
+    }
+    if entry.capability_family == "common-handle" {
+      assert_eq(entry.c_file, "stub_common_handle.c")
+      assert_true(entry.helper_only)
+      assert_eq(entry.public_symbols.length(), 0)
+      assert_true(entry.live_boundary == StubNoLiveIo)
+    }
+    if entry.capability_family == "common-bytes" {
+      assert_eq(entry.c_file, "stub_common_bytes.c")
+      assert_true(entry.helper_only)
+      assert_eq(entry.public_symbols.length(), 0)
+      assert_true(entry.live_boundary == StubNoLiveIo)
+    }
+    if entry.capability_family == "common" {
       assert_true(entry.helper_only)
       assert_eq(entry.public_symbols.length(), 0)
     }
@@ -833,6 +863,18 @@ test "native stub capability ledger classifies async-style families" {
 
 ///|
 test "native stub capability ledger subsumes split responsibility matrices" {
+  for responsibility in common_split_responsibilities() {
+    let entry = find_ledger_entry(responsibility.file)
+    assert_eq(entry.phase, responsibility.phase)
+    assert_eq(entry.helper_only, responsibility.helper_only)
+    assert_eq(
+      entry.fallback_mirror_exports,
+      responsibility.fallback_mirror_exports,
+    )
+    assert_true(
+      same_symbol_set(entry.public_symbols, responsibility.expected_symbols),
+    )
+  }
   for responsibility in npcap_split_responsibilities() {
     let entry = find_ledger_entry(responsibility.file)
     assert_eq(entry.phase, responsibility.phase)
@@ -889,6 +931,66 @@ test "native stub capability ledger subsumes split responsibility matrices" {
       same_symbol_set(entry.public_symbols, responsibility.expected_symbols),
     )
   }
+}
+
+///|
+test "common split keeps root helpers private and status ABI explicit" {
+  let common = find_module("native.stub.common")
+  let roster = common_symbol_roster()
+  let header_helpers = common_header_helper_declarations()
+  let handle_helpers = common_handle_helper_symbols()
+  let byte_helpers = common_byte_order_helper_symbols()
+  assert_eq(roster.length(), 3)
+  assert_true(contains_file(common.c_files, "stub_common_status.c"))
+  assert_true(contains_file(common.c_files, "stub_common_handle.c"))
+  assert_true(contains_file(common.c_files, "stub_common_bytes.c"))
+  assert_true(contains_file(common.support_files, "stub_common.h"))
+  for symbol in header_helpers {
+    assert_true(!contains_symbol(roster, symbol))
+  }
+  let mut helper_only_count = 0
+  let mut status_owner_count = 0
+  let mut handle_owner_count = 0
+  let mut byte_owner_count = 0
+  let mut public_owner_count = 0
+  for responsibility in common_split_responsibilities() {
+    assert_eq(responsibility.phase, "phase0-common")
+    assert_true(!responsibility.fallback_mirror_exports)
+    if responsibility.helper_only {
+      assert_eq(responsibility.expected_symbols.length(), 0)
+      assert_true(!responsibility.status_exports)
+      helper_only_count += 1
+    } else {
+      assert_true(responsibility.status_exports)
+      assert_true(responsibility.expected_symbols.length() > 0)
+      status_owner_count += 1
+      for symbol in responsibility.expected_symbols {
+        assert_true(contains_symbol(roster, symbol))
+      }
+      public_owner_count += responsibility.expected_symbols.length()
+    }
+    if responsibility.handle_helper {
+      assert_eq(responsibility.file, "stub_common_handle.c")
+      handle_owner_count += 1
+      for symbol in handle_helpers {
+        assert_true(contains_symbol(header_helpers, symbol))
+        assert_true(!contains_symbol(roster, symbol))
+      }
+    }
+    if responsibility.byte_order_helper {
+      assert_eq(responsibility.file, "stub_common_bytes.c")
+      byte_owner_count += 1
+      for symbol in byte_helpers {
+        assert_true(contains_symbol(header_helpers, symbol))
+        assert_true(!contains_symbol(roster, symbol))
+      }
+    }
+  }
+  assert_eq(helper_only_count, 2)
+  assert_eq(status_owner_count, 1)
+  assert_eq(handle_owner_count, 1)
+  assert_eq(byte_owner_count, 1)
+  assert_eq(public_owner_count, roster.length())
 }
 
 ///|
@@ -1410,6 +1512,18 @@ struct UdpSymbolOwnerExpectation {
 }
 
 ///|
+struct CommonSplitResponsibility {
+  file : String
+  phase : String
+  status_exports : Bool
+  handle_helper : Bool
+  byte_order_helper : Bool
+  fallback_mirror_exports : Bool
+  helper_only : Bool
+  expected_symbols : Array[String]
+}
+
+///|
 struct NpcapSplitResponsibility {
   file : String
   phase : String
@@ -1456,6 +1570,31 @@ struct UdpSplitResponsibility {
   fallback_mirror_exports : Bool
   helper_only : Bool
   expected_symbols : Array[String]
+}
+
+///|
+fn common_symbol_roster() -> Array[String] {
+  [
+    "lockwire_native_stub_version", "lockwire_native_last_error_code", "lockwire_native_last_error_message",
+  ]
+}
+
+///|
+fn common_header_helper_declarations() -> Array[String] {
+  [
+    "lockwire_native_set_error", "lockwire_native_handle_alloc", "lockwire_native_handle_is_valid",
+    "lockwire_native_u16_to_network", "lockwire_native_u16_from_network",
+  ]
+}
+
+///|
+fn common_handle_helper_symbols() -> Array[String] {
+  ["lockwire_native_handle_alloc", "lockwire_native_handle_is_valid"]
+}
+
+///|
+fn common_byte_order_helper_symbols() -> Array[String] {
+  ["lockwire_native_u16_to_network", "lockwire_native_u16_from_network"]
 }
 
 ///|
@@ -1663,6 +1802,44 @@ fn npcap_fallback_ffi_bindings() -> Array[NpcapFfiBinding] {
       file: "stub_npcap_unsupported.c",
       phase: "phase3-fallback",
       shim_file: "ffi_npcap_fallback.mbt",
+    },
+  ]
+}
+
+///|
+fn common_split_responsibilities() -> Array[CommonSplitResponsibility] {
+  [
+    {
+      file: "stub_common_status.c",
+      phase: "phase0-common",
+      status_exports: true,
+      handle_helper: false,
+      byte_order_helper: false,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_stub_version", "lockwire_native_last_error_code", "lockwire_native_last_error_message",
+      ],
+    },
+    {
+      file: "stub_common_handle.c",
+      phase: "phase0-common",
+      status_exports: false,
+      handle_helper: true,
+      byte_order_helper: false,
+      fallback_mirror_exports: false,
+      helper_only: true,
+      expected_symbols: [],
+    },
+    {
+      file: "stub_common_bytes.c",
+      phase: "phase0-common",
+      status_exports: false,
+      handle_helper: false,
+      byte_order_helper: true,
+      fallback_mirror_exports: false,
+      helper_only: true,
+      expected_symbols: [],
     },
   ]
 }

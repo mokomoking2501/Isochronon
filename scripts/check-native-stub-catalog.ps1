@@ -70,8 +70,10 @@ function CompareRawSocketAbi($Label, $Expected, $Actual) {
 }
 
 function CompareExactSet($Label, $Expected, $Actual) {
-  $missing = @($Expected | Where-Object { $_ -notin $Actual })
-  $extra = @($Actual | Where-Object { $_ -notin $Expected })
+  $cleanExpected = @($Expected | Where-Object { $_ -ne $null -and $_ -ne '' })
+  $cleanActual = @($Actual | Where-Object { $_ -ne $null -and $_ -ne '' })
+  $missing = @($cleanExpected | Where-Object { $_ -notin $cleanActual })
+  $extra = @($cleanActual | Where-Object { $_ -notin $cleanExpected })
 
   if ($missing.Count -gt 0) {
     Fail "$Label missing entries: $($missing -join ', ')"
@@ -201,6 +203,21 @@ function ExtractNativeExports($filePath) {
   $symbols |
     Where-Object { $_ -like 'lockwire_native_*' } |
     Select-Object -Unique
+}
+
+function ExtractCommonFunctionSymbols($filePath) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "common source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  @(
+    [regex]::Matches(
+      $text,
+      '(?m)^\s*(?:[A-Za-z_][A-Za-z0-9_]*\s+)+(?:\*)?(?<symbol>lockwire_native_(?:set_error|handle_[A-Za-z0-9_]+|u16_[A-Za-z0-9_]+))\s*\('
+    ) |
+      ForEach-Object { $_.Groups['symbol'].Value } |
+      Select-Object -Unique
+  )
 }
 
 function ExtractPcapFunctionSymbols($filePath) {
@@ -426,6 +443,12 @@ function EnsureIncludeLattice($Label, $File, $Includes, $Kind) {
     }
     "pcap_common" {
       EnsureRequiredInclude $Label $File $Includes @("stub_pcap.h")
+    }
+    "common_root" {
+      EnsureRequiredInclude $Label $File $Includes @("stub_common.h")
+    }
+    "clock" {
+      EnsureRequiredInclude $Label $File $Includes @("stub_common.h")
     }
     "pcap_writer" {
       EnsureRequiredInclude $Label $File $Includes @("stub_pcap.h")
@@ -796,6 +819,9 @@ CompareFileSets 'fallback FFI shim' $pkgFallbackFfiFiles $catalogFallbackFfiFile
 CompareFileSets 'capability ledger C' $pkgFiles $capabilityLedgerFiles
 
 $requiredCapabilityFamilies = @(
+  'common-status',
+  'common-handle',
+  'common-bytes',
   'common',
   'loader',
   'listing',
@@ -886,12 +912,87 @@ foreach ($entry in $capabilityLedgerEntries) {
   }
 }
 
-if ($helperOnlyCount -ne 6) {
-  Fail "native_stub_capability_ledger helper-only count expected 6, got $helperOnlyCount"
+if ($helperOnlyCount -ne 8) {
+  Fail "native_stub_capability_ledger helper-only count expected 8, got $helperOnlyCount"
 }
 if ($fallbackMirrorCount -ne 3) {
   Fail "native_stub_capability_ledger fallback mirror count expected 3, got $fallbackMirrorCount"
 }
+
+$commonStatusFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_common_status.c'
+$commonHandleFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_common_handle.c'
+$commonBytesFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_common_bytes.c'
+$commonHeaderFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_common.h'
+$clockFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_clock.c'
+
+$commonRoster = @(
+  'lockwire_native_stub_version',
+  'lockwire_native_last_error_code',
+  'lockwire_native_last_error_message'
+)
+$expectedCommonHeaderHelperSymbols = @(
+  'lockwire_native_set_error',
+  'lockwire_native_handle_alloc',
+  'lockwire_native_handle_is_valid',
+  'lockwire_native_u16_to_network',
+  'lockwire_native_u16_from_network'
+)
+$expectedCommonStatusHelperSymbols = @('lockwire_native_set_error')
+$expectedCommonHandleHelperSymbols = @(
+  'lockwire_native_handle_alloc',
+  'lockwire_native_handle_is_valid'
+)
+$expectedCommonByteOrderHelperSymbols = @(
+  'lockwire_native_u16_to_network',
+  'lockwire_native_u16_from_network'
+)
+
+CompareExactSet 'common status public ABI set' $commonRoster (ExtractNativeExports $commonStatusFile)
+CompareExactSet 'common handle public ABI set' @() (ExtractNativeExports $commonHandleFile)
+CompareExactSet 'common byte-order public ABI set' @() (ExtractNativeExports $commonBytesFile)
+CompareExactSet 'clock public ABI set' @('lockwire_native_highres_micros') (ExtractNativeExports $clockFile)
+
+$commonHeaderIncludes = ExtractIncludedHeaders $commonHeaderFile
+if ($commonHeaderIncludes.Count -ne 0) {
+  Fail "common shared header should not include local project headers: $($commonHeaderIncludes -join ', ')"
+}
+$commonHeaderText = Get-Content -Raw -LiteralPath $commonHeaderFile
+EnsureTextContains 'common shared header guard' 'stub_common.h' $commonHeaderText '#ifndef LOCKWIRE_NATIVE_STUB_COMMON_H'
+EnsureTextContains 'common shared header guard' 'stub_common.h' $commonHeaderText '#define LOCKWIRE_NATIVE_STUB_COMMON_H'
+EnsureTextContains 'common shared header constant' 'stub_common.h' $commonHeaderText '#define LOCKWIRE_NATIVE_OK 1'
+if ($commonHeaderText.Contains('MOONBIT_FFI_EXPORT')) {
+  Fail "common shared header must not declare exported FFI ABI symbols"
+}
+$commonHeaderSymbols = ExtractCommonFunctionSymbols $commonHeaderFile
+CompareExactSet 'common shared header helper declarations' $expectedCommonHeaderHelperSymbols $commonHeaderSymbols
+foreach ($symbol in $commonRoster) {
+  if ($commonHeaderSymbols -contains $symbol) {
+    Fail "common shared header must not declare public ABI roster symbol $symbol"
+  }
+}
+
+CompareExactSet 'common status helper definitions' $expectedCommonStatusHelperSymbols (ExtractCommonFunctionSymbols $commonStatusFile)
+CompareExactSet 'common handle helper definitions' $expectedCommonHandleHelperSymbols (ExtractCommonFunctionSymbols $commonHandleFile)
+CompareExactSet 'common byte-order helper definitions' $expectedCommonByteOrderHelperSymbols (ExtractCommonFunctionSymbols $commonBytesFile)
+
+foreach ($entry in @(
+  @{ file = 'stub_common_status.c'; path = $commonStatusFile; label = 'common status owner' },
+  @{ file = 'stub_common_handle.c'; path = $commonHandleFile; label = 'common handle helper' },
+  @{ file = 'stub_common_bytes.c'; path = $commonBytesFile; label = 'common byte-order helper' },
+  @{ file = 'stub_clock.c'; path = $clockFile; label = 'clock public ABI owner' }
+)) {
+  $includes = ExtractIncludedHeaders $entry.path
+  EnsureIncludeLattice $entry.label $entry.file $includes $(if ($entry.file -eq 'stub_clock.c') { 'clock' } else { 'common_root' })
+}
+
+$commonStatusText = Get-Content -Raw -LiteralPath $commonStatusFile
+EnsureTextContains 'common status owner' 'stub_common_status.c' $commonStatusText '#include <string.h>'
+$clockText = Get-Content -Raw -LiteralPath $clockFile
+EnsureTextContains 'clock platform gate' 'stub_clock.c' $clockText '#if defined(_WIN32)'
+EnsureTextContains 'clock platform gate' 'stub_clock.c' $clockText '#elif defined(CLOCK_MONOTONIC_RAW)'
+EnsureTextContains 'clock platform gate' 'stub_clock.c' $clockText '#elif defined(CLOCK_MONOTONIC)'
+EnsureTextContains 'clock Windows clock source' 'stub_clock.c' $clockText 'QueryPerformanceCounter'
+EnsureTextContains 'clock POSIX clock source' 'stub_clock.c' $clockText 'clock_gettime'
 
 $pcapRoster = @(
   'lockwire_native_pcap_open',
@@ -1833,4 +1934,4 @@ CompareExactSet 'UDP POSIX shared header helper declarations' $expectedUdpPosixH
 $udpPosixCommonSymbols = ExtractUdpFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_common.c')
 CompareExactSet 'UDP POSIX common helper definitions' $expectedUdpPosixHelperSymbols $udpPosixCommonSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), capability ledger entries ($($capabilityLedgerEntries.Count) files, $helperOnlyCount helper-only, $fallbackMirrorCount fallback mirrors) align with C exports/native+fallback wrappers, and pcap helper/writer, FramePool helper/lifecycle/state/io, Npcap phase boundaries/native shim targets/fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), capability ledger entries ($($capabilityLedgerEntries.Count) files, $helperOnlyCount helper-only, $fallbackMirrorCount fallback mirrors) align with C exports/native+fallback wrappers, and common status/handle/bytes, clock gate, pcap helper/writer, FramePool helper/lifecycle/state/io, Npcap phase boundaries/native shim targets/fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."

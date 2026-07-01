@@ -184,7 +184,7 @@ pub fn NativeStubCapabilityLedgerReport::passes(
   self.entry_count == self.declared_c_file_count &&
   self.missing_from_ledger_count == 0 &&
   self.extra_in_ledger_count == 0 &&
-  self.helper_only_count == 6 &&
+  self.helper_only_count == 8 &&
   self.fallback_mirror_count == 3 &&
   self.public_symbol_count == self.ffi_wrapper_count &&
   self.wrapper_mismatch_count == 0
@@ -193,16 +193,17 @@ pub fn NativeStubCapabilityLedgerReport::passes(
 ///|
 pub fn native_stub_declared_c_files() -> Array[String] {
   [
-    "stub_common.c", "stub_clock.c", "stub_pcap_common.c", "stub_pcap_writer.c",
-    "stub_npcap_windows_loader.c", "stub_npcap_windows_listing.c", "stub_npcap_windows_common.c",
-    "stub_npcap_windows_live.c", "stub_npcap_windows_live_send.c", "stub_npcap_windows_live_filter.c",
-    "stub_npcap_windows_live_capture.c", "stub_npcap_unsupported.c", "stub_raw_socket_linux_common.c",
-    "stub_raw_socket_linux_adapter.c", "stub_raw_socket_linux_send.c", "stub_raw_socket_linux_capture.c",
-    "stub_raw_socket_linux_list.c", "stub_raw_socket_unsupported.c", "stub_frame_pool_common.c",
-    "stub_frame_pool_lifecycle.c", "stub_frame_pool_state.c", "stub_frame_pool_io.c",
-    "stub_udp_windows_common.c", "stub_udp_windows_adapter.c", "stub_udp_windows_send.c",
-    "stub_udp_windows_recv.c", "stub_udp_posix_common.c", "stub_udp_posix_adapter.c",
-    "stub_udp_posix_send.c", "stub_udp_posix_recv.c", "stub_udp_unsupported.c",
+    "stub_common_status.c", "stub_common_handle.c", "stub_common_bytes.c", "stub_clock.c",
+    "stub_pcap_common.c", "stub_pcap_writer.c", "stub_npcap_windows_loader.c", "stub_npcap_windows_listing.c",
+    "stub_npcap_windows_common.c", "stub_npcap_windows_live.c", "stub_npcap_windows_live_send.c",
+    "stub_npcap_windows_live_filter.c", "stub_npcap_windows_live_capture.c", "stub_npcap_unsupported.c",
+    "stub_raw_socket_linux_common.c", "stub_raw_socket_linux_adapter.c", "stub_raw_socket_linux_send.c",
+    "stub_raw_socket_linux_capture.c", "stub_raw_socket_linux_list.c", "stub_raw_socket_unsupported.c",
+    "stub_frame_pool_common.c", "stub_frame_pool_lifecycle.c", "stub_frame_pool_state.c",
+    "stub_frame_pool_io.c", "stub_udp_windows_common.c", "stub_udp_windows_adapter.c",
+    "stub_udp_windows_send.c", "stub_udp_windows_recv.c", "stub_udp_posix_common.c",
+    "stub_udp_posix_adapter.c", "stub_udp_posix_send.c", "stub_udp_posix_recv.c",
+    "stub_udp_unsupported.c",
   ]
 }
 
@@ -227,9 +228,9 @@ pub fn native_stub_declared_fallback_ffi_files() -> Array[String] {
 pub fn native_stub_capability_ledger() -> Array[NativeStubCapabilityLedgerEntry] {
   [
     {
-      c_file: "stub_common.c",
+      c_file: "stub_common_status.c",
       module_id: "native.stub.common",
-      capability_family: "common",
+      capability_family: "common-status",
       phase: "phase0-common",
       target_gate: StubTargetNativeAll,
       live_boundary: StubNoLiveIo,
@@ -242,6 +243,34 @@ pub fn native_stub_capability_ledger() -> Array[NativeStubCapabilityLedgerEntry]
         "ffi_stub_version", "ffi_last_error_code", "ffi_last_error_message",
       ],
       helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_common_handle.c",
+      module_id: "native.stub.common",
+      capability_family: "common-handle",
+      phase: "phase0-common",
+      target_gate: StubTargetNativeAll,
+      live_boundary: StubNoLiveIo,
+      native_ffi_file: "ffi_common_native.mbt",
+      fallback_ffi_file: "ffi_common_fallback.mbt",
+      public_symbols: [],
+      ffi_wrappers: [],
+      helper_only: true,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_common_bytes.c",
+      module_id: "native.stub.common",
+      capability_family: "common-bytes",
+      phase: "phase0-common",
+      target_gate: StubTargetNativeAll,
+      live_boundary: StubNoLiveIo,
+      native_ffi_file: "ffi_common_native.mbt",
+      fallback_ffi_file: "ffi_common_fallback.mbt",
+      public_symbols: [],
+      ffi_wrappers: [],
+      helper_only: true,
       fallback_mirror_exports: false,
     },
     {
@@ -739,11 +768,13 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
   [
     {
       id: "native.stub.common",
-      c_files: ["stub_common.c"],
+      c_files: [
+        "stub_common_status.c", "stub_common_handle.c", "stub_common_bytes.c",
+      ],
       support_files: ["stub_common.h"],
       native_ffi_files: ["ffi_common_native.mbt"],
       fallback_ffi_files: ["ffi_common_fallback.mbt"],
-      symbol_family: "lockwire_native_stub_version/last_error/handle",
+      symbol_family: "lockwire_native_stub_version/last_error/handle/u16",
       target_gate: StubTargetNativeAll,
       fallback_behavior: StubFallbackMoonBitOnly,
       live_boundary: StubNoLiveIo,

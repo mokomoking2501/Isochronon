@@ -5,7 +5,9 @@ import {
 
 options(
   "native-stub": [
-    "stub_common.c",
+    "stub_common_status.c",
+    "stub_common_handle.c",
+    "stub_common_bytes.c",
     "stub_clock.c",
     "stub_pcap_common.c",
     "stub_pcap_writer.c",

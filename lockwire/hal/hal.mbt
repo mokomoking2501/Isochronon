@@ -140,7 +140,7 @@ pub fn hal_capability_catalog() -> Array[HalCapabilityDescriptor] {
       requires_c_ffi: true,
       deterministic: false,
       live_io: false,
-      reference_path: "lockwire/driver/native/stub_frame_pool.c",
+      reference_path: "lockwire/driver/native/stub_frame_pool.h + stub_frame_pool_*.c",
     },
     {
       id: "hal.clock.embedded",
