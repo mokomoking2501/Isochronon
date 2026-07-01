@@ -15,6 +15,7 @@ param(
   [switch]$AllowSend,
   [switch]$AllowCapture,
   [switch]$CheckPcapArtifacts,
+  [switch]$CheckPcapWithTShark,
   [switch]$PlanOnly,
   [string]$ManifestPath = ''
 )
@@ -280,6 +281,23 @@ function Invoke-PcapArtifactCheck([string]$Name, [string]$PcapPath) {
   Invoke-LoggedCommand $Name 'powershell' $checkerArgs $false
 }
 
+function Invoke-PcapTSharkCheck([string]$Name, [string]$PcapPath) {
+  if (-not $CheckPcapWithTShark) {
+    return
+  }
+  $checkerArgs = @(
+    '-ExecutionPolicy',
+    'Bypass',
+    '-File',
+    'scripts\check-native-pcap-tshark.ps1',
+    '-PcapPath',
+    $PcapPath,
+    '-RequireEtherType',
+    $Ethertype
+  )
+  Invoke-LoggedCommand $Name 'powershell' $checkerArgs $false
+}
+
 if ($TimeoutMs -lt 0) {
   throw '-TimeoutMs must be non-negative'
 }
@@ -325,6 +343,8 @@ function Write-PreflightManifest {
     allow_capture = $AllowCapture.IsPresent
     pcap_artifact_check_requested = $CheckPcapArtifacts.IsPresent
     pcap_artifact_checker = 'scripts\check-native-pcap-artifact.ps1'
+    pcap_tshark_check_requested = $CheckPcapWithTShark.IsPresent
+    pcap_tshark_checker = 'scripts\check-native-pcap-tshark.ps1'
     live_attempt_permitted = ($hasInterface -and ($AllowSend.IsPresent -or $AllowCapture.IsPresent))
     timeout_ms = $TimeoutMs
     attempts = $Attempts
@@ -380,6 +400,7 @@ try {
         Invoke-LockwireCommand 'npcap live capture smoke' (@('npcap-live-smoke', '--iface', $InterfaceName, '--timeout-ms', "$TimeoutMs") + (FilterArgs)) $true
         Invoke-LockwireCommand 'npcap capture pcap artifact' (@('npcap-capture-pcap', '--iface', $InterfaceName, '--out', $capturePcap, '--allow-capture', '--timeout-ms', "$TimeoutMs") + (FilterArgs)) $true
         Invoke-PcapArtifactCheck 'check npcap capture pcap artifact' $capturePcap
+        Invoke-PcapTSharkCheck 'tshark check npcap capture pcap artifact' $capturePcap
         Invoke-LockwireCommand 'npcap capture frame pool' (@('npcap-capture-frame-pool', '--iface', $InterfaceName, '--allow-capture', '--timeout-ms', "$TimeoutMs") + (FilterArgs)) $true
       }
       if ($AllowSend) {
@@ -389,6 +410,7 @@ try {
         Invoke-LockwireCommand 'npcap send capture roundtrip smoke' (@('npcap-roundtrip-smoke', '--iface', $InterfaceName, '--allow-send', '--allow-capture', '--timeout-ms', "$TimeoutMs", '--attempts', "$Attempts") + (FilterArgs) + (FrameArgs)) $true
         Invoke-LockwireCommand 'npcap roundtrip pcap artifact' (@('npcap-roundtrip-pcap', '--iface', $InterfaceName, '--out', $roundtripPcap, '--allow-send', '--allow-capture', '--timeout-ms', "$TimeoutMs", '--attempts', "$Attempts") + (FilterArgs) + (FrameArgs)) $true
         Invoke-PcapArtifactCheck 'check npcap roundtrip pcap artifact' $roundtripPcap
+        Invoke-PcapTSharkCheck 'tshark check npcap roundtrip pcap artifact' $roundtripPcap
       }
     }
 

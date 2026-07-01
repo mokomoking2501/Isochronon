@@ -6,6 +6,7 @@ param(
   [switch]$RequireNoLiveAttempt,
   [switch]$RequireLiveAttempt,
   [switch]$RequirePcapArtifactChecks,
+  [switch]$RequirePcapTSharkChecks,
   [switch]$RequireEnvironmentSnapshot,
   [switch]$RequireLiveEvidenceFields,
   [switch]$AllowFailedCommands
@@ -206,6 +207,12 @@ $pcapCheckCommands = @(
   }
 )
 
+$pcapTSharkCheckCommands = @(
+  $commands | Where-Object {
+    "$($_.command)" -like '*check-native-pcap-tshark.ps1*'
+  }
+)
+
 if ($RequirePcapArtifactChecks) {
   if (-not $manifest.pcap_artifact_check_requested) {
     Add-CheckError 'pcap_artifact_check_requested must be true'
@@ -215,6 +222,18 @@ if ($RequirePcapArtifactChecks) {
   }
   if ($pcapCheckCommands.Count -eq 0) {
     Add-CheckError 'at least one pcap artifact checker command is required'
+  }
+}
+
+if ($RequirePcapTSharkChecks) {
+  if (-not $manifest.pcap_tshark_check_requested) {
+    Add-CheckError 'pcap_tshark_check_requested must be true'
+  }
+  if ("$($manifest.pcap_tshark_checker)" -eq '') {
+    Add-CheckError 'pcap_tshark_checker is required'
+  }
+  if ($pcapTSharkCheckCommands.Count -eq 0) {
+    Add-CheckError 'at least one pcap tshark checker command is required'
   }
 }
 
@@ -281,6 +300,19 @@ for ($i = 0; $i -lt $pcapCheckCommands.Count; $i += 1) {
   }
   if (@($command.args | Where-Object { "$_" -eq '-RequireEtherType' }).Count -eq 0) {
     Add-CheckError "pcap checker command[$i] must include -RequireEtherType"
+  }
+}
+
+for ($i = 0; $i -lt $pcapTSharkCheckCommands.Count; $i += 1) {
+  $command = $pcapTSharkCheckCommands[$i]
+  if ($command.may_open_nic) {
+    Add-CheckError "pcap tshark checker command[$i] must not be marked may_open_nic"
+  }
+  if (@($command.args | Where-Object { "$_" -eq '-PcapPath' }).Count -eq 0) {
+    Add-CheckError "pcap tshark checker command[$i] must include -PcapPath"
+  }
+  if (@($command.args | Where-Object { "$_" -eq '-RequireEtherType' }).Count -eq 0) {
+    Add-CheckError "pcap tshark checker command[$i] must include -RequireEtherType"
   }
 }
 
@@ -353,5 +385,6 @@ if ($script:Errors.Count -ne 0) {
 
 $environmentState = if ($null -ne $manifest.environment) { 'present' } else { 'absent' }
 $liveEvidencePolicy = if ($RequireLiveEvidenceFields) { 'required' } else { 'not-required' }
-Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState live_evidence_policy=$liveEvidencePolicy"
+$tsharkPolicy = if ($RequirePcapTSharkChecks) { 'required' } else { 'not-required' }
+Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState live_evidence_policy=$liveEvidencePolicy pcap_tshark_policy=$tsharkPolicy"
 Write-Output "manifest_check=PASS path=$ManifestPath"
