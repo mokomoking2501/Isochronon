@@ -56,7 +56,10 @@
   - fallback 文件只保留 roster 中的 public ABI 符号镜像，每个 ABI 入口只调用统一 `raw_socket_unsupported_error()`；
   - `lockwire_native_set_error()` 只允许在 fallback helper 中直接调用一次，错误码固定为 `LOCKWIRE_RAW_SOCKET_UNSUPPORTED_ERROR (-90)`；
   - `native_test.mbt` 补 catalog 侧断言，要求 `stub_raw_socket_unsupported.c`、`ffi_raw_socket_native.mbt`、`ffi_raw_socket_fallback.mbt` 与 `StubFallbackMoonBitAndNativeUnsupported` 同步存在。
-- `D20S-RAW-SOCKET-C-STUB-SPLIT-ASSURANCE`：新增 MoonBit test 覆盖 `native_test` 与脚本双保险，要求 include 越界/重复导出/符号漂移均 fail-fast 可见。
+- `D20S-RAW-SOCKET-C-STUB-SPLIT-ASSURANCE`：新增职责矩阵双保险，要求 include 越界/重复导出/符号漂移均 fail-fast 可见：
+  - `scripts/check-native-stub-catalog.ps1` 用 exact export set 检查每个 raw socket C 文件：`common` 无导出，`adapter` 只导出 adapter/open/close，`list` 只导出 interface listing，`send` 只导出 send，`capture` 只导出 capture，`unsupported` 精确镜像 roster；
+  - `native_test.mbt` 用 `raw_socket_split_responsibilities()` 记录同一职责矩阵，要求 catalog 中每个 raw socket C 文件都有职责条目，Linux 实现导出总数等于 roster，fallback mirror 和 helper-only 各只有一个；
+  - 脚本继续承担源码级 include 越界、平台门控、重复导出、fallback Linux 依赖词汇检查；MoonBit 测试承担 catalog/结构级漂移检查。
 - 若文件结构再次变更，同步更新：
   - `lockwire/driver/native/stub_catalog.mbt`
   - `docs/research/d20s-raw-socket-symbol-roster.md`

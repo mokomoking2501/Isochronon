@@ -697,9 +697,126 @@ test "raw socket unsupported fallback stays isolated in catalog" {
 }
 
 ///|
+test "raw socket split responsibility matrix covers every C file" {
+  let raw = find_module("native.stub.raw_socket_linux")
+  let roster = native_stub_raw_socket_symbol_roster()
+  let responsibilities = raw_socket_split_responsibilities()
+  let mut linux_export_count = 0
+  let mut fallback_mirror_count = 0
+  let mut helper_only_count = 0
+  assert_eq(raw.c_files.length(), responsibilities.length())
+  for file in raw.c_files {
+    assert_true(contains_responsibility_file(responsibilities, file))
+  }
+  for responsibility in responsibilities {
+    assert_true(contains_file(raw.c_files, responsibility.file))
+    for symbol in responsibility.expected_symbols {
+      assert_true(contains_symbol(roster, symbol))
+    }
+    if responsibility.linux_implementation_exports {
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_true(!responsibility.helper_only)
+      linux_export_count += responsibility.expected_symbols.length()
+    }
+    if responsibility.fallback_mirror_exports {
+      assert_true(!responsibility.linux_implementation_exports)
+      assert_true(!responsibility.helper_only)
+      assert_eq(responsibility.expected_symbols.length(), roster.length())
+      fallback_mirror_count += 1
+    }
+    if responsibility.helper_only {
+      assert_true(!responsibility.linux_implementation_exports)
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_eq(responsibility.expected_symbols.length(), 0)
+      helper_only_count += 1
+    }
+  }
+  assert_eq(linux_export_count, roster.length())
+  assert_eq(fallback_mirror_count, 1)
+  assert_eq(helper_only_count, 1)
+}
+
+///|
 struct RawSocketSymbolOwnerExpectation {
   symbol : String
   file : String
+}
+
+///|
+struct RawSocketSplitResponsibility {
+  file : String
+  linux_implementation_exports : Bool
+  fallback_mirror_exports : Bool
+  helper_only : Bool
+  expected_symbols : Array[String]
+}
+
+///|
+fn raw_socket_split_responsibilities() -> Array[RawSocketSplitResponsibility] {
+  [
+    {
+      file: "stub_raw_socket_linux_common.c",
+      linux_implementation_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: true,
+      expected_symbols: [],
+    },
+    {
+      file: "stub_raw_socket_linux_adapter.c",
+      linux_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_raw_socket_adapter_implemented", "lockwire_native_raw_socket_open",
+        "lockwire_native_raw_socket_close",
+      ],
+    },
+    {
+      file: "stub_raw_socket_linux_list.c",
+      linux_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_raw_socket_list_interfaces_text"],
+    },
+    {
+      file: "stub_raw_socket_linux_send.c",
+      linux_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_raw_socket_send_packet"],
+    },
+    {
+      file: "stub_raw_socket_linux_capture.c",
+      linux_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_raw_socket_capture_one"],
+    },
+    {
+      file: "stub_raw_socket_unsupported.c",
+      linux_implementation_exports: false,
+      fallback_mirror_exports: true,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_raw_socket_adapter_implemented", "lockwire_native_raw_socket_list_interfaces_text",
+        "lockwire_native_raw_socket_open", "lockwire_native_raw_socket_send_packet",
+        "lockwire_native_raw_socket_capture_one", "lockwire_native_raw_socket_close",
+      ],
+    },
+  ]
+}
+
+///|
+fn contains_responsibility_file(
+  responsibilities : Array[RawSocketSplitResponsibility],
+  file : String,
+) -> Bool {
+  for responsibility in responsibilities {
+    if responsibility.file == file {
+      return true
+    }
+  }
+  false
 }
 
 ///|

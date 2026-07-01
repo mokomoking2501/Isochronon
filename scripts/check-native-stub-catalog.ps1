@@ -56,8 +56,10 @@ function CompareFileSets($Label, $Expected, $Actual) {
 }
 
 function CompareRawSocketAbi($Label, $Expected, $Actual) {
-  $missing = @($Expected | Where-Object { $_ -notin $Actual })
-  $extra = @($Actual | Where-Object { $_ -notin $Expected })
+  $cleanExpected = @($Expected | Where-Object { $_ -ne $null -and $_ -ne '' })
+  $cleanActual = @($Actual | Where-Object { $_ -ne $null -and $_ -ne '' })
+  $missing = @($cleanExpected | Where-Object { $_ -notin $cleanActual })
+  $extra = @($cleanActual | Where-Object { $_ -notin $cleanExpected })
 
   if ($missing.Count -gt 0) {
     Fail "$Label raw socket ABI symbol mirror is missing: $($missing -join ', ')"
@@ -421,6 +423,47 @@ $expectedOwners = @{
   lockwire_native_raw_socket_capture_one = 'stub_raw_socket_linux_capture.c'
 }
 
+$rawSocketResponsibilityExports = @(
+  @{
+    label = 'raw socket shared common'
+    file = $rawSocketCommonFile
+    expected = @()
+  },
+  @{
+    label = 'raw socket adapter lifecycle'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_adapter.c'
+    expected = @(
+      'lockwire_native_raw_socket_adapter_implemented',
+      'lockwire_native_raw_socket_open',
+      'lockwire_native_raw_socket_close'
+    )
+  },
+  @{
+    label = 'raw socket interface listing'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_list.c'
+    expected = @('lockwire_native_raw_socket_list_interfaces_text')
+  },
+  @{
+    label = 'raw socket send'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_send.c'
+    expected = @('lockwire_native_raw_socket_send_packet')
+  },
+  @{
+    label = 'raw socket capture'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_capture.c'
+    expected = @('lockwire_native_raw_socket_capture_one')
+  },
+  @{
+    label = 'raw socket unsupported fallback'
+    file = $rawSocketFallbackFile
+    expected = $rawSocketRoster
+  }
+)
+
+foreach ($entry in $rawSocketResponsibilityExports) {
+  CompareRawSocketAbi "$($entry.label) responsibility export set" $entry.expected (ExtractRawSocketExports $entry.file)
+}
+
 foreach ($file in @($rawSocketLinuxFiles + $rawSocketCommonFile + $rawSocketFallbackFile)) {
   $name = [System.IO.Path]::GetFileName($file)
   $exportNames = ExtractRawSocketExports $file
@@ -536,4 +579,4 @@ foreach ($symbol in $rawSocketRoster) {
 $commonHelperSymbols = ExtractRawSocketFunctionSymbols $rawSocketCommonFile
 CompareExactSet 'raw socket common helper definitions' $expectedRawSocketHelperSymbols $commonHelperSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and raw socket ABI symbol mirrors/platform gates/header guards/fallback lockdown are aligned."
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and raw socket ABI symbol mirrors/responsibility matrix/platform gates/header guards/fallback lockdown are aligned."
