@@ -5,6 +5,7 @@ param(
   [string]$RootDir = '',
   [switch]$RequireNoLiveAttempt,
   [switch]$RequireLiveAttempt,
+  [switch]$RequirePcapArtifactChecks,
   [switch]$AllowFailedCommands
 )
 
@@ -117,6 +118,37 @@ if ($RequireLiveAttempt) {
   }
   if ($mayOpenCount -eq 0) {
     Add-CheckError 'at least one may_open_nic command is required'
+  }
+}
+
+$pcapCheckCommands = @(
+  $commands | Where-Object {
+    "$($_.command)" -like '*check-native-pcap-artifact.ps1*'
+  }
+)
+
+if ($RequirePcapArtifactChecks) {
+  if (-not $manifest.pcap_artifact_check_requested) {
+    Add-CheckError 'pcap_artifact_check_requested must be true'
+  }
+  if ("$($manifest.pcap_artifact_checker)" -eq '') {
+    Add-CheckError 'pcap_artifact_checker is required'
+  }
+  if ($pcapCheckCommands.Count -eq 0) {
+    Add-CheckError 'at least one pcap artifact checker command is required'
+  }
+}
+
+for ($i = 0; $i -lt $pcapCheckCommands.Count; $i += 1) {
+  $command = $pcapCheckCommands[$i]
+  if ($command.may_open_nic) {
+    Add-CheckError "pcap checker command[$i] must not be marked may_open_nic"
+  }
+  if (@($command.args | Where-Object { "$_" -eq '-PcapPath' }).Count -eq 0) {
+    Add-CheckError "pcap checker command[$i] must include -PcapPath"
+  }
+  if (@($command.args | Where-Object { "$_" -eq '-RequireEtherType' }).Count -eq 0) {
+    Add-CheckError "pcap checker command[$i] must include -RequireEtherType"
   }
 }
 
