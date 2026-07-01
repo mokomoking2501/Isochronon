@@ -49,11 +49,13 @@ fn main {
     let allow_send = has_flag(args, "--allow-send")
     let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
+    let frame = parse_npcap_frame_template(args)
     let report = @lib.native_npcap_manual_send_smoke(
       iface,
       allow_send~,
       snaplen~,
       open_timeout_ms=timeout,
+      frame~,
     )
     println(npcap_send_smoke_line(report))
     return
@@ -66,6 +68,7 @@ fn main {
     let attempts = parse_positive_int_option(args, "--attempts", default=3)
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
     let filter = parse_text_option(args, "--filter", default="")
+    let frame = parse_npcap_frame_template(args)
     let report = @lib.native_npcap_send_capture_roundtrip(
       iface,
       allow_send~,
@@ -75,6 +78,7 @@ fn main {
       open_timeout_ms=timeout,
       capture_timeout_ms=timeout,
       filter_expression=filter,
+      frame~,
     )
     println(npcap_roundtrip_smoke_line(report))
     return
@@ -88,6 +92,7 @@ fn main {
     let attempts = parse_positive_int_option(args, "--attempts", default=3)
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
     let filter = parse_text_option(args, "--filter", default="")
+    let frame = parse_npcap_frame_template(args)
     let report = @lib.native_npcap_roundtrip_pcap_artifact(
       iface,
       out,
@@ -98,6 +103,7 @@ fn main {
       open_timeout_ms=timeout,
       capture_timeout_ms=timeout,
       filter_expression=filter,
+      frame~,
     )
     println(npcap_roundtrip_pcap_line(report))
     return
@@ -147,12 +153,14 @@ fn main {
   println("  - cl7-pcapng-hex --seed N")
   println("  - npcap-list-ifaces")
   println("  - npcap-live-smoke --iface NAME --timeout-ms N")
-  println("  - npcap-send-smoke --iface NAME --allow-send --timeout-ms N")
   println(
-    "  - npcap-roundtrip-smoke --iface NAME --allow-send --allow-capture --timeout-ms N --attempts N [--filter EXPR]",
+    "  - npcap-send-smoke --iface NAME --allow-send --timeout-ms N [--ethertype HEX] [--dst-mac HEX] [--src-mac HEX] [--payload-hex HEX]",
   )
   println(
-    "  - npcap-roundtrip-pcap --iface NAME --out PATH --allow-send --allow-capture --timeout-ms N --attempts N [--filter EXPR]",
+    "  - npcap-roundtrip-smoke --iface NAME --allow-send --allow-capture --timeout-ms N --attempts N [--filter EXPR] [--ethertype HEX] [--dst-mac HEX] [--src-mac HEX] [--payload-hex HEX]",
+  )
+  println(
+    "  - npcap-roundtrip-pcap --iface NAME --out PATH --allow-send --allow-capture --timeout-ms N --attempts N [--filter EXPR] [--ethertype HEX] [--dst-mac HEX] [--src-mac HEX] [--payload-hex HEX]",
   )
   println(
     "  - npcap-capture-pcap --iface NAME --out PATH --allow-capture --timeout-ms N",
@@ -198,6 +206,120 @@ fn parse_positive_int_option(
     }
   }
   default
+}
+
+///|
+fn parse_npcap_frame_template(args : Array[String]) -> Bytes {
+  @lib.native_npcap_make_ethernet_smoke_frame(
+    ethertype=parse_hex_u16_option(args, "--ethertype", default=0x88b5),
+    dst_mac=parse_hex_bytes_option(args, "--dst-mac", default=b""),
+    src_mac=parse_hex_bytes_option(args, "--src-mac", default=b""),
+    payload=parse_hex_bytes_option(args, "--payload-hex", default=b""),
+  )
+}
+
+///|
+fn parse_hex_u16_option(
+  args : Array[String],
+  name : String,
+  default~ : Int,
+) -> Int {
+  let text = parse_text_option(args, name, default="")
+  if text == "" {
+    default
+  } else {
+    parse_hex_u16(text, default~)
+  }
+}
+
+///|
+fn parse_hex_bytes_option(
+  args : Array[String],
+  name : String,
+  default~ : Bytes,
+) -> Bytes {
+  let text = parse_text_option(args, name, default="")
+  if text == "" {
+    default
+  } else {
+    parse_hex_bytes(text, default~)
+  }
+}
+
+///|
+fn parse_hex_u16(text : String, default~ : Int) -> Int {
+  let bytes = @utf8.encode(text)
+  let start = if bytes.length() >= 2 &&
+    bytes[0] == b'0' &&
+    (bytes[1] == b'x' || bytes[1] == b'X') {
+    2
+  } else {
+    0
+  }
+  let mut value = 0
+  let mut seen = false
+  for i in start..<bytes.length() {
+    if !is_hex_separator(bytes[i]) {
+      let digit = hex_value(bytes[i])
+      if digit < 0 {
+        return default
+      }
+      seen = true
+      value = value * 16 + digit
+      if value > 0xffff {
+        return default
+      }
+    }
+  }
+  if seen {
+    value
+  } else {
+    default
+  }
+}
+
+///|
+fn parse_hex_bytes(text : String, default~ : Bytes) -> Bytes {
+  let bytes = @utf8.encode(text)
+  let out : Array[Byte] = []
+  let mut high = -1
+  for byte in bytes {
+    if !is_hex_separator(byte) {
+      let digit = hex_value(byte)
+      if digit < 0 {
+        return default
+      }
+      if high < 0 {
+        high = digit
+      } else {
+        out.push(((high << 4) | digit).to_byte())
+        high = -1
+      }
+    }
+  }
+  if high >= 0 {
+    default
+  } else {
+    Bytes::from_array(out)
+  }
+}
+
+///|
+fn is_hex_separator(byte : Byte) -> Bool {
+  byte == b':' || byte == b'-' || byte == b'_' || byte == b' '
+}
+
+///|
+fn hex_value(byte : Byte) -> Int {
+  if byte >= b'0' && byte <= b'9' {
+    byte.to_int() - b'0'.to_int()
+  } else if byte >= b'a' && byte <= b'f' {
+    byte.to_int() - b'a'.to_int() + 10
+  } else if byte >= b'A' && byte <= b'F' {
+    byte.to_int() - b'A'.to_int() + 10
+  } else {
+    -1
+  }
 }
 
 ///|
@@ -273,7 +395,7 @@ fn npcap_send_smoke_line(
   } else {
     report.interface_name
   }
-  "npcap-send-smoke iface=\{iface} allow_send=\{bool_text(report.manual_send_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} closed=\{bool_text(report.closed)} live_send_evidence=\{bool_text(report.live_send_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
+  "npcap-send-smoke iface=\{iface} allow_send=\{bool_text(report.manual_send_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} frame_digest=\{report.frame_digest} closed=\{bool_text(report.closed)} live_send_evidence=\{bool_text(report.live_send_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
 }
 
 ///|
@@ -285,7 +407,7 @@ fn npcap_roundtrip_smoke_line(
   } else {
     report.interface_name
   }
-  "npcap-roundtrip-smoke iface=\{iface} allow_send=\{bool_text(report.manual_send_allowed)} allow_capture=\{bool_text(report.manual_capture_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} filter_attempted=\{bool_text(report.filter_attempted)} filter_configured=\{bool_text(report.filter_configured)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} capture_attempted=\{bool_text(report.capture_attempted)} attempts=\{report.capture_attempts} captured_bytes=\{report.captured_frame_bytes} matched=\{bool_text(report.captured_matches_sent_frame)} closed=\{bool_text(report.closed)} live_send_evidence=\{bool_text(report.live_send_evidence)} live_capture_evidence=\{bool_text(report.live_capture_evidence)} live_roundtrip_evidence=\{bool_text(report.live_roundtrip_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
+  "npcap-roundtrip-smoke iface=\{iface} allow_send=\{bool_text(report.manual_send_allowed)} allow_capture=\{bool_text(report.manual_capture_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} filter_attempted=\{bool_text(report.filter_attempted)} filter_configured=\{bool_text(report.filter_configured)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} frame_digest=\{report.frame_digest} capture_attempted=\{bool_text(report.capture_attempted)} attempts=\{report.capture_attempts} captured_bytes=\{report.captured_frame_bytes} matched=\{bool_text(report.captured_matches_sent_frame)} closed=\{bool_text(report.closed)} live_send_evidence=\{bool_text(report.live_send_evidence)} live_capture_evidence=\{bool_text(report.live_capture_evidence)} live_roundtrip_evidence=\{bool_text(report.live_roundtrip_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
 }
 
 ///|
@@ -302,7 +424,7 @@ fn npcap_roundtrip_pcap_line(
   } else {
     report.output_path
   }
-  "npcap-roundtrip-pcap iface=\{iface} out=\{out} allow_send=\{bool_text(report.manual_send_allowed)} allow_capture=\{bool_text(report.manual_capture_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} filter_attempted=\{bool_text(report.filter_attempted)} filter_configured=\{bool_text(report.filter_configured)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} capture_attempted=\{bool_text(report.capture_attempted)} attempts=\{report.capture_attempts} captured_bytes=\{report.captured_frame_bytes} matched=\{bool_text(report.captured_matches_sent_frame)} pcap_write_attempted=\{bool_text(report.pcap_write_attempted)} pcap_written_len=\{report.pcap_written_len} artifact_evidence=\{bool_text(report.pcap_artifact_evidence)} closed=\{bool_text(report.closed)} live_roundtrip_evidence=\{bool_text(report.live_roundtrip_evidence)} live_roundtrip_pcap_evidence=\{bool_text(report.live_roundtrip_pcap_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
+  "npcap-roundtrip-pcap iface=\{iface} out=\{out} allow_send=\{bool_text(report.manual_send_allowed)} allow_capture=\{bool_text(report.manual_capture_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} filter_attempted=\{bool_text(report.filter_attempted)} filter_configured=\{bool_text(report.filter_configured)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} frame_digest=\{report.frame_digest} capture_attempted=\{bool_text(report.capture_attempted)} attempts=\{report.capture_attempts} captured_bytes=\{report.captured_frame_bytes} matched=\{bool_text(report.captured_matches_sent_frame)} pcap_write_attempted=\{bool_text(report.pcap_write_attempted)} pcap_written_len=\{report.pcap_written_len} artifact_evidence=\{bool_text(report.pcap_artifact_evidence)} closed=\{bool_text(report.closed)} live_roundtrip_evidence=\{bool_text(report.live_roundtrip_evidence)} live_roundtrip_pcap_evidence=\{bool_text(report.live_roundtrip_pcap_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
 }
 
 ///|

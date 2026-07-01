@@ -51,10 +51,18 @@ test "native driver stub report exported through facade" {
   assert_true(!send.manual_send_allowed)
   assert_true(!send.attempted_open)
   assert_true(!send.live_send_evidence)
+  let custom_frame = @lockwire.native_npcap_make_ethernet_smoke_frame(
+    ethertype=0x8892,
+    payload=[0xde, 0xad, 0xbe, 0xef],
+  )
+  assert_eq(custom_frame.length(), 60)
+  assert_eq(custom_frame[12].to_int(), 0x88)
+  assert_eq(custom_frame[13].to_int(), 0x92)
   let roundtrip = @lockwire.native_npcap_send_capture_roundtrip(
     "\\Device\\NPF_{A}",
     allow_send=true,
     filter_expression="ether proto 0x88b5",
+    frame=custom_frame,
   )
   assert_true(roundtrip.passes_manual_boundary())
   assert_true(roundtrip.manual_send_allowed)
@@ -63,12 +71,14 @@ test "native driver stub report exported through facade" {
   assert_true(!roundtrip.filter_attempted)
   assert_true(!roundtrip.send_attempted)
   assert_true(!roundtrip.capture_attempted)
+  assert_eq(roundtrip.frame_len, custom_frame.length())
   assert_true(!roundtrip.live_roundtrip_evidence)
   let roundtrip_pcap = @lockwire.native_npcap_roundtrip_pcap_artifact(
     "\\Device\\NPF_{A}",
     "_build/roundtrip.pcap",
     allow_send=true,
     filter_expression="ether proto 0x88b5",
+    frame=custom_frame,
   )
   assert_true(roundtrip_pcap.passes_manual_boundary())
   assert_true(roundtrip_pcap.manual_send_allowed)
@@ -76,6 +86,7 @@ test "native driver stub report exported through facade" {
   assert_true(!roundtrip_pcap.attempted_open)
   assert_true(!roundtrip_pcap.filter_attempted)
   assert_true(!roundtrip_pcap.pcap_write_attempted)
+  assert_eq(roundtrip_pcap.frame_len, custom_frame.length())
   assert_true(!roundtrip_pcap.live_roundtrip_pcap_evidence)
   let capture = @lockwire.native_npcap_capture_pcap_artifact(
     "\\Device\\NPF_{A}", "_build/manual-capture.pcap",

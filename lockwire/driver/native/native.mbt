@@ -748,9 +748,10 @@ pub fn native_npcap_manual_send_smoke(
   snaplen? : Int = 65_535,
   promiscuous? : Bool = true,
   open_timeout_ms? : Int = 50,
+  frame? : Bytes = b"",
 ) -> NativeNpcapManualSendSmokeReport {
   let surface = native_npcap_live_adapter_report()
-  let frame = native_npcap_default_send_smoke_frame()
+  let send_frame = native_npcap_select_manual_frame(frame)
   if interface_name == "" {
     return {
       native_backend_present: surface.native_backend_present,
@@ -763,8 +764,8 @@ pub fn native_npcap_manual_send_smoke(
       opened: false,
       send_attempted: false,
       sent_len: 0,
-      frame_len: frame.length(),
-      frame_digest: bytes_digest(frame),
+      frame_len: send_frame.length(),
+      frame_digest: bytes_digest(send_frame),
       closed: false,
       live_send_evidence: false,
       snaplen,
@@ -786,8 +787,8 @@ pub fn native_npcap_manual_send_smoke(
       opened: false,
       send_attempted: false,
       sent_len: 0,
-      frame_len: frame.length(),
-      frame_digest: bytes_digest(frame),
+      frame_len: send_frame.length(),
+      frame_digest: bytes_digest(send_frame),
       closed: false,
       live_send_evidence: false,
       snaplen,
@@ -820,8 +821,8 @@ pub fn native_npcap_manual_send_smoke(
         opened: false,
         send_attempted: false,
         sent_len: 0,
-        frame_len: frame.length(),
-        frame_digest: bytes_digest(frame),
+        frame_len: send_frame.length(),
+        frame_digest: bytes_digest(send_frame),
         closed: false,
         live_send_evidence: false,
         snaplen,
@@ -831,7 +832,9 @@ pub fn native_npcap_manual_send_smoke(
         evidence_label: "native.npcap.manual-send-smoke",
       }
     Ok(adapter) => {
-      let sent : Result[Int, Error] = Result::Ok(adapter.send_packet(frame)) catch {
+      let sent : Result[Int, Error] = Result::Ok(
+        adapter.send_packet(send_frame),
+      ) catch {
         err => Result::Err(err)
       }
       let send_code = native_last_error_code()
@@ -865,10 +868,10 @@ pub fn native_npcap_manual_send_smoke(
         opened: true,
         send_attempted: true,
         sent_len,
-        frame_len: frame.length(),
-        frame_digest: bytes_digest(frame),
+        frame_len: send_frame.length(),
+        frame_digest: bytes_digest(send_frame),
         closed: close_ok,
-        live_send_evidence: sent_len == frame.length() && close_ok,
+        live_send_evidence: sent_len == send_frame.length() && close_ok,
         snaplen,
         open_timeout_ms,
         last_error_code: code,
@@ -1353,9 +1356,10 @@ pub fn native_npcap_send_capture_roundtrip(
   open_timeout_ms? : Int = 50,
   capture_timeout_ms? : Int = 50,
   filter_expression? : String = "",
+  frame? : Bytes = b"",
 ) -> NativeNpcapSendCaptureRoundtripReport {
   let surface = native_npcap_live_adapter_report()
-  let frame = native_npcap_default_send_smoke_frame()
+  let send_frame = native_npcap_select_manual_frame(frame)
   let attempts = bounded_capture_attempts(capture_attempts)
   if interface_name == "" || !allow_send || !allow_capture {
     return {
@@ -1370,8 +1374,8 @@ pub fn native_npcap_send_capture_roundtrip(
       opened: false,
       send_attempted: false,
       sent_len: 0,
-      frame_len: frame.length(),
-      frame_digest: bytes_digest(frame),
+      frame_len: send_frame.length(),
+      frame_digest: bytes_digest(send_frame),
       capture_attempted: false,
       capture_attempts: attempts,
       filter_expression,
@@ -1418,8 +1422,8 @@ pub fn native_npcap_send_capture_roundtrip(
         opened: false,
         send_attempted: false,
         sent_len: 0,
-        frame_len: frame.length(),
-        frame_digest: bytes_digest(frame),
+        frame_len: send_frame.length(),
+        frame_digest: bytes_digest(send_frame),
         capture_attempted: false,
         capture_attempts: attempts,
         filter_expression,
@@ -1467,7 +1471,9 @@ pub fn native_npcap_send_capture_roundtrip(
       let mut sent_len = 0
       if filter_expression == "" || filter_configured {
         send_attempted = true
-        let sent : Result[Int, Error] = Result::Ok(adapter.send_packet(frame)) catch {
+        let sent : Result[Int, Error] = Result::Ok(
+          adapter.send_packet(send_frame),
+        ) catch {
           err => Result::Err(err)
         }
         code = native_last_error_code()
@@ -1481,7 +1487,7 @@ pub fn native_npcap_send_capture_roundtrip(
       let mut captured_len = 0
       let mut captured_digest = 0
       let mut captured_matches = false
-      if sent_len == frame.length() {
+      if sent_len == send_frame.length() {
         for _ in 0..<attempts {
           if !captured_matches {
             capture_attempted = true
@@ -1497,7 +1503,7 @@ pub fn native_npcap_send_capture_roundtrip(
                 if bytes.length() > 0 {
                   captured_len = bytes.length()
                   captured_digest = bytes_digest(bytes)
-                  captured_matches = bytes_equal(bytes, frame)
+                  captured_matches = bytes_equal(bytes, send_frame)
                 }
               Err(_) => ()
             }
@@ -1527,8 +1533,8 @@ pub fn native_npcap_send_capture_roundtrip(
         opened: true,
         send_attempted,
         sent_len,
-        frame_len: frame.length(),
-        frame_digest: bytes_digest(frame),
+        frame_len: send_frame.length(),
+        frame_digest: bytes_digest(send_frame),
         capture_attempted,
         capture_attempts: attempts,
         filter_expression,
@@ -1538,9 +1544,9 @@ pub fn native_npcap_send_capture_roundtrip(
         captured_frame_digest: captured_digest,
         captured_matches_sent_frame: captured_matches,
         closed: close_ok,
-        live_send_evidence: sent_len == frame.length() && close_ok,
+        live_send_evidence: sent_len == send_frame.length() && close_ok,
         live_capture_evidence: captured_len > 0 && close_ok,
-        live_roundtrip_evidence: sent_len == frame.length() &&
+        live_roundtrip_evidence: sent_len == send_frame.length() &&
         captured_matches &&
         close_ok,
         snaplen,
@@ -1619,9 +1625,10 @@ pub fn native_npcap_roundtrip_pcap_artifact(
   open_timeout_ms? : Int = 50,
   capture_timeout_ms? : Int = 50,
   filter_expression? : String = "",
+  frame? : Bytes = b"",
 ) -> NativeNpcapRoundtripPcapArtifactReport {
   let surface = native_npcap_live_adapter_report()
-  let frame = native_npcap_default_send_smoke_frame()
+  let send_frame = native_npcap_select_manual_frame(frame)
   let attempts = bounded_capture_attempts(capture_attempts)
   if interface_name == "" || output_path == "" || !allow_send || !allow_capture {
     return {
@@ -1638,8 +1645,8 @@ pub fn native_npcap_roundtrip_pcap_artifact(
       opened: false,
       send_attempted: false,
       sent_len: 0,
-      frame_len: frame.length(),
-      frame_digest: bytes_digest(frame),
+      frame_len: send_frame.length(),
+      frame_digest: bytes_digest(send_frame),
       capture_attempted: false,
       capture_attempts: attempts,
       filter_expression,
@@ -1676,6 +1683,7 @@ pub fn native_npcap_roundtrip_pcap_artifact(
     open_timeout_ms~,
     capture_timeout_ms~,
     filter_expression~,
+    frame=send_frame,
   )
   let mut pcap_attempted = false
   let mut pcap_written = 0
@@ -1684,7 +1692,7 @@ pub fn native_npcap_roundtrip_pcap_artifact(
   if roundtrip.live_roundtrip_evidence {
     pcap_attempted = true
     let written : Result[Int, Error] = Result::Ok(
-      write_single_packet_pcap(output_path, frame),
+      write_single_packet_pcap(output_path, send_frame),
     ) catch {
       err => Result::Err(err)
     }
@@ -1696,7 +1704,7 @@ pub fn native_npcap_roundtrip_pcap_artifact(
       }
     }
   }
-  let pcap_evidence = pcap_attempted && pcap_written == frame.length()
+  let pcap_evidence = pcap_attempted && pcap_written == send_frame.length()
   {
     native_backend_present: roundtrip.native_backend_present,
     npcap_live_adapter_surface_implemented: roundtrip.npcap_live_adapter_surface_implemented,
@@ -2390,14 +2398,89 @@ fn parse_npcap_interface_line(line : String) -> NativeNpcapInterfaceInfo {
 }
 
 ///|
+pub fn native_npcap_make_ethernet_smoke_frame(
+  ethertype? : Int = 0x88b5,
+  dst_mac? : Bytes = b"",
+  src_mac? : Bytes = b"",
+  payload? : Bytes = b"",
+) -> Bytes {
+  let out : Array[Byte] = []
+  push_bytes(
+    out,
+    if dst_mac.length() == 6 {
+      dst_mac
+    } else {
+      native_npcap_default_dst_mac()
+    },
+  )
+  push_bytes(
+    out,
+    if src_mac.length() == 6 {
+      src_mac
+    } else {
+      native_npcap_default_src_mac()
+    },
+  )
+  let safe_ethertype = if ethertype >= 0 && ethertype <= 0xffff {
+    ethertype
+  } else {
+    0x88b5
+  }
+  out.push(((safe_ethertype >> 8) & 0xff).to_byte())
+  out.push((safe_ethertype & 0xff).to_byte())
+  push_bytes(
+    out,
+    if payload.length() > 0 {
+      payload
+    } else {
+      native_npcap_default_send_payload()
+    },
+  )
+  while out.length() < 60 {
+    out.push(b'\x00')
+  }
+  Bytes::from_array(out)
+}
+
+///|
 fn native_npcap_default_send_smoke_frame() -> Bytes {
+  native_npcap_make_ethernet_smoke_frame()
+}
+
+///|
+fn native_npcap_select_manual_frame(frame : Bytes) -> Bytes {
+  if frame.length() > 0 {
+    frame
+  } else {
+    native_npcap_default_send_smoke_frame()
+  }
+}
+
+///|
+fn native_npcap_default_dst_mac() -> Bytes {
+  [0xff, 0xff, 0xff, 0xff, 0xff, 0xff]
+}
+
+///|
+fn native_npcap_default_src_mac() -> Bytes {
+  [0x02, 0x4c, 0x57, 0x00, 0x00, 0x01]
+}
+
+///|
+fn native_npcap_default_send_payload() -> Bytes {
   [
-    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02, 0x4c, 0x57, 0x00, 0x00, 0x01, 0x88,
-    0xb5, 0x4c, 0x4f, 0x43, 0x4b, 0x57, 0x49, 0x52, 0x45, 0x2d, 0x4e, 0x50, 0x43,
-    0x41, 0x50, 0x2d, 0x53, 0x45, 0x4e, 0x44, 0x2d, 0x53, 0x4d, 0x4f, 0x4b, 0x45,
-    0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d,
-    0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
+    0x4c, 0x4f, 0x43, 0x4b, 0x57, 0x49, 0x52, 0x45, 0x2d, 0x4e, 0x50, 0x43, 0x41,
+    0x50, 0x2d, 0x53, 0x45, 0x4e, 0x44, 0x2d, 0x53, 0x4d, 0x4f, 0x4b, 0x45, 0x01,
+    0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d, 0x0e,
+    0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
   ]
+}
+
+///|
+fn push_bytes(out : Array[Byte], bytes : Bytes) -> Unit {
+  for i in 0..<bytes.length() {
+    out.push(bytes[i])
+  }
 }
 
 ///|

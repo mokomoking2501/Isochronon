@@ -43,6 +43,42 @@ test "npcap live adapter invalid handle rejects filter without opening nic" {
 }
 
 ///|
+test "npcap ethernet smoke frame builder keeps default frame shape" {
+  let frame = native_npcap_make_ethernet_smoke_frame()
+  assert_eq(frame.length(), 60)
+  assert_eq(frame[0].to_int(), 0xff)
+  assert_eq(frame[5].to_int(), 0xff)
+  assert_eq(frame[6].to_int(), 0x02)
+  assert_eq(frame[7].to_int(), 0x4c)
+  assert_eq(frame[8].to_int(), 0x57)
+  assert_eq(frame[12].to_int(), 0x88)
+  assert_eq(frame[13].to_int(), 0xb5)
+  assert_eq(frame[14].to_int(), 0x4c)
+  assert_eq(frame[15].to_int(), 0x4f)
+}
+
+///|
+test "npcap ethernet smoke frame builder accepts custom template" {
+  let frame = native_npcap_make_ethernet_smoke_frame(
+    ethertype=0x8892,
+    dst_mac=[0x01, 0x0e, 0xcf, 0x00, 0x00, 0x00],
+    src_mac=[0x02, 0x4c, 0x57, 0x00, 0x00, 0x02],
+    payload=[0xde, 0xad, 0xbe, 0xef],
+  )
+  assert_eq(frame.length(), 60)
+  assert_eq(frame[0].to_int(), 0x01)
+  assert_eq(frame[1].to_int(), 0x0e)
+  assert_eq(frame[2].to_int(), 0xcf)
+  assert_eq(frame[6].to_int(), 0x02)
+  assert_eq(frame[11].to_int(), 0x02)
+  assert_eq(frame[12].to_int(), 0x88)
+  assert_eq(frame[13].to_int(), 0x92)
+  assert_eq(frame[14].to_int(), 0xde)
+  assert_eq(frame[17].to_int(), 0xef)
+  assert_eq(frame[18].to_int(), 0x00)
+}
+
+///|
 test "npcap roundtrip report skips send when filter configuration fails" {
   let report = NativeNpcapSendCaptureRoundtripReport::{
     native_backend_present: true,
@@ -125,6 +161,21 @@ test "npcap manual send smoke requires explicit allow flag" {
 }
 
 ///|
+test "npcap manual send smoke records custom frame without allow flag" {
+  let custom = native_npcap_make_ethernet_smoke_frame(ethertype=0x8892, payload=[
+    0xde, 0xad, 0xbe, 0xef,
+  ])
+  let default_report = native_npcap_manual_send_smoke("\\Device\\NPF_{A}")
+  let report = native_npcap_manual_send_smoke("\\Device\\NPF_{A}", frame=custom)
+  assert_true(report.passes_manual_boundary())
+  assert_true(!report.manual_send_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_eq(report.frame_len, custom.length())
+  assert_true(report.frame_digest != default_report.frame_digest)
+}
+
+///|
 test "npcap send capture roundtrip skips without interface name" {
   let report = native_npcap_send_capture_roundtrip(
     "",
@@ -160,10 +211,14 @@ test "npcap send capture roundtrip requires send allow flag" {
 
 ///|
 test "npcap send capture roundtrip requires capture allow flag" {
+  let custom = native_npcap_make_ethernet_smoke_frame(ethertype=0x8892, payload=[
+    0xde, 0xad, 0xbe, 0xef,
+  ])
   let report = native_npcap_send_capture_roundtrip(
     "\\Device\\NPF_{A}",
     allow_send=true,
     filter_expression="ether proto 0x88b5",
+    frame=custom,
   )
   assert_true(report.passes_manual_boundary())
   assert_true(report.manual_send_allowed)
@@ -173,6 +228,7 @@ test "npcap send capture roundtrip requires capture allow flag" {
   assert_true(!report.filter_configured)
   assert_true(!report.send_attempted)
   assert_true(!report.capture_attempted)
+  assert_eq(report.frame_len, custom.length())
   assert_true(!report.live_roundtrip_evidence)
 }
 

@@ -134,6 +134,7 @@ pub using @native {
   native_npcap_interface_list_report,
   native_npcap_list_interfaces_text,
   native_npcap_live_adapter_report,
+  native_npcap_make_ethernet_smoke_frame,
   native_npcap_manual_live_smoke,
   native_npcap_manual_send_smoke,
   native_npcap_parse_interfaces_text,
