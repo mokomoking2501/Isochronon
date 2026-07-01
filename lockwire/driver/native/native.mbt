@@ -241,6 +241,38 @@ pub(all) struct NativeNpcapFramePoolCaptureReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeNpcapSendCaptureRoundtripReport {
+  native_backend_present : Bool
+  npcap_live_adapter_surface_implemented : Bool
+  npcap_runtime_available : Bool
+  interface_name : String
+  manual_interface_required : Bool
+  manual_send_allowed : Bool
+  manual_capture_allowed : Bool
+  attempted_open : Bool
+  opened : Bool
+  send_attempted : Bool
+  sent_len : Int
+  frame_len : Int
+  frame_digest : Int
+  capture_attempted : Bool
+  capture_attempts : Int
+  captured_frame_bytes : Int
+  captured_frame_digest : Int
+  captured_matches_sent_frame : Bool
+  closed : Bool
+  live_send_evidence : Bool
+  live_capture_evidence : Bool
+  live_roundtrip_evidence : Bool
+  snaplen : Int
+  open_timeout_ms : Int
+  capture_timeout_ms : Int
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
 struct CapturedFramePoolResult {
   frame_pool_created : Bool
   frame_pool_slot : Int
@@ -1242,6 +1274,222 @@ pub fn NativeNpcapFramePoolCaptureReport::passes_manual_boundary(
 }
 
 ///|
+pub fn native_npcap_send_capture_roundtrip(
+  interface_name : String,
+  allow_send? : Bool = false,
+  allow_capture? : Bool = false,
+  capture_attempts? : Int = 3,
+  snaplen? : Int = 65_535,
+  promiscuous? : Bool = true,
+  open_timeout_ms? : Int = 50,
+  capture_timeout_ms? : Int = 50,
+) -> NativeNpcapSendCaptureRoundtripReport {
+  let surface = native_npcap_live_adapter_report()
+  let frame = native_npcap_default_send_smoke_frame()
+  let attempts = bounded_capture_attempts(capture_attempts)
+  if interface_name == "" || !allow_send || !allow_capture {
+    return {
+      native_backend_present: surface.native_backend_present,
+      npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+      npcap_runtime_available: surface.npcap_runtime_available,
+      interface_name,
+      manual_interface_required: true,
+      manual_send_allowed: allow_send,
+      manual_capture_allowed: allow_capture,
+      attempted_open: false,
+      opened: false,
+      send_attempted: false,
+      sent_len: 0,
+      frame_len: frame.length(),
+      frame_digest: bytes_digest(frame),
+      capture_attempted: false,
+      capture_attempts: attempts,
+      captured_frame_bytes: 0,
+      captured_frame_digest: 0,
+      captured_matches_sent_frame: false,
+      closed: false,
+      live_send_evidence: false,
+      live_capture_evidence: false,
+      live_roundtrip_evidence: false,
+      snaplen,
+      open_timeout_ms,
+      capture_timeout_ms,
+      last_error_code: surface.last_error_code,
+      last_error_message: roundtrip_skip_reason(
+        interface_name, allow_send, allow_capture,
+      ),
+      evidence_label: "native.npcap.send-capture-roundtrip",
+    }
+  }
+  let opened : Result[NativeNpcapLiveAdapter, Error] = Result::Ok(
+    NativeNpcapLiveAdapter::open(
+      interface_name,
+      snaplen~,
+      promiscuous~,
+      timeout_ms=open_timeout_ms,
+    ),
+  ) catch {
+    err => Result::Err(err)
+  }
+  match opened {
+    Err(_) =>
+      {
+        native_backend_present: surface.native_backend_present,
+        npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+        npcap_runtime_available: surface.npcap_runtime_available,
+        interface_name,
+        manual_interface_required: true,
+        manual_send_allowed: true,
+        manual_capture_allowed: true,
+        attempted_open: true,
+        opened: false,
+        send_attempted: false,
+        sent_len: 0,
+        frame_len: frame.length(),
+        frame_digest: bytes_digest(frame),
+        capture_attempted: false,
+        capture_attempts: attempts,
+        captured_frame_bytes: 0,
+        captured_frame_digest: 0,
+        captured_matches_sent_frame: false,
+        closed: false,
+        live_send_evidence: false,
+        live_capture_evidence: false,
+        live_roundtrip_evidence: false,
+        snaplen,
+        open_timeout_ms,
+        capture_timeout_ms,
+        last_error_code: native_last_error_code(),
+        last_error_message: native_last_error_message(),
+        evidence_label: "native.npcap.send-capture-roundtrip",
+      }
+    Ok(adapter) => {
+      let sent : Result[Int, Error] = Result::Ok(adapter.send_packet(frame)) catch {
+        err => Result::Err(err)
+      }
+      let mut code = native_last_error_code()
+      let mut message = native_last_error_message()
+      let mut sent_len = 0
+      match sent {
+        Ok(value) => sent_len = value
+        Err(_) => ()
+      }
+      let mut capture_attempted = false
+      let mut captured_len = 0
+      let mut captured_digest = 0
+      let mut captured_matches = false
+      if sent_len == frame.length() {
+        for _ in 0..<attempts {
+          if !captured_matches {
+            capture_attempted = true
+            let captured : Result[Bytes, Error] = Result::Ok(
+              adapter.capture_one(timeout_ms=capture_timeout_ms),
+            ) catch {
+              err => Result::Err(err)
+            }
+            code = native_last_error_code()
+            message = native_last_error_message()
+            match captured {
+              Ok(bytes) =>
+                if bytes.length() > 0 {
+                  captured_len = bytes.length()
+                  captured_digest = bytes_digest(bytes)
+                  captured_matches = bytes_equal(bytes, frame)
+                }
+              Err(_) => ()
+            }
+          }
+        }
+      }
+      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+        err => Result::Err(err)
+      }
+      let close_ok = match closed {
+        Ok(_) => true
+        Err(_) => {
+          code = native_last_error_code()
+          message = native_last_error_message()
+          false
+        }
+      }
+      {
+        native_backend_present: surface.native_backend_present,
+        npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+        npcap_runtime_available: surface.npcap_runtime_available,
+        interface_name,
+        manual_interface_required: true,
+        manual_send_allowed: true,
+        manual_capture_allowed: true,
+        attempted_open: true,
+        opened: true,
+        send_attempted: true,
+        sent_len,
+        frame_len: frame.length(),
+        frame_digest: bytes_digest(frame),
+        capture_attempted,
+        capture_attempts: attempts,
+        captured_frame_bytes: captured_len,
+        captured_frame_digest: captured_digest,
+        captured_matches_sent_frame: captured_matches,
+        closed: close_ok,
+        live_send_evidence: sent_len == frame.length() && close_ok,
+        live_capture_evidence: captured_len > 0 && close_ok,
+        live_roundtrip_evidence: sent_len == frame.length() &&
+        captured_matches &&
+        close_ok,
+        snaplen,
+        open_timeout_ms,
+        capture_timeout_ms,
+        last_error_code: code,
+        last_error_message: message,
+        evidence_label: "native.npcap.send-capture-roundtrip",
+      }
+    }
+  }
+}
+
+///|
+pub fn NativeNpcapSendCaptureRoundtripReport::passes_manual_boundary(
+  self : NativeNpcapSendCaptureRoundtripReport,
+) -> Bool {
+  if self.interface_name == "" ||
+    !self.manual_send_allowed ||
+    !self.manual_capture_allowed {
+    self.manual_interface_required &&
+    self.evidence_label == "native.npcap.send-capture-roundtrip" &&
+    self.frame_len >= 60 &&
+    self.frame_digest > 0 &&
+    self.sent_len == 0 &&
+    self.capture_attempts >= 1 &&
+    !self.attempted_open &&
+    !self.opened &&
+    !self.send_attempted &&
+    !self.capture_attempted &&
+    self.captured_frame_bytes == 0 &&
+    self.captured_frame_digest == 0 &&
+    !self.captured_matches_sent_frame &&
+    !self.closed &&
+    !self.live_send_evidence &&
+    !self.live_capture_evidence &&
+    !self.live_roundtrip_evidence
+  } else {
+    self.manual_interface_required &&
+    self.evidence_label == "native.npcap.send-capture-roundtrip" &&
+    self.frame_len >= 60 &&
+    self.frame_digest > 0 &&
+    self.capture_attempts >= 1 &&
+    self.sent_len >= 0 &&
+    self.sent_len <= self.frame_len &&
+    self.captured_frame_bytes >= 0 &&
+    self.captured_frame_digest >= 0 &&
+    self.live_roundtrip_evidence ==
+    (self.live_send_evidence && self.captured_matches_sent_frame && self.closed) &&
+    self.attempted_open &&
+    self.send_attempted == self.opened
+  }
+}
+
+///|
 pub fn NativeNpcapProbeReport::passes_no_live_boundary(
   self : NativeNpcapProbeReport,
 ) -> Bool {
@@ -1703,6 +1951,19 @@ fn bytes_digest(bytes : Bytes) -> Int {
 }
 
 ///|
+fn bytes_equal(left : Bytes, right : Bytes) -> Bool {
+  if left.length() != right.length() {
+    return false
+  }
+  for i in 0..<left.length() {
+    if left[i] != right[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn fixed_array_digest(bytes : FixedArray[Byte], count : Int) -> Int {
   let modulus = 65_521
   let limit = min_int(max_int(count, 0), bytes.length())
@@ -1825,6 +2086,11 @@ fn native_npcap_default_send_smoke_frame() -> Bytes {
 }
 
 ///|
+fn bounded_capture_attempts(value : Int) -> Int {
+  min_int(max_int(value, 1), 16)
+}
+
+///|
 fn capture_artifact_skip_reason(
   interface_name : String,
   output_path : String,
@@ -1834,6 +2100,23 @@ fn capture_artifact_skip_reason(
     "manual interface required"
   } else if output_path == "" {
     "manual output path required"
+  } else if !allow_capture {
+    "manual capture permission required"
+  } else {
+    "ok"
+  }
+}
+
+///|
+fn roundtrip_skip_reason(
+  interface_name : String,
+  allow_send : Bool,
+  allow_capture : Bool,
+) -> String {
+  if interface_name == "" {
+    "manual interface required"
+  } else if !allow_send {
+    "manual send permission required"
   } else if !allow_capture {
     "manual capture permission required"
   } else {

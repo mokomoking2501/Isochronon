@@ -71,6 +71,55 @@ test "npcap manual send smoke requires explicit allow flag" {
 }
 
 ///|
+test "npcap send capture roundtrip skips without interface name" {
+  let report = native_npcap_send_capture_roundtrip(
+    "",
+    allow_send=true,
+    allow_capture=true,
+  )
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_interface_required)
+  assert_true(report.manual_send_allowed)
+  assert_true(report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.captured_matches_sent_frame)
+  assert_true(!report.live_roundtrip_evidence)
+  assert_eq(report.evidence_label, "native.npcap.send-capture-roundtrip")
+}
+
+///|
+test "npcap send capture roundtrip requires send allow flag" {
+  let report = native_npcap_send_capture_roundtrip(
+    "\\Device\\NPF_{A}",
+    allow_capture=true,
+  )
+  assert_true(report.passes_manual_boundary())
+  assert_true(!report.manual_send_allowed)
+  assert_true(report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.live_roundtrip_evidence)
+}
+
+///|
+test "npcap send capture roundtrip requires capture allow flag" {
+  let report = native_npcap_send_capture_roundtrip(
+    "\\Device\\NPF_{A}",
+    allow_send=true,
+  )
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_send_allowed)
+  assert_true(!report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.live_roundtrip_evidence)
+}
+
+///|
 test "npcap capture pcap artifact skips without interface name" {
   let report = native_npcap_capture_pcap_artifact(
     "", "_build/manual-capture.pcap",

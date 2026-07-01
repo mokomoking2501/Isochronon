@@ -47,6 +47,17 @@ test "native driver stub report exported through facade" {
   assert_true(!send.manual_send_allowed)
   assert_true(!send.attempted_open)
   assert_true(!send.live_send_evidence)
+  let roundtrip = @lockwire.native_npcap_send_capture_roundtrip(
+    "\\Device\\NPF_{A}",
+    allow_send=true,
+  )
+  assert_true(roundtrip.passes_manual_boundary())
+  assert_true(roundtrip.manual_send_allowed)
+  assert_true(!roundtrip.manual_capture_allowed)
+  assert_true(!roundtrip.attempted_open)
+  assert_true(!roundtrip.send_attempted)
+  assert_true(!roundtrip.capture_attempted)
+  assert_true(!roundtrip.live_roundtrip_evidence)
   let capture = @lockwire.native_npcap_capture_pcap_artifact(
     "\\Device\\NPF_{A}", "_build/manual-capture.pcap",
   )

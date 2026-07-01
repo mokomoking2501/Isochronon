@@ -58,6 +58,25 @@ fn main {
     println(npcap_send_smoke_line(report))
     return
   }
+  if args.length() >= 2 && args[1] == "npcap-roundtrip-smoke" {
+    let iface = parse_text_option(args, "--iface", default="")
+    let allow_send = has_flag(args, "--allow-send")
+    let allow_capture = has_flag(args, "--allow-capture")
+    let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
+    let attempts = parse_positive_int_option(args, "--attempts", default=3)
+    let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
+    let report = @lib.native_npcap_send_capture_roundtrip(
+      iface,
+      allow_send~,
+      allow_capture~,
+      capture_attempts=attempts,
+      snaplen~,
+      open_timeout_ms=timeout,
+      capture_timeout_ms=timeout,
+    )
+    println(npcap_roundtrip_smoke_line(report))
+    return
+  }
   if args.length() >= 2 && args[1] == "npcap-capture-pcap" {
     let iface = parse_text_option(args, "--iface", default="")
     let out = parse_text_option(args, "--out", default="")
@@ -104,6 +123,9 @@ fn main {
   println("  - npcap-list-ifaces")
   println("  - npcap-live-smoke --iface NAME --timeout-ms N")
   println("  - npcap-send-smoke --iface NAME --allow-send --timeout-ms N")
+  println(
+    "  - npcap-roundtrip-smoke --iface NAME --allow-send --allow-capture --timeout-ms N --attempts N",
+  )
   println(
     "  - npcap-capture-pcap --iface NAME --out PATH --allow-capture --timeout-ms N",
   )
@@ -224,6 +246,18 @@ fn npcap_send_smoke_line(
     report.interface_name
   }
   "npcap-send-smoke iface=\{iface} allow_send=\{bool_text(report.manual_send_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} closed=\{bool_text(report.closed)} live_send_evidence=\{bool_text(report.live_send_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
+}
+
+///|
+fn npcap_roundtrip_smoke_line(
+  report : @lib.NativeNpcapSendCaptureRoundtripReport,
+) -> String {
+  let iface = if report.interface_name == "" {
+    "<missing>"
+  } else {
+    report.interface_name
+  }
+  "npcap-roundtrip-smoke iface=\{iface} allow_send=\{bool_text(report.manual_send_allowed)} allow_capture=\{bool_text(report.manual_capture_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} capture_attempted=\{bool_text(report.capture_attempted)} attempts=\{report.capture_attempts} captured_bytes=\{report.captured_frame_bytes} matched=\{bool_text(report.captured_matches_sent_frame)} closed=\{bool_text(report.closed)} live_send_evidence=\{bool_text(report.live_send_evidence)} live_capture_evidence=\{bool_text(report.live_capture_evidence)} live_roundtrip_evidence=\{bool_text(report.live_roundtrip_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
 }
 
 ///|
