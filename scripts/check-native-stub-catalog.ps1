@@ -677,25 +677,168 @@ CompareFileSets 'native-stub C' $pkgFiles $catalogFiles
 CompareFileSets 'native FFI shim' $pkgNativeFfiFiles $catalogNativeFfiFiles
 CompareFileSets 'fallback FFI shim' $pkgFallbackFfiFiles $catalogFallbackFfiFiles
 
+$npcapSymbolRegistry = @(
+  @{
+    symbol = 'lockwire_native_npcap_ensure'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_findalldevs'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_freealldevs'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_live_ensure'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_open_live_handle'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_close_handle'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_sendpacket_handle'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_next_ex_handle'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_geterr_handle'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_compile_filter_handle'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_setfilter_handle'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_freecode_handle'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_probe_implemented'
+    wrapper = 'ffi_npcap_probe_implemented'
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_runtime_available'
+    wrapper = 'ffi_npcap_runtime_available'
+    owner_file = 'stub_npcap_windows_loader.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_live_handle_get'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_common.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_live_handle_alloc'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_common.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_live_handle_release'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_common.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_copy_moonbit_bytes_to_c_string'
+    wrapper = ''
+    owner_file = 'stub_npcap_windows_common.c'
+    phase = 'phase1-platform'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_list_interfaces_text'
+    wrapper = 'ffi_npcap_list_interfaces_text'
+    owner_file = 'stub_npcap_windows_listing.c'
+    phase = 'phase2-execution'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_live_adapter_implemented'
+    wrapper = 'ffi_npcap_live_adapter_implemented'
+    owner_file = 'stub_npcap_windows_live.c'
+    phase = 'phase2-execution'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_open_live'
+    wrapper = 'ffi_npcap_open_live'
+    owner_file = 'stub_npcap_windows_live.c'
+    phase = 'phase2-execution'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_close_live'
+    wrapper = 'ffi_npcap_close_live'
+    owner_file = 'stub_npcap_windows_live.c'
+    phase = 'phase2-execution'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_send_packet'
+    wrapper = 'ffi_npcap_send_packet'
+    owner_file = 'stub_npcap_windows_live_send.c'
+    phase = 'phase2-execution'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_set_filter'
+    wrapper = 'ffi_npcap_set_filter'
+    owner_file = 'stub_npcap_windows_live_filter.c'
+    phase = 'phase2-execution'
+  },
+  @{
+    symbol = 'lockwire_native_npcap_capture_one'
+    wrapper = 'ffi_npcap_capture_one'
+    owner_file = 'stub_npcap_windows_live_capture.c'
+    phase = 'phase2-execution'
+  }
+)
 $npcapRoster = @(
-  'lockwire_native_npcap_probe_implemented',
-  'lockwire_native_npcap_runtime_available',
-  'lockwire_native_npcap_list_interfaces_text',
-  'lockwire_native_npcap_live_adapter_implemented',
-  'lockwire_native_npcap_open_live',
-  'lockwire_native_npcap_send_packet',
-  'lockwire_native_npcap_set_filter',
-  'lockwire_native_npcap_capture_one',
-  'lockwire_native_npcap_close_live'
+  $npcapSymbolRegistry |
+    Where-Object { $_.wrapper -ne '' } |
+    ForEach-Object { $_.symbol }
 )
 $npcapWindowsFiles = @(
-  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_loader.c'
-  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_listing.c'
-  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_common.c'
-  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live.c'
-  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_send.c'
-  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_filter.c'
-  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_capture.c'
+  $npcapSymbolRegistry |
+    ForEach-Object { $_.owner_file } |
+    Select-Object -Unique |
+    ForEach-Object { Join-Path $RepoRoot "lockwire\driver\native\$_" }
 )
 $npcapFallbackFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_unsupported.c'
 $npcapHeaderFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows.h'
@@ -703,27 +846,35 @@ $npcapNativeFfiFile = Join-Path $RepoRoot 'lockwire\driver\native\ffi_npcap_nati
 $npcapFallbackFfiFile = Join-Path $RepoRoot 'lockwire\driver\native\ffi_npcap_fallback.mbt'
 
 $npcapFfiWrappers = @(
-  'ffi_npcap_probe_implemented',
-  'ffi_npcap_runtime_available',
-  'ffi_npcap_list_interfaces_text',
-  'ffi_npcap_live_adapter_implemented',
-  'ffi_npcap_open_live',
-  'ffi_npcap_send_packet',
-  'ffi_npcap_set_filter',
-  'ffi_npcap_capture_one',
-  'ffi_npcap_close_live'
+  $npcapSymbolRegistry |
+    Where-Object { $_.wrapper -ne '' } |
+    ForEach-Object { $_.wrapper }
 )
 
-$npcapExpectedOwners = @{
-  lockwire_native_npcap_probe_implemented = 'stub_npcap_windows_loader.c'
-  lockwire_native_npcap_runtime_available = 'stub_npcap_windows_loader.c'
-  lockwire_native_npcap_list_interfaces_text = 'stub_npcap_windows_listing.c'
-  lockwire_native_npcap_live_adapter_implemented = 'stub_npcap_windows_live.c'
-  lockwire_native_npcap_open_live = 'stub_npcap_windows_live.c'
-  lockwire_native_npcap_close_live = 'stub_npcap_windows_live.c'
-  lockwire_native_npcap_send_packet = 'stub_npcap_windows_live_send.c'
-  lockwire_native_npcap_set_filter = 'stub_npcap_windows_live_filter.c'
-  lockwire_native_npcap_capture_one = 'stub_npcap_windows_live_capture.c'
+$npcapExpectedOwners = @{}
+foreach ($entry in $npcapSymbolRegistry) {
+  if ($entry.wrapper -ne '') {
+    $npcapExpectedOwners[$entry.symbol] = $entry.owner_file
+  }
+}
+
+function SelectNpcapRegistrySymbolsByOwner($OwnerFile, [switch]$PublicOnly) {
+  @(
+    $npcapSymbolRegistry |
+      Where-Object {
+        $_.owner_file -eq $OwnerFile -and
+        ((-not $PublicOnly) -or $_.wrapper -ne '')
+      } |
+      ForEach-Object { $_.symbol }
+  )
+}
+
+function SelectNpcapRegistrySymbolsByPhase($Phase) {
+  @(
+    $npcapSymbolRegistry |
+      Where-Object { $_.phase -eq $Phase } |
+      ForEach-Object { $_.symbol }
+  )
 }
 
 CompareExactSet 'Npcap native shim wrapper set' $npcapFfiWrappers (ExtractMoonbitFnNames $npcapNativeFfiFile 'ffi_npcap_')
@@ -739,44 +890,37 @@ $npcapResponsibilityExports = @(
   @{
     label = 'Npcap loader'
     file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_loader.c'
-    expected = @(
-      'lockwire_native_npcap_probe_implemented',
-      'lockwire_native_npcap_runtime_available'
-    )
+    expected = SelectNpcapRegistrySymbolsByOwner 'stub_npcap_windows_loader.c' -PublicOnly
   },
   @{
     label = 'Npcap interface listing'
     file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_listing.c'
-    expected = @('lockwire_native_npcap_list_interfaces_text')
+    expected = SelectNpcapRegistrySymbolsByOwner 'stub_npcap_windows_listing.c' -PublicOnly
   },
   @{
     label = 'Npcap shared common'
     file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_common.c'
-    expected = @()
+    expected = SelectNpcapRegistrySymbolsByOwner 'stub_npcap_windows_common.c' -PublicOnly
   },
   @{
     label = 'Npcap live session'
     file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live.c'
-    expected = @(
-      'lockwire_native_npcap_live_adapter_implemented',
-      'lockwire_native_npcap_open_live',
-      'lockwire_native_npcap_close_live'
-    )
+    expected = SelectNpcapRegistrySymbolsByOwner 'stub_npcap_windows_live.c' -PublicOnly
   },
   @{
     label = 'Npcap live send'
     file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_send.c'
-    expected = @('lockwire_native_npcap_send_packet')
+    expected = SelectNpcapRegistrySymbolsByOwner 'stub_npcap_windows_live_send.c' -PublicOnly
   },
   @{
     label = 'Npcap live filter'
     file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_filter.c'
-    expected = @('lockwire_native_npcap_set_filter')
+    expected = SelectNpcapRegistrySymbolsByOwner 'stub_npcap_windows_live_filter.c' -PublicOnly
   },
   @{
     label = 'Npcap live capture'
     file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_capture.c'
-    expected = @('lockwire_native_npcap_capture_one')
+    expected = SelectNpcapRegistrySymbolsByOwner 'stub_npcap_windows_live_capture.c' -PublicOnly
   },
   @{
     label = 'Npcap unsupported fallback'
@@ -817,26 +961,7 @@ $npcapPhaseBoundaries = @(
       'stub_npcap_windows_loader.c',
       'stub_npcap_windows_common.c'
     )
-    expected = @(
-      'lockwire_native_npcap_ensure',
-      'lockwire_native_npcap_findalldevs',
-      'lockwire_native_npcap_freealldevs',
-      'lockwire_native_npcap_live_ensure',
-      'lockwire_native_npcap_open_live_handle',
-      'lockwire_native_npcap_close_handle',
-      'lockwire_native_npcap_sendpacket_handle',
-      'lockwire_native_npcap_next_ex_handle',
-      'lockwire_native_npcap_geterr_handle',
-      'lockwire_native_npcap_compile_filter_handle',
-      'lockwire_native_npcap_setfilter_handle',
-      'lockwire_native_npcap_freecode_handle',
-      'lockwire_native_npcap_probe_implemented',
-      'lockwire_native_npcap_runtime_available',
-      'lockwire_native_npcap_live_handle_get',
-      'lockwire_native_npcap_live_handle_alloc',
-      'lockwire_native_npcap_live_handle_release',
-      'lockwire_native_npcap_copy_moonbit_bytes_to_c_string'
-    )
+    expected = SelectNpcapRegistrySymbolsByPhase 'phase1-platform'
   },
   @{
     label = 'Npcap phase2 execution'
@@ -847,15 +972,7 @@ $npcapPhaseBoundaries = @(
       'stub_npcap_windows_live_filter.c',
       'stub_npcap_windows_live_capture.c'
     )
-    expected = @(
-      'lockwire_native_npcap_list_interfaces_text',
-      'lockwire_native_npcap_live_adapter_implemented',
-      'lockwire_native_npcap_open_live',
-      'lockwire_native_npcap_close_live',
-      'lockwire_native_npcap_send_packet',
-      'lockwire_native_npcap_set_filter',
-      'lockwire_native_npcap_capture_one'
-    )
+    expected = SelectNpcapRegistrySymbolsByPhase 'phase2-execution'
   },
   @{
     label = 'Npcap phase3 fallback'

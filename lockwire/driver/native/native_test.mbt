@@ -787,6 +787,7 @@ test "Npcap FFI shim symbols map one-to-one to split C ownership" {
         !responsibility.helper_only {
         owner_count += 1
         assert_eq(responsibility.file, binding.file)
+        assert_eq(responsibility.phase, binding.phase)
       }
     }
     assert_eq(owner_count, 1)
@@ -812,6 +813,7 @@ test "Npcap native/fallback shim ownership matrices are explicit and disjoint" {
         !responsibility.fallback_mirror_exports {
         owner_count += 1
         assert_eq(responsibility.file, binding.file)
+        assert_eq(responsibility.phase, binding.phase)
       }
     }
     assert_eq(owner_count, 1)
@@ -820,6 +822,7 @@ test "Npcap native/fallback shim ownership matrices are explicit and disjoint" {
   for binding in fallback_bindings {
     assert_eq(binding.shim_file, "ffi_npcap_fallback.mbt")
     assert_eq(binding.file, "stub_npcap_unsupported.c")
+    assert_eq(binding.phase, "phase3-fallback")
     assert_true(contains_symbol(roster, binding.symbol))
     let mut owner_count = 0
     for responsibility in responsibilities {
@@ -827,6 +830,7 @@ test "Npcap native/fallback shim ownership matrices are explicit and disjoint" {
         responsibility.fallback_mirror_exports &&
         !responsibility.helper_only {
         owner_count += 1
+        assert_eq(responsibility.phase, binding.phase)
       }
     }
     assert_eq(owner_count, 1)
@@ -870,6 +874,7 @@ test "Npcap split phase boundaries cover shim and fallback owners" {
       if responsibility.file == binding.file &&
         contains_symbol(responsibility.expected_symbols, binding.symbol) {
         owner_count += 1
+        assert_eq(responsibility.phase, binding.phase)
         assert_true(
           responsibility.phase == "phase1-platform" ||
           responsibility.phase == "phase2-execution",
@@ -886,6 +891,7 @@ test "Npcap split phase boundaries cover shim and fallback owners" {
         contains_symbol(responsibility.expected_symbols, binding.symbol) {
         owner_count += 1
         assert_eq(responsibility.phase, "phase3-fallback")
+        assert_eq(responsibility.phase, binding.phase)
         assert_true(responsibility.fallback_mirror_exports)
       }
     }
@@ -1088,6 +1094,7 @@ struct RawSocketSymbolOwnerExpectation {
 struct NpcapFfiBinding {
   symbol : String
   file : String
+  phase : String
   shim_file : String
 }
 
@@ -1142,46 +1149,55 @@ fn npcap_ffi_bindings() -> Array[NpcapFfiBinding] {
     {
       symbol: "lockwire_native_npcap_probe_implemented",
       file: "stub_npcap_windows_loader.c",
+      phase: "phase1-platform",
       shim_file: "ffi_npcap_native.mbt",
     },
     {
       symbol: "lockwire_native_npcap_runtime_available",
       file: "stub_npcap_windows_loader.c",
+      phase: "phase1-platform",
       shim_file: "ffi_npcap_native.mbt",
     },
     {
       symbol: "lockwire_native_npcap_list_interfaces_text",
       file: "stub_npcap_windows_listing.c",
+      phase: "phase2-execution",
       shim_file: "ffi_npcap_native.mbt",
     },
     {
       symbol: "lockwire_native_npcap_live_adapter_implemented",
       file: "stub_npcap_windows_live.c",
+      phase: "phase2-execution",
       shim_file: "ffi_npcap_native.mbt",
     },
     {
       symbol: "lockwire_native_npcap_open_live",
       file: "stub_npcap_windows_live.c",
+      phase: "phase2-execution",
       shim_file: "ffi_npcap_native.mbt",
     },
     {
       symbol: "lockwire_native_npcap_send_packet",
       file: "stub_npcap_windows_live_send.c",
+      phase: "phase2-execution",
       shim_file: "ffi_npcap_native.mbt",
     },
     {
       symbol: "lockwire_native_npcap_set_filter",
       file: "stub_npcap_windows_live_filter.c",
+      phase: "phase2-execution",
       shim_file: "ffi_npcap_native.mbt",
     },
     {
       symbol: "lockwire_native_npcap_capture_one",
       file: "stub_npcap_windows_live_capture.c",
+      phase: "phase2-execution",
       shim_file: "ffi_npcap_native.mbt",
     },
     {
       symbol: "lockwire_native_npcap_close_live",
       file: "stub_npcap_windows_live.c",
+      phase: "phase2-execution",
       shim_file: "ffi_npcap_native.mbt",
     },
   ]
@@ -1193,46 +1209,55 @@ fn npcap_fallback_ffi_bindings() -> Array[NpcapFfiBinding] {
     {
       symbol: "lockwire_native_npcap_probe_implemented",
       file: "stub_npcap_unsupported.c",
+      phase: "phase3-fallback",
       shim_file: "ffi_npcap_fallback.mbt",
     },
     {
       symbol: "lockwire_native_npcap_runtime_available",
       file: "stub_npcap_unsupported.c",
+      phase: "phase3-fallback",
       shim_file: "ffi_npcap_fallback.mbt",
     },
     {
       symbol: "lockwire_native_npcap_list_interfaces_text",
       file: "stub_npcap_unsupported.c",
+      phase: "phase3-fallback",
       shim_file: "ffi_npcap_fallback.mbt",
     },
     {
       symbol: "lockwire_native_npcap_live_adapter_implemented",
       file: "stub_npcap_unsupported.c",
+      phase: "phase3-fallback",
       shim_file: "ffi_npcap_fallback.mbt",
     },
     {
       symbol: "lockwire_native_npcap_open_live",
       file: "stub_npcap_unsupported.c",
+      phase: "phase3-fallback",
       shim_file: "ffi_npcap_fallback.mbt",
     },
     {
       symbol: "lockwire_native_npcap_send_packet",
       file: "stub_npcap_unsupported.c",
+      phase: "phase3-fallback",
       shim_file: "ffi_npcap_fallback.mbt",
     },
     {
       symbol: "lockwire_native_npcap_set_filter",
       file: "stub_npcap_unsupported.c",
+      phase: "phase3-fallback",
       shim_file: "ffi_npcap_fallback.mbt",
     },
     {
       symbol: "lockwire_native_npcap_capture_one",
       file: "stub_npcap_unsupported.c",
+      phase: "phase3-fallback",
       shim_file: "ffi_npcap_fallback.mbt",
     },
     {
       symbol: "lockwire_native_npcap_close_live",
       file: "stub_npcap_unsupported.c",
+      phase: "phase3-fallback",
       shim_file: "ffi_npcap_fallback.mbt",
     },
   ]
