@@ -30,6 +30,7 @@ Isochronon is a MoonBit workspace and framework for deterministic run-test simul
 moon check
 moon test
 moon run lockwire/cmd/main
+powershell -ExecutionPolicy Bypass -File scripts/check-package-boundaries.ps1
 powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 42
 moon run lockwire/cmd/main -- m6-segment --seed 42
 moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
@@ -38,3 +39,5 @@ moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
 ## Current Boundary
 
 CL7 establishes a pure MoonBit pcapng bridge for offline `TraceLog` artifacts: synthetic Ethernet EPB packets make the file readable by Wireshark/tshark, and a custom block preserves the CL6 `TraceArtifact` sidecar for replay. The current framework still does not publish mooncakes, run native/live I/O, parse real captures, or claim protocol/device oracle conformance.
+
+`scripts/check-package-boundaries.ps1` is the static capaudit entry for package boundaries. It scans tracked `moon.pkg` manifests and fails if sim/wasm/profile/protocol packages import OS, HAL, native FFI, live reactor, or provider implementation packages across the intended architecture layers.

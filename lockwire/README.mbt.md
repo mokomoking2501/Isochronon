@@ -30,6 +30,7 @@ Run from the workspace root:
 moon check
 moon test
 moon run lockwire/cmd/main
+powershell -ExecutionPolicy Bypass -File scripts/check-package-boundaries.ps1
 powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 42
 moon run lockwire/cmd/main -- m6-segment --seed 42
 moon run lockwire/cmd/main -- k1-partition-heal --seed 42
