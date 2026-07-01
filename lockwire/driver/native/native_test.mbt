@@ -180,6 +180,77 @@ test "raw socket manual smoke records custom frame without opening" {
 }
 
 ///|
+test "raw socket roundtrip pcap artifact skips without interface name" {
+  let report = native_raw_socket_roundtrip_pcap_artifact(
+    "",
+    "_build/raw-roundtrip.pcap",
+    allow_send=true,
+    allow_capture=true,
+  )
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_interface_required)
+  assert_true(report.output_path_required)
+  assert_true(report.manual_send_allowed)
+  assert_true(report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.pcap_write_attempted)
+  assert_true(!report.live_roundtrip_pcap_evidence)
+  assert_eq(report.evidence_label, "native.raw-socket.roundtrip-pcap-artifact")
+}
+
+///|
+test "raw socket roundtrip pcap artifact requires output path" {
+  let report = native_raw_socket_roundtrip_pcap_artifact(
+    "eth0",
+    "",
+    allow_send=true,
+    allow_capture=true,
+  )
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_send_allowed)
+  assert_true(report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.pcap_write_attempted)
+  assert_true(!report.live_roundtrip_pcap_evidence)
+}
+
+///|
+test "raw socket roundtrip pcap artifact requires both allow flags" {
+  let report = native_raw_socket_roundtrip_pcap_artifact(
+    "eth0",
+    "_build/raw-roundtrip.pcap",
+    allow_send=true,
+  )
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_send_allowed)
+  assert_true(!report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.pcap_write_attempted)
+  assert_true(!report.live_roundtrip_pcap_evidence)
+}
+
+///|
+test "raw socket roundtrip pcap artifact records custom frame without opening" {
+  let custom = native_make_ethernet_smoke_frame(ethertype=0x8892, payload=[
+    0xde, 0xad, 0xbe, 0xef,
+  ])
+  let report = native_raw_socket_roundtrip_pcap_artifact(
+    "eth0",
+    "_build/raw-roundtrip.pcap",
+    allow_send=true,
+    frame=custom,
+  )
+  assert_true(report.passes_manual_boundary())
+  assert_true(!report.attempted_open)
+  assert_eq(report.frame_len, custom.length())
+  assert_true(report.frame_digest > 0)
+}
+
+///|
 test "npcap roundtrip report skips send when filter configuration fails" {
   let report = NativeNpcapSendCaptureRoundtripReport::{
     native_backend_present: true,

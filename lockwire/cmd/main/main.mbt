@@ -75,6 +75,29 @@ fn main {
     println(raw_socket_smoke_line(report))
     return
   }
+  if args.length() >= 2 && args[1] == "raw-socket-roundtrip-pcap" {
+    let iface = parse_text_option(args, "--iface", default="")
+    let out = parse_text_option(args, "--out", default="")
+    let allow_send = has_flag(args, "--allow-send")
+    let allow_capture = has_flag(args, "--allow-capture")
+    let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
+    let attempts = parse_positive_int_option(args, "--attempts", default=3)
+    let ethertype = parse_hex_u16_option(args, "--ethertype", default=0x88b5)
+    let frame = parse_ethernet_frame_template(args)
+    let report = @lib.native_raw_socket_roundtrip_pcap_artifact(
+      iface,
+      out,
+      allow_send~,
+      allow_capture~,
+      capture_attempts=attempts,
+      ethertype~,
+      open_timeout_ms=timeout,
+      capture_timeout_ms=timeout,
+      frame~,
+    )
+    println(raw_socket_roundtrip_pcap_line(report))
+    return
+  }
   if args.length() >= 2 && args[1] == "npcap-send-smoke" {
     let iface = parse_text_option(args, "--iface", default="")
     let allow_send = has_flag(args, "--allow-send")
@@ -190,6 +213,9 @@ fn main {
   println("  - raw-socket-list-ifaces")
   println(
     "  - raw-socket-smoke --iface NAME --allow-send --allow-capture --timeout-ms N --attempts N [--ethertype HEX] [--dst-mac HEX] [--src-mac HEX] [--payload-hex HEX]",
+  )
+  println(
+    "  - raw-socket-roundtrip-pcap --iface NAME --out PATH --allow-send --allow-capture --timeout-ms N --attempts N [--ethertype HEX] [--dst-mac HEX] [--src-mac HEX] [--payload-hex HEX]",
   )
   println("  - npcap-live-smoke --iface NAME --timeout-ms N [--filter EXPR]")
   println(
@@ -461,6 +487,23 @@ fn raw_socket_smoke_line(
     report.interface_name
   }
   "raw-socket-smoke iface=\{iface} allow_send=\{bool_text(report.manual_send_allowed)} allow_capture=\{bool_text(report.manual_capture_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} frame_digest=\{report.frame_digest} capture_attempted=\{bool_text(report.capture_attempted)} attempts=\{report.capture_attempts} captured_bytes=\{report.captured_frame_bytes} matched=\{bool_text(report.captured_matches_sent_frame)} closed=\{bool_text(report.closed)} live_send_evidence=\{bool_text(report.live_send_evidence)} live_capture_evidence=\{bool_text(report.live_capture_evidence)} live_roundtrip_evidence=\{bool_text(report.live_roundtrip_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
+}
+
+///|
+fn raw_socket_roundtrip_pcap_line(
+  report : @lib.NativeRawSocketRoundtripPcapArtifactReport,
+) -> String {
+  let iface = if report.interface_name == "" {
+    "<missing>"
+  } else {
+    report.interface_name
+  }
+  let out = if report.output_path == "" {
+    "<missing>"
+  } else {
+    report.output_path
+  }
+  "raw-socket-roundtrip-pcap iface=\{iface} out=\{out} allow_send=\{bool_text(report.manual_send_allowed)} allow_capture=\{bool_text(report.manual_capture_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} frame_digest=\{report.frame_digest} capture_attempted=\{bool_text(report.capture_attempted)} attempts=\{report.capture_attempts} captured_bytes=\{report.captured_frame_bytes} matched=\{bool_text(report.captured_matches_sent_frame)} pcap_write_attempted=\{bool_text(report.pcap_write_attempted)} pcap_written_len=\{report.pcap_written_len} artifact_evidence=\{bool_text(report.pcap_artifact_evidence)} closed=\{bool_text(report.closed)} live_send_evidence=\{bool_text(report.live_send_evidence)} live_capture_evidence=\{bool_text(report.live_capture_evidence)} live_roundtrip_evidence=\{bool_text(report.live_roundtrip_evidence)} live_roundtrip_pcap_evidence=\{bool_text(report.live_roundtrip_pcap_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
 }
 
 ///|

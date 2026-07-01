@@ -97,6 +97,15 @@ function Get-LiveEvidenceTokensForCommand([object]$Command) {
     }
     return $tokens
   }
+  if ($name -eq 'raw socket roundtrip pcap artifact') {
+    return @(
+      'live_send_evidence=true',
+      'live_capture_evidence=true',
+      'live_roundtrip_evidence=true',
+      'artifact_evidence=true',
+      'live_roundtrip_pcap_evidence=true'
+    )
+  }
   return @()
 }
 

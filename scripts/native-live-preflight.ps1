@@ -308,6 +308,7 @@ if ($Attempts -lt 1) {
 $hasInterface = $InterfaceName -ne ''
 $roundtripPcap = Join-Path $OutDir 'lockwire-roundtrip.pcap'
 $capturePcap = Join-Path $OutDir 'lockwire-capture.pcap'
+$rawRoundtripPcap = Join-Path $OutDir 'lockwire-raw-socket-roundtrip.pcap'
 $script:ResolvedManifestPath = if ($ManifestPath -eq '') {
   Join-Path $OutDir 'preflight-manifest.json'
 } else {
@@ -356,6 +357,7 @@ function Write-PreflightManifest {
     log_dir = $script:LogDir
     capture_pcap_path = $capturePcap
     roundtrip_pcap_path = $roundtripPcap
+    raw_socket_roundtrip_pcap_path = $rawRoundtripPcap
     environment = New-PreflightEnvironmentSnapshot
     command_count = $script:CommandRecords.Count
     executed_command_count = $executedCount
@@ -423,6 +425,12 @@ try {
         $rawArgs += '--allow-capture'
       }
       Invoke-LockwireCommand 'raw socket manual smoke' $rawArgs $true
+      if ($AllowSend -and $AllowCapture) {
+        $rawPcapArgs = @('raw-socket-roundtrip-pcap', '--iface', $InterfaceName, '--out', $rawRoundtripPcap, '--allow-send', '--allow-capture', '--timeout-ms', "$TimeoutMs", '--attempts', "$Attempts") + (FrameArgs)
+        Invoke-LockwireCommand 'raw socket roundtrip pcap artifact' $rawPcapArgs $true
+        Invoke-PcapArtifactCheck 'check raw socket roundtrip pcap artifact' $rawRoundtripPcap
+        Invoke-PcapTSharkCheck 'tshark check raw socket roundtrip pcap artifact' $rawRoundtripPcap
+      }
     }
   }
 
