@@ -24,15 +24,15 @@
 | 驱动来源 | `LinkDriverSource` | `lockwire/driver` | 区分 MoonECAT HAL、PROFINET rawnet/udpnet/pcapdump，保留来源审计。 |
 | 底层能力 | `LinkDriverKind` | `lockwire/driver` | 覆盖 raw Ethernet socket、UDP datagram、packet capture writer、interface listing、high-resolution clock、zero-copy frame pool。 |
 | native/runtime gate | `LinkDriverSpec` | tests / `TASKS.md` evidence | 结构化记录 `requires_native`、`requires_runtime`、`has_fallback`、`live_validation_locked`，避免把 catalog 误当 live evidence。 |
-| 最小主站接入 | `LinkMasterHarness`、`LinkMasterStackKind` | `lockwire/driver` | 把 MoonECAT runtime 和 `profinet_master` 主站控制库登记为可接入 provider，证明 Lockwire 能组织 driver + stack + trace，而不是只列底层 FFI。 |
+| 最小主站接入 | `LinkMasterHarnessDescriptor`、`validate_master_harness_descriptors` | `lockwire/driver` schema；provider companion 包交付实例 | Lockwire 只定义验收形状、driver id 校验和 trace/replay 证据；MoonECAT / PROFINET 具体主站控制库路径由 companion 包导出 descriptor。 |
 | 跑测证据 | `native_link_driver_trace_fixture`、`LinkDriverMergeReport` | `lockwire/trace` | 用 deterministic trace/replay/digest 证明驱动 catalog 可进入 Lockwire 证据链。 |
 
 ## `extenum` 可行性判断
 
 - 可行位置：driver/provider 的开放诊断、证据、统计、artifact vocabulary。例如后续 `LinkDriverDiagnosticKind` 可由 `lockwire/driver_vocab` 拥有内建词汇，MoonECAT 或 PROFINET companion 包用 `pub(all) extenum @driver_vocab.LinkDriverDiagnosticKind += { ... }` 追加 provider-specific 诊断；核心匹配内建构造子并用 `_` 跳过未知扩展。
-- 不适合位置：`LinkDriverKind`、`LinkDriverRuntime`、`LinkMasterStackKind`、协议状态机和最小主站 acceptance gate。这些字段是 Lockwire 调度、覆盖率和审计的封闭分类，新增一类底层能力应触发编译期审查和测试更新；如果改成 `extenum`，核心必须 wildcard 兜底，会削弱漏分支检测。
+- 不适合位置：`LinkDriverKind`、`LinkDriverRuntime`、协议状态机和最小主站 acceptance gate。这些字段是 Lockwire 调度、覆盖率和审计的封闭分类，新增一类底层能力应触发编译期审查和测试更新；如果改成 `extenum`，核心必须 wildcard 兜底，会削弱漏分支检测。D1R 已移除 `LinkMasterStackKind`，因为协议栈集合不是 Lockwire 应穷尽的封闭状态空间。
 - 与 virtual package 的配合方式：`implement` provider 包仍只作为 `overrides` 选择的世界实现；可被普通 consumer import 的扩展词汇和 evidence helper 放 companion vocabulary 包。K2 已验证当前工具链下 virtual slot 直接返回 `extenum` 扩展值存在 link 风险，因此 D1 不应让 slot 接口直接承诺开放枚举返回值。
-- 对 D1 的当前结论：本轮保留封闭 enum catalog 是正确的；`extenum` 应作为下一层 provider evidence/diagnostic 扩展点，而不是替换 driver catalog 本体。
+- 对 D1/D1R 的当前结论：本轮保留封闭 driver catalog 是正确的；主站 provider 集合改用 `provider_id` / `stack_id` 开放字符串和 provider-owned descriptor；`extenum` 应作为下一层 provider evidence/diagnostic 扩展点，而不是替换 driver catalog 本体。
 
 ## 风险与开放问题
 - D1 是 architecture/catalog/harness 层，不是可发送真实 UDP/raw/Npcap frame 的 adapter。
@@ -44,8 +44,9 @@
 - `extenum` 不应进入封闭 driver 分类或协议状态空间；仅用于插件 evidence/diagnostic 这类 skip-unknown 语义正确的开放词汇。
 
 ## 实现目标
-- `lockwire/driver/driver.mbt`：新增 link driver catalog、低层能力、native/runtime gate、minimal master harness、trace fixture 和 report。
-- `lockwire/driver/driver_test.mbt`：覆盖 raw Ethernet、UDP、Npcap/pcap、zero-copy、master harness、protocol-import-free、replay/digest。
+- `lockwire/driver/driver.mbt`：新增 link driver catalog、低层能力、native/runtime gate、provider-owned master harness descriptor schema、trace fixture 和 report。
+- `lockwire/driver/driver_test.mbt`：覆盖 raw Ethernet、UDP、Npcap/pcap、zero-copy、provider descriptor validator、protocol-import-free、replay/digest。
+- `fieldbus_core/moonecat_master_harness/`、`fieldbus_core/profinet_master_harness/`：交付具体 provider descriptor，避免 Lockwire 内置协议栈集合。
 - `lockwire/Lockwire.mbt`：re-export driver 层 public API。
 - `TASKS.md`：归档 D1，保留 native FFI smoke / live runtime 验证锁定项。
 - `docs/research/d1n-lockwire-native-link-stubs.md`：记录 Lockwire-owned C stub 第一阶段实现与 PcapPlusPlus/MoonECAT/profinet_master 参考审计。

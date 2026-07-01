@@ -45,72 +45,95 @@ test "driver catalog trace fixture is replayable and non-live" {
 }
 
 ///|
-test "minimal master harness connects protocol stacks to driver ids" {
-  let harnesses = @driver.minimal_master_harnesses()
-  assert_eq(harnesses.length(), 2)
-  assert_true(
-    driver_harness_has_stack(harnesses, @driver.EtherCatMasterControl),
-  )
-  assert_true(
-    driver_harness_has_stack(harnesses, @driver.ProfinetMasterControl),
-  )
-  for harness in harnesses {
-    assert_true(harness.passes())
-    assert_true(harness.supports_scan)
-    assert_true(harness.supports_recording)
-    assert_true(!harness.lockwire_owns_protocol_semantics)
-  }
-  assert_true(harnesses[0].uses_driver("moonecat.windows_npcap.raw_frame"))
-  assert_true(harnesses[1].uses_driver("profinet.udpnet.winsock_udp"))
-  let no_cyclic_io : @driver.LinkMasterHarness = {
+test "master harness descriptor is provider owned and catalog validated" {
+  let harness = provider_owned_harness_fixture()
+  let catalog = @driver.native_link_driver_catalog()
+  assert_true(harness.passes_against(catalog))
+  assert_true(harness.provider_owned_delivery)
+  assert_true(harness.supports_scan)
+  assert_true(harness.supports_recording)
+  assert_true(!harness.lockwire_owns_protocol_semantics)
+  assert_true(harness.uses_driver("moonecat.windows_npcap.raw_frame"))
+  let report = @driver.validate_master_harness_descriptors([harness], seed=704)
+  assert_true(report.passes())
+  assert_eq(report.descriptor_count, 1)
+  assert_eq(report.provider_owned_descriptor_count, 1)
+  let no_cyclic_io : @driver.LinkMasterHarnessDescriptor = {
     id: "negative.no_cyclic_io",
-    stack_kind: @driver.EtherCatMasterControl,
+    provider_id: "provider.fixture",
+    stack_id: "fixture.master",
+    stack_family: "fixture",
+    descriptor_path: "provider/fixture/harness.mbt",
     protocol_stack_path: "provider/runtime",
     master_control_path: "provider/runtime/run.mbt",
-    driver_ids: ["driver.raw"],
+    driver_ids: ["moonecat.windows_npcap.raw_frame"],
     supports_scan: true,
     supports_cyclic_io: false,
     supports_recording: true,
     minimal_master_candidate: true,
     live_validation_locked: true,
+    provider_owned_delivery: true,
     lockwire_owns_protocol_semantics: false,
   }
-  let no_recording : @driver.LinkMasterHarness = {
-    id: "negative.no_recording",
-    stack_kind: @driver.EtherCatMasterControl,
+  let missing_driver : @driver.LinkMasterHarnessDescriptor = {
+    id: "negative.missing_driver",
+    provider_id: "provider.fixture",
+    stack_id: "fixture.master",
+    stack_family: "fixture",
+    descriptor_path: "provider/fixture/harness.mbt",
     protocol_stack_path: "provider/runtime",
     master_control_path: "provider/runtime/run.mbt",
-    driver_ids: ["driver.raw"],
+    driver_ids: ["provider.driver.not_in_lockwire_catalog"],
     supports_scan: true,
     supports_cyclic_io: true,
-    supports_recording: false,
+    supports_recording: true,
     minimal_master_candidate: true,
     live_validation_locked: true,
+    provider_owned_delivery: true,
     lockwire_owns_protocol_semantics: false,
   }
-  assert_true(!no_cyclic_io.passes())
-  assert_true(!no_recording.passes())
+  let lockwire_owned_semantics : @driver.LinkMasterHarnessDescriptor = {
+    id: "negative.lockwire_owned_semantics",
+    provider_id: "provider.fixture",
+    stack_id: "fixture.master",
+    stack_family: "fixture",
+    descriptor_path: "provider/fixture/harness.mbt",
+    protocol_stack_path: "provider/runtime",
+    master_control_path: "provider/runtime/run.mbt",
+    driver_ids: ["moonecat.windows_npcap.raw_frame"],
+    supports_scan: true,
+    supports_cyclic_io: true,
+    supports_recording: true,
+    minimal_master_candidate: true,
+    live_validation_locked: true,
+    provider_owned_delivery: false,
+    lockwire_owns_protocol_semantics: true,
+  }
+  assert_true(!no_cyclic_io.passes_against(catalog))
+  assert_true(!missing_driver.passes_against(catalog))
+  assert_true(!lockwire_owned_semantics.passes_against(catalog))
+  let negative_report = @driver.validate_master_harness_descriptors(
+    [harness, lockwire_owned_semantics],
+    seed=704,
+  )
+  assert_true(!negative_report.passes())
 }
 
 ///|
-test "minimal master harness trace is metadata not live traffic" {
-  let trace = @driver.minimal_master_harness_trace_fixture(seed=705)
-  assert_eq(trace.len(), 2)
+test "provider master harness trace is metadata not live traffic" {
+  let harness = provider_owned_harness_fixture()
+  let trace = @driver.provider_master_harness_trace_fixture([harness], seed=705)
+  assert_eq(trace.len(), 1)
   assert_true(
     driver_trace_has_label(
-      trace, "driver.master.ethercat-master-control.moonecat.minimal_ethercat_master",
-    ),
-  )
-  assert_true(
-    driver_trace_has_label(
-      trace, "driver.master.profinet-master-control.profinet_master.minimal_controller",
+      trace, "driver.master.provider.provider.fixture.fixture.master.provider.fixture.minimal_master",
     ),
   )
   assert_true(driver_trace_has_no_tx_rx_fault(trace))
 }
 
 ///|
-test "driver merge report passes catalog acceptance" {
+test "driver merge report no longer owns built-in protocol stack harnesses" {
   let report = @driver.native_link_driver_merge_report(seed=703)
   assert_true(report.passes())
   assert_eq(report.catalog_count, 8)
@@ -118,10 +141,34 @@ test "driver merge report passes catalog acceptance" {
   assert_eq(report.udp_datagram_count, 2)
   assert_eq(report.pcap_count, 1)
   assert_eq(report.zero_copy_count, 1)
-  assert_eq(report.minimal_master_harness_count, 2)
+  assert_eq(report.provider_master_harness_count, 0)
+  assert_eq(report.lockwire_builtin_master_harness_count, 0)
   assert_true(report.protocol_import_free)
   assert_true(!report.lockwire_protocol_semantics_owned)
   assert_true(!report.live_adapter_evidence)
+}
+
+///|
+fn provider_owned_harness_fixture() -> @driver.LinkMasterHarnessDescriptor {
+  {
+    id: "provider.fixture.minimal_master",
+    provider_id: "provider.fixture",
+    stack_id: "fixture.master",
+    stack_family: "fixture",
+    descriptor_path: "provider/fixture/harness.mbt",
+    protocol_stack_path: "provider/runtime",
+    master_control_path: "provider/runtime/run.mbt",
+    driver_ids: [
+      "moonecat.windows_npcap.raw_frame", "moonecat.native.zero_copy_frame_pool",
+    ],
+    supports_scan: true,
+    supports_cyclic_io: true,
+    supports_recording: true,
+    minimal_master_candidate: true,
+    live_validation_locked: true,
+    provider_owned_delivery: true,
+    lockwire_owns_protocol_semantics: false,
+  }
 }
 
 ///|
@@ -155,9 +202,3 @@ fn driver_trace_has_no_tx_rx_fault(trace : @trace.TraceLog) -> Bool {
 }
 
 ///|
-fn driver_harness_has_stack(
-  harnesses : ArrayView[@driver.LinkMasterHarness],
-  stack : @driver.LinkMasterStackKind,
-) -> Bool {
-  harnesses.any(fn(harness) { harness.stack_kind == stack })
-}

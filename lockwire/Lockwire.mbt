@@ -82,15 +82,15 @@ pub using @driver {
   type LinkDriverRuntime,
   type LinkDriverSource,
   type LinkDriverSpec,
-  type LinkMasterHarness,
-  type LinkMasterStackKind,
-  minimal_master_harness_trace_fixture,
-  minimal_master_harnesses,
+  type LinkMasterHarnessDescriptor,
+  type LinkMasterHarnessValidationReport,
   moonecat_link_driver_specs,
   native_link_driver_catalog,
   native_link_driver_merge_report,
   native_link_driver_trace_fixture,
+  provider_master_harness_trace_fixture,
   profinet_link_driver_specs,
+  validate_master_harness_descriptors,
 }
 
 ///|

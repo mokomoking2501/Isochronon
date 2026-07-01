@@ -71,20 +71,6 @@ pub fn LinkDriverRuntime::label(self : LinkDriverRuntime) -> String {
 }
 
 ///|
-pub(all) enum LinkMasterStackKind {
-  EtherCatMasterControl
-  ProfinetMasterControl
-} derive(Eq, Debug)
-
-///|
-pub fn LinkMasterStackKind::label(self : LinkMasterStackKind) -> String {
-  match self {
-    EtherCatMasterControl => "ethercat-master-control"
-    ProfinetMasterControl => "profinet-master-control"
-  }
-}
-
-///|
 pub(all) struct LinkDriverSpec {
   id : String
   source : LinkDriverSource
@@ -101,9 +87,12 @@ pub(all) struct LinkDriverSpec {
 } derive(Eq, Debug)
 
 ///|
-pub(all) struct LinkMasterHarness {
+pub(all) struct LinkMasterHarnessDescriptor {
   id : String
-  stack_kind : LinkMasterStackKind
+  provider_id : String
+  stack_id : String
+  stack_family : String
+  descriptor_path : String
   protocol_stack_path : String
   master_control_path : String
   driver_ids : Array[String]
@@ -112,31 +101,47 @@ pub(all) struct LinkMasterHarness {
   supports_recording : Bool
   minimal_master_candidate : Bool
   live_validation_locked : Bool
+  provider_owned_delivery : Bool
   lockwire_owns_protocol_semantics : Bool
 } derive(Eq, Debug)
 
 ///|
-pub fn LinkMasterHarness::driver_count(self : LinkMasterHarness) -> Int {
+pub fn LinkMasterHarnessDescriptor::driver_count(
+  self : LinkMasterHarnessDescriptor,
+) -> Int {
   self.driver_ids.length()
 }
 
 ///|
-pub fn LinkMasterHarness::uses_driver(
-  self : LinkMasterHarness,
+pub fn LinkMasterHarnessDescriptor::uses_driver(
+  self : LinkMasterHarnessDescriptor,
   driver_id : String,
 ) -> Bool {
   self.driver_ids.any(fn(item) { item == driver_id })
 }
 
 ///|
-pub fn LinkMasterHarness::passes(self : LinkMasterHarness) -> Bool {
+pub fn LinkMasterHarnessDescriptor::references_catalog(
+  self : LinkMasterHarnessDescriptor,
+  catalog : ArrayView[LinkDriverSpec],
+) -> Bool {
+  self.driver_ids.all(fn(driver_id) { catalog_has_driver(catalog, driver_id) })
+}
+
+///|
+pub fn LinkMasterHarnessDescriptor::passes_against(
+  self : LinkMasterHarnessDescriptor,
+  catalog : ArrayView[LinkDriverSpec],
+) -> Bool {
   self.minimal_master_candidate &&
   self.live_validation_locked &&
+  self.provider_owned_delivery &&
   !self.lockwire_owns_protocol_semantics &&
   self.supports_scan &&
   self.supports_cyclic_io &&
   self.supports_recording &&
-  self.driver_count() > 0
+  self.driver_count() > 0 &&
+  self.references_catalog(catalog)
 }
 
 ///|
@@ -177,7 +182,8 @@ pub(all) struct LinkDriverMergeReport {
   native_gate_count : Int
   protocol_import_free : Bool
   live_adapter_evidence : Bool
-  minimal_master_harness_count : Int
+  provider_master_harness_count : Int
+  lockwire_builtin_master_harness_count : Int
   lockwire_protocol_semantics_owned : Bool
   trace_event_count : Int
   replay_count : Int
@@ -195,9 +201,35 @@ pub fn LinkDriverMergeReport::passes(self : LinkDriverMergeReport) -> Bool {
   self.native_gate_count == self.catalog_count &&
   self.protocol_import_free &&
   !self.live_adapter_evidence &&
-  self.minimal_master_harness_count >= 2 &&
+  self.provider_master_harness_count == 0 &&
+  self.lockwire_builtin_master_harness_count == 0 &&
   !self.lockwire_protocol_semantics_owned &&
   self.trace_event_count == self.catalog_count &&
+  self.replay_count == self.trace_event_count &&
+  self.same_seed_stable
+}
+
+///|
+pub(all) struct LinkMasterHarnessValidationReport {
+  descriptor_count : Int
+  passing_descriptor_count : Int
+  provider_owned_descriptor_count : Int
+  lockwire_protocol_semantics_owned : Bool
+  trace_event_count : Int
+  replay_count : Int
+  same_seed_stable : Bool
+  digest : @core.SimDigest
+} derive(Eq, Debug)
+
+///|
+pub fn LinkMasterHarnessValidationReport::passes(
+  self : LinkMasterHarnessValidationReport,
+) -> Bool {
+  self.descriptor_count > 0 &&
+  self.passing_descriptor_count == self.descriptor_count &&
+  self.provider_owned_descriptor_count == self.descriptor_count &&
+  !self.lockwire_protocol_semantics_owned &&
+  self.trace_event_count == self.descriptor_count &&
   self.replay_count == self.trace_event_count &&
   self.same_seed_stable
 }
@@ -346,44 +378,6 @@ pub fn native_link_driver_catalog() -> Array[LinkDriverSpec] {
 }
 
 ///|
-pub fn minimal_master_harnesses() -> Array[LinkMasterHarness] {
-  [
-    {
-      id: "moonecat.minimal_ethercat_master",
-      stack_kind: EtherCatMasterControl,
-      protocol_stack_path: "MoonECAT/runtime",
-      master_control_path: "MoonECAT/runtime/run.mbt",
-      driver_ids: [
-        "moonecat.windows_npcap.raw_frame", "moonecat.linux_raw_socket.raw_frame",
-        "moonecat.native.zero_copy_frame_pool",
-      ],
-      supports_scan: true,
-      supports_cyclic_io: true,
-      supports_recording: true,
-      minimal_master_candidate: true,
-      live_validation_locked: true,
-      lockwire_owns_protocol_semantics: false,
-    },
-    {
-      id: "profinet_master.minimal_controller",
-      stack_kind: ProfinetMasterControl,
-      protocol_stack_path: "profinet_master",
-      master_control_path: "profinet_master/cmd/main/rpc_connect.mbt",
-      driver_ids: [
-        "profinet.rawnet.raw_ethernet", "profinet.rawnet.highres_clock", "profinet.udpnet.winsock_udp",
-        "profinet.udpnet.bsd_udp", "profinet.pcapdump.capture_writer",
-      ],
-      supports_scan: true,
-      supports_cyclic_io: true,
-      supports_recording: true,
-      minimal_master_candidate: true,
-      live_validation_locked: true,
-      lockwire_owns_protocol_semantics: false,
-    },
-  ]
-}
-
-///|
 pub fn native_link_driver_trace_fixture(seed? : Int = 701) -> @trace.TraceLog {
   let log = @trace.TraceLog::new()
   for i, spec in native_link_driver_catalog() {
@@ -410,11 +404,12 @@ pub fn native_link_driver_trace_fixture(seed? : Int = 701) -> @trace.TraceLog {
 }
 
 ///|
-pub fn minimal_master_harness_trace_fixture(
+pub fn provider_master_harness_trace_fixture(
+  harnesses : ArrayView[LinkMasterHarnessDescriptor],
   seed? : Int = 701,
 ) -> @trace.TraceLog {
   let log = @trace.TraceLog::new()
-  for i, harness in minimal_master_harnesses() {
+  for i, harness in harnesses {
     log.append(
       @trace.TraceEvent::make(
         event_id=i + 1,
@@ -430,11 +425,43 @@ pub fn minimal_master_harness_trace_fixture(
         rng_step=i + 1,
         seed~,
         backend=@core.Replay,
-        label="driver.master." + harness.stack_kind.label() + "." + harness.id,
+        label="driver.master.provider." +
+          harness.provider_id +
+          "." +
+          harness.stack_id +
+          "." +
+          harness.id,
       ),
     )
   }
   log
+}
+
+///|
+pub fn validate_master_harness_descriptors(
+  harnesses : ArrayView[LinkMasterHarnessDescriptor],
+  seed? : Int = 701,
+) -> LinkMasterHarnessValidationReport {
+  let catalog = native_link_driver_catalog()
+  let trace = provider_master_harness_trace_fixture(harnesses, seed~)
+  let digest = trace.portable_digest(seed~)
+  {
+    descriptor_count: harnesses.length(),
+    passing_descriptor_count: count_passing_master_harness_descriptors(
+      harnesses, catalog,
+    ),
+    provider_owned_descriptor_count: count_provider_owned_harnesses(harnesses),
+    lockwire_protocol_semantics_owned: harnesses.any(fn(harness) {
+      harness.lockwire_owns_protocol_semantics
+    }),
+    trace_event_count: trace.len(),
+    replay_count: replay_count(trace),
+    same_seed_stable: digest ==
+    provider_master_harness_trace_fixture(harnesses, seed~).portable_digest(
+      seed~,
+    ),
+    digest,
+  }
 }
 
 ///|
@@ -444,7 +471,6 @@ pub fn native_link_driver_merge_report(
   let catalog = native_link_driver_catalog()
   let trace = native_link_driver_trace_fixture(seed~)
   let digest = trace.portable_digest(seed~)
-  let harnesses = minimal_master_harnesses()
   {
     catalog_count: catalog.length(),
     raw_ethernet_count: count_kind(catalog, RawEthernetSocket),
@@ -454,10 +480,9 @@ pub fn native_link_driver_merge_report(
     native_gate_count: count_native_gates(catalog),
     protocol_import_free: catalog.all(fn(spec) { spec.protocol_import_free }),
     live_adapter_evidence: false,
-    minimal_master_harness_count: count_passing_master_harnesses(harnesses),
-    lockwire_protocol_semantics_owned: harnesses.any(fn(harness) {
-      harness.lockwire_owns_protocol_semantics
-    }),
+    provider_master_harness_count: 0,
+    lockwire_builtin_master_harness_count: 0,
+    lockwire_protocol_semantics_owned: false,
     trace_event_count: trace.len(),
     replay_count: replay_count(trace),
     same_seed_stable: digest ==
@@ -467,16 +492,38 @@ pub fn native_link_driver_merge_report(
 }
 
 ///|
-fn count_passing_master_harnesses(
-  harnesses : ArrayView[LinkMasterHarness],
+fn count_passing_master_harness_descriptors(
+  harnesses : ArrayView[LinkMasterHarnessDescriptor],
+  catalog : ArrayView[LinkDriverSpec],
 ) -> Int {
   let mut count = 0
   for harness in harnesses {
-    if harness.passes() {
+    if harness.passes_against(catalog) {
       count += 1
     }
   }
   count
+}
+
+///|
+fn count_provider_owned_harnesses(
+  harnesses : ArrayView[LinkMasterHarnessDescriptor],
+) -> Int {
+  let mut count = 0
+  for harness in harnesses {
+    if harness.provider_owned_delivery {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn catalog_has_driver(
+  catalog : ArrayView[LinkDriverSpec],
+  driver_id : String,
+) -> Bool {
+  catalog.any(fn(spec) { spec.id == driver_id })
 }
 
 ///|
@@ -524,9 +571,12 @@ fn LinkDriverSpec::digest_code(self : LinkDriverSpec) -> Int {
 }
 
 ///|
-fn LinkMasterHarness::digest_code(self : LinkMasterHarness) -> Int {
+fn LinkMasterHarnessDescriptor::digest_code(
+  self : LinkMasterHarnessDescriptor,
+) -> Int {
   string_digest(self.id) +
-  self.stack_kind.code() * 1_000 +
+  string_digest(self.provider_id) * 3 +
+  string_digest(self.stack_id) * 7 +
   self.driver_count() * 10_000
 }
 
@@ -537,14 +587,6 @@ fn string_digest(value : String) -> Int {
     digest = digest * 31 + c.to_int()
   }
   digest
-}
-
-///|
-fn LinkMasterStackKind::code(self : LinkMasterStackKind) -> Int {
-  match self {
-    EtherCatMasterControl => 1
-    ProfinetMasterControl => 2
-  }
 }
 
 ///|
