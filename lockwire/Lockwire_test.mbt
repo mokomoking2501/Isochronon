@@ -2,7 +2,7 @@
 test "root package metadata" {
   assert_eq(@lockwire.project_name, "Lockwire")
   assert_eq(@lockwire.framework_name, "Isochronon")
-  assert_eq(@lockwire.package_ids().length(), 11)
+  assert_eq(@lockwire.package_ids().length(), 13)
 }
 
 ///|
@@ -26,6 +26,16 @@ test "native driver stub report exported through facade" {
   let frame_pool = @lockwire.native_frame_pool_smoke()
   assert_true(frame_pool.passes_no_live_boundary())
   assert_true(!frame_pool.zero_copy_live_evidence)
+}
+
+///|
+test "os hal capability gates exported through facade" {
+  let os_report = @lockwire.os_capability_report()
+  assert_true(os_report.passes())
+  assert_eq(os_report.wasm_violation_count, 0)
+  let hal_report = @lockwire.hal_capability_report()
+  assert_true(hal_report.passes())
+  assert_eq(hal_report.wasm_violation_count, 0)
 }
 
 ///|

@@ -22,6 +22,8 @@ pub fn package_ids() -> Array[String] {
     @clock.package_id(),
     @driver.package_id(),
     @native.package_id(),
+    @os.package_id(),
+    @hal.package_id(),
     @sim.package_id(),
     @scenario.package_id(),
     @trace.package_id(),
@@ -114,6 +116,26 @@ pub using @native {
   native_npcap_runtime_probe,
   native_stub_version,
   native_udp_loopback_smoke,
+}
+
+///|
+pub using @os {
+  type CapabilityProfile,
+  type OsCapabilityDescriptor,
+  type OsCapabilityKind,
+  type OsCapabilityReport,
+  capability_profiles,
+  os_capability_catalog,
+  os_capability_report,
+}
+
+///|
+pub using @hal {
+  type HalCapabilityDescriptor,
+  type HalCapabilityKind,
+  type HalCapabilityReport,
+  hal_capability_catalog,
+  hal_capability_report,
 }
 
 ///|

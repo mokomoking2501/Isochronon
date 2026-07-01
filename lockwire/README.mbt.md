@@ -10,6 +10,8 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
 | `driver` | Driver seam | Native link-driver catalog, provider-owned master harness descriptors, and trace evidence |
 | `driver/native` | Native driver stubs | Split Lockwire-owned C ABI for common state, highres clock, local pcap writer smoke, UDP loopback smoke, local FramePool smoke, and Npcap runtime probe |
+| `os` | OS capability gates | Profile-gated OS descriptors for virtual clocks/timers, native stubs, UDP sockets, raw NIC, pcap writer, and event-loop boundaries |
+| `hal` | HAL capability gates | Profile-gated HAL descriptors for virtual link ports, native FramePool, embedded clock/IRQ/DMA/MAC/CAN-FD/UART boundaries |
 | `sim` | Simulation | Deterministic P2P, segment toy, and minimal fabric partition/heal runners |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, golden text, and pcapng artifact bridge |
@@ -37,7 +39,7 @@ moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
 ///|
 test "readme smoke" {
   inspect(project_name, content="Lockwire")
-  assert_eq(package_ids().length(), 11)
+  assert_eq(package_ids().length(), 13)
 }
 ```
 
@@ -175,3 +177,5 @@ The native driver package now includes UDP loopback and FramePool smoke paths. U
 Its C stubs are split by capability: `stub_common.c/.h` owns shared error and handle helpers, `stub_clock.c` owns high-resolution time, `stub_pcap.c` owns the classic pcap artifact writer, `stub_udp_windows.c` / `stub_udp_posix.c` own the platform UDP socket ABI, `stub_frame_pool.c` owns the local preallocated frame-slot ABI, and `stub_npcap_windows_loader.c` / `stub_npcap_windows_listing.c` split Npcap dynamic loading from interface listing. This is a structure boundary only; raw Ethernet, Npcap/libpcap raw frame I/O, live zero-copy adapter integration, live capture, and hardware evidence remain separate locked work.
 
 The Npcap path currently stops at runtime availability and interface listing. `NativeNpcapProbeReport` records whether Npcap could be dynamically loaded and how many interfaces were enumerated, while keeping `live_capture_evidence=false`; it does not open a raw adapter, capture, send, apply filters, or produce pcap/tshark evidence.
+
+The OS/HAL capability packages are descriptor-only gates. `os_capability_report()` and `hal_capability_report()` prove that `sim-wasm` forbids C FFI/raw NIC/IRQ/DMA/live I/O, while `native-real`, `real-linux`, and `real-embedded` declare the missing real backends as explicit capabilities. They do not implement epoll/IOCP/ThreadX, DMA, raw sockets, or embedded drivers.
