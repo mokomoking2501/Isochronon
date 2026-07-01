@@ -29,6 +29,18 @@ test "native driver stub report exported through facade" {
 }
 
 ///|
+test "native stub module catalog exported through facade" {
+  let report = @lockwire.native_stub_module_report()
+  assert_true(report.passes())
+  assert_eq(report.module_count, 9)
+  assert_eq(@lockwire.native_stub_declared_c_files().length(), 9)
+  assert_eq(@lockwire.native_stub_catalog_c_files().length(), 9)
+  for entry in @lockwire.native_stub_module_catalog() {
+    assert_true(entry.respects_no_live_boundary())
+  }
+}
+
+///|
 test "os hal capability gates exported through facade" {
   let os_report = @lockwire.os_capability_report()
   assert_true(os_report.passes())
