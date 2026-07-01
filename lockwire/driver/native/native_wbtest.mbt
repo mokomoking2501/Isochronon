@@ -218,3 +218,34 @@ test "native npcap interface list report does not open adapter" {
   assert_true(!report.live_capture_evidence)
   assert_eq(report.interface_count, report.interfaces.length())
 }
+
+///|
+test "native raw socket surface is target gated and manual" {
+  let report = native_raw_socket_adapter_report()
+  assert_true(report.native_backend_present)
+  assert_true(report.passes_surface_boundary())
+  assert_true(report.manual_interface_required)
+  assert_true(!report.live_capture_evidence)
+  let manual = native_raw_socket_manual_smoke("eth0")
+  assert_true(manual.passes_manual_boundary())
+  assert_true(!manual.manual_send_allowed)
+  assert_true(!manual.manual_capture_allowed)
+  assert_true(!manual.attempted_open)
+  assert_true(!manual.live_send_evidence)
+  assert_true(!manual.live_capture_evidence)
+}
+
+///|
+test "native raw socket invalid handle fails without opening nic" {
+  let adapter = NativeRawSocketAdapter::{
+    fd: -1,
+    interface_name: "invalid",
+    ethertype: 0x88b5,
+  }
+  let result : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+    err => Result::Err(err)
+  }
+  guard result is Err(NativeLinkError::SystemError("raw_socket_close", _, _)) else {
+    fail("expected invalid raw socket adapter handle error")
+  }
+}

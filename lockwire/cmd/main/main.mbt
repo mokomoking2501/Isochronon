@@ -46,12 +46,41 @@ fn main {
     )
     return
   }
+  if args.length() >= 2 && args[1] == "raw-socket-list-ifaces" {
+    println(
+      raw_socket_interface_list_text(
+        @lib.native_raw_socket_interface_list_report(),
+      ),
+    )
+    return
+  }
+  if args.length() >= 2 && args[1] == "raw-socket-smoke" {
+    let iface = parse_text_option(args, "--iface", default="")
+    let allow_send = has_flag(args, "--allow-send")
+    let allow_capture = has_flag(args, "--allow-capture")
+    let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
+    let attempts = parse_positive_int_option(args, "--attempts", default=3)
+    let ethertype = parse_hex_u16_option(args, "--ethertype", default=0x88b5)
+    let frame = parse_ethernet_frame_template(args)
+    let report = @lib.native_raw_socket_manual_smoke(
+      iface,
+      allow_send~,
+      allow_capture~,
+      ethertype~,
+      open_timeout_ms=timeout,
+      capture_timeout_ms=timeout,
+      capture_attempts=attempts,
+      frame~,
+    )
+    println(raw_socket_smoke_line(report))
+    return
+  }
   if args.length() >= 2 && args[1] == "npcap-send-smoke" {
     let iface = parse_text_option(args, "--iface", default="")
     let allow_send = has_flag(args, "--allow-send")
     let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
-    let frame = parse_npcap_frame_template(args)
+    let frame = parse_ethernet_frame_template(args)
     let report = @lib.native_npcap_manual_send_smoke(
       iface,
       allow_send~,
@@ -70,7 +99,7 @@ fn main {
     let attempts = parse_positive_int_option(args, "--attempts", default=3)
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
     let filter = parse_text_option(args, "--filter", default="")
-    let frame = parse_npcap_frame_template(args)
+    let frame = parse_ethernet_frame_template(args)
     let report = @lib.native_npcap_send_capture_roundtrip(
       iface,
       allow_send~,
@@ -94,7 +123,7 @@ fn main {
     let attempts = parse_positive_int_option(args, "--attempts", default=3)
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
     let filter = parse_text_option(args, "--filter", default="")
-    let frame = parse_npcap_frame_template(args)
+    let frame = parse_ethernet_frame_template(args)
     let report = @lib.native_npcap_roundtrip_pcap_artifact(
       iface,
       out,
@@ -158,6 +187,10 @@ fn main {
   println("  - k1-partition-heal --seed N")
   println("  - cl7-pcapng-hex --seed N")
   println("  - npcap-list-ifaces")
+  println("  - raw-socket-list-ifaces")
+  println(
+    "  - raw-socket-smoke --iface NAME --allow-send --allow-capture --timeout-ms N --attempts N [--ethertype HEX] [--dst-mac HEX] [--src-mac HEX] [--payload-hex HEX]",
+  )
   println("  - npcap-live-smoke --iface NAME --timeout-ms N [--filter EXPR]")
   println(
     "  - npcap-send-smoke --iface NAME --allow-send --timeout-ms N [--ethertype HEX] [--dst-mac HEX] [--src-mac HEX] [--payload-hex HEX]",
@@ -215,8 +248,8 @@ fn parse_positive_int_option(
 }
 
 ///|
-fn parse_npcap_frame_template(args : Array[String]) -> Bytes {
-  @lib.native_npcap_make_ethernet_smoke_frame(
+fn parse_ethernet_frame_template(args : Array[String]) -> Bytes {
+  @lib.native_make_ethernet_smoke_frame(
     ethertype=parse_hex_u16_option(args, "--ethertype", default=0x88b5),
     dst_mac=parse_hex_bytes_option(args, "--dst-mac", default=b""),
     src_mac=parse_hex_bytes_option(args, "--src-mac", default=b""),
@@ -390,6 +423,44 @@ fn npcap_interface_list_text(
     buf.write_string(iface.description)
   }
   buf.to_string()
+}
+
+///|
+fn raw_socket_interface_list_text(
+  report : @lib.NativeRawSocketInterfaceListReport,
+) -> String {
+  let buf = StringBuilder::new()
+  buf.write_string("raw-socket-list-ifaces count=")
+  buf.write_string(report.interface_count.to_string())
+  buf.write_string(" surface_implemented=")
+  buf.write_string(bool_text(report.raw_socket_adapter_surface_implemented))
+  buf.write_string(" listing_supported=")
+  buf.write_string(bool_text(report.interface_listing_supported))
+  buf.write_string(" live_capture_evidence=")
+  buf.write_string(bool_text(report.live_capture_evidence))
+  buf.write_string(" label=")
+  buf.write_string(report.evidence_label)
+  for index, iface in report.interfaces {
+    buf.write_char('\n')
+    buf.write_string(index.to_string())
+    buf.write_char('\t')
+    buf.write_string(iface.name)
+    buf.write_char('\t')
+    buf.write_string(iface.description)
+  }
+  buf.to_string()
+}
+
+///|
+fn raw_socket_smoke_line(
+  report : @lib.NativeRawSocketManualSmokeReport,
+) -> String {
+  let iface = if report.interface_name == "" {
+    "<missing>"
+  } else {
+    report.interface_name
+  }
+  "raw-socket-smoke iface=\{iface} allow_send=\{bool_text(report.manual_send_allowed)} allow_capture=\{bool_text(report.manual_capture_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} frame_digest=\{report.frame_digest} capture_attempted=\{bool_text(report.capture_attempted)} attempts=\{report.capture_attempts} captured_bytes=\{report.captured_frame_bytes} matched=\{bool_text(report.captured_matches_sent_frame)} closed=\{bool_text(report.closed)} live_send_evidence=\{bool_text(report.live_send_evidence)} live_capture_evidence=\{bool_text(report.live_capture_evidence)} live_roundtrip_evidence=\{bool_text(report.live_roundtrip_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
 }
 
 ///|

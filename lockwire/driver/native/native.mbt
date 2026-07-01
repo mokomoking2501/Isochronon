@@ -28,6 +28,13 @@ pub(all) struct NativeNpcapLiveAdapter {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeRawSocketAdapter {
+  fd : Int
+  interface_name : String
+  ethertype : Int
+} derive(Eq, Debug)
+
+///|
 pub(all) enum NativeFrameSlotState {
   FrameSlotFree
   FrameSlotAcquired
@@ -117,6 +124,26 @@ pub(all) struct NativeNpcapInterfaceListReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeRawSocketInterfaceInfo {
+  name : String
+  description : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeRawSocketInterfaceListReport {
+  native_backend_present : Bool
+  raw_socket_adapter_surface_implemented : Bool
+  interface_listing_supported : Bool
+  interfaces : Array[NativeRawSocketInterfaceInfo]
+  interface_count : Int
+  listing_digest : Int
+  live_capture_evidence : Bool
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
 pub(all) struct NativeNpcapLiveAdapterReport {
   native_backend_present : Bool
   npcap_live_adapter_surface_implemented : Bool
@@ -124,6 +151,22 @@ pub(all) struct NativeNpcapLiveAdapterReport {
   open_live_abi_present : Bool
   send_packet_abi_present : Bool
   set_filter_abi_present : Bool
+  capture_one_abi_present : Bool
+  close_abi_present : Bool
+  manual_interface_required : Bool
+  live_capture_evidence : Bool
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeRawSocketAdapterReport {
+  native_backend_present : Bool
+  raw_socket_adapter_surface_implemented : Bool
+  raw_socket_runtime_available : Bool
+  open_abi_present : Bool
+  send_packet_abi_present : Bool
   capture_one_abi_present : Bool
   close_abi_present : Bool
   manual_interface_required : Bool
@@ -327,6 +370,39 @@ pub(all) struct NativeNpcapRoundtripPcapArtifactReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeRawSocketManualSmokeReport {
+  native_backend_present : Bool
+  raw_socket_adapter_surface_implemented : Bool
+  raw_socket_runtime_available : Bool
+  interface_name : String
+  manual_interface_required : Bool
+  manual_send_allowed : Bool
+  manual_capture_allowed : Bool
+  attempted_open : Bool
+  opened : Bool
+  send_attempted : Bool
+  sent_len : Int
+  frame_len : Int
+  frame_digest : Int
+  capture_attempted : Bool
+  capture_attempts : Int
+  captured_frame_bytes : Int
+  captured_frame_digest : Int
+  captured_matches_sent_frame : Bool
+  closed : Bool
+  live_send_evidence : Bool
+  live_capture_evidence : Bool
+  live_roundtrip_evidence : Bool
+  ethertype : Int
+  promiscuous : Bool
+  open_timeout_ms : Int
+  capture_timeout_ms : Int
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
 struct CapturedFramePoolResult {
   frame_pool_created : Bool
   frame_pool_slot : Int
@@ -473,6 +549,48 @@ pub fn native_npcap_interface_list_report() -> NativeNpcapInterfaceListReport {
 }
 
 ///|
+pub fn native_raw_socket_list_interfaces_text() -> String {
+  @utf8.decode_lossy(ffi_raw_socket_list_interfaces_text())
+}
+
+///|
+pub fn native_raw_socket_parse_interfaces_text(
+  text : String,
+) -> Array[NativeRawSocketInterfaceInfo] {
+  let interfaces : Array[NativeRawSocketInterfaceInfo] = []
+  for raw_line in split_lines(text) {
+    if raw_line != "" {
+      let parsed = parse_raw_socket_interface_line(raw_line)
+      interfaces.push(parsed)
+    }
+  }
+  interfaces
+}
+
+///|
+pub fn native_raw_socket_interface_list_report() -> NativeRawSocketInterfaceListReport {
+  let surface = native_raw_socket_adapter_report()
+  let text = if surface.raw_socket_adapter_surface_implemented {
+    native_raw_socket_list_interfaces_text()
+  } else {
+    ""
+  }
+  let interfaces = native_raw_socket_parse_interfaces_text(text)
+  {
+    native_backend_present: surface.native_backend_present,
+    raw_socket_adapter_surface_implemented: surface.raw_socket_adapter_surface_implemented,
+    interface_listing_supported: surface.raw_socket_adapter_surface_implemented,
+    interfaces,
+    interface_count: interfaces.length(),
+    listing_digest: bytes_digest(@utf8.encode(text)),
+    live_capture_evidence: false,
+    last_error_code: native_last_error_code(),
+    last_error_message: native_last_error_message(),
+    evidence_label: "native.raw-socket.interface-list",
+  }
+}
+
+///|
 pub fn NativeNpcapLiveAdapter::open(
   interface_name : String,
   snaplen? : Int = 65_535,
@@ -547,6 +665,62 @@ pub fn NativeNpcapLiveAdapter::close(
 ) -> Unit raise NativeLinkError {
   if ffi_npcap_close_live(self.fd) < 0 {
     raise native_link_error("npcap_close_live")
+  }
+}
+
+///|
+pub fn NativeRawSocketAdapter::open(
+  interface_name : String,
+  ethertype? : Int = 0x88b5,
+  promiscuous? : Bool = true,
+  timeout_ms? : Int = 50,
+) -> NativeRawSocketAdapter raise NativeLinkError {
+  let fd = ffi_raw_socket_open(
+    @utf8.encode(interface_name),
+    ethertype,
+    if promiscuous {
+      1
+    } else {
+      0
+    },
+    timeout_ms,
+  )
+  if fd < 0 {
+    raise native_link_error("raw_socket_open")
+  }
+  { fd, interface_name, ethertype }
+}
+
+///|
+pub fn NativeRawSocketAdapter::send_packet(
+  self : NativeRawSocketAdapter,
+  frame : Bytes,
+) -> Int raise NativeLinkError {
+  let sent = ffi_raw_socket_send_packet(self.fd, frame)
+  if sent < 0 {
+    raise native_link_error("raw_socket_send_packet")
+  }
+  sent
+}
+
+///|
+pub fn NativeRawSocketAdapter::capture_one(
+  self : NativeRawSocketAdapter,
+  timeout_ms? : Int = 0,
+) -> Bytes raise NativeLinkError {
+  let frame = ffi_raw_socket_capture_one(self.fd, timeout_ms)
+  if frame.is_empty() && native_last_error_code() < 0 {
+    raise native_link_error("raw_socket_capture_one")
+  }
+  frame
+}
+
+///|
+pub fn NativeRawSocketAdapter::close(
+  self : NativeRawSocketAdapter,
+) -> Unit raise NativeLinkError {
+  if ffi_raw_socket_close(self.fd) < 0 {
+    raise native_link_error("raw_socket_close")
   }
 }
 
@@ -631,6 +805,26 @@ pub fn native_npcap_live_adapter_report() -> NativeNpcapLiveAdapterReport {
 }
 
 ///|
+pub fn native_raw_socket_adapter_report() -> NativeRawSocketAdapterReport {
+  let native_present = native_stub_version() > 0
+  let surface = ffi_raw_socket_adapter_implemented() > 0
+  {
+    native_backend_present: native_present,
+    raw_socket_adapter_surface_implemented: surface,
+    raw_socket_runtime_available: surface,
+    open_abi_present: surface,
+    send_packet_abi_present: surface,
+    capture_one_abi_present: surface,
+    close_abi_present: surface,
+    manual_interface_required: true,
+    live_capture_evidence: false,
+    last_error_code: native_last_error_code(),
+    last_error_message: native_last_error_message(),
+    evidence_label: "native.raw-socket.adapter-surface",
+  }
+}
+
+///|
 pub fn NativeNpcapLiveAdapterReport::passes_surface_boundary(
   self : NativeNpcapLiveAdapterReport,
 ) -> Bool {
@@ -645,6 +839,32 @@ pub fn NativeNpcapLiveAdapterReport::passes_surface_boundary(
 }
 
 ///|
+pub fn NativeRawSocketAdapterReport::passes_surface_boundary(
+  self : NativeRawSocketAdapterReport,
+) -> Bool {
+  !self.live_capture_evidence &&
+  self.manual_interface_required &&
+  self.raw_socket_runtime_available ==
+  self.raw_socket_adapter_surface_implemented &&
+  self.open_abi_present == self.raw_socket_adapter_surface_implemented &&
+  self.send_packet_abi_present == self.raw_socket_adapter_surface_implemented &&
+  self.capture_one_abi_present == self.raw_socket_adapter_surface_implemented &&
+  self.close_abi_present == self.raw_socket_adapter_surface_implemented &&
+  self.evidence_label == "native.raw-socket.adapter-surface"
+}
+
+///|
+pub fn NativeRawSocketInterfaceListReport::passes_no_live_boundary(
+  self : NativeRawSocketInterfaceListReport,
+) -> Bool {
+  !self.live_capture_evidence &&
+  self.interface_count == self.interfaces.length() &&
+  self.interface_count >= 0 &&
+  self.listing_digest >= 0 &&
+  self.evidence_label == "native.raw-socket.interface-list"
+}
+
+///|
 pub fn NativeNpcapInterfaceListReport::passes_no_live_boundary(
   self : NativeNpcapInterfaceListReport,
 ) -> Bool {
@@ -653,6 +873,249 @@ pub fn NativeNpcapInterfaceListReport::passes_no_live_boundary(
   self.interface_count >= 0 &&
   self.listing_digest >= 0 &&
   self.evidence_label == "native.npcap.interface-list"
+}
+
+///|
+pub fn native_raw_socket_manual_smoke(
+  interface_name : String,
+  allow_send? : Bool = false,
+  allow_capture? : Bool = false,
+  ethertype? : Int = 0x88b5,
+  promiscuous? : Bool = true,
+  open_timeout_ms? : Int = 50,
+  capture_timeout_ms? : Int = 50,
+  capture_attempts? : Int = 3,
+  frame? : Bytes = b"",
+) -> NativeRawSocketManualSmokeReport {
+  let surface = native_raw_socket_adapter_report()
+  let send_frame = native_select_manual_frame(frame)
+  let attempts = bounded_capture_attempts(capture_attempts)
+  let skip = raw_socket_skip_reason(interface_name, allow_send, allow_capture)
+  if skip != "ok" {
+    return {
+      native_backend_present: surface.native_backend_present,
+      raw_socket_adapter_surface_implemented: surface.raw_socket_adapter_surface_implemented,
+      raw_socket_runtime_available: surface.raw_socket_runtime_available,
+      interface_name,
+      manual_interface_required: true,
+      manual_send_allowed: allow_send,
+      manual_capture_allowed: allow_capture,
+      attempted_open: false,
+      opened: false,
+      send_attempted: false,
+      sent_len: 0,
+      frame_len: send_frame.length(),
+      frame_digest: bytes_digest(send_frame),
+      capture_attempted: false,
+      capture_attempts: attempts,
+      captured_frame_bytes: 0,
+      captured_frame_digest: 0,
+      captured_matches_sent_frame: false,
+      closed: false,
+      live_send_evidence: false,
+      live_capture_evidence: false,
+      live_roundtrip_evidence: false,
+      ethertype,
+      promiscuous,
+      open_timeout_ms,
+      capture_timeout_ms,
+      last_error_code: surface.last_error_code,
+      last_error_message: skip,
+      evidence_label: "native.raw-socket.manual-smoke",
+    }
+  }
+  let opened : Result[NativeRawSocketAdapter, Error] = Result::Ok(
+    NativeRawSocketAdapter::open(
+      interface_name,
+      ethertype~,
+      promiscuous~,
+      timeout_ms=open_timeout_ms,
+    ),
+  ) catch {
+    err => Result::Err(err)
+  }
+  match opened {
+    Err(_) =>
+      {
+        native_backend_present: surface.native_backend_present,
+        raw_socket_adapter_surface_implemented: surface.raw_socket_adapter_surface_implemented,
+        raw_socket_runtime_available: surface.raw_socket_runtime_available,
+        interface_name,
+        manual_interface_required: true,
+        manual_send_allowed: allow_send,
+        manual_capture_allowed: allow_capture,
+        attempted_open: true,
+        opened: false,
+        send_attempted: false,
+        sent_len: 0,
+        frame_len: send_frame.length(),
+        frame_digest: bytes_digest(send_frame),
+        capture_attempted: false,
+        capture_attempts: attempts,
+        captured_frame_bytes: 0,
+        captured_frame_digest: 0,
+        captured_matches_sent_frame: false,
+        closed: false,
+        live_send_evidence: false,
+        live_capture_evidence: false,
+        live_roundtrip_evidence: false,
+        ethertype,
+        promiscuous,
+        open_timeout_ms,
+        capture_timeout_ms,
+        last_error_code: native_last_error_code(),
+        last_error_message: native_last_error_message(),
+        evidence_label: "native.raw-socket.manual-smoke",
+      }
+    Ok(adapter) => {
+      let mut sent_len = 0
+      let mut send_attempted = false
+      let mut live_send = false
+      let mut captured_len = 0
+      let mut captured_digest = 0
+      let mut captured_matches = false
+      let mut capture_attempted = false
+      let mut code = native_last_error_code()
+      let mut message = native_last_error_message()
+      if allow_send {
+        send_attempted = true
+        let sent : Result[Int, Error] = Result::Ok(
+          adapter.send_packet(send_frame),
+        ) catch {
+          err => Result::Err(err)
+        }
+        code = native_last_error_code()
+        message = native_last_error_message()
+        match sent {
+          Ok(count) => {
+            sent_len = count
+            live_send = count == send_frame.length()
+          }
+          Err(_) => ()
+        }
+      }
+      if allow_capture {
+        capture_attempted = true
+        for _ in 0..<attempts {
+          if captured_len == 0 || !captured_matches {
+            let captured : Result[Bytes, Error] = Result::Ok(
+              adapter.capture_one(timeout_ms=capture_timeout_ms),
+            ) catch {
+              err => Result::Err(err)
+            }
+            code = native_last_error_code()
+            message = native_last_error_message()
+            match captured {
+              Ok(bytes) =>
+                if bytes.length() > 0 && captured_len == 0 {
+                  captured_len = bytes.length()
+                  captured_digest = bytes_digest(bytes)
+                  captured_matches = bytes_equal(send_frame, bytes)
+                } else if bytes_equal(send_frame, bytes) {
+                  captured_len = bytes.length()
+                  captured_digest = bytes_digest(bytes)
+                  captured_matches = true
+                }
+              Err(_) => ()
+            }
+          }
+        }
+      }
+      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+        err => Result::Err(err)
+      }
+      let close_ok = match closed {
+        Ok(_) => true
+        Err(_) => false
+      }
+      let live_capture = capture_attempted && captured_len > 0
+      let live_roundtrip = live_send && live_capture && captured_matches
+      {
+        native_backend_present: surface.native_backend_present,
+        raw_socket_adapter_surface_implemented: surface.raw_socket_adapter_surface_implemented,
+        raw_socket_runtime_available: surface.raw_socket_runtime_available,
+        interface_name,
+        manual_interface_required: true,
+        manual_send_allowed: allow_send,
+        manual_capture_allowed: allow_capture,
+        attempted_open: true,
+        opened: true,
+        send_attempted,
+        sent_len,
+        frame_len: send_frame.length(),
+        frame_digest: bytes_digest(send_frame),
+        capture_attempted,
+        capture_attempts: attempts,
+        captured_frame_bytes: captured_len,
+        captured_frame_digest: captured_digest,
+        captured_matches_sent_frame: captured_matches,
+        closed: close_ok,
+        live_send_evidence: live_send,
+        live_capture_evidence: live_capture,
+        live_roundtrip_evidence: live_roundtrip,
+        ethertype,
+        promiscuous,
+        open_timeout_ms,
+        capture_timeout_ms,
+        last_error_code: code,
+        last_error_message: message,
+        evidence_label: "native.raw-socket.manual-smoke",
+      }
+    }
+  }
+}
+
+///|
+pub fn NativeRawSocketManualSmokeReport::passes_manual_boundary(
+  self : NativeRawSocketManualSmokeReport,
+) -> Bool {
+  if self.interface_name == "" ||
+    (!self.manual_send_allowed && !self.manual_capture_allowed) {
+    !self.attempted_open &&
+    !self.opened &&
+    !self.send_attempted &&
+    !self.capture_attempted &&
+    !self.live_send_evidence &&
+    !self.live_capture_evidence &&
+    !self.live_roundtrip_evidence &&
+    self.frame_len >= 60 &&
+    self.frame_digest > 0 &&
+    self.evidence_label == "native.raw-socket.manual-smoke"
+  } else if !self.opened {
+    self.attempted_open &&
+    !self.send_attempted &&
+    !self.capture_attempted &&
+    !self.live_send_evidence &&
+    !self.live_capture_evidence &&
+    !self.live_roundtrip_evidence &&
+    self.frame_len >= 60 &&
+    self.frame_digest > 0 &&
+    self.evidence_label == "native.raw-socket.manual-smoke"
+  } else {
+    self.manual_interface_required &&
+    self.attempted_open &&
+    self.opened &&
+    self.frame_len >= 60 &&
+    self.frame_digest > 0 &&
+    self.capture_attempts >= 1 &&
+    self.sent_len >= 0 &&
+    self.sent_len <= self.frame_len &&
+    self.captured_frame_bytes >= 0 &&
+    self.captured_frame_digest >= 0 &&
+    self.send_attempted == self.manual_send_allowed &&
+    self.capture_attempted == self.manual_capture_allowed &&
+    self.live_send_evidence ==
+    (self.send_attempted && self.sent_len == self.frame_len) &&
+    self.live_capture_evidence ==
+    (self.capture_attempted && self.captured_frame_bytes > 0) &&
+    self.live_roundtrip_evidence ==
+    (
+      self.live_send_evidence &&
+      self.live_capture_evidence &&
+      self.captured_matches_sent_frame
+    ) &&
+    self.evidence_label == "native.raw-socket.manual-smoke"
+  }
 }
 
 ///|
@@ -2342,6 +2805,7 @@ pub fn NativeUdpLoopbackSmokeReport::passes(
 ///|
 pub fn native_link_stub_report() -> NativeLinkStubReport {
   let present = native_stub_version() > 0
+  let raw_surface = ffi_raw_socket_adapter_implemented() > 0
   let npcap_surface = ffi_npcap_live_adapter_implemented() > 0
   {
     stub_version: native_stub_version(),
@@ -2351,7 +2815,7 @@ pub fn native_link_stub_report() -> NativeLinkStubReport {
     pcap_writer_available: present,
     local_pcap_writer_smoke_safe: true,
     frame_pool_available: present,
-    raw_socket_adapter_implemented: false,
+    raw_socket_adapter_implemented: raw_surface,
     udp_socket_adapter_implemented: present,
     npcap_runtime_adapter_implemented: false,
     npcap_live_adapter_surface_implemented: npcap_surface,
@@ -2367,7 +2831,6 @@ pub fn NativeLinkStubReport::passes_local_smoke_boundary(
   self.local_pcap_writer_smoke_safe &&
   self.live_nic_smoke_locked &&
   self.frame_pool_available == self.native_backend_present &&
-  !self.raw_socket_adapter_implemented &&
   !self.npcap_runtime_adapter_implemented
 }
 
@@ -2534,7 +2997,26 @@ fn parse_npcap_interface_line(line : String) -> NativeNpcapInterfaceInfo {
 }
 
 ///|
-pub fn native_npcap_make_ethernet_smoke_frame(
+fn parse_raw_socket_interface_line(
+  line : String,
+) -> NativeRawSocketInterfaceInfo {
+  let name = StringBuilder::new()
+  let description = StringBuilder::new()
+  let mut after_tab = false
+  for c in line {
+    if c == '\t' && !after_tab {
+      after_tab = true
+    } else if after_tab {
+      description.write_char(c)
+    } else {
+      name.write_char(c)
+    }
+  }
+  { name: name.to_string(), description: description.to_string() }
+}
+
+///|
+pub fn native_make_ethernet_smoke_frame(
   ethertype? : Int = 0x88b5,
   dst_mac? : Bytes = b"",
   src_mac? : Bytes = b"",
@@ -2579,17 +3061,32 @@ pub fn native_npcap_make_ethernet_smoke_frame(
 }
 
 ///|
-fn native_npcap_default_send_smoke_frame() -> Bytes {
-  native_npcap_make_ethernet_smoke_frame()
+pub fn native_npcap_make_ethernet_smoke_frame(
+  ethertype? : Int = 0x88b5,
+  dst_mac? : Bytes = b"",
+  src_mac? : Bytes = b"",
+  payload? : Bytes = b"",
+) -> Bytes {
+  native_make_ethernet_smoke_frame(ethertype~, dst_mac~, src_mac~, payload~)
 }
 
 ///|
-fn native_npcap_select_manual_frame(frame : Bytes) -> Bytes {
+fn native_npcap_default_send_smoke_frame() -> Bytes {
+  native_make_ethernet_smoke_frame()
+}
+
+///|
+fn native_select_manual_frame(frame : Bytes) -> Bytes {
   if frame.length() > 0 {
     frame
   } else {
     native_npcap_default_send_smoke_frame()
   }
+}
+
+///|
+fn native_npcap_select_manual_frame(frame : Bytes) -> Bytes {
+  native_select_manual_frame(frame)
 }
 
 ///|
@@ -2653,6 +3150,21 @@ fn roundtrip_skip_reason(
     "manual send permission required"
   } else if !allow_capture {
     "manual capture permission required"
+  } else {
+    "ok"
+  }
+}
+
+///|
+fn raw_socket_skip_reason(
+  interface_name : String,
+  allow_send : Bool,
+  allow_capture : Bool,
+) -> String {
+  if interface_name == "" {
+    "manual interface required"
+  } else if !allow_send && !allow_capture {
+    "manual send or capture permission required"
   } else {
     "ok"
   }

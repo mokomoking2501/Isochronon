@@ -62,6 +62,31 @@ test "native driver stub report exported through facade" {
   assert_eq(custom_frame.length(), 60)
   assert_eq(custom_frame[12].to_int(), 0x88)
   assert_eq(custom_frame[13].to_int(), 0x92)
+  let raw_frame = @lockwire.native_make_ethernet_smoke_frame(ethertype=0x88b5, payload=[
+    0xca, 0xfe,
+  ])
+  assert_eq(raw_frame.length(), 60)
+  assert_eq(raw_frame[12].to_int(), 0x88)
+  assert_eq(raw_frame[13].to_int(), 0xb5)
+  let raw_surface = @lockwire.native_raw_socket_adapter_report()
+  assert_true(raw_surface.passes_surface_boundary())
+  assert_true(!raw_surface.live_capture_evidence)
+  let raw_interfaces = @lockwire.native_raw_socket_parse_interfaces_text(
+    "eth0\tindex=2\n",
+  )
+  assert_eq(raw_interfaces.length(), 1)
+  assert_eq(raw_interfaces[0].name, "eth0")
+  let raw_interface_report = @lockwire.native_raw_socket_interface_list_report()
+  assert_true(raw_interface_report.passes_no_live_boundary())
+  assert_true(!raw_interface_report.live_capture_evidence)
+  let raw_manual = @lockwire.native_raw_socket_manual_smoke(
+    "eth0",
+    frame=raw_frame,
+  )
+  assert_true(raw_manual.passes_manual_boundary())
+  assert_true(!raw_manual.manual_send_allowed)
+  assert_true(!raw_manual.attempted_open)
+  assert_true(!raw_manual.live_roundtrip_evidence)
   let roundtrip = @lockwire.native_npcap_send_capture_roundtrip(
     "\\Device\\NPF_{A}",
     allow_send=true,
@@ -124,13 +149,13 @@ test "native driver stub report exported through facade" {
 test "native stub module catalog exported through facade" {
   let report = @lockwire.native_stub_module_report()
   assert_true(report.passes())
-  assert_eq(report.module_count, 13)
-  assert_eq(@lockwire.native_stub_declared_c_files().length(), 13)
-  assert_eq(@lockwire.native_stub_catalog_c_files().length(), 13)
-  assert_eq(@lockwire.native_stub_declared_native_ffi_files().length(), 6)
-  assert_eq(@lockwire.native_stub_catalog_native_ffi_files().length(), 6)
-  assert_eq(@lockwire.native_stub_declared_fallback_ffi_files().length(), 6)
-  assert_eq(@lockwire.native_stub_catalog_fallback_ffi_files().length(), 6)
+  assert_eq(report.module_count, 14)
+  assert_eq(@lockwire.native_stub_declared_c_files().length(), 14)
+  assert_eq(@lockwire.native_stub_catalog_c_files().length(), 14)
+  assert_eq(@lockwire.native_stub_declared_native_ffi_files().length(), 7)
+  assert_eq(@lockwire.native_stub_catalog_native_ffi_files().length(), 7)
+  assert_eq(@lockwire.native_stub_declared_fallback_ffi_files().length(), 7)
+  assert_eq(@lockwire.native_stub_catalog_fallback_ffi_files().length(), 7)
   for entry in @lockwire.native_stub_module_catalog() {
     assert_true(entry.respects_declared_boundary())
   }

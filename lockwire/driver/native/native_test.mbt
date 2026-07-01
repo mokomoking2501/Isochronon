@@ -5,13 +5,18 @@ test "native link stub report keeps live adapters locked" {
   assert_true(report.lockwire_owns_c_stubs)
   assert_true(report.local_pcap_writer_smoke_safe)
   assert_true(report.live_nic_smoke_locked)
-  assert_true(!report.raw_socket_adapter_implemented)
   assert_eq(report.frame_pool_available, report.native_backend_present)
   assert_eq(
     report.udp_socket_adapter_implemented,
     report.native_backend_present,
   )
   assert_true(!report.npcap_runtime_adapter_implemented)
+  let raw = native_raw_socket_adapter_report()
+  assert_true(raw.passes_surface_boundary())
+  assert_eq(
+    report.raw_socket_adapter_implemented,
+    raw.raw_socket_adapter_surface_implemented,
+  )
   let live = native_npcap_live_adapter_report()
   assert_true(live.passes_surface_boundary())
   assert_true(!live.live_capture_evidence)
@@ -76,6 +81,102 @@ test "npcap ethernet smoke frame builder accepts custom template" {
   assert_eq(frame[14].to_int(), 0xde)
   assert_eq(frame[17].to_int(), 0xef)
   assert_eq(frame[18].to_int(), 0x00)
+}
+
+///|
+test "generic ethernet smoke frame builder backs raw socket templates" {
+  let frame = native_make_ethernet_smoke_frame(
+    ethertype=0x88b5,
+    dst_mac=[0x01, 0x0e, 0xcf, 0x00, 0x00, 0x00],
+    src_mac=[0x02, 0x4c, 0x57, 0x00, 0x00, 0x03],
+    payload=[0xca, 0xfe],
+  )
+  assert_eq(frame.length(), 60)
+  assert_eq(frame[0].to_int(), 0x01)
+  assert_eq(frame[11].to_int(), 0x03)
+  assert_eq(frame[12].to_int(), 0x88)
+  assert_eq(frame[13].to_int(), 0xb5)
+  assert_eq(frame[14].to_int(), 0xca)
+  assert_eq(frame[15].to_int(), 0xfe)
+}
+
+///|
+test "raw socket interface parser keeps linux names copyable" {
+  let interfaces = native_raw_socket_parse_interfaces_text(
+    "eth0\tindex=2\nenp3s0\tindex=3\n",
+  )
+  assert_eq(interfaces.length(), 2)
+  assert_eq(interfaces[0].name, "eth0")
+  assert_eq(interfaces[0].description, "index=2")
+  assert_eq(interfaces[1].name, "enp3s0")
+}
+
+///|
+test "raw socket surface report stays manual and target gated" {
+  let report = native_raw_socket_adapter_report()
+  assert_true(report.passes_surface_boundary())
+  assert_true(report.manual_interface_required)
+  assert_true(!report.live_capture_evidence)
+  assert_eq(
+    report.open_abi_present,
+    report.raw_socket_adapter_surface_implemented,
+  )
+  assert_eq(
+    report.send_packet_abi_present,
+    report.raw_socket_adapter_surface_implemented,
+  )
+  assert_eq(
+    report.capture_one_abi_present,
+    report.raw_socket_adapter_surface_implemented,
+  )
+}
+
+///|
+test "raw socket interface list report stays no-live" {
+  let report = native_raw_socket_interface_list_report()
+  assert_true(report.passes_no_live_boundary())
+  assert_true(!report.live_capture_evidence)
+  assert_eq(report.interface_count, report.interfaces.length())
+  assert_eq(report.evidence_label, "native.raw-socket.interface-list")
+}
+
+///|
+test "raw socket manual smoke skips without interface name" {
+  let report = native_raw_socket_manual_smoke("", allow_send=true)
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_interface_required)
+  assert_true(report.manual_send_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.live_send_evidence)
+  assert_true(!report.live_capture_evidence)
+  assert_eq(report.evidence_label, "native.raw-socket.manual-smoke")
+}
+
+///|
+test "raw socket manual smoke requires an allow flag" {
+  let report = native_raw_socket_manual_smoke("eth0")
+  assert_true(report.passes_manual_boundary())
+  assert_true(!report.manual_send_allowed)
+  assert_true(!report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.live_roundtrip_evidence)
+}
+
+///|
+test "raw socket manual smoke records custom frame without opening" {
+  let custom = native_make_ethernet_smoke_frame(ethertype=0x8892, payload=[
+    0xde, 0xad, 0xbe, 0xef,
+  ])
+  let default_report = native_raw_socket_manual_smoke("eth0")
+  let report = native_raw_socket_manual_smoke("eth0", frame=custom)
+  assert_true(report.passes_manual_boundary())
+  assert_true(!report.attempted_open)
+  assert_eq(report.frame_len, custom.length())
+  assert_true(report.frame_digest != default_report.frame_digest)
 }
 
 ///|
@@ -417,13 +518,13 @@ test "npcap interface list report stays no-live" {
 test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())
-  assert_eq(report.module_count, 13)
-  assert_eq(report.catalog_c_file_count, 13)
-  assert_eq(report.moon_pkg_native_stub_file_count, 13)
-  assert_eq(report.catalog_native_ffi_file_count, 6)
-  assert_eq(report.moon_pkg_native_ffi_file_count, 6)
-  assert_eq(report.catalog_fallback_ffi_file_count, 6)
-  assert_eq(report.moon_pkg_fallback_ffi_file_count, 6)
+  assert_eq(report.module_count, 14)
+  assert_eq(report.catalog_c_file_count, 14)
+  assert_eq(report.moon_pkg_native_stub_file_count, 14)
+  assert_eq(report.catalog_native_ffi_file_count, 7)
+  assert_eq(report.moon_pkg_native_ffi_file_count, 7)
+  assert_eq(report.catalog_fallback_ffi_file_count, 7)
+  assert_eq(report.moon_pkg_fallback_ffi_file_count, 7)
   assert_eq(report.missing_from_catalog_count, 0)
   assert_eq(report.extra_in_catalog_count, 0)
   assert_eq(report.missing_native_ffi_from_catalog_count, 0)
@@ -431,8 +532,8 @@ test "native stub module catalog mirrors declared C files" {
   assert_eq(report.missing_fallback_ffi_from_catalog_count, 0)
   assert_eq(report.extra_fallback_ffi_in_catalog_count, 0)
   assert_eq(report.fallback_gap_count, 0)
-  assert_eq(report.raw_adapter_count, 4)
-  assert_eq(report.live_adapter_count, 4)
+  assert_eq(report.raw_adapter_count, 5)
+  assert_eq(report.live_adapter_count, 5)
   assert_eq(report.runtime_probe_only_count, 2)
   assert_true(contains_catalog_file("stub_common.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_loader.c"))
@@ -442,12 +543,15 @@ test "native stub module catalog mirrors declared C files" {
   assert_true(contains_catalog_file("stub_npcap_windows_live_filter.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_live_capture.c"))
   assert_true(contains_catalog_file("stub_npcap_unsupported.c"))
+  assert_true(contains_catalog_file("stub_raw_socket_linux.c"))
   assert_true(contains_catalog_file("stub_frame_pool.c"))
   assert_true(contains_native_ffi_file("ffi_common_native.mbt"))
   assert_true(contains_native_ffi_file("ffi_npcap_native.mbt"))
+  assert_true(contains_native_ffi_file("ffi_raw_socket_native.mbt"))
   assert_true(contains_native_ffi_file("ffi_frame_pool_native.mbt"))
   assert_true(contains_fallback_ffi_file("ffi_common_fallback.mbt"))
   assert_true(contains_fallback_ffi_file("ffi_npcap_fallback.mbt"))
+  assert_true(contains_fallback_ffi_file("ffi_raw_socket_fallback.mbt"))
   assert_true(contains_fallback_ffi_file("ffi_frame_pool_fallback.mbt"))
 }
 
@@ -494,6 +598,16 @@ test "native stub module catalog declares surface-only live work" {
   assert_true(unsupported.target_gate == StubTargetNonWindowsUnsupported)
   assert_true(
     unsupported.fallback_behavior == StubFallbackNativeUnsupportedSymbols,
+  )
+  let raw = find_module("native.stub.raw_socket_linux")
+  assert_true(raw.live_boundary == StubLiveAdapterSurfaceOnly)
+  assert_true(raw.target_gate == StubTargetLinuxOnly)
+  assert_true(raw.raw_adapter_implemented)
+  assert_true(raw.live_adapter_implemented)
+  assert_true(contains_file(raw.c_files, "stub_raw_socket_linux.c"))
+  assert_true(contains_file(raw.native_ffi_files, "ffi_raw_socket_native.mbt"))
+  assert_true(
+    contains_file(raw.fallback_ffi_files, "ffi_raw_socket_fallback.mbt"),
   )
 }
 

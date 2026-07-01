@@ -5,6 +5,7 @@
 pub(all) enum NativeStubTargetGate {
   StubTargetNativeAll
   StubTargetWindowsOnly
+  StubTargetLinuxOnly
   StubTargetPosixLike
   StubTargetNonWindowsUnsupported
 } derive(Eq, Debug)
@@ -14,6 +15,7 @@ pub fn NativeStubTargetGate::label(self : NativeStubTargetGate) -> String {
   match self {
     StubTargetNativeAll => "native-all"
     StubTargetWindowsOnly => "native-windows"
+    StubTargetLinuxOnly => "native-linux"
     StubTargetPosixLike => "native-posix-like"
     StubTargetNonWindowsUnsupported => "native-non-windows-unsupported"
   }
@@ -142,8 +144,8 @@ pub fn NativeStubModuleReport::passes(self : NativeStubModuleReport) -> Bool {
   self.missing_fallback_ffi_from_catalog_count == 0 &&
   self.extra_fallback_ffi_in_catalog_count == 0 &&
   self.fallback_gap_count == 0 &&
-  self.raw_adapter_count == 4 &&
-  self.live_adapter_count == 4
+  self.raw_adapter_count == 5 &&
+  self.live_adapter_count == 5
 }
 
 ///|
@@ -152,7 +154,7 @@ pub fn native_stub_declared_c_files() -> Array[String] {
     "stub_common.c", "stub_clock.c", "stub_pcap.c", "stub_npcap_windows_loader.c",
     "stub_npcap_windows_listing.c", "stub_npcap_windows_live.c", "stub_npcap_windows_live_send.c",
     "stub_npcap_windows_live_filter.c", "stub_npcap_windows_live_capture.c", "stub_npcap_unsupported.c",
-    "stub_frame_pool.c", "stub_udp_windows.c", "stub_udp_posix.c",
+    "stub_raw_socket_linux.c", "stub_frame_pool.c", "stub_udp_windows.c", "stub_udp_posix.c",
   ]
 }
 
@@ -160,7 +162,7 @@ pub fn native_stub_declared_c_files() -> Array[String] {
 pub fn native_stub_declared_native_ffi_files() -> Array[String] {
   [
     "ffi_common_native.mbt", "ffi_clock_native.mbt", "ffi_pcap_native.mbt", "ffi_npcap_native.mbt",
-    "ffi_udp_native.mbt", "ffi_frame_pool_native.mbt",
+    "ffi_raw_socket_native.mbt", "ffi_udp_native.mbt", "ffi_frame_pool_native.mbt",
   ]
 }
 
@@ -168,7 +170,8 @@ pub fn native_stub_declared_native_ffi_files() -> Array[String] {
 pub fn native_stub_declared_fallback_ffi_files() -> Array[String] {
   [
     "ffi_common_fallback.mbt", "ffi_clock_fallback.mbt", "ffi_pcap_fallback.mbt",
-    "ffi_npcap_fallback.mbt", "ffi_udp_fallback.mbt", "ffi_frame_pool_fallback.mbt",
+    "ffi_npcap_fallback.mbt", "ffi_raw_socket_fallback.mbt", "ffi_udp_fallback.mbt",
+    "ffi_frame_pool_fallback.mbt",
   ]
 }
 
@@ -238,7 +241,7 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       native_ffi_files: ["ffi_udp_native.mbt"],
       fallback_ffi_files: ["ffi_udp_fallback.mbt"],
       symbol_family: "lockwire_native_udp_*",
-      target_gate: StubTargetPosixLike,
+      target_gate: StubTargetLinuxOnly,
       fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
       live_boundary: StubLocalLoopbackOnly,
       moonbit_fallback_available: true,
@@ -342,6 +345,20 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       moonbit_fallback_available: true,
       raw_adapter_implemented: false,
       live_adapter_implemented: false,
+    },
+    {
+      id: "native.stub.raw_socket_linux",
+      c_files: ["stub_raw_socket_linux.c"],
+      support_files: ["stub_common.h"],
+      native_ffi_files: ["ffi_raw_socket_native.mbt"],
+      fallback_ffi_files: ["ffi_raw_socket_fallback.mbt"],
+      symbol_family: "lockwire_native_raw_socket_*",
+      target_gate: StubTargetLinuxOnly,
+      fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      moonbit_fallback_available: true,
+      raw_adapter_implemented: true,
+      live_adapter_implemented: true,
     },
     {
       id: "native.stub.frame_pool",
