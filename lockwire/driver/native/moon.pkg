@@ -8,6 +8,8 @@ options(
     "stub_common.c",
     "stub_clock.c",
     "stub_pcap.c",
+    "stub_npcap_windows.c",
+    "stub_npcap_unsupported.c",
     "stub_udp_windows.c",
     "stub_udp_posix.c",
   ],

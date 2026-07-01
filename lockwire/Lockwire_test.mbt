@@ -20,6 +20,9 @@ test "native driver stub report exported through facade" {
     report.udp_socket_adapter_implemented,
     report.native_backend_present,
   )
+  let probe = @lockwire.native_npcap_runtime_probe()
+  assert_true(probe.passes_no_live_boundary())
+  assert_true(!probe.live_capture_evidence)
 }
 
 ///|

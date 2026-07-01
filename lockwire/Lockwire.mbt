@@ -97,6 +97,7 @@ pub using @driver {
 pub using @native {
   type NativeLinkError,
   type NativeLinkStubReport,
+  type NativeNpcapProbeReport,
   type NativePcapWriter,
   type NativeUdpLoopbackSmokeReport,
   type NativeUdpSocket,
@@ -104,6 +105,8 @@ pub using @native {
   native_last_error_code,
   native_last_error_message,
   native_link_stub_report,
+  native_npcap_list_interfaces_text,
+  native_npcap_runtime_probe,
   native_stub_version,
   native_udp_loopback_smoke,
 }

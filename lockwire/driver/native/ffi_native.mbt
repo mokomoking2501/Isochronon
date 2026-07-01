@@ -31,6 +31,15 @@ extern "c" fn pcap_write_packet_at_ffi(
 extern "c" fn pcap_close_ffi(fd : Int) -> Int = "lockwire_native_pcap_close"
 
 ///|
+extern "c" fn npcap_probe_implemented_ffi() -> Int = "lockwire_native_npcap_probe_implemented"
+
+///|
+extern "c" fn npcap_runtime_available_ffi() -> Int = "lockwire_native_npcap_runtime_available"
+
+///|
+extern "c" fn npcap_list_interfaces_text_ffi() -> Bytes = "lockwire_native_npcap_list_interfaces_text"
+
+///|
 #borrow(bind_ip)
 extern "c" fn udp_open_ffi(bind_ip : Bytes, bind_port : Int) -> Int = "lockwire_native_udp_open"
 
@@ -95,6 +104,21 @@ fn ffi_pcap_write_packet_at(
 ///|
 fn ffi_pcap_close(fd : Int) -> Int {
   pcap_close_ffi(fd)
+}
+
+///|
+fn ffi_npcap_probe_implemented() -> Int {
+  npcap_probe_implemented_ffi()
+}
+
+///|
+fn ffi_npcap_runtime_available() -> Int {
+  npcap_runtime_available_ffi()
+}
+
+///|
+fn ffi_npcap_list_interfaces_text() -> Bytes {
+  npcap_list_interfaces_text_ffi()
 }
 
 ///|

@@ -36,3 +36,15 @@ test "native udp receive timeout is benign" {
   socket.close()
   assert_eq(native_last_error_code(), 1)
 }
+
+///|
+test "native npcap runtime probe does not require live capture" {
+  let probe = native_npcap_runtime_probe()
+  assert_true(probe.native_backend_present)
+  assert_true(probe.passes_no_live_boundary())
+  assert_true(!probe.live_capture_evidence)
+  if probe.npcap_runtime_available {
+    assert_true(probe.npcap_probe_implemented)
+    assert_true(probe.interface_listing_supported)
+  }
+}

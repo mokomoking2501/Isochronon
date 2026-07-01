@@ -54,6 +54,21 @@ fn ffi_pcap_close(fd : Int) -> Int {
 }
 
 ///|
+fn ffi_npcap_probe_implemented() -> Int {
+  0
+}
+
+///|
+fn ffi_npcap_runtime_available() -> Int {
+  0
+}
+
+///|
+fn ffi_npcap_list_interfaces_text() -> Bytes {
+  b""
+}
+
+///|
 fn ffi_udp_open(bind_ip : Bytes, bind_port : Int) -> Int {
   ignore(bind_ip)
   ignore(bind_port)

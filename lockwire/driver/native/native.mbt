@@ -36,6 +36,20 @@ pub(all) struct NativeUdpLoopbackSmokeReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeNpcapProbeReport {
+  native_backend_present : Bool
+  npcap_probe_implemented : Bool
+  npcap_runtime_available : Bool
+  interface_listing_supported : Bool
+  interface_count : Int
+  listing_digest : Int
+  live_capture_evidence : Bool
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
 pub(all) struct NativeLinkStubReport {
   stub_version : Int
   native_backend_present : Bool
@@ -115,6 +129,42 @@ pub fn NativePcapWriter::close(
   if ffi_pcap_close(self.fd) < 0 {
     raise native_link_error("pcap_close")
   }
+}
+
+///|
+pub fn native_npcap_list_interfaces_text() -> String {
+  @utf8.decode_lossy(ffi_npcap_list_interfaces_text())
+}
+
+///|
+pub fn native_npcap_runtime_probe() -> NativeNpcapProbeReport {
+  let native_present = native_stub_version() > 0
+  let implemented = ffi_npcap_probe_implemented() > 0
+  let available = implemented && ffi_npcap_runtime_available() > 0
+  let listing = if available { ffi_npcap_list_interfaces_text() } else { b"" }
+  let listing_supported = available && native_last_error_code() > 0
+  {
+    native_backend_present: native_present,
+    npcap_probe_implemented: implemented,
+    npcap_runtime_available: available,
+    interface_listing_supported: listing_supported,
+    interface_count: count_non_empty_lines(listing),
+    listing_digest: bytes_digest(listing),
+    live_capture_evidence: false,
+    last_error_code: native_last_error_code(),
+    last_error_message: native_last_error_message(),
+    evidence_label: "native.npcap.runtime-probe",
+  }
+}
+
+///|
+pub fn NativeNpcapProbeReport::passes_no_live_boundary(
+  self : NativeNpcapProbeReport,
+) -> Bool {
+  !self.live_capture_evidence &&
+  self.interface_count >= 0 &&
+  self.listing_digest >= 0 &&
+  self.evidence_label == "native.npcap.runtime-probe"
 }
 
 ///|
@@ -277,9 +327,30 @@ fn native_loopback_ipv4() -> Bytes {
 
 ///|
 fn bytes_digest(bytes : Bytes) -> Int {
+  let modulus = 65_521
   let mut digest = 17
   for byte in bytes {
-    digest = digest * 31 + byte.to_int()
+    digest = (digest * 31 + byte.to_int()) % modulus
   }
   digest
+}
+
+///|
+fn count_non_empty_lines(bytes : Bytes) -> Int {
+  let mut count = 0
+  let mut has_text = false
+  for byte in bytes {
+    if byte == 0x0a {
+      if has_text {
+        count = count + 1
+      }
+      has_text = false
+    } else if byte != 0x0d {
+      has_text = true
+    }
+  }
+  if has_text {
+    count = count + 1
+  }
+  count
 }
