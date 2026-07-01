@@ -21,8 +21,16 @@ test "native stub module catalog mirrors declared C files" {
   assert_eq(report.module_count, 9)
   assert_eq(report.catalog_c_file_count, 9)
   assert_eq(report.moon_pkg_native_stub_file_count, 9)
+  assert_eq(report.catalog_native_ffi_file_count, 6)
+  assert_eq(report.moon_pkg_native_ffi_file_count, 6)
+  assert_eq(report.catalog_fallback_ffi_file_count, 6)
+  assert_eq(report.moon_pkg_fallback_ffi_file_count, 6)
   assert_eq(report.missing_from_catalog_count, 0)
   assert_eq(report.extra_in_catalog_count, 0)
+  assert_eq(report.missing_native_ffi_from_catalog_count, 0)
+  assert_eq(report.extra_native_ffi_in_catalog_count, 0)
+  assert_eq(report.missing_fallback_ffi_from_catalog_count, 0)
+  assert_eq(report.extra_fallback_ffi_in_catalog_count, 0)
   assert_eq(report.fallback_gap_count, 0)
   assert_eq(report.raw_adapter_count, 0)
   assert_eq(report.live_adapter_count, 0)
@@ -32,6 +40,12 @@ test "native stub module catalog mirrors declared C files" {
   assert_true(contains_catalog_file("stub_npcap_windows_listing.c"))
   assert_true(contains_catalog_file("stub_npcap_unsupported.c"))
   assert_true(contains_catalog_file("stub_frame_pool.c"))
+  assert_true(contains_native_ffi_file("ffi_common_native.mbt"))
+  assert_true(contains_native_ffi_file("ffi_npcap_native.mbt"))
+  assert_true(contains_native_ffi_file("ffi_frame_pool_native.mbt"))
+  assert_true(contains_fallback_ffi_file("ffi_common_fallback.mbt"))
+  assert_true(contains_fallback_ffi_file("ffi_npcap_fallback.mbt"))
+  assert_true(contains_fallback_ffi_file("ffi_frame_pool_fallback.mbt"))
 }
 
 ///|
@@ -43,6 +57,10 @@ test "native stub module catalog keeps raw and live work out" {
     assert_true(!entry.live_adapter_implemented)
   }
   let loader = find_module("native.stub.npcap_windows_loader")
+  assert_true(contains_file(loader.native_ffi_files, "ffi_npcap_native.mbt"))
+  assert_true(
+    contains_file(loader.fallback_ffi_files, "ffi_npcap_fallback.mbt"),
+  )
   assert_true(loader.live_boundary == StubRuntimeProbeOnly)
   assert_true(loader.target_gate == StubTargetWindowsOnly)
   assert_true(
@@ -59,6 +77,36 @@ test "native stub module catalog keeps raw and live work out" {
 ///|
 fn contains_catalog_file(file : String) -> Bool {
   for got in native_stub_catalog_c_files() {
+    if got == file {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn contains_native_ffi_file(file : String) -> Bool {
+  for got in native_stub_catalog_native_ffi_files() {
+    if got == file {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn contains_fallback_ffi_file(file : String) -> Bool {
+  for got in native_stub_catalog_fallback_ffi_files() {
+    if got == file {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn contains_file(files : Array[String], file : String) -> Bool {
+  for got in files {
     if got == file {
       return true
     }

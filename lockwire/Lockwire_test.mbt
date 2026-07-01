@@ -35,6 +35,10 @@ test "native stub module catalog exported through facade" {
   assert_eq(report.module_count, 9)
   assert_eq(@lockwire.native_stub_declared_c_files().length(), 9)
   assert_eq(@lockwire.native_stub_catalog_c_files().length(), 9)
+  assert_eq(@lockwire.native_stub_declared_native_ffi_files().length(), 6)
+  assert_eq(@lockwire.native_stub_catalog_native_ffi_files().length(), 6)
+  assert_eq(@lockwire.native_stub_declared_fallback_ffi_files().length(), 6)
+  assert_eq(@lockwire.native_stub_catalog_fallback_ffi_files().length(), 6)
   for entry in @lockwire.native_stub_module_catalog() {
     assert_true(entry.respects_no_live_boundary())
   }

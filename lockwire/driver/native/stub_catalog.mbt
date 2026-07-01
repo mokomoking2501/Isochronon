@@ -65,6 +65,8 @@ pub(all) struct NativeStubModuleDescriptor {
   id : String
   c_files : Array[String]
   support_files : Array[String]
+  native_ffi_files : Array[String]
+  fallback_ffi_files : Array[String]
   symbol_family : String
   target_gate : NativeStubTargetGate
   fallback_behavior : NativeStubFallbackBehavior
@@ -79,8 +81,16 @@ pub(all) struct NativeStubModuleReport {
   module_count : Int
   catalog_c_file_count : Int
   moon_pkg_native_stub_file_count : Int
+  catalog_native_ffi_file_count : Int
+  moon_pkg_native_ffi_file_count : Int
+  catalog_fallback_ffi_file_count : Int
+  moon_pkg_fallback_ffi_file_count : Int
   missing_from_catalog_count : Int
   extra_in_catalog_count : Int
+  missing_native_ffi_from_catalog_count : Int
+  extra_native_ffi_in_catalog_count : Int
+  missing_fallback_ffi_from_catalog_count : Int
+  extra_fallback_ffi_in_catalog_count : Int
   fallback_gap_count : Int
   raw_adapter_count : Int
   live_adapter_count : Int
@@ -107,8 +117,14 @@ pub fn NativeStubModuleDescriptor::respects_no_live_boundary(
 pub fn NativeStubModuleReport::passes(self : NativeStubModuleReport) -> Bool {
   self.module_count > 0 &&
   self.catalog_c_file_count == self.moon_pkg_native_stub_file_count &&
+  self.catalog_native_ffi_file_count == self.moon_pkg_native_ffi_file_count &&
+  self.catalog_fallback_ffi_file_count == self.moon_pkg_fallback_ffi_file_count &&
   self.missing_from_catalog_count == 0 &&
   self.extra_in_catalog_count == 0 &&
+  self.missing_native_ffi_from_catalog_count == 0 &&
+  self.extra_native_ffi_in_catalog_count == 0 &&
+  self.missing_fallback_ffi_from_catalog_count == 0 &&
+  self.extra_fallback_ffi_in_catalog_count == 0 &&
   self.fallback_gap_count == 0 &&
   self.raw_adapter_count == 0 &&
   self.live_adapter_count == 0
@@ -124,12 +140,30 @@ pub fn native_stub_declared_c_files() -> Array[String] {
 }
 
 ///|
+pub fn native_stub_declared_native_ffi_files() -> Array[String] {
+  [
+    "ffi_common_native.mbt", "ffi_clock_native.mbt", "ffi_pcap_native.mbt", "ffi_npcap_native.mbt",
+    "ffi_udp_native.mbt", "ffi_frame_pool_native.mbt",
+  ]
+}
+
+///|
+pub fn native_stub_declared_fallback_ffi_files() -> Array[String] {
+  [
+    "ffi_common_fallback.mbt", "ffi_clock_fallback.mbt", "ffi_pcap_fallback.mbt",
+    "ffi_npcap_fallback.mbt", "ffi_udp_fallback.mbt", "ffi_frame_pool_fallback.mbt",
+  ]
+}
+
+///|
 pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
   [
     {
       id: "native.stub.common",
       c_files: ["stub_common.c"],
       support_files: ["stub_common.h"],
+      native_ffi_files: ["ffi_common_native.mbt"],
+      fallback_ffi_files: ["ffi_common_fallback.mbt"],
       symbol_family: "lockwire_native_stub_version/last_error/handle",
       target_gate: StubTargetNativeAll,
       fallback_behavior: StubFallbackMoonBitOnly,
@@ -142,6 +176,8 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       id: "native.stub.clock",
       c_files: ["stub_clock.c"],
       support_files: ["stub_common.h"],
+      native_ffi_files: ["ffi_clock_native.mbt"],
+      fallback_ffi_files: ["ffi_clock_fallback.mbt"],
       symbol_family: "lockwire_native_highres_micros",
       target_gate: StubTargetNativeAll,
       fallback_behavior: StubFallbackMoonBitOnly,
@@ -154,6 +190,8 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       id: "native.stub.pcap_writer",
       c_files: ["stub_pcap.c"],
       support_files: ["stub_common.h"],
+      native_ffi_files: ["ffi_pcap_native.mbt"],
+      fallback_ffi_files: ["ffi_pcap_fallback.mbt"],
       symbol_family: "lockwire_native_pcap_*",
       target_gate: StubTargetNativeAll,
       fallback_behavior: StubFallbackMoonBitOnly,
@@ -166,6 +204,8 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       id: "native.stub.udp_windows",
       c_files: ["stub_udp_windows.c"],
       support_files: ["stub_common.h"],
+      native_ffi_files: ["ffi_udp_native.mbt"],
+      fallback_ffi_files: ["ffi_udp_fallback.mbt"],
       symbol_family: "lockwire_native_udp_*",
       target_gate: StubTargetWindowsOnly,
       fallback_behavior: StubFallbackMoonBitOnly,
@@ -178,6 +218,8 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       id: "native.stub.udp_posix",
       c_files: ["stub_udp_posix.c"],
       support_files: ["stub_common.h"],
+      native_ffi_files: ["ffi_udp_native.mbt"],
+      fallback_ffi_files: ["ffi_udp_fallback.mbt"],
       symbol_family: "lockwire_native_udp_*",
       target_gate: StubTargetPosixLike,
       fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
@@ -190,6 +232,8 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       id: "native.stub.npcap_windows_loader",
       c_files: ["stub_npcap_windows_loader.c"],
       support_files: ["stub_common.h", "stub_npcap_windows.h"],
+      native_ffi_files: ["ffi_npcap_native.mbt"],
+      fallback_ffi_files: ["ffi_npcap_fallback.mbt"],
       symbol_family: "lockwire_native_npcap_probe/runtime",
       target_gate: StubTargetWindowsOnly,
       fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
@@ -202,6 +246,8 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       id: "native.stub.npcap_windows_listing",
       c_files: ["stub_npcap_windows_listing.c"],
       support_files: ["stub_common.h", "stub_npcap_windows.h"],
+      native_ffi_files: ["ffi_npcap_native.mbt"],
+      fallback_ffi_files: ["ffi_npcap_fallback.mbt"],
       symbol_family: "lockwire_native_npcap_list_interfaces_text",
       target_gate: StubTargetWindowsOnly,
       fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
@@ -214,6 +260,8 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       id: "native.stub.npcap_unsupported",
       c_files: ["stub_npcap_unsupported.c"],
       support_files: ["stub_common.h"],
+      native_ffi_files: ["ffi_npcap_native.mbt"],
+      fallback_ffi_files: ["ffi_npcap_fallback.mbt"],
       symbol_family: "lockwire_native_npcap_*",
       target_gate: StubTargetNonWindowsUnsupported,
       fallback_behavior: StubFallbackNativeUnsupportedSymbols,
@@ -226,6 +274,8 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       id: "native.stub.frame_pool",
       c_files: ["stub_frame_pool.c"],
       support_files: ["stub_common.h"],
+      native_ffi_files: ["ffi_frame_pool_native.mbt"],
+      fallback_ffi_files: ["ffi_frame_pool_fallback.mbt"],
       symbol_family: "lockwire_native_frame_pool_*",
       target_gate: StubTargetNativeAll,
       fallback_behavior: StubFallbackMoonBitOnly,
@@ -235,6 +285,28 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       live_adapter_implemented: false,
     },
   ]
+}
+
+///|
+pub fn native_stub_catalog_native_ffi_files() -> Array[String] {
+  let files : Array[String] = []
+  for entry in native_stub_module_catalog() {
+    for file in entry.native_ffi_files {
+      push_unique_string(files, file)
+    }
+  }
+  files
+}
+
+///|
+pub fn native_stub_catalog_fallback_ffi_files() -> Array[String] {
+  let files : Array[String] = []
+  for entry in native_stub_module_catalog() {
+    for file in entry.fallback_ffi_files {
+      push_unique_string(files, file)
+    }
+  }
+  files
 }
 
 ///|
@@ -252,17 +324,44 @@ pub fn native_stub_catalog_c_files() -> Array[String] {
 pub fn native_stub_module_report() -> NativeStubModuleReport {
   let catalog = native_stub_module_catalog()
   let declared = native_stub_declared_c_files()
+  let declared_native_ffi = native_stub_declared_native_ffi_files()
+  let declared_fallback_ffi = native_stub_declared_fallback_ffi_files()
   let catalog_files = native_stub_catalog_c_files()
+  let catalog_native_ffi = native_stub_catalog_native_ffi_files()
+  let catalog_fallback_ffi = native_stub_catalog_fallback_ffi_files()
   {
     module_count: catalog.length(),
     catalog_c_file_count: catalog_files.length(),
     moon_pkg_native_stub_file_count: declared.length(),
+    catalog_native_ffi_file_count: catalog_native_ffi.length(),
+    moon_pkg_native_ffi_file_count: declared_native_ffi.length(),
+    catalog_fallback_ffi_file_count: catalog_fallback_ffi.length(),
+    moon_pkg_fallback_ffi_file_count: declared_fallback_ffi.length(),
     missing_from_catalog_count: count_missing(declared, catalog_files),
     extra_in_catalog_count: count_missing(catalog_files, declared),
+    missing_native_ffi_from_catalog_count: count_missing(
+      declared_native_ffi, catalog_native_ffi,
+    ),
+    extra_native_ffi_in_catalog_count: count_missing(
+      catalog_native_ffi, declared_native_ffi,
+    ),
+    missing_fallback_ffi_from_catalog_count: count_missing(
+      declared_fallback_ffi, catalog_fallback_ffi,
+    ),
+    extra_fallback_ffi_in_catalog_count: count_missing(
+      catalog_fallback_ffi, declared_fallback_ffi,
+    ),
     fallback_gap_count: count_fallback_gaps(catalog),
     raw_adapter_count: count_raw_adapters(catalog),
     live_adapter_count: count_live_adapters(catalog),
     runtime_probe_only_count: count_runtime_probe_only(catalog),
+  }
+}
+
+///|
+fn push_unique_string(items : Array[String], item : String) -> Unit {
+  if !contains_string(items, item) {
+    items.push(item)
   }
 }
 

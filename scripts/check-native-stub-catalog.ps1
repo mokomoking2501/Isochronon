@@ -16,6 +16,19 @@ function UniqueCount($Items) {
   @($Items | Select-Object -Unique).Count
 }
 
+function CompareFileSets($Label, $Expected, $Actual) {
+  $missing = @($Expected | Where-Object { $_ -notin $Actual })
+  $extra = @($Actual | Where-Object { $_ -notin $Expected })
+
+  if ($missing.Count -gt 0) {
+    Fail "$Label catalog is missing moon.pkg files: $($missing -join ', ')"
+  }
+
+  if ($extra.Count -gt 0) {
+    Fail "$Label catalog contains files not listed in moon.pkg: $($extra -join ', ')"
+  }
+}
+
 $pkgText = Get-Content -Raw -LiteralPath $pkgPath
 $catalogText = Get-Content -Raw -LiteralPath $catalogPath
 
@@ -39,12 +52,50 @@ $catalogFiles = @(
     ForEach-Object { $_.Groups['file'].Value }
 )
 
+$pkgNativeFfiFiles = @(
+  [regex]::Matches($pkgText, '"(?<file>ffi_[^"]+_native\.mbt)"\s*:\s*\[\s*"native"\s*\]') |
+    ForEach-Object { $_.Groups['file'].Value }
+)
+
+$pkgFallbackFfiFiles = @(
+  [regex]::Matches($pkgText, '"(?<file>ffi_[^"]+_fallback\.mbt)"\s*:\s*\[\s*"not"\s*,\s*"native"\s*\]') |
+    ForEach-Object { $_.Groups['file'].Value }
+)
+
+$catalogNativeFfiFiles = @(
+  [regex]::Matches($catalogText, 'native_ffi_files:\s*\[\s*"(?<file>[^"]+\.mbt)"\s*\]') |
+    ForEach-Object { $_.Groups['file'].Value } |
+    Select-Object -Unique
+)
+
+$catalogFallbackFfiFiles = @(
+  [regex]::Matches($catalogText, 'fallback_ffi_files:\s*\[\s*"(?<file>[^"]+\.mbt)"\s*\]') |
+    ForEach-Object { $_.Groups['file'].Value } |
+    Select-Object -Unique
+)
+
 if ($pkgFiles.Count -eq 0) {
   Fail "moon.pkg native-stub list is empty"
 }
 
 if ($catalogFiles.Count -eq 0) {
   Fail "native_stub_module_catalog has no c_files entries"
+}
+
+if ($pkgNativeFfiFiles.Count -eq 0) {
+  Fail "moon.pkg targets has no native FFI shim files"
+}
+
+if ($pkgFallbackFfiFiles.Count -eq 0) {
+  Fail "moon.pkg targets has no fallback FFI shim files"
+}
+
+if ($catalogNativeFfiFiles.Count -eq 0) {
+  Fail "native_stub_module_catalog has no native_ffi_files entries"
+}
+
+if ($catalogFallbackFfiFiles.Count -eq 0) {
+  Fail "native_stub_module_catalog has no fallback_ffi_files entries"
 }
 
 if ((UniqueCount $pkgFiles) -ne $pkgFiles.Count) {
@@ -55,15 +106,16 @@ if ((UniqueCount $catalogFiles) -ne $catalogFiles.Count) {
   Fail "native_stub_module_catalog contains duplicate C files"
 }
 
-$missingFromCatalog = @($pkgFiles | Where-Object { $_ -notin $catalogFiles })
-$extraInCatalog = @($catalogFiles | Where-Object { $_ -notin $pkgFiles })
-
-if ($missingFromCatalog.Count -gt 0) {
-  Fail "catalog is missing moon.pkg native-stub files: $($missingFromCatalog -join ', ')"
+if ((UniqueCount $pkgNativeFfiFiles) -ne $pkgNativeFfiFiles.Count) {
+  Fail "moon.pkg native FFI target list contains duplicate files"
 }
 
-if ($extraInCatalog.Count -gt 0) {
-  Fail "catalog contains C files not listed in moon.pkg native-stub: $($extraInCatalog -join ', ')"
+if ((UniqueCount $pkgFallbackFfiFiles) -ne $pkgFallbackFfiFiles.Count) {
+  Fail "moon.pkg fallback FFI target list contains duplicate files"
 }
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) files)."
+CompareFileSets 'native-stub C' $pkgFiles $catalogFiles
+CompareFileSets 'native FFI shim' $pkgNativeFfiFiles $catalogNativeFfiFiles
+CompareFileSets 'fallback FFI shim' $pkgFallbackFfiFiles $catalogFallbackFfiFiles
+
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files)."
