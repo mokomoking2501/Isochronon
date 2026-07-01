@@ -142,15 +142,16 @@ pub fn NativeStubModuleReport::passes(self : NativeStubModuleReport) -> Bool {
   self.missing_fallback_ffi_from_catalog_count == 0 &&
   self.extra_fallback_ffi_in_catalog_count == 0 &&
   self.fallback_gap_count == 0 &&
-  self.raw_adapter_count == 1 &&
-  self.live_adapter_count == 1
+  self.raw_adapter_count == 4 &&
+  self.live_adapter_count == 4
 }
 
 ///|
 pub fn native_stub_declared_c_files() -> Array[String] {
   [
     "stub_common.c", "stub_clock.c", "stub_pcap.c", "stub_npcap_windows_loader.c",
-    "stub_npcap_windows_listing.c", "stub_npcap_windows_live.c", "stub_npcap_unsupported.c",
+    "stub_npcap_windows_listing.c", "stub_npcap_windows_live.c", "stub_npcap_windows_live_send.c",
+    "stub_npcap_windows_live_filter.c", "stub_npcap_windows_live_capture.c", "stub_npcap_unsupported.c",
     "stub_frame_pool.c", "stub_udp_windows.c", "stub_udp_posix.c",
   ]
 }
@@ -278,7 +279,49 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       support_files: ["stub_common.h", "stub_npcap_windows.h"],
       native_ffi_files: ["ffi_npcap_native.mbt"],
       fallback_ffi_files: ["ffi_npcap_fallback.mbt"],
-      symbol_family: "lockwire_native_npcap_open_live/send_packet/set_filter/capture_one/close_live",
+      symbol_family: "lockwire_native_npcap_live_adapter_implemented/open_live/close_live/session",
+      target_gate: StubTargetWindowsOnly,
+      fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      moonbit_fallback_available: true,
+      raw_adapter_implemented: true,
+      live_adapter_implemented: true,
+    },
+    {
+      id: "native.stub.npcap_windows_live_send",
+      c_files: ["stub_npcap_windows_live_send.c"],
+      support_files: ["stub_common.h", "stub_npcap_windows.h"],
+      native_ffi_files: ["ffi_npcap_native.mbt"],
+      fallback_ffi_files: ["ffi_npcap_fallback.mbt"],
+      symbol_family: "lockwire_native_npcap_send_packet",
+      target_gate: StubTargetWindowsOnly,
+      fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      moonbit_fallback_available: true,
+      raw_adapter_implemented: true,
+      live_adapter_implemented: true,
+    },
+    {
+      id: "native.stub.npcap_windows_live_filter",
+      c_files: ["stub_npcap_windows_live_filter.c"],
+      support_files: ["stub_common.h", "stub_npcap_windows.h"],
+      native_ffi_files: ["ffi_npcap_native.mbt"],
+      fallback_ffi_files: ["ffi_npcap_fallback.mbt"],
+      symbol_family: "lockwire_native_npcap_set_filter",
+      target_gate: StubTargetWindowsOnly,
+      fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      moonbit_fallback_available: true,
+      raw_adapter_implemented: true,
+      live_adapter_implemented: true,
+    },
+    {
+      id: "native.stub.npcap_windows_live_capture",
+      c_files: ["stub_npcap_windows_live_capture.c"],
+      support_files: ["stub_common.h", "stub_npcap_windows.h"],
+      native_ffi_files: ["ffi_npcap_native.mbt"],
+      fallback_ffi_files: ["ffi_npcap_fallback.mbt"],
+      symbol_family: "lockwire_native_npcap_capture_one",
       target_gate: StubTargetWindowsOnly,
       fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
       live_boundary: StubLiveAdapterSurfaceOnly,

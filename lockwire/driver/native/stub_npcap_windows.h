@@ -7,6 +7,9 @@
 
 #define LOCKWIRE_PCAP_ERRBUF_SIZE 256
 #define LOCKWIRE_PCAP_CHAR_ENC_LOCAL 0
+#define LOCKWIRE_MAX_NPCAP_LIVE_HANDLES 32
+#define LOCKWIRE_NPCAP_LIVE_MAX_FRAME_SIZE 65536
+#define LOCKWIRE_NPCAP_FILTER_MAX_EXPR_SIZE 4096
 
 struct lockwire_pcap_if
 {
@@ -62,6 +65,9 @@ int lockwire_native_npcap_setfilter_handle(
     struct lockwire_pcap *handle, struct lockwire_bpf_program *program);
 void lockwire_native_npcap_freecode_handle(
     struct lockwire_bpf_program *program);
+struct lockwire_pcap *lockwire_native_npcap_live_handle_get(int32_t fd);
+int lockwire_native_npcap_copy_moonbit_bytes_to_c_string(
+    const char *src, char *dst, int32_t capacity);
 
 #endif
 

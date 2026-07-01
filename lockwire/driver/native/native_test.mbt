@@ -417,9 +417,9 @@ test "npcap interface list report stays no-live" {
 test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())
-  assert_eq(report.module_count, 10)
-  assert_eq(report.catalog_c_file_count, 10)
-  assert_eq(report.moon_pkg_native_stub_file_count, 10)
+  assert_eq(report.module_count, 13)
+  assert_eq(report.catalog_c_file_count, 13)
+  assert_eq(report.moon_pkg_native_stub_file_count, 13)
   assert_eq(report.catalog_native_ffi_file_count, 6)
   assert_eq(report.moon_pkg_native_ffi_file_count, 6)
   assert_eq(report.catalog_fallback_ffi_file_count, 6)
@@ -431,13 +431,16 @@ test "native stub module catalog mirrors declared C files" {
   assert_eq(report.missing_fallback_ffi_from_catalog_count, 0)
   assert_eq(report.extra_fallback_ffi_in_catalog_count, 0)
   assert_eq(report.fallback_gap_count, 0)
-  assert_eq(report.raw_adapter_count, 1)
-  assert_eq(report.live_adapter_count, 1)
+  assert_eq(report.raw_adapter_count, 4)
+  assert_eq(report.live_adapter_count, 4)
   assert_eq(report.runtime_probe_only_count, 2)
   assert_true(contains_catalog_file("stub_common.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_loader.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_listing.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_live.c"))
+  assert_true(contains_catalog_file("stub_npcap_windows_live_send.c"))
+  assert_true(contains_catalog_file("stub_npcap_windows_live_filter.c"))
+  assert_true(contains_catalog_file("stub_npcap_windows_live_capture.c"))
   assert_true(contains_catalog_file("stub_npcap_unsupported.c"))
   assert_true(contains_catalog_file("stub_frame_pool.c"))
   assert_true(contains_native_ffi_file("ffi_common_native.mbt"))
@@ -471,6 +474,21 @@ test "native stub module catalog declares surface-only live work" {
   assert_true(live.live_adapter_implemented)
   assert_true(contains_file(live.native_ffi_files, "ffi_npcap_native.mbt"))
   assert_true(contains_file(live.c_files, "stub_npcap_windows_live.c"))
+  let live_send = find_module("native.stub.npcap_windows_live_send")
+  assert_true(live_send.live_boundary == StubLiveAdapterSurfaceOnly)
+  assert_true(
+    contains_file(live_send.c_files, "stub_npcap_windows_live_send.c"),
+  )
+  let live_filter = find_module("native.stub.npcap_windows_live_filter")
+  assert_true(live_filter.live_boundary == StubLiveAdapterSurfaceOnly)
+  assert_true(
+    contains_file(live_filter.c_files, "stub_npcap_windows_live_filter.c"),
+  )
+  let live_capture = find_module("native.stub.npcap_windows_live_capture")
+  assert_true(live_capture.live_boundary == StubLiveAdapterSurfaceOnly)
+  assert_true(
+    contains_file(live_capture.c_files, "stub_npcap_windows_live_capture.c"),
+  )
   let unsupported = find_module("native.stub.npcap_unsupported")
   assert_true(unsupported.live_boundary == StubUnsupportedOnly)
   assert_true(unsupported.target_gate == StubTargetNonWindowsUnsupported)
