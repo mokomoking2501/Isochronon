@@ -184,7 +184,7 @@ pub fn NativeStubCapabilityLedgerReport::passes(
   self.entry_count == self.declared_c_file_count &&
   self.missing_from_ledger_count == 0 &&
   self.extra_in_ledger_count == 0 &&
-  self.helper_only_count == 5 &&
+  self.helper_only_count == 6 &&
   self.fallback_mirror_count == 3 &&
   self.public_symbol_count == self.ffi_wrapper_count &&
   self.wrapper_mismatch_count == 0
@@ -198,7 +198,8 @@ pub fn native_stub_declared_c_files() -> Array[String] {
     "stub_npcap_windows_live.c", "stub_npcap_windows_live_send.c", "stub_npcap_windows_live_filter.c",
     "stub_npcap_windows_live_capture.c", "stub_npcap_unsupported.c", "stub_raw_socket_linux_common.c",
     "stub_raw_socket_linux_adapter.c", "stub_raw_socket_linux_send.c", "stub_raw_socket_linux_capture.c",
-    "stub_raw_socket_linux_list.c", "stub_raw_socket_unsupported.c", "stub_frame_pool.c",
+    "stub_raw_socket_linux_list.c", "stub_raw_socket_unsupported.c", "stub_frame_pool_common.c",
+    "stub_frame_pool_lifecycle.c", "stub_frame_pool_state.c", "stub_frame_pool_io.c",
     "stub_udp_windows_common.c", "stub_udp_windows_adapter.c", "stub_udp_windows_send.c",
     "stub_udp_windows_recv.c", "stub_udp_posix_common.c", "stub_udp_posix_adapter.c",
     "stub_udp_posix_send.c", "stub_udp_posix_recv.c", "stub_udp_unsupported.c",
@@ -518,9 +519,23 @@ pub fn native_stub_capability_ledger() -> Array[NativeStubCapabilityLedgerEntry]
       fallback_mirror_exports: true,
     },
     {
-      c_file: "stub_frame_pool.c",
+      c_file: "stub_frame_pool_common.c",
       module_id: "native.stub.frame_pool",
-      capability_family: "frame-pool",
+      capability_family: "frame-pool-common",
+      phase: "phase1-buffer",
+      target_gate: StubTargetNativeAll,
+      live_boundary: StubLocalBufferOnly,
+      native_ffi_file: "ffi_frame_pool_native.mbt",
+      fallback_ffi_file: "ffi_frame_pool_fallback.mbt",
+      public_symbols: [],
+      ffi_wrappers: [],
+      helper_only: true,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_frame_pool_lifecycle.c",
+      module_id: "native.stub.frame_pool",
+      capability_family: "frame-pool-lifecycle",
       phase: "phase2-buffer",
       target_gate: StubTargetNativeAll,
       live_boundary: StubLocalBufferOnly,
@@ -529,18 +544,52 @@ pub fn native_stub_capability_ledger() -> Array[NativeStubCapabilityLedgerEntry]
       public_symbols: [
         "lockwire_native_frame_pool_create", "lockwire_native_frame_pool_destroy",
         "lockwire_native_frame_pool_acquire", "lockwire_native_frame_pool_acquire_rx",
-        "lockwire_native_frame_pool_release", "lockwire_native_frame_pool_mark_filled",
-        "lockwire_native_frame_pool_mark_sending", "lockwire_native_frame_pool_mark_sent",
-        "lockwire_native_frame_pool_mark_received", "lockwire_native_frame_pool_free_count",
-        "lockwire_native_frame_pool_slot_state", "lockwire_native_frame_pool_slot_length",
+        "lockwire_native_frame_pool_release",
+      ],
+      ffi_wrappers: [
+        "ffi_frame_pool_create", "ffi_frame_pool_destroy", "ffi_frame_pool_acquire",
+        "ffi_frame_pool_acquire_rx", "ffi_frame_pool_release",
+      ],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_frame_pool_state.c",
+      module_id: "native.stub.frame_pool",
+      capability_family: "frame-pool-state",
+      phase: "phase2-buffer",
+      target_gate: StubTargetNativeAll,
+      live_boundary: StubLocalBufferOnly,
+      native_ffi_file: "ffi_frame_pool_native.mbt",
+      fallback_ffi_file: "ffi_frame_pool_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_frame_pool_mark_filled", "lockwire_native_frame_pool_mark_sending",
+        "lockwire_native_frame_pool_mark_sent", "lockwire_native_frame_pool_mark_received",
+        "lockwire_native_frame_pool_free_count", "lockwire_native_frame_pool_slot_state",
+        "lockwire_native_frame_pool_slot_length",
+      ],
+      ffi_wrappers: [
+        "ffi_frame_pool_mark_filled", "ffi_frame_pool_mark_sending", "ffi_frame_pool_mark_sent",
+        "ffi_frame_pool_mark_received", "ffi_frame_pool_free_count", "ffi_frame_pool_slot_state",
+        "ffi_frame_pool_slot_length",
+      ],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_frame_pool_io.c",
+      module_id: "native.stub.frame_pool",
+      capability_family: "frame-pool-io",
+      phase: "phase2-buffer",
+      target_gate: StubTargetNativeAll,
+      live_boundary: StubLocalBufferOnly,
+      native_ffi_file: "ffi_frame_pool_native.mbt",
+      fallback_ffi_file: "ffi_frame_pool_fallback.mbt",
+      public_symbols: [
         "lockwire_native_frame_pool_write", "lockwire_native_frame_pool_read_into",
         "lockwire_native_frame_pool_copy",
       ],
       ffi_wrappers: [
-        "ffi_frame_pool_create", "ffi_frame_pool_destroy", "ffi_frame_pool_acquire",
-        "ffi_frame_pool_acquire_rx", "ffi_frame_pool_release", "ffi_frame_pool_mark_filled",
-        "ffi_frame_pool_mark_sending", "ffi_frame_pool_mark_sent", "ffi_frame_pool_mark_received",
-        "ffi_frame_pool_free_count", "ffi_frame_pool_slot_state", "ffi_frame_pool_slot_length",
         "ffi_frame_pool_write", "ffi_frame_pool_read_into", "ffi_frame_pool_copy",
       ],
       helper_only: false,
@@ -987,8 +1036,11 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
     },
     {
       id: "native.stub.frame_pool",
-      c_files: ["stub_frame_pool.c"],
-      support_files: ["stub_common.h"],
+      c_files: [
+        "stub_frame_pool_common.c", "stub_frame_pool_lifecycle.c", "stub_frame_pool_state.c",
+        "stub_frame_pool_io.c",
+      ],
+      support_files: ["stub_common.h", "stub_frame_pool.h"],
       native_ffi_files: ["ffi_frame_pool_native.mbt"],
       fallback_ffi_files: ["ffi_frame_pool_fallback.mbt"],
       symbol_family: "lockwire_native_frame_pool_*",

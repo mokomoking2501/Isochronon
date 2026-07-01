@@ -590,8 +590,8 @@ test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())
   assert_eq(report.module_count, 22)
-  assert_eq(report.catalog_c_file_count, 28)
-  assert_eq(report.moon_pkg_native_stub_file_count, 28)
+  assert_eq(report.catalog_c_file_count, 31)
+  assert_eq(report.moon_pkg_native_stub_file_count, 31)
   assert_eq(report.catalog_native_ffi_file_count, 7)
   assert_eq(report.moon_pkg_native_ffi_file_count, 7)
   assert_eq(report.catalog_fallback_ffi_file_count, 7)
@@ -623,7 +623,10 @@ test "native stub module catalog mirrors declared C files" {
   assert_true(contains_catalog_file("stub_raw_socket_linux_capture.c"))
   assert_true(contains_catalog_file("stub_raw_socket_linux_list.c"))
   assert_true(contains_catalog_file("stub_raw_socket_unsupported.c"))
-  assert_true(contains_catalog_file("stub_frame_pool.c"))
+  assert_true(contains_catalog_file("stub_frame_pool_common.c"))
+  assert_true(contains_catalog_file("stub_frame_pool_lifecycle.c"))
+  assert_true(contains_catalog_file("stub_frame_pool_state.c"))
+  assert_true(contains_catalog_file("stub_frame_pool_io.c"))
   assert_true(contains_catalog_file("stub_udp_windows_common.c"))
   assert_true(contains_catalog_file("stub_udp_windows_adapter.c"))
   assert_true(contains_catalog_file("stub_udp_windows_send.c"))
@@ -670,6 +673,16 @@ test "native stub module catalog declares surface-only live work" {
   assert_true(contains_file(pcap.c_files, "stub_pcap_writer.c"))
   assert_true(contains_file(pcap.support_files, "stub_common.h"))
   assert_true(contains_file(pcap.support_files, "stub_pcap.h"))
+  let frame_pool = find_module("native.stub.frame_pool")
+  assert_true(frame_pool.live_boundary == StubLocalBufferOnly)
+  assert_true(frame_pool.target_gate == StubTargetNativeAll)
+  assert_true(!frame_pool.raw_adapter_implemented)
+  assert_true(!frame_pool.live_adapter_implemented)
+  assert_true(contains_file(frame_pool.c_files, "stub_frame_pool_common.c"))
+  assert_true(contains_file(frame_pool.c_files, "stub_frame_pool_lifecycle.c"))
+  assert_true(contains_file(frame_pool.c_files, "stub_frame_pool_state.c"))
+  assert_true(contains_file(frame_pool.c_files, "stub_frame_pool_io.c"))
+  assert_true(contains_file(frame_pool.support_files, "stub_frame_pool.h"))
   let common = find_module("native.stub.npcap_windows_common")
   assert_true(common.live_boundary == StubNoLiveIo)
   assert_true(common.target_gate == StubTargetWindowsOnly)
@@ -741,7 +754,7 @@ test "native stub capability ledger covers every declared C file" {
   assert_true(report.passes())
   assert_eq(report.entry_count, native_stub_declared_c_files().length())
   assert_eq(report.entry_count, native_stub_catalog_c_files().length())
-  assert_eq(report.helper_only_count, 5)
+  assert_eq(report.helper_only_count, 6)
   assert_eq(report.fallback_mirror_count, 3)
   for file in native_stub_declared_c_files() {
     assert_true(contains_ledger_file(file))
@@ -766,7 +779,8 @@ test "native stub capability ledger covers every declared C file" {
 test "native stub capability ledger classifies async-style families" {
   let required = [
     "common", "loader", "listing", "adapter", "session", "send", "receive", "capture",
-    "filter", "pcap-common", "pcap", "fallback", "clock", "frame-pool",
+    "filter", "pcap-common", "pcap", "fallback", "clock", "frame-pool-common", "frame-pool-lifecycle",
+    "frame-pool-state", "frame-pool-io",
   ]
   for family in required {
     assert_true(contains_capability_family(family))
@@ -793,6 +807,27 @@ test "native stub capability ledger classifies async-style families" {
       assert_true(entry.live_boundary == StubLocalArtifactOnly)
       assert_true(!entry.fallback_mirror_exports)
     }
+    if entry.capability_family == "frame-pool-common" {
+      assert_eq(entry.c_file, "stub_frame_pool_common.c")
+      assert_true(entry.helper_only)
+      assert_eq(entry.public_symbols.length(), 0)
+      assert_true(entry.live_boundary == StubLocalBufferOnly)
+    }
+    if entry.capability_family == "frame-pool-lifecycle" {
+      assert_eq(entry.c_file, "stub_frame_pool_lifecycle.c")
+      assert_true(!entry.helper_only)
+      assert_true(entry.live_boundary == StubLocalBufferOnly)
+    }
+    if entry.capability_family == "frame-pool-state" {
+      assert_eq(entry.c_file, "stub_frame_pool_state.c")
+      assert_true(!entry.helper_only)
+      assert_true(entry.live_boundary == StubLocalBufferOnly)
+    }
+    if entry.capability_family == "frame-pool-io" {
+      assert_eq(entry.c_file, "stub_frame_pool_io.c")
+      assert_true(!entry.helper_only)
+      assert_true(entry.live_boundary == StubLocalBufferOnly)
+    }
   }
 }
 
@@ -811,6 +846,17 @@ test "native stub capability ledger subsumes split responsibility matrices" {
     )
   }
   for responsibility in pcap_split_responsibilities() {
+    let entry = find_ledger_entry(responsibility.file)
+    assert_eq(entry.helper_only, responsibility.helper_only)
+    assert_eq(
+      entry.fallback_mirror_exports,
+      responsibility.fallback_mirror_exports,
+    )
+    assert_true(
+      same_symbol_set(entry.public_symbols, responsibility.expected_symbols),
+    )
+  }
+  for responsibility in frame_pool_split_responsibilities() {
     let entry = find_ledger_entry(responsibility.file)
     assert_eq(entry.helper_only, responsibility.helper_only)
     assert_eq(
@@ -843,6 +889,71 @@ test "native stub capability ledger subsumes split responsibility matrices" {
       same_symbol_set(entry.public_symbols, responsibility.expected_symbols),
     )
   }
+}
+
+///|
+test "FramePool split keeps helper common private and ABI owners explicit" {
+  let frame_pool = find_module("native.stub.frame_pool")
+  let roster = frame_pool_symbol_roster()
+  let header_helpers = frame_pool_header_helper_declarations()
+  let common_helpers = frame_pool_common_helper_symbols()
+  assert_eq(roster.length(), 15)
+  assert_true(contains_file(frame_pool.c_files, "stub_frame_pool_common.c"))
+  assert_true(contains_file(frame_pool.c_files, "stub_frame_pool_lifecycle.c"))
+  assert_true(contains_file(frame_pool.c_files, "stub_frame_pool_state.c"))
+  assert_true(contains_file(frame_pool.c_files, "stub_frame_pool_io.c"))
+  assert_true(contains_file(frame_pool.support_files, "stub_frame_pool.h"))
+  for symbol in header_helpers {
+    assert_true(!contains_symbol(roster, symbol))
+  }
+  for symbol in common_helpers {
+    assert_true(contains_symbol(header_helpers, symbol))
+    assert_true(!contains_symbol(roster, symbol))
+  }
+  let mut helper_only_count = 0
+  let mut public_owner_count = 0
+  let mut lifecycle_owner_count = 0
+  let mut state_owner_count = 0
+  let mut io_owner_count = 0
+  for responsibility in frame_pool_split_responsibilities() {
+    if responsibility.helper_only {
+      assert_eq(responsibility.file, "stub_frame_pool_common.c")
+      assert_eq(responsibility.expected_symbols.length(), 0)
+      assert_true(!responsibility.lifecycle_exports)
+      assert_true(!responsibility.state_exports)
+      assert_true(!responsibility.io_exports)
+      helper_only_count += 1
+    } else {
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_true(responsibility.expected_symbols.length() > 0)
+      let mut owner_flags = 0
+      if responsibility.lifecycle_exports {
+        assert_eq(responsibility.file, "stub_frame_pool_lifecycle.c")
+        owner_flags += 1
+        lifecycle_owner_count += 1
+      }
+      if responsibility.state_exports {
+        assert_eq(responsibility.file, "stub_frame_pool_state.c")
+        owner_flags += 1
+        state_owner_count += 1
+      }
+      if responsibility.io_exports {
+        assert_eq(responsibility.file, "stub_frame_pool_io.c")
+        owner_flags += 1
+        io_owner_count += 1
+      }
+      assert_eq(owner_flags, 1)
+      for symbol in responsibility.expected_symbols {
+        assert_true(contains_symbol(roster, symbol))
+      }
+      public_owner_count += responsibility.expected_symbols.length()
+    }
+  }
+  assert_eq(helper_only_count, 1)
+  assert_eq(lifecycle_owner_count, 1)
+  assert_eq(state_owner_count, 1)
+  assert_eq(io_owner_count, 1)
+  assert_eq(public_owner_count, roster.length())
 }
 
 ///|
@@ -1318,6 +1429,17 @@ struct PcapSplitResponsibility {
 }
 
 ///|
+struct FramePoolSplitResponsibility {
+  file : String
+  lifecycle_exports : Bool
+  state_exports : Bool
+  io_exports : Bool
+  fallback_mirror_exports : Bool
+  helper_only : Bool
+  expected_symbols : Array[String]
+}
+
+///|
 struct RawSocketSplitResponsibility {
   file : String
   linux_implementation_exports : Bool
@@ -1391,6 +1513,37 @@ fn pcap_common_helper_symbols() -> Array[String] {
     "lockwire_native_pcap_handle_get", "lockwire_native_pcap_handle_alloc", "lockwire_native_pcap_handle_release",
     "lockwire_native_pcap_ensure_parent_dir", "lockwire_native_pcap_timestamp", "lockwire_native_pcap_write_u16_le",
     "lockwire_native_pcap_write_u32_le",
+  ]
+}
+
+///|
+fn frame_pool_symbol_roster() -> Array[String] {
+  [
+    "lockwire_native_frame_pool_create", "lockwire_native_frame_pool_destroy", "lockwire_native_frame_pool_acquire",
+    "lockwire_native_frame_pool_acquire_rx", "lockwire_native_frame_pool_release",
+    "lockwire_native_frame_pool_mark_filled", "lockwire_native_frame_pool_mark_sending",
+    "lockwire_native_frame_pool_mark_sent", "lockwire_native_frame_pool_mark_received",
+    "lockwire_native_frame_pool_free_count", "lockwire_native_frame_pool_slot_state",
+    "lockwire_native_frame_pool_slot_length", "lockwire_native_frame_pool_write",
+    "lockwire_native_frame_pool_read_into", "lockwire_native_frame_pool_copy",
+  ]
+}
+
+///|
+fn frame_pool_header_helper_declarations() -> Array[String] {
+  [
+    "lockwire_native_frame_pool_handle_alloc", "lockwire_native_frame_pool_handle_release",
+    "lockwire_native_frame_pool_get", "lockwire_native_frame_pool_slot_is_valid",
+    "lockwire_native_frame_pool_slot_ptr", "lockwire_native_frame_pool_bounds_ok",
+  ]
+}
+
+///|
+fn frame_pool_common_helper_symbols() -> Array[String] {
+  [
+    "lockwire_native_frame_pool_handle_alloc", "lockwire_native_frame_pool_handle_release",
+    "lockwire_native_frame_pool_get", "lockwire_native_frame_pool_slot_is_valid",
+    "lockwire_native_frame_pool_slot_ptr", "lockwire_native_frame_pool_bounds_ok",
   ]
 }
 
@@ -1634,6 +1787,60 @@ fn pcap_split_responsibilities() -> Array[PcapSplitResponsibility] {
       expected_symbols: [
         "lockwire_native_pcap_open", "lockwire_native_pcap_write_packet", "lockwire_native_pcap_write_packet_at",
         "lockwire_native_pcap_close",
+      ],
+    },
+  ]
+}
+
+///|
+fn frame_pool_split_responsibilities() -> Array[FramePoolSplitResponsibility] {
+  [
+    {
+      file: "stub_frame_pool_common.c",
+      lifecycle_exports: false,
+      state_exports: false,
+      io_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: true,
+      expected_symbols: [],
+    },
+    {
+      file: "stub_frame_pool_lifecycle.c",
+      lifecycle_exports: true,
+      state_exports: false,
+      io_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_frame_pool_create", "lockwire_native_frame_pool_destroy",
+        "lockwire_native_frame_pool_acquire", "lockwire_native_frame_pool_acquire_rx",
+        "lockwire_native_frame_pool_release",
+      ],
+    },
+    {
+      file: "stub_frame_pool_state.c",
+      lifecycle_exports: false,
+      state_exports: true,
+      io_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_frame_pool_mark_filled", "lockwire_native_frame_pool_mark_sending",
+        "lockwire_native_frame_pool_mark_sent", "lockwire_native_frame_pool_mark_received",
+        "lockwire_native_frame_pool_free_count", "lockwire_native_frame_pool_slot_state",
+        "lockwire_native_frame_pool_slot_length",
+      ],
+    },
+    {
+      file: "stub_frame_pool_io.c",
+      lifecycle_exports: false,
+      state_exports: false,
+      io_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_frame_pool_write", "lockwire_native_frame_pool_read_into",
+        "lockwire_native_frame_pool_copy",
       ],
     },
   ]

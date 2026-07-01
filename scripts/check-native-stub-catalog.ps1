@@ -218,6 +218,21 @@ function ExtractPcapFunctionSymbols($filePath) {
   )
 }
 
+function ExtractFramePoolFunctionSymbols($filePath) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "FramePool source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  @(
+    [regex]::Matches(
+      $text,
+      '(?m)^\s*(?:[A-Za-z_][A-Za-z0-9_]*\s+)+(?:\*)?(?<symbol>lockwire_native_frame_pool_[A-Za-z0-9_]+)\s*\('
+    ) |
+      ForEach-Object { $_.Groups['symbol'].Value } |
+      Select-Object -Unique
+  )
+}
+
 function ExtractNpcapFunctionSymbols($filePath) {
   if (-not (Test-Path -LiteralPath $filePath)) {
     Fail "Npcap source file not found: $filePath"
@@ -414,6 +429,9 @@ function EnsureIncludeLattice($Label, $File, $Includes, $Kind) {
     }
     "pcap_writer" {
       EnsureRequiredInclude $Label $File $Includes @("stub_pcap.h")
+    }
+    "frame_pool" {
+      EnsureRequiredInclude $Label $File $Includes @("stub_frame_pool.h")
     }
     "npcap_windows" {
       EnsureRequiredInclude $Label $File $Includes @("stub_npcap_windows.h")
@@ -789,9 +807,12 @@ $requiredCapabilityFamilies = @(
   'filter',
   'pcap-common',
   'pcap',
+  'frame-pool-common',
+  'frame-pool-lifecycle',
+  'frame-pool-state',
+  'frame-pool-io',
   'fallback',
-  'clock',
-  'frame-pool'
+  'clock'
 )
 
 foreach ($family in $requiredCapabilityFamilies) {
@@ -865,8 +886,8 @@ foreach ($entry in $capabilityLedgerEntries) {
   }
 }
 
-if ($helperOnlyCount -ne 5) {
-  Fail "native_stub_capability_ledger helper-only count expected 5, got $helperOnlyCount"
+if ($helperOnlyCount -ne 6) {
+  Fail "native_stub_capability_ledger helper-only count expected 6, got $helperOnlyCount"
 }
 if ($fallbackMirrorCount -ne 3) {
   Fail "native_stub_capability_ledger fallback mirror count expected 3, got $fallbackMirrorCount"
@@ -923,6 +944,107 @@ $pcapLatticeChecks = @(
 )
 
 foreach ($entry in $pcapLatticeChecks) {
+  $filePath = Join-Path $RepoRoot "lockwire\driver\native\$($entry.file)"
+  $includes = ExtractIncludedHeaders $filePath
+  EnsureIncludeLattice $entry.label $entry.file $includes $entry.kind
+}
+
+$framePoolRoster = @(
+  'lockwire_native_frame_pool_create',
+  'lockwire_native_frame_pool_destroy',
+  'lockwire_native_frame_pool_acquire',
+  'lockwire_native_frame_pool_acquire_rx',
+  'lockwire_native_frame_pool_release',
+  'lockwire_native_frame_pool_mark_filled',
+  'lockwire_native_frame_pool_mark_sending',
+  'lockwire_native_frame_pool_mark_sent',
+  'lockwire_native_frame_pool_mark_received',
+  'lockwire_native_frame_pool_free_count',
+  'lockwire_native_frame_pool_slot_state',
+  'lockwire_native_frame_pool_slot_length',
+  'lockwire_native_frame_pool_write',
+  'lockwire_native_frame_pool_read_into',
+  'lockwire_native_frame_pool_copy'
+)
+$framePoolCommonFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_frame_pool_common.c'
+$framePoolLifecycleFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_frame_pool_lifecycle.c'
+$framePoolStateFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_frame_pool_state.c'
+$framePoolIoFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_frame_pool_io.c'
+$framePoolHeaderFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_frame_pool.h'
+$framePoolLifecycleRoster = @(
+  'lockwire_native_frame_pool_create',
+  'lockwire_native_frame_pool_destroy',
+  'lockwire_native_frame_pool_acquire',
+  'lockwire_native_frame_pool_acquire_rx',
+  'lockwire_native_frame_pool_release'
+)
+$framePoolStateRoster = @(
+  'lockwire_native_frame_pool_mark_filled',
+  'lockwire_native_frame_pool_mark_sending',
+  'lockwire_native_frame_pool_mark_sent',
+  'lockwire_native_frame_pool_mark_received',
+  'lockwire_native_frame_pool_free_count',
+  'lockwire_native_frame_pool_slot_state',
+  'lockwire_native_frame_pool_slot_length'
+)
+$framePoolIoRoster = @(
+  'lockwire_native_frame_pool_write',
+  'lockwire_native_frame_pool_read_into',
+  'lockwire_native_frame_pool_copy'
+)
+$expectedFramePoolHelperSymbols = @(
+  'lockwire_native_frame_pool_handle_alloc',
+  'lockwire_native_frame_pool_handle_release',
+  'lockwire_native_frame_pool_get',
+  'lockwire_native_frame_pool_slot_is_valid',
+  'lockwire_native_frame_pool_slot_ptr',
+  'lockwire_native_frame_pool_bounds_ok'
+)
+
+CompareRawSocketAbi 'FramePool lifecycle public ABI set' $framePoolLifecycleRoster (ExtractNativeExports $framePoolLifecycleFile)
+CompareRawSocketAbi 'FramePool state public ABI set' $framePoolStateRoster (ExtractNativeExports $framePoolStateFile)
+CompareRawSocketAbi 'FramePool io public ABI set' $framePoolIoRoster (ExtractNativeExports $framePoolIoFile)
+CompareRawSocketAbi 'FramePool common public ABI set' @() (ExtractNativeExports $framePoolCommonFile)
+$framePoolExportUnion = @()
+$framePoolExportUnion += ExtractNativeExports $framePoolLifecycleFile
+$framePoolExportUnion += ExtractNativeExports $framePoolStateFile
+$framePoolExportUnion += ExtractNativeExports $framePoolIoFile
+$framePoolExportUnion = $framePoolExportUnion | Select-Object -Unique
+CompareRawSocketAbi 'FramePool symbol roster vs split public ABI exports' $framePoolRoster $framePoolExportUnion
+CompareExactSet 'FramePool lifecycle function ownership' $framePoolLifecycleRoster (ExtractFramePoolFunctionSymbols $framePoolLifecycleFile)
+CompareExactSet 'FramePool state function ownership' $framePoolStateRoster (ExtractFramePoolFunctionSymbols $framePoolStateFile)
+CompareExactSet 'FramePool io function ownership' $framePoolIoRoster (ExtractFramePoolFunctionSymbols $framePoolIoFile)
+CompareExactSet 'FramePool common helper definitions' $expectedFramePoolHelperSymbols (ExtractFramePoolFunctionSymbols $framePoolCommonFile)
+$framePoolCommonText = Get-Content -Raw -LiteralPath $framePoolCommonFile
+if ($framePoolCommonText.Contains('MOONBIT_FFI_EXPORT')) {
+  Fail 'FramePool shared common file should not define MOONBIT_FFI_EXPORT symbols'
+}
+$framePoolHeaderIncludes = ExtractIncludedHeaders $framePoolHeaderFile
+EnsureRequiredInclude 'FramePool shared header' 'stub_frame_pool.h' $framePoolHeaderIncludes @('stub_common.h')
+$framePoolHeaderText = Get-Content -Raw -LiteralPath $framePoolHeaderFile
+EnsureTextContains 'FramePool shared header guard' 'stub_frame_pool.h' $framePoolHeaderText '#ifndef LOCKWIRE_NATIVE_STUB_FRAME_POOL_H'
+EnsureTextContains 'FramePool shared header guard' 'stub_frame_pool.h' $framePoolHeaderText '#define LOCKWIRE_NATIVE_STUB_FRAME_POOL_H'
+EnsureTextContains 'FramePool shared header constants' 'stub_frame_pool.h' $framePoolHeaderText '#define LOCKWIRE_NATIVE_FRAME_POOL_MAX_POOLS 16'
+EnsureTextContains 'FramePool shared header constants' 'stub_frame_pool.h' $framePoolHeaderText '#define LOCKWIRE_NATIVE_FRAME_POOL_MAX_CAPACITY 128'
+EnsureTextContains 'FramePool shared header constants' 'stub_frame_pool.h' $framePoolHeaderText '#define LOCKWIRE_NATIVE_FRAME_POOL_MAX_FRAME_SIZE 65536'
+if ($framePoolHeaderText.Contains('MOONBIT_FFI_EXPORT')) {
+  Fail "FramePool shared header must not declare exported FFI ABI symbols"
+}
+$framePoolHeaderSymbols = ExtractFramePoolFunctionSymbols $framePoolHeaderFile
+CompareExactSet 'FramePool shared header helper declarations' $expectedFramePoolHelperSymbols $framePoolHeaderSymbols
+foreach ($symbol in $framePoolRoster) {
+  if ($framePoolHeaderSymbols -contains $symbol) {
+    Fail "FramePool shared header must not declare public ABI roster symbol $symbol"
+  }
+}
+$framePoolLatticeChecks = @(
+  @{ file = 'stub_frame_pool_common.c'; kind = 'frame_pool'; label = 'FramePool shared common' },
+  @{ file = 'stub_frame_pool_lifecycle.c'; kind = 'frame_pool'; label = 'FramePool lifecycle' },
+  @{ file = 'stub_frame_pool_state.c'; kind = 'frame_pool'; label = 'FramePool state' },
+  @{ file = 'stub_frame_pool_io.c'; kind = 'frame_pool'; label = 'FramePool io' }
+)
+
+foreach ($entry in $framePoolLatticeChecks) {
   $filePath = Join-Path $RepoRoot "lockwire\driver\native\$($entry.file)"
   $includes = ExtractIncludedHeaders $filePath
   EnsureIncludeLattice $entry.label $entry.file $includes $entry.kind
@@ -1711,4 +1833,4 @@ CompareExactSet 'UDP POSIX shared header helper declarations' $expectedUdpPosixH
 $udpPosixCommonSymbols = ExtractUdpFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_common.c')
 CompareExactSet 'UDP POSIX common helper definitions' $expectedUdpPosixHelperSymbols $udpPosixCommonSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), capability ledger entries ($($capabilityLedgerEntries.Count) files, $helperOnlyCount helper-only, $fallbackMirrorCount fallback mirrors) align with C exports/native+fallback wrappers, and pcap helper/writer, Npcap phase boundaries/native shim targets/fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), capability ledger entries ($($capabilityLedgerEntries.Count) files, $helperOnlyCount helper-only, $fallbackMirrorCount fallback mirrors) align with C exports/native+fallback wrappers, and pcap helper/writer, FramePool helper/lifecycle/state/io, Npcap phase boundaries/native shim targets/fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."
