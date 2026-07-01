@@ -6,6 +6,7 @@ param(
   [switch]$RequireNoLiveAttempt,
   [switch]$RequireLiveAttempt,
   [switch]$RequirePcapArtifactChecks,
+  [switch]$RequireEnvironmentSnapshot,
   [switch]$AllowFailedCommands
 )
 
@@ -139,6 +140,59 @@ if ($RequirePcapArtifactChecks) {
   }
 }
 
+if ($RequireEnvironmentSnapshot) {
+  $environment = $manifest.environment
+  if ($null -eq $environment) {
+    Add-CheckError 'environment snapshot is required'
+  } else {
+    if ($environment.snapshot_schema -ne 'lockwire.native-live-preflight.environment.v1') {
+      Add-CheckError 'environment.snapshot_schema must be lockwire.native-live-preflight.environment.v1'
+    }
+    Require-String $environment.workspace_root 'environment.workspace_root'
+    Require-String $environment.host_os 'environment.host_os'
+    Require-String $environment.powershell_version 'environment.powershell_version'
+    Require-String $environment.git_commit 'environment.git_commit'
+    Require-String $environment.git_status_sha256 'environment.git_status_sha256'
+    Require-String $environment.moon_version 'environment.moon_version'
+
+    if ($null -eq $environment.git_dirty) {
+      Add-CheckError 'environment.git_dirty is required'
+    }
+    if ($null -eq $environment.git_status_line_count) {
+      Add-CheckError 'environment.git_status_line_count is required'
+    }
+
+    $gitStatusLines = @($environment.git_status_short)
+    if ($null -ne $environment.git_status_line_count -and [int]$environment.git_status_line_count -ne $gitStatusLines.Count) {
+      Add-CheckError 'environment.git_status_line_count does not match git_status_short'
+    }
+    if ($null -ne $environment.git_dirty -and [bool]$environment.git_dirty -ne ($gitStatusLines.Count -ne 0)) {
+      Add-CheckError 'environment.git_dirty does not match git_status_short'
+    }
+
+    $snapshotErrors = @($environment.snapshot_errors)
+    if ($snapshotErrors.Count -ne 0) {
+      Add-CheckError "environment.snapshot_errors must be empty"
+    }
+
+    $toolCommands = @($environment.tool_commands)
+    if ($toolCommands.Count -lt 3) {
+      Add-CheckError 'environment.tool_commands must include git commit, git status, and moon version'
+    }
+    for ($i = 0; $i -lt $toolCommands.Count; $i += 1) {
+      $toolCommand = $toolCommands[$i]
+      $prefix = "environment.tool_commands[$i]"
+      Require-String $toolCommand.name "$prefix.name"
+      Require-String $toolCommand.command "$prefix.command"
+      if ($null -eq $toolCommand.exit_code) {
+        Add-CheckError "$prefix.exit_code is required"
+      } elseif ([int]$toolCommand.exit_code -ne 0) {
+        Add-CheckError "$prefix.exit_code must be 0"
+      }
+    }
+  }
+}
+
 for ($i = 0; $i -lt $pcapCheckCommands.Count; $i += 1) {
   $command = $pcapCheckCommands[$i]
   if ($command.may_open_nic) {
@@ -216,5 +270,6 @@ if ($script:Errors.Count -ne 0) {
   throw "native preflight manifest check failed with $($script:Errors.Count) error(s)"
 }
 
-Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted)"
+$environmentState = if ($null -ne $manifest.environment) { 'present' } else { 'absent' }
+Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState"
 Write-Output "manifest_check=PASS path=$ManifestPath"

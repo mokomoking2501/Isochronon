@@ -67,9 +67,111 @@ function Get-PreflightFileBytes([string]$Path) {
   return [int64](Get-Item -LiteralPath $Path).Length
 }
 
+function Get-PreflightTextHash([string]$Text) {
+  $sha = [System.Security.Cryptography.SHA256]::Create()
+  try {
+    $bytes = [System.Text.Encoding]::UTF8.GetBytes($Text)
+    $hash = $sha.ComputeHash($bytes)
+    return (($hash | ForEach-Object { $_.ToString('x2') }) -join '')
+  } finally {
+    $sha.Dispose()
+  }
+}
+
 function Format-ProcessCommand([string]$Executable, [string[]]$ProcessArgs) {
   $parts = @((Quote-CommandArg $Executable)) + ($ProcessArgs | ForEach-Object { Quote-CommandArg $_ })
   return $parts -join ' '
+}
+
+function Split-NonEmptyLines([string]$Text) {
+  if ($Text -eq '') {
+    return @()
+  }
+  return @($Text -split "`r?`n" | Where-Object { $_ -ne '' })
+}
+
+function Invoke-SnapshotTextCommand([string]$Name, [string]$Executable, [string[]]$ProcessArgs) {
+  $stdoutPath = Join-Path ([System.IO.Path]::GetTempPath()) ("lockwire-preflight-snapshot-{0}.out" -f [System.Guid]::NewGuid().ToString('N'))
+  $stderrPath = Join-Path ([System.IO.Path]::GetTempPath()) ("lockwire-preflight-snapshot-{0}.err" -f [System.Guid]::NewGuid().ToString('N'))
+  $commandText = Format-ProcessCommand $Executable $ProcessArgs
+  $exitCode = $null
+  $errorText = ''
+
+  try {
+    & $Executable @ProcessArgs 1> $stdoutPath 2> $stderrPath
+    $exitCode = $LASTEXITCODE
+  } catch {
+    $exitCode = -1
+    $errorText = $_.Exception.Message
+  }
+
+  $stdout = if (Test-Path -LiteralPath $stdoutPath) {
+    Get-Content -Raw -LiteralPath $stdoutPath
+  } else {
+    ''
+  }
+  $stderr = if (Test-Path -LiteralPath $stderrPath) {
+    Get-Content -Raw -LiteralPath $stderrPath
+  } else {
+    ''
+  }
+
+  Remove-Item -LiteralPath $stdoutPath -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $stderrPath -Force -ErrorAction SilentlyContinue
+  $stdoutText = if ($null -eq $stdout) { '' } else { "$stdout" }
+  $stderrText = if ($null -eq $stderr) { '' } else { "$stderr" }
+
+  return [ordered]@{
+    name = $Name
+    command = $commandText
+    exit_code = $exitCode
+    stdout = $stdoutText.Trim()
+    stderr = $stderrText.Trim()
+    error = $errorText
+  }
+}
+
+function New-PreflightEnvironmentSnapshot {
+  $hostOs = [Environment]::OSVersion.VersionString
+  $processArch = ''
+  try {
+    $hostOs = [System.Runtime.InteropServices.RuntimeInformation]::OSDescription
+    $processArch = [string][System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture
+  } catch {
+    $processArch = ''
+  }
+
+  $gitCommit = Invoke-SnapshotTextCommand 'git commit' 'git' @('rev-parse', '--short', 'HEAD')
+  $gitStatus = Invoke-SnapshotTextCommand 'git status short' 'git' @('status', '--short')
+  $moonVersion = Invoke-SnapshotTextCommand 'moon version' 'moon' @('--version')
+  $snapshotErrors = @()
+
+  foreach ($snapshotCommand in @($gitCommit, $gitStatus, $moonVersion)) {
+    if ([int]$snapshotCommand['exit_code'] -ne 0) {
+      $snapshotErrors += "$($snapshotCommand['name']) failed: $($snapshotCommand['stderr']) $($snapshotCommand['error'])".Trim()
+    }
+  }
+
+  $gitStatusText = "$($gitStatus['stdout'])"
+  $gitStatusLines = @(Split-NonEmptyLines $gitStatusText)
+  $moonVersionLines = @(Split-NonEmptyLines "$($moonVersion['stdout'])")
+  $gitCommitLines = @(Split-NonEmptyLines "$($gitCommit['stdout'])")
+
+  return [ordered]@{
+    snapshot_schema = 'lockwire.native-live-preflight.environment.v1'
+    workspace_root = (Get-Location).ProviderPath
+    host_os = $hostOs
+    process_arch = $processArch
+    powershell_version = "$($PSVersionTable.PSVersion)"
+    git_commit = if ($gitCommitLines.Count -gt 0) { $gitCommitLines[0] } else { '' }
+    git_dirty = ($gitStatusLines.Count -ne 0)
+    git_status_line_count = $gitStatusLines.Count
+    git_status_sha256 = Get-PreflightTextHash $gitStatusText
+    git_status_short = $gitStatusLines
+    moon_version = if ($moonVersionLines.Count -gt 0) { $moonVersionLines[0] } else { '' }
+    snapshot_errors = $snapshotErrors
+    tool_commands = @($gitCommit, $gitStatus, $moonVersion)
+  }
 }
 
 function Uses-Npcap {
@@ -234,6 +336,7 @@ function Write-PreflightManifest {
     log_dir = $script:LogDir
     capture_pcap_path = $capturePcap
     roundtrip_pcap_path = $roundtripPcap
+    environment = New-PreflightEnvironmentSnapshot
     command_count = $script:CommandRecords.Count
     executed_command_count = $executedCount
     passed_command_count = $passedCount
