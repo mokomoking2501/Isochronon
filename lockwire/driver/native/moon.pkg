@@ -7,7 +7,8 @@ options(
   "native-stub": [
     "stub_common.c",
     "stub_clock.c",
-    "stub_pcap.c",
+    "stub_pcap_common.c",
+    "stub_pcap_writer.c",
     "stub_npcap_windows_loader.c",
     "stub_npcap_windows_listing.c",
     "stub_npcap_windows_common.c",

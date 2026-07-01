@@ -260,7 +260,7 @@ pub fn os_capability_catalog() -> Array[OsCapabilityDescriptor] {
       requires_raw_nic: false,
       deterministic: false,
       live_io: false,
-      reference_path: "lockwire/driver/native/stub_pcap.c",
+      reference_path: "lockwire/driver/native/stub_pcap_writer.c",
     },
   ]
 }

@@ -203,6 +203,21 @@ function ExtractNativeExports($filePath) {
     Select-Object -Unique
 }
 
+function ExtractPcapFunctionSymbols($filePath) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "pcap source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  @(
+    [regex]::Matches(
+      $text,
+      '(?m)^\s*(?:[A-Za-z_][A-Za-z0-9_]*\s+)+(?:\*)?(?<symbol>lockwire_native_pcap_[A-Za-z0-9_]+)\s*\('
+    ) |
+      ForEach-Object { $_.Groups['symbol'].Value } |
+      Select-Object -Unique
+  )
+}
+
 function ExtractNpcapFunctionSymbols($filePath) {
   if (-not (Test-Path -LiteralPath $filePath)) {
     Fail "Npcap source file not found: $filePath"
@@ -393,6 +408,12 @@ function EnsureIncludeLattice($Label, $File, $Includes, $Kind) {
         "stub_udp_posix_recv.c"
       )
       EnsureRequiredInclude $Label $File $Includes @("stub_common.h")
+    }
+    "pcap_common" {
+      EnsureRequiredInclude $Label $File $Includes @("stub_pcap.h")
+    }
+    "pcap_writer" {
+      EnsureRequiredInclude $Label $File $Includes @("stub_pcap.h")
     }
     "npcap_windows" {
       EnsureRequiredInclude $Label $File $Includes @("stub_npcap_windows.h")
@@ -766,6 +787,7 @@ $requiredCapabilityFamilies = @(
   'receive',
   'capture',
   'filter',
+  'pcap-common',
   'pcap',
   'fallback',
   'clock',
@@ -843,11 +865,67 @@ foreach ($entry in $capabilityLedgerEntries) {
   }
 }
 
-if ($helperOnlyCount -ne 4) {
-  Fail "native_stub_capability_ledger helper-only count expected 4, got $helperOnlyCount"
+if ($helperOnlyCount -ne 5) {
+  Fail "native_stub_capability_ledger helper-only count expected 5, got $helperOnlyCount"
 }
 if ($fallbackMirrorCount -ne 3) {
   Fail "native_stub_capability_ledger fallback mirror count expected 3, got $fallbackMirrorCount"
+}
+
+$pcapRoster = @(
+  'lockwire_native_pcap_open',
+  'lockwire_native_pcap_write_packet',
+  'lockwire_native_pcap_write_packet_at',
+  'lockwire_native_pcap_close'
+)
+$pcapCommonFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_pcap_common.c'
+$pcapWriterFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_pcap_writer.c'
+$pcapHeaderFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_pcap.h'
+$expectedPcapHelperSymbols = @(
+  'lockwire_native_pcap_handle_get',
+  'lockwire_native_pcap_handle_alloc',
+  'lockwire_native_pcap_handle_release',
+  'lockwire_native_pcap_ensure_parent_dir',
+  'lockwire_native_pcap_timestamp',
+  'lockwire_native_pcap_write_u16_le',
+  'lockwire_native_pcap_write_u32_le'
+)
+
+CompareRawSocketAbi 'pcap writer public ABI set' $pcapRoster (ExtractNativeExports $pcapWriterFile)
+CompareRawSocketAbi 'pcap common public ABI set' @() (ExtractNativeExports $pcapCommonFile)
+$pcapWriterSymbols = ExtractPcapFunctionSymbols $pcapWriterFile
+CompareExactSet 'pcap writer function ownership' $pcapRoster $pcapWriterSymbols
+$pcapCommonSymbols = ExtractPcapFunctionSymbols $pcapCommonFile
+CompareExactSet 'pcap common helper definitions' $expectedPcapHelperSymbols $pcapCommonSymbols
+$pcapCommonText = Get-Content -Raw -LiteralPath $pcapCommonFile
+if ($pcapCommonText.Contains('MOONBIT_FFI_EXPORT')) {
+  Fail 'pcap shared common file should not define MOONBIT_FFI_EXPORT symbols'
+}
+$pcapHeaderIncludes = ExtractIncludedHeaders $pcapHeaderFile
+EnsureRequiredInclude 'pcap shared header' 'stub_pcap.h' $pcapHeaderIncludes @('stub_common.h')
+$pcapHeaderText = Get-Content -Raw -LiteralPath $pcapHeaderFile
+EnsureTextContains 'pcap shared header guard' 'stub_pcap.h' $pcapHeaderText '#ifndef LOCKWIRE_NATIVE_STUB_PCAP_H'
+EnsureTextContains 'pcap shared header guard' 'stub_pcap.h' $pcapHeaderText '#define LOCKWIRE_NATIVE_STUB_PCAP_H'
+EnsureTextContains 'pcap shared header constants' 'stub_pcap.h' $pcapHeaderText '#define LOCKWIRE_MAX_PCAP_HANDLES 32'
+if ($pcapHeaderText.Contains('MOONBIT_FFI_EXPORT')) {
+  Fail "pcap shared header must not declare exported FFI ABI symbols"
+}
+$pcapHeaderSymbols = ExtractPcapFunctionSymbols $pcapHeaderFile
+CompareExactSet 'pcap shared header helper declarations' $expectedPcapHelperSymbols $pcapHeaderSymbols
+foreach ($symbol in $pcapRoster) {
+  if ($pcapHeaderSymbols -contains $symbol) {
+    Fail "pcap shared header must not declare public ABI roster symbol $symbol"
+  }
+}
+$pcapLatticeChecks = @(
+  @{ file = 'stub_pcap_common.c'; kind = 'pcap_common'; label = 'pcap shared common' },
+  @{ file = 'stub_pcap_writer.c'; kind = 'pcap_writer'; label = 'pcap artifact writer' }
+)
+
+foreach ($entry in $pcapLatticeChecks) {
+  $filePath = Join-Path $RepoRoot "lockwire\driver\native\$($entry.file)"
+  $includes = ExtractIncludedHeaders $filePath
+  EnsureIncludeLattice $entry.label $entry.file $includes $entry.kind
 }
 
 $npcapSymbolRegistry = @(
@@ -1633,4 +1711,4 @@ CompareExactSet 'UDP POSIX shared header helper declarations' $expectedUdpPosixH
 $udpPosixCommonSymbols = ExtractUdpFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_common.c')
 CompareExactSet 'UDP POSIX common helper definitions' $expectedUdpPosixHelperSymbols $udpPosixCommonSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), capability ledger entries ($($capabilityLedgerEntries.Count) files, $helperOnlyCount helper-only, $fallbackMirrorCount fallback mirrors) align with C exports/native+fallback wrappers, and Npcap phase boundaries/native shim targets/fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), capability ledger entries ($($capabilityLedgerEntries.Count) files, $helperOnlyCount helper-only, $fallbackMirrorCount fallback mirrors) align with C exports/native+fallback wrappers, and pcap helper/writer, Npcap phase boundaries/native shim targets/fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."

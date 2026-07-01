@@ -184,7 +184,7 @@ pub fn NativeStubCapabilityLedgerReport::passes(
   self.entry_count == self.declared_c_file_count &&
   self.missing_from_ledger_count == 0 &&
   self.extra_in_ledger_count == 0 &&
-  self.helper_only_count == 4 &&
+  self.helper_only_count == 5 &&
   self.fallback_mirror_count == 3 &&
   self.public_symbol_count == self.ffi_wrapper_count &&
   self.wrapper_mismatch_count == 0
@@ -193,15 +193,15 @@ pub fn NativeStubCapabilityLedgerReport::passes(
 ///|
 pub fn native_stub_declared_c_files() -> Array[String] {
   [
-    "stub_common.c", "stub_clock.c", "stub_pcap.c", "stub_npcap_windows_loader.c",
-    "stub_npcap_windows_listing.c", "stub_npcap_windows_common.c", "stub_npcap_windows_live.c",
-    "stub_npcap_windows_live_send.c", "stub_npcap_windows_live_filter.c", "stub_npcap_windows_live_capture.c",
-    "stub_npcap_unsupported.c", "stub_raw_socket_linux_common.c", "stub_raw_socket_linux_adapter.c",
-    "stub_raw_socket_linux_send.c", "stub_raw_socket_linux_capture.c", "stub_raw_socket_linux_list.c",
-    "stub_raw_socket_unsupported.c", "stub_frame_pool.c", "stub_udp_windows_common.c",
-    "stub_udp_windows_adapter.c", "stub_udp_windows_send.c", "stub_udp_windows_recv.c",
-    "stub_udp_posix_common.c", "stub_udp_posix_adapter.c", "stub_udp_posix_send.c",
-    "stub_udp_posix_recv.c", "stub_udp_unsupported.c",
+    "stub_common.c", "stub_clock.c", "stub_pcap_common.c", "stub_pcap_writer.c",
+    "stub_npcap_windows_loader.c", "stub_npcap_windows_listing.c", "stub_npcap_windows_common.c",
+    "stub_npcap_windows_live.c", "stub_npcap_windows_live_send.c", "stub_npcap_windows_live_filter.c",
+    "stub_npcap_windows_live_capture.c", "stub_npcap_unsupported.c", "stub_raw_socket_linux_common.c",
+    "stub_raw_socket_linux_adapter.c", "stub_raw_socket_linux_send.c", "stub_raw_socket_linux_capture.c",
+    "stub_raw_socket_linux_list.c", "stub_raw_socket_unsupported.c", "stub_frame_pool.c",
+    "stub_udp_windows_common.c", "stub_udp_windows_adapter.c", "stub_udp_windows_send.c",
+    "stub_udp_windows_recv.c", "stub_udp_posix_common.c", "stub_udp_posix_adapter.c",
+    "stub_udp_posix_send.c", "stub_udp_posix_recv.c", "stub_udp_unsupported.c",
   ]
 }
 
@@ -258,7 +258,21 @@ pub fn native_stub_capability_ledger() -> Array[NativeStubCapabilityLedgerEntry]
       fallback_mirror_exports: false,
     },
     {
-      c_file: "stub_pcap.c",
+      c_file: "stub_pcap_common.c",
+      module_id: "native.stub.pcap_writer",
+      capability_family: "pcap-common",
+      phase: "phase2-artifact",
+      target_gate: StubTargetNativeAll,
+      live_boundary: StubLocalArtifactOnly,
+      native_ffi_file: "ffi_pcap_native.mbt",
+      fallback_ffi_file: "ffi_pcap_fallback.mbt",
+      public_symbols: [],
+      ffi_wrappers: [],
+      helper_only: true,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_pcap_writer.c",
       module_id: "native.stub.pcap_writer",
       capability_family: "pcap",
       phase: "phase2-artifact",
@@ -704,8 +718,8 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
     },
     {
       id: "native.stub.pcap_writer",
-      c_files: ["stub_pcap.c"],
-      support_files: ["stub_common.h"],
+      c_files: ["stub_pcap_common.c", "stub_pcap_writer.c"],
+      support_files: ["stub_common.h", "stub_pcap.h"],
       native_ffi_files: ["ffi_pcap_native.mbt"],
       fallback_ffi_files: ["ffi_pcap_fallback.mbt"],
       symbol_family: "lockwire_native_pcap_*",

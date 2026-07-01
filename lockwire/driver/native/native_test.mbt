@@ -590,8 +590,8 @@ test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())
   assert_eq(report.module_count, 22)
-  assert_eq(report.catalog_c_file_count, 27)
-  assert_eq(report.moon_pkg_native_stub_file_count, 27)
+  assert_eq(report.catalog_c_file_count, 28)
+  assert_eq(report.moon_pkg_native_stub_file_count, 28)
   assert_eq(report.catalog_native_ffi_file_count, 7)
   assert_eq(report.moon_pkg_native_ffi_file_count, 7)
   assert_eq(report.catalog_fallback_ffi_file_count, 7)
@@ -607,6 +607,8 @@ test "native stub module catalog mirrors declared C files" {
   assert_eq(report.live_adapter_count, 5)
   assert_eq(report.runtime_probe_only_count, 2)
   assert_true(contains_catalog_file("stub_common.c"))
+  assert_true(contains_catalog_file("stub_pcap_common.c"))
+  assert_true(contains_catalog_file("stub_pcap_writer.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_loader.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_listing.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_common.c"))
@@ -632,10 +634,12 @@ test "native stub module catalog mirrors declared C files" {
   assert_true(contains_catalog_file("stub_udp_posix_recv.c"))
   assert_true(contains_catalog_file("stub_udp_unsupported.c"))
   assert_true(contains_native_ffi_file("ffi_common_native.mbt"))
+  assert_true(contains_native_ffi_file("ffi_pcap_native.mbt"))
   assert_true(contains_native_ffi_file("ffi_npcap_native.mbt"))
   assert_true(contains_native_ffi_file("ffi_raw_socket_native.mbt"))
   assert_true(contains_native_ffi_file("ffi_frame_pool_native.mbt"))
   assert_true(contains_fallback_ffi_file("ffi_common_fallback.mbt"))
+  assert_true(contains_fallback_ffi_file("ffi_pcap_fallback.mbt"))
   assert_true(contains_fallback_ffi_file("ffi_npcap_fallback.mbt"))
   assert_true(contains_fallback_ffi_file("ffi_raw_socket_fallback.mbt"))
   assert_true(contains_fallback_ffi_file("ffi_frame_pool_fallback.mbt"))
@@ -657,6 +661,15 @@ test "native stub module catalog declares surface-only live work" {
   assert_true(
     loader.fallback_behavior == StubFallbackMoonBitAndNativeUnsupported,
   )
+  let pcap = find_module("native.stub.pcap_writer")
+  assert_true(pcap.live_boundary == StubLocalArtifactOnly)
+  assert_true(pcap.target_gate == StubTargetNativeAll)
+  assert_true(!pcap.raw_adapter_implemented)
+  assert_true(!pcap.live_adapter_implemented)
+  assert_true(contains_file(pcap.c_files, "stub_pcap_common.c"))
+  assert_true(contains_file(pcap.c_files, "stub_pcap_writer.c"))
+  assert_true(contains_file(pcap.support_files, "stub_common.h"))
+  assert_true(contains_file(pcap.support_files, "stub_pcap.h"))
   let common = find_module("native.stub.npcap_windows_common")
   assert_true(common.live_boundary == StubNoLiveIo)
   assert_true(common.target_gate == StubTargetWindowsOnly)
@@ -728,7 +741,7 @@ test "native stub capability ledger covers every declared C file" {
   assert_true(report.passes())
   assert_eq(report.entry_count, native_stub_declared_c_files().length())
   assert_eq(report.entry_count, native_stub_catalog_c_files().length())
-  assert_eq(report.helper_only_count, 4)
+  assert_eq(report.helper_only_count, 5)
   assert_eq(report.fallback_mirror_count, 3)
   for file in native_stub_declared_c_files() {
     assert_true(contains_ledger_file(file))
@@ -753,7 +766,7 @@ test "native stub capability ledger covers every declared C file" {
 test "native stub capability ledger classifies async-style families" {
   let required = [
     "common", "loader", "listing", "adapter", "session", "send", "receive", "capture",
-    "filter", "pcap", "fallback", "clock", "frame-pool",
+    "filter", "pcap-common", "pcap", "fallback", "clock", "frame-pool",
   ]
   for family in required {
     assert_true(contains_capability_family(family))
@@ -769,7 +782,14 @@ test "native stub capability ledger classifies async-style families" {
       assert_true(entry.helper_only)
       assert_eq(entry.public_symbols.length(), 0)
     }
+    if entry.capability_family == "pcap-common" {
+      assert_eq(entry.c_file, "stub_pcap_common.c")
+      assert_true(entry.helper_only)
+      assert_eq(entry.public_symbols.length(), 0)
+      assert_true(entry.live_boundary == StubLocalArtifactOnly)
+    }
     if entry.capability_family == "pcap" {
+      assert_eq(entry.c_file, "stub_pcap_writer.c")
       assert_true(entry.live_boundary == StubLocalArtifactOnly)
       assert_true(!entry.fallback_mirror_exports)
     }
@@ -781,6 +801,17 @@ test "native stub capability ledger subsumes split responsibility matrices" {
   for responsibility in npcap_split_responsibilities() {
     let entry = find_ledger_entry(responsibility.file)
     assert_eq(entry.phase, responsibility.phase)
+    assert_eq(entry.helper_only, responsibility.helper_only)
+    assert_eq(
+      entry.fallback_mirror_exports,
+      responsibility.fallback_mirror_exports,
+    )
+    assert_true(
+      same_symbol_set(entry.public_symbols, responsibility.expected_symbols),
+    )
+  }
+  for responsibility in pcap_split_responsibilities() {
+    let entry = find_ledger_entry(responsibility.file)
     assert_eq(entry.helper_only, responsibility.helper_only)
     assert_eq(
       entry.fallback_mirror_exports,
@@ -812,6 +843,48 @@ test "native stub capability ledger subsumes split responsibility matrices" {
       same_symbol_set(entry.public_symbols, responsibility.expected_symbols),
     )
   }
+}
+
+///|
+test "pcap writer split keeps helper common private" {
+  let pcap = find_module("native.stub.pcap_writer")
+  let roster = pcap_symbol_roster()
+  let header_helpers = pcap_header_helper_declarations()
+  let common_helpers = pcap_common_helper_symbols()
+  assert_eq(roster.length(), 4)
+  assert_true(contains_file(pcap.c_files, "stub_pcap_common.c"))
+  assert_true(contains_file(pcap.c_files, "stub_pcap_writer.c"))
+  assert_true(contains_file(pcap.support_files, "stub_pcap.h"))
+  for symbol in header_helpers {
+    assert_true(!contains_symbol(roster, symbol))
+  }
+  for symbol in common_helpers {
+    assert_true(contains_symbol(header_helpers, symbol))
+  }
+  let mut writer_export_count = 0
+  let mut helper_only_count = 0
+  for responsibility in pcap_split_responsibilities() {
+    assert_true(contains_catalog_file(responsibility.file))
+    for symbol in responsibility.expected_symbols {
+      assert_true(contains_symbol(roster, symbol))
+    }
+    if responsibility.writer_exports {
+      assert_true(!responsibility.helper_only)
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_eq(responsibility.file, "stub_pcap_writer.c")
+      writer_export_count += responsibility.expected_symbols.length()
+    }
+    if responsibility.helper_only {
+      assert_true(!responsibility.writer_exports)
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_eq(responsibility.file, "stub_pcap_common.c")
+      assert_eq(responsibility.expected_symbols.length(), 0)
+      helper_only_count += 1
+    }
+  }
+  assert_eq(writer_export_count, roster.length())
+  assert_eq(helper_only_count, 1)
+  assert_eq(common_helpers.length(), 7)
 }
 
 ///|
@@ -1236,6 +1309,15 @@ struct NpcapSplitResponsibility {
 }
 
 ///|
+struct PcapSplitResponsibility {
+  file : String
+  writer_exports : Bool
+  fallback_mirror_exports : Bool
+  helper_only : Bool
+  expected_symbols : Array[String]
+}
+
+///|
 struct RawSocketSplitResponsibility {
   file : String
   linux_implementation_exports : Bool
@@ -1283,6 +1365,32 @@ fn npcap_common_helper_symbols() -> Array[String] {
   [
     "lockwire_native_npcap_live_handle_get", "lockwire_native_npcap_live_handle_alloc",
     "lockwire_native_npcap_live_handle_release", "lockwire_native_npcap_copy_moonbit_bytes_to_c_string",
+  ]
+}
+
+///|
+fn pcap_symbol_roster() -> Array[String] {
+  [
+    "lockwire_native_pcap_open", "lockwire_native_pcap_write_packet", "lockwire_native_pcap_write_packet_at",
+    "lockwire_native_pcap_close",
+  ]
+}
+
+///|
+fn pcap_header_helper_declarations() -> Array[String] {
+  [
+    "lockwire_native_pcap_handle_get", "lockwire_native_pcap_handle_alloc", "lockwire_native_pcap_handle_release",
+    "lockwire_native_pcap_ensure_parent_dir", "lockwire_native_pcap_timestamp", "lockwire_native_pcap_write_u16_le",
+    "lockwire_native_pcap_write_u32_le",
+  ]
+}
+
+///|
+fn pcap_common_helper_symbols() -> Array[String] {
+  [
+    "lockwire_native_pcap_handle_get", "lockwire_native_pcap_handle_alloc", "lockwire_native_pcap_handle_release",
+    "lockwire_native_pcap_ensure_parent_dir", "lockwire_native_pcap_timestamp", "lockwire_native_pcap_write_u16_le",
+    "lockwire_native_pcap_write_u32_le",
   ]
 }
 
@@ -1506,6 +1614,29 @@ fn assert_npcap_file_phase(file : String, phase : String) -> Unit raise {
   } else {
     abort("unexpected Npcap phase")
   }
+}
+
+///|
+fn pcap_split_responsibilities() -> Array[PcapSplitResponsibility] {
+  [
+    {
+      file: "stub_pcap_common.c",
+      writer_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: true,
+      expected_symbols: [],
+    },
+    {
+      file: "stub_pcap_writer.c",
+      writer_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_pcap_open", "lockwire_native_pcap_write_packet", "lockwire_native_pcap_write_packet_at",
+        "lockwire_native_pcap_close",
+      ],
+    },
+  ]
 }
 
 ///|
