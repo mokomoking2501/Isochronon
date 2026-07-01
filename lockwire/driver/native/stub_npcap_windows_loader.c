@@ -1,4 +1,4 @@
-#include "stub_common.h"
+#include "stub_npcap_windows.h"
 
 #if defined(_WIN32)
 
@@ -6,20 +6,8 @@
 #include <windows.h>
 
 #include <stdint.h>
-#include <stdio.h>
+#include <stddef.h>
 #include <string.h>
-
-#define LOCKWIRE_PCAP_ERRBUF_SIZE 256
-#define LOCKWIRE_PCAP_CHAR_ENC_LOCAL 0
-
-struct lockwire_pcap_if
-{
-  struct lockwire_pcap_if *next;
-  char *name;
-  char *description;
-  void *addresses;
-  unsigned int flags;
-};
 
 typedef int(__cdecl *lockwire_pcap_init_fn)(unsigned int, char *);
 typedef int(__cdecl *lockwire_pcap_findalldevs_fn)(
@@ -35,37 +23,20 @@ static lockwire_pcap_init_fn g_pcap_init;
 static lockwire_pcap_findalldevs_fn g_pcap_findalldevs;
 static lockwire_pcap_freealldevs_fn g_pcap_freealldevs;
 
-static size_t append_text(char *buffer, size_t capacity, size_t used,
-                          const char *text)
-{
-  size_t len;
-  if (text == NULL || used >= capacity)
-  {
-    return used;
-  }
-  len = strlen(text);
-  if (used + len >= capacity)
-  {
-    len = capacity - used - 1;
-  }
-  if (len > 0)
-  {
-    memcpy(buffer + used, text, len);
-    used += len;
-    buffer[used] = '\0';
-  }
-  return used;
-}
-
-static int load_npcap_dll(void)
+static void add_npcap_dll_directory(void)
 {
   char sys_dir[512];
-  UINT len = GetSystemDirectoryA(sys_dir, 480);
-  if (len > 0)
+  UINT len = GetSystemDirectoryA(sys_dir, (UINT)(sizeof(sys_dir) - 16));
+  if (len > 0 && len < sizeof(sys_dir) - 16)
   {
     strcat(sys_dir, "\\Npcap");
     SetDllDirectoryA(sys_dir);
   }
+}
+
+static int load_npcap_dll(void)
+{
+  add_npcap_dll_directory();
   g_wpcap = LoadLibraryA("wpcap.dll");
   if (!g_wpcap)
   {
@@ -93,7 +64,7 @@ static int load_npcap_symbols(void)
   return 1;
 }
 
-static int ensure_npcap(void)
+int lockwire_native_npcap_ensure(void)
 {
   char errbuf[LOCKWIRE_PCAP_ERRBUF_SIZE + 1] = {0};
   if (g_npcap_init_done)
@@ -119,6 +90,24 @@ static int ensure_npcap(void)
   return 1;
 }
 
+int lockwire_native_npcap_findalldevs(struct lockwire_pcap_if **alldevs,
+                                      char *errbuf)
+{
+  if (!lockwire_native_npcap_ensure())
+  {
+    return -1;
+  }
+  return g_pcap_findalldevs(alldevs, errbuf);
+}
+
+void lockwire_native_npcap_freealldevs(struct lockwire_pcap_if *alldevs)
+{
+  if (g_pcap_freealldevs)
+  {
+    g_pcap_freealldevs(alldevs);
+  }
+}
+
 MOONBIT_FFI_EXPORT
 int32_t lockwire_native_npcap_probe_implemented(void)
 {
@@ -129,44 +118,7 @@ int32_t lockwire_native_npcap_probe_implemented(void)
 MOONBIT_FFI_EXPORT
 int32_t lockwire_native_npcap_runtime_available(void)
 {
-  return ensure_npcap() ? 1 : 0;
-}
-
-MOONBIT_FFI_EXPORT
-moonbit_bytes_t lockwire_native_npcap_list_interfaces_text(void)
-{
-  struct lockwire_pcap_if *alldevs = NULL;
-  struct lockwire_pcap_if *dev;
-  char errbuf[LOCKWIRE_PCAP_ERRBUF_SIZE + 1] = {0};
-  char listing[16384] = {0};
-  size_t used = 0;
-  moonbit_bytes_t bytes;
-  if (!ensure_npcap())
-  {
-    return moonbit_make_bytes(0, 0);
-  }
-  if (g_pcap_findalldevs(&alldevs, errbuf) != 0)
-  {
-    lockwire_native_set_error(-33,
-                              errbuf[0] ? errbuf : "pcap_findalldevs failed");
-    return moonbit_make_bytes(0, 0);
-  }
-  for (dev = alldevs; dev != NULL; dev = dev->next)
-  {
-    used = append_text(listing, sizeof(listing), used, dev->name);
-    used = append_text(listing, sizeof(listing), used, "\t");
-    used = append_text(listing, sizeof(listing), used, dev->description);
-    used = append_text(listing, sizeof(listing), used, "\n");
-    if (used + 1 >= sizeof(listing))
-    {
-      break;
-    }
-  }
-  g_pcap_freealldevs(alldevs);
-  lockwire_native_set_error(LOCKWIRE_NATIVE_OK, "ok");
-  bytes = moonbit_make_bytes((int32_t)used, 0);
-  memcpy(bytes, listing, used);
-  return bytes;
+  return lockwire_native_npcap_ensure() ? 1 : 0;
 }
 
 #endif
