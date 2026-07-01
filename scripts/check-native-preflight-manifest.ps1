@@ -9,6 +9,7 @@ param(
   [switch]$RequirePcapTSharkChecks,
   [switch]$RequireUdpLoopbackSmoke,
   [switch]$RequireNpcapInterfaceDiscovery,
+  [switch]$RequireNpcapNoLiveDryRuns,
   [int]$MinNpcapInterfaceCount = 1,
   [switch]$RequireEnvironmentSnapshot,
   [switch]$RequireLiveEvidenceFields,
@@ -63,6 +64,18 @@ function Require-String([object]$Value, [string]$Field) {
 
 function Command-HasArg([object]$Command, [string]$Arg) {
   return @($Command.args | Where-Object { "$_" -eq $Arg }).Count -ne 0
+}
+
+function Command-MustHaveArg([object]$Command, [string]$Arg, [string]$Prefix) {
+  if (-not (Command-HasArg $Command $Arg)) {
+    Add-CheckError "$prefix must include $Arg"
+  }
+}
+
+function Command-MustNotHaveArg([object]$Command, [string]$Arg, [string]$Prefix) {
+  if (Command-HasArg $Command $Arg) {
+    Add-CheckError "$prefix must not include $Arg"
+  }
 }
 
 function Get-LiveEvidenceTokensForCommand([object]$Command) {
@@ -183,6 +196,63 @@ function Require-NpcapInterfaceDiscoveryTokens([object]$Command, [string]$Prefix
   }
 }
 
+function Require-NpcapNoLiveDryRunTokens([object]$Command, [string]$Prefix) {
+  $name = "$($Command.name)"
+  $tokens = @()
+  if ($name -eq 'npcap send dry-run without interface or allow flag') {
+    $tokens = @(
+      'iface=<missing>',
+      'allow_send=false',
+      'attempted_open=false',
+      'opened=false',
+      'send_attempted=false',
+      'live_send_evidence=false',
+      'label=native.npcap.manual-send-smoke'
+    )
+  } elseif ($name -eq 'npcap roundtrip dry-run without interface or allow flags') {
+    $tokens = @(
+      'iface=<missing>',
+      'allow_send=false',
+      'allow_capture=false',
+      'attempted_open=false',
+      'opened=false',
+      'filter_attempted=false',
+      'filter_configured=false',
+      'send_attempted=false',
+      'capture_attempted=false',
+      'matched=false',
+      'live_send_evidence=false',
+      'live_capture_evidence=false',
+      'live_roundtrip_evidence=false',
+      'label=native.npcap.send-capture-roundtrip'
+    )
+  } elseif ($name -eq 'npcap capture artifact dry-run without interface or allow flag') {
+    $tokens = @(
+      'iface=<missing>',
+      'allow_capture=false',
+      'attempted_open=false',
+      'opened=false',
+      'filter_attempted=false',
+      'filter_configured=false',
+      'capture_attempted=false',
+      'pcap_write_attempted=false',
+      'artifact_evidence=false',
+      'live_capture_evidence=false',
+      'label=native.npcap.capture-pcap-artifact'
+    )
+  } else {
+    Add-CheckError "$prefix has no npcap no-live dry-run policy for command name '$($Command.name)'"
+    return
+  }
+
+  $stdout = Get-CommandStdoutText $Command $Prefix
+  foreach ($token in $tokens) {
+    if (-not $stdout.Contains($token)) {
+      Add-CheckError "$prefix.stdout must contain $token"
+    }
+  }
+}
+
 if ($RootDir -eq '') {
   $RootDir = (Get-Location).ProviderPath
 }
@@ -280,6 +350,30 @@ $npcapInterfaceDiscoveryCommands = @(
   }
 )
 
+$npcapSendDryRunCommands = @(
+  $commands | Where-Object {
+    "$($_.name)" -eq 'npcap send dry-run without interface or allow flag'
+  }
+)
+
+$npcapRoundtripDryRunCommands = @(
+  $commands | Where-Object {
+    "$($_.name)" -eq 'npcap roundtrip dry-run without interface or allow flags'
+  }
+)
+
+$npcapCaptureArtifactDryRunCommands = @(
+  $commands | Where-Object {
+    "$($_.name)" -eq 'npcap capture artifact dry-run without interface or allow flag'
+  }
+)
+
+$npcapNoLiveDryRunCommands = @(
+  $npcapSendDryRunCommands +
+  $npcapRoundtripDryRunCommands +
+  $npcapCaptureArtifactDryRunCommands
+)
+
 if ($RequirePcapArtifactChecks) {
   if (-not $manifest.pcap_artifact_check_requested) {
     Add-CheckError 'pcap_artifact_check_requested must be true'
@@ -322,6 +416,18 @@ if ($RequireNpcapInterfaceDiscovery) {
   }
   if ($npcapInterfaceDiscoveryCommands.Count -eq 0) {
     Add-CheckError 'at least one npcap interface discovery command is required'
+  }
+}
+
+if ($RequireNpcapNoLiveDryRuns) {
+  if ($npcapSendDryRunCommands.Count -eq 0) {
+    Add-CheckError 'at least one npcap send no-live dry-run command is required'
+  }
+  if ($npcapRoundtripDryRunCommands.Count -eq 0) {
+    Add-CheckError 'at least one npcap roundtrip no-live dry-run command is required'
+  }
+  if ($npcapCaptureArtifactDryRunCommands.Count -eq 0) {
+    Add-CheckError 'at least one npcap capture artifact no-live dry-run command is required'
   }
 }
 
@@ -403,6 +509,36 @@ for ($i = 0; $i -lt $npcapInterfaceDiscoveryCommands.Count; $i += 1) {
     if ("$($command.status)" -ne 'passed') {
       Add-CheckError "npcap interface discovery command[$i] must pass"
     }
+  }
+}
+
+for ($i = 0; $i -lt $npcapNoLiveDryRunCommands.Count; $i += 1) {
+  $command = $npcapNoLiveDryRunCommands[$i]
+  $name = "$($command.name)"
+  if ($command.may_open_nic) {
+    Add-CheckError "npcap no-live dry-run command[$i] must not be marked may_open_nic"
+  }
+  if ($RequireNpcapNoLiveDryRuns) {
+    if (-not $command.executed) {
+      Add-CheckError "npcap no-live dry-run command[$i] must be executed"
+    }
+    if ("$($command.status)" -ne 'passed') {
+      Add-CheckError "npcap no-live dry-run command[$i] must pass"
+    }
+  }
+  if ($name -eq 'npcap send dry-run without interface or allow flag') {
+    Command-MustHaveArg $command 'npcap-send-smoke' "npcap send dry-run command[$i]"
+    Command-MustNotHaveArg $command '--iface' "npcap send dry-run command[$i]"
+    Command-MustNotHaveArg $command '--allow-send' "npcap send dry-run command[$i]"
+  } elseif ($name -eq 'npcap roundtrip dry-run without interface or allow flags') {
+    Command-MustHaveArg $command 'npcap-roundtrip-smoke' "npcap roundtrip dry-run command[$i]"
+    Command-MustNotHaveArg $command '--iface' "npcap roundtrip dry-run command[$i]"
+    Command-MustNotHaveArg $command '--allow-send' "npcap roundtrip dry-run command[$i]"
+    Command-MustNotHaveArg $command '--allow-capture' "npcap roundtrip dry-run command[$i]"
+  } elseif ($name -eq 'npcap capture artifact dry-run without interface or allow flag') {
+    Command-MustHaveArg $command 'npcap-capture-pcap' "npcap capture artifact dry-run command[$i]"
+    Command-MustNotHaveArg $command '--iface' "npcap capture artifact dry-run command[$i]"
+    Command-MustNotHaveArg $command '--allow-capture' "npcap capture artifact dry-run command[$i]"
   }
 }
 
@@ -493,6 +629,9 @@ for ($i = 0; $i -lt $commands.Count; $i += 1) {
     if ($RequireNpcapInterfaceDiscovery -and "$($command.name)" -eq 'npcap interface discovery') {
       Require-NpcapInterfaceDiscoveryTokens $command $prefix
     }
+    if ($RequireNpcapNoLiveDryRuns -and (@($npcapNoLiveDryRunCommands | Where-Object { $_.index -eq $command.index }).Count -ne 0)) {
+      Require-NpcapNoLiveDryRunTokens $command $prefix
+    }
   } elseif ($command.status -ne 'planned') {
     Add-CheckError "$prefix not executed command must remain planned"
   }
@@ -510,5 +649,6 @@ $liveEvidencePolicy = if ($RequireLiveEvidenceFields) { 'required' } else { 'not
 $tsharkPolicy = if ($RequirePcapTSharkChecks) { 'required' } else { 'not-required' }
 $udpLoopbackPolicy = if ($RequireUdpLoopbackSmoke) { 'required' } else { 'not-required' }
 $npcapDiscoveryPolicy = if ($RequireNpcapInterfaceDiscovery) { 'required' } else { 'not-required' }
-Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState live_evidence_policy=$liveEvidencePolicy pcap_tshark_policy=$tsharkPolicy udp_loopback_policy=$udpLoopbackPolicy npcap_discovery_policy=$npcapDiscoveryPolicy"
+$npcapNoLivePolicy = if ($RequireNpcapNoLiveDryRuns) { 'required' } else { 'not-required' }
+Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState live_evidence_policy=$liveEvidencePolicy pcap_tshark_policy=$tsharkPolicy udp_loopback_policy=$udpLoopbackPolicy npcap_discovery_policy=$npcapDiscoveryPolicy npcap_no_live_policy=$npcapNoLivePolicy"
 Write-Output "manifest_check=PASS path=$ManifestPath"
