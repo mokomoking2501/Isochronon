@@ -22,6 +22,12 @@ pub(all) struct NativeUdpSocket {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeNpcapLiveAdapter {
+  fd : Int
+  interface_name : String
+} derive(Eq, Debug)
+
+///|
 pub(all) enum NativeFrameSlotState {
   FrameSlotFree
   FrameSlotAcquired
@@ -91,6 +97,22 @@ pub(all) struct NativeNpcapProbeReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeNpcapLiveAdapterReport {
+  native_backend_present : Bool
+  npcap_live_adapter_surface_implemented : Bool
+  npcap_runtime_available : Bool
+  open_live_abi_present : Bool
+  send_packet_abi_present : Bool
+  capture_one_abi_present : Bool
+  close_abi_present : Bool
+  manual_interface_required : Bool
+  live_capture_evidence : Bool
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
 pub(all) struct NativeLinkStubReport {
   stub_version : Int
   native_backend_present : Bool
@@ -102,6 +124,7 @@ pub(all) struct NativeLinkStubReport {
   raw_socket_adapter_implemented : Bool
   udp_socket_adapter_implemented : Bool
   npcap_runtime_adapter_implemented : Bool
+  npcap_live_adapter_surface_implemented : Bool
   live_nic_smoke_locked : Bool
 } derive(Eq, Debug)
 
@@ -179,6 +202,62 @@ pub fn native_npcap_list_interfaces_text() -> String {
 }
 
 ///|
+pub fn NativeNpcapLiveAdapter::open(
+  interface_name : String,
+  snaplen? : Int = 65_535,
+  promiscuous? : Bool = true,
+  timeout_ms? : Int = 50,
+) -> NativeNpcapLiveAdapter raise NativeLinkError {
+  let fd = ffi_npcap_open_live(
+    @utf8.encode(interface_name),
+    snaplen,
+    if promiscuous {
+      1
+    } else {
+      0
+    },
+    timeout_ms,
+  )
+  if fd < 0 {
+    raise native_link_error("npcap_open_live")
+  }
+  { fd, interface_name }
+}
+
+///|
+pub fn NativeNpcapLiveAdapter::send_packet(
+  self : NativeNpcapLiveAdapter,
+  frame : Bytes,
+) -> Int raise NativeLinkError {
+  let sent = ffi_npcap_send_packet(self.fd, frame)
+  if sent < 0 {
+    raise native_link_error("npcap_send_packet")
+  }
+  sent
+}
+
+///|
+pub fn NativeNpcapLiveAdapter::capture_one(
+  self : NativeNpcapLiveAdapter,
+  timeout_ms? : Int = 0,
+) -> Bytes raise NativeLinkError {
+  let frame = ffi_npcap_capture_one(self.fd, timeout_ms)
+  if frame.is_empty() && native_last_error_code() < 0 {
+    raise native_link_error("npcap_capture_one")
+  }
+  frame
+}
+
+///|
+pub fn NativeNpcapLiveAdapter::close(
+  self : NativeNpcapLiveAdapter,
+) -> Unit raise NativeLinkError {
+  if ffi_npcap_close_live(self.fd) < 0 {
+    raise native_link_error("npcap_close_live")
+  }
+}
+
+///|
 pub fn native_npcap_runtime_probe() -> NativeNpcapProbeReport {
   let native_present = native_stub_version() > 0
   let implemented = ffi_npcap_probe_implemented() > 0
@@ -197,6 +276,40 @@ pub fn native_npcap_runtime_probe() -> NativeNpcapProbeReport {
     last_error_message: native_last_error_message(),
     evidence_label: "native.npcap.runtime-probe",
   }
+}
+
+///|
+pub fn native_npcap_live_adapter_report() -> NativeNpcapLiveAdapterReport {
+  let native_present = native_stub_version() > 0
+  let surface = ffi_npcap_live_adapter_implemented() > 0
+  let runtime = surface && ffi_npcap_runtime_available() > 0
+  {
+    native_backend_present: native_present,
+    npcap_live_adapter_surface_implemented: surface,
+    npcap_runtime_available: runtime,
+    open_live_abi_present: surface,
+    send_packet_abi_present: surface,
+    capture_one_abi_present: surface,
+    close_abi_present: surface,
+    manual_interface_required: true,
+    live_capture_evidence: false,
+    last_error_code: native_last_error_code(),
+    last_error_message: native_last_error_message(),
+    evidence_label: "native.npcap.live-adapter-surface",
+  }
+}
+
+///|
+pub fn NativeNpcapLiveAdapterReport::passes_surface_boundary(
+  self : NativeNpcapLiveAdapterReport,
+) -> Bool {
+  !self.live_capture_evidence &&
+  self.manual_interface_required &&
+  self.open_live_abi_present == self.npcap_live_adapter_surface_implemented &&
+  self.send_packet_abi_present == self.npcap_live_adapter_surface_implemented &&
+  self.capture_one_abi_present == self.npcap_live_adapter_surface_implemented &&
+  self.close_abi_present == self.npcap_live_adapter_surface_implemented &&
+  self.evidence_label == "native.npcap.live-adapter-surface"
 }
 
 ///|
@@ -593,6 +706,7 @@ pub fn NativeUdpLoopbackSmokeReport::passes(
 ///|
 pub fn native_link_stub_report() -> NativeLinkStubReport {
   let present = native_stub_version() > 0
+  let npcap_surface = ffi_npcap_live_adapter_implemented() > 0
   {
     stub_version: native_stub_version(),
     native_backend_present: present,
@@ -604,6 +718,7 @@ pub fn native_link_stub_report() -> NativeLinkStubReport {
     raw_socket_adapter_implemented: false,
     udp_socket_adapter_implemented: present,
     npcap_runtime_adapter_implemented: false,
+    npcap_live_adapter_surface_implemented: npcap_surface,
     live_nic_smoke_locked: true,
   }
 }

@@ -44,6 +44,7 @@ pub(all) enum NativeStubLiveBoundary {
   StubLocalArtifactOnly
   StubLocalLoopbackOnly
   StubRuntimeProbeOnly
+  StubLiveAdapterSurfaceOnly
   StubLocalBufferOnly
   StubUnsupportedOnly
 } derive(Eq, Debug)
@@ -55,6 +56,7 @@ pub fn NativeStubLiveBoundary::label(self : NativeStubLiveBoundary) -> String {
     StubLocalArtifactOnly => "local-artifact-only"
     StubLocalLoopbackOnly => "local-loopback-only"
     StubRuntimeProbeOnly => "runtime-probe-only"
+    StubLiveAdapterSurfaceOnly => "live-adapter-surface-only"
     StubLocalBufferOnly => "local-buffer-only"
     StubUnsupportedOnly => "unsupported-only"
   }
@@ -114,6 +116,20 @@ pub fn NativeStubModuleDescriptor::respects_no_live_boundary(
 }
 
 ///|
+pub fn NativeStubModuleDescriptor::respects_declared_boundary(
+  self : NativeStubModuleDescriptor,
+) -> Bool {
+  if !self.moonbit_fallback_available {
+    return false
+  }
+  match self.live_boundary {
+    StubLiveAdapterSurfaceOnly =>
+      self.raw_adapter_implemented && self.live_adapter_implemented
+    _ => !self.raw_adapter_implemented && !self.live_adapter_implemented
+  }
+}
+
+///|
 pub fn NativeStubModuleReport::passes(self : NativeStubModuleReport) -> Bool {
   self.module_count > 0 &&
   self.catalog_c_file_count == self.moon_pkg_native_stub_file_count &&
@@ -126,16 +142,16 @@ pub fn NativeStubModuleReport::passes(self : NativeStubModuleReport) -> Bool {
   self.missing_fallback_ffi_from_catalog_count == 0 &&
   self.extra_fallback_ffi_in_catalog_count == 0 &&
   self.fallback_gap_count == 0 &&
-  self.raw_adapter_count == 0 &&
-  self.live_adapter_count == 0
+  self.raw_adapter_count == 1 &&
+  self.live_adapter_count == 1
 }
 
 ///|
 pub fn native_stub_declared_c_files() -> Array[String] {
   [
     "stub_common.c", "stub_clock.c", "stub_pcap.c", "stub_npcap_windows_loader.c",
-    "stub_npcap_windows_listing.c", "stub_npcap_unsupported.c", "stub_frame_pool.c",
-    "stub_udp_windows.c", "stub_udp_posix.c",
+    "stub_npcap_windows_listing.c", "stub_npcap_windows_live.c", "stub_npcap_unsupported.c",
+    "stub_frame_pool.c", "stub_udp_windows.c", "stub_udp_posix.c",
   ]
 }
 
@@ -255,6 +271,20 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       moonbit_fallback_available: true,
       raw_adapter_implemented: false,
       live_adapter_implemented: false,
+    },
+    {
+      id: "native.stub.npcap_windows_live",
+      c_files: ["stub_npcap_windows_live.c"],
+      support_files: ["stub_common.h", "stub_npcap_windows.h"],
+      native_ffi_files: ["ffi_npcap_native.mbt"],
+      fallback_ffi_files: ["ffi_npcap_fallback.mbt"],
+      symbol_family: "lockwire_native_npcap_open_live/send_packet/capture_one/close_live",
+      target_gate: StubTargetWindowsOnly,
+      fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      moonbit_fallback_available: true,
+      raw_adapter_implemented: true,
+      live_adapter_implemented: true,
     },
     {
       id: "native.stub.npcap_unsupported",

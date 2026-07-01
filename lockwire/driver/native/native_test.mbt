@@ -12,15 +12,30 @@ test "native link stub report keeps live adapters locked" {
     report.native_backend_present,
   )
   assert_true(!report.npcap_runtime_adapter_implemented)
+  let live = native_npcap_live_adapter_report()
+  assert_true(live.passes_surface_boundary())
+  assert_true(!live.live_capture_evidence)
+  assert_true(live.manual_interface_required)
+}
+
+///|
+test "npcap live adapter invalid handle fails without opening nic" {
+  let adapter = NativeNpcapLiveAdapter::{ fd: -1, interface_name: "invalid" }
+  let result : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+    err => Result::Err(err)
+  }
+  guard result is Err(NativeLinkError::SystemError("npcap_close_live", _, _)) else {
+    fail("expected invalid npcap live adapter handle error")
+  }
 }
 
 ///|
 test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())
-  assert_eq(report.module_count, 9)
-  assert_eq(report.catalog_c_file_count, 9)
-  assert_eq(report.moon_pkg_native_stub_file_count, 9)
+  assert_eq(report.module_count, 10)
+  assert_eq(report.catalog_c_file_count, 10)
+  assert_eq(report.moon_pkg_native_stub_file_count, 10)
   assert_eq(report.catalog_native_ffi_file_count, 6)
   assert_eq(report.moon_pkg_native_ffi_file_count, 6)
   assert_eq(report.catalog_fallback_ffi_file_count, 6)
@@ -32,12 +47,13 @@ test "native stub module catalog mirrors declared C files" {
   assert_eq(report.missing_fallback_ffi_from_catalog_count, 0)
   assert_eq(report.extra_fallback_ffi_in_catalog_count, 0)
   assert_eq(report.fallback_gap_count, 0)
-  assert_eq(report.raw_adapter_count, 0)
-  assert_eq(report.live_adapter_count, 0)
+  assert_eq(report.raw_adapter_count, 1)
+  assert_eq(report.live_adapter_count, 1)
   assert_eq(report.runtime_probe_only_count, 2)
   assert_true(contains_catalog_file("stub_common.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_loader.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_listing.c"))
+  assert_true(contains_catalog_file("stub_npcap_windows_live.c"))
   assert_true(contains_catalog_file("stub_npcap_unsupported.c"))
   assert_true(contains_catalog_file("stub_frame_pool.c"))
   assert_true(contains_native_ffi_file("ffi_common_native.mbt"))
@@ -49,12 +65,10 @@ test "native stub module catalog mirrors declared C files" {
 }
 
 ///|
-test "native stub module catalog keeps raw and live work out" {
+test "native stub module catalog declares surface-only live work" {
   for entry in native_stub_module_catalog() {
-    assert_true(entry.respects_no_live_boundary())
+    assert_true(entry.respects_declared_boundary())
     assert_true(entry.moonbit_fallback_available)
-    assert_true(!entry.raw_adapter_implemented)
-    assert_true(!entry.live_adapter_implemented)
   }
   let loader = find_module("native.stub.npcap_windows_loader")
   assert_true(contains_file(loader.native_ffi_files, "ffi_npcap_native.mbt"))
@@ -66,6 +80,13 @@ test "native stub module catalog keeps raw and live work out" {
   assert_true(
     loader.fallback_behavior == StubFallbackMoonBitAndNativeUnsupported,
   )
+  let live = find_module("native.stub.npcap_windows_live")
+  assert_true(live.live_boundary == StubLiveAdapterSurfaceOnly)
+  assert_true(live.target_gate == StubTargetWindowsOnly)
+  assert_true(live.raw_adapter_implemented)
+  assert_true(live.live_adapter_implemented)
+  assert_true(contains_file(live.native_ffi_files, "ffi_npcap_native.mbt"))
+  assert_true(contains_file(live.c_files, "stub_npcap_windows_live.c"))
   let unsupported = find_module("native.stub.npcap_unsupported")
   assert_true(unsupported.live_boundary == StubUnsupportedOnly)
   assert_true(unsupported.target_gate == StubTargetNonWindowsUnsupported)

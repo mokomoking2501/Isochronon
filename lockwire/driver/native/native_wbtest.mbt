@@ -80,3 +80,17 @@ test "native npcap runtime probe does not require live capture" {
     assert_true(probe.interface_listing_supported)
   }
 }
+
+///|
+test "native npcap live adapter surface does not open a nic" {
+  let report = native_npcap_live_adapter_report()
+  assert_true(report.native_backend_present)
+  assert_true(report.passes_surface_boundary())
+  assert_true(report.npcap_live_adapter_surface_implemented)
+  assert_true(report.open_live_abi_present)
+  assert_true(report.send_packet_abi_present)
+  assert_true(report.capture_one_abi_present)
+  assert_true(report.close_abi_present)
+  assert_true(report.manual_interface_required)
+  assert_true(!report.live_capture_evidence)
+}

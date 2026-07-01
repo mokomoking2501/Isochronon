@@ -23,6 +23,9 @@ test "native driver stub report exported through facade" {
   let probe = @lockwire.native_npcap_runtime_probe()
   assert_true(probe.passes_no_live_boundary())
   assert_true(!probe.live_capture_evidence)
+  let live = @lockwire.native_npcap_live_adapter_report()
+  assert_true(live.passes_surface_boundary())
+  assert_true(!live.live_capture_evidence)
   let frame_pool = @lockwire.native_frame_pool_smoke()
   assert_true(frame_pool.passes_no_live_boundary())
   assert_true(!frame_pool.zero_copy_live_evidence)
@@ -32,15 +35,15 @@ test "native driver stub report exported through facade" {
 test "native stub module catalog exported through facade" {
   let report = @lockwire.native_stub_module_report()
   assert_true(report.passes())
-  assert_eq(report.module_count, 9)
-  assert_eq(@lockwire.native_stub_declared_c_files().length(), 9)
-  assert_eq(@lockwire.native_stub_catalog_c_files().length(), 9)
+  assert_eq(report.module_count, 10)
+  assert_eq(@lockwire.native_stub_declared_c_files().length(), 10)
+  assert_eq(@lockwire.native_stub_catalog_c_files().length(), 10)
   assert_eq(@lockwire.native_stub_declared_native_ffi_files().length(), 6)
   assert_eq(@lockwire.native_stub_catalog_native_ffi_files().length(), 6)
   assert_eq(@lockwire.native_stub_declared_fallback_ffi_files().length(), 6)
   assert_eq(@lockwire.native_stub_catalog_fallback_ffi_files().length(), 6)
   for entry in @lockwire.native_stub_module_catalog() {
-    assert_true(entry.respects_no_live_boundary())
+    assert_true(entry.respects_declared_boundary())
   }
 }
 
