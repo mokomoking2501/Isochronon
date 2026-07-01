@@ -178,6 +178,34 @@ pub(all) struct NativeNpcapManualSendSmokeReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeNpcapCapturePcapArtifactReport {
+  native_backend_present : Bool
+  npcap_live_adapter_surface_implemented : Bool
+  npcap_runtime_available : Bool
+  interface_name : String
+  output_path : String
+  manual_interface_required : Bool
+  output_path_required : Bool
+  manual_capture_allowed : Bool
+  attempted_open : Bool
+  opened : Bool
+  capture_attempted : Bool
+  captured_frame_bytes : Int
+  captured_frame_digest : Int
+  pcap_write_attempted : Bool
+  pcap_written_len : Int
+  pcap_artifact_evidence : Bool
+  closed : Bool
+  live_capture_evidence : Bool
+  snaplen : Int
+  open_timeout_ms : Int
+  capture_timeout_ms : Int
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
 pub(all) struct NativeLinkStubReport {
   stub_version : Int
   native_backend_present : Bool
@@ -726,6 +754,196 @@ pub fn NativeNpcapManualSendSmokeReport::passes_manual_boundary(
     self.sent_len <= self.frame_len &&
     self.attempted_open &&
     self.send_attempted == self.opened
+  }
+}
+
+///|
+pub fn native_npcap_capture_pcap_artifact(
+  interface_name : String,
+  output_path : String,
+  allow_capture? : Bool = false,
+  snaplen? : Int = 65_535,
+  promiscuous? : Bool = true,
+  open_timeout_ms? : Int = 50,
+  capture_timeout_ms? : Int = 50,
+) -> NativeNpcapCapturePcapArtifactReport {
+  let surface = native_npcap_live_adapter_report()
+  if interface_name == "" || output_path == "" || !allow_capture {
+    return {
+      native_backend_present: surface.native_backend_present,
+      npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+      npcap_runtime_available: surface.npcap_runtime_available,
+      interface_name,
+      output_path,
+      manual_interface_required: true,
+      output_path_required: true,
+      manual_capture_allowed: allow_capture,
+      attempted_open: false,
+      opened: false,
+      capture_attempted: false,
+      captured_frame_bytes: 0,
+      captured_frame_digest: 0,
+      pcap_write_attempted: false,
+      pcap_written_len: 0,
+      pcap_artifact_evidence: false,
+      closed: false,
+      live_capture_evidence: false,
+      snaplen,
+      open_timeout_ms,
+      capture_timeout_ms,
+      last_error_code: surface.last_error_code,
+      last_error_message: capture_artifact_skip_reason(
+        interface_name, output_path, allow_capture,
+      ),
+      evidence_label: "native.npcap.capture-pcap-artifact",
+    }
+  }
+  let opened : Result[NativeNpcapLiveAdapter, Error] = Result::Ok(
+    NativeNpcapLiveAdapter::open(
+      interface_name,
+      snaplen~,
+      promiscuous~,
+      timeout_ms=open_timeout_ms,
+    ),
+  ) catch {
+    err => Result::Err(err)
+  }
+  match opened {
+    Err(_) =>
+      {
+        native_backend_present: surface.native_backend_present,
+        npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+        npcap_runtime_available: surface.npcap_runtime_available,
+        interface_name,
+        output_path,
+        manual_interface_required: true,
+        output_path_required: true,
+        manual_capture_allowed: true,
+        attempted_open: true,
+        opened: false,
+        capture_attempted: false,
+        captured_frame_bytes: 0,
+        captured_frame_digest: 0,
+        pcap_write_attempted: false,
+        pcap_written_len: 0,
+        pcap_artifact_evidence: false,
+        closed: false,
+        live_capture_evidence: false,
+        snaplen,
+        open_timeout_ms,
+        capture_timeout_ms,
+        last_error_code: native_last_error_code(),
+        last_error_message: native_last_error_message(),
+        evidence_label: "native.npcap.capture-pcap-artifact",
+      }
+    Ok(adapter) => {
+      let captured : Result[Bytes, Error] = Result::Ok(
+        adapter.capture_one(timeout_ms=capture_timeout_ms),
+      ) catch {
+        err => Result::Err(err)
+      }
+      let capture_code = native_last_error_code()
+      let capture_message = native_last_error_message()
+      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+        err => Result::Err(err)
+      }
+      let mut captured_len = 0
+      let mut captured_digest = 0
+      let mut pcap_attempted = false
+      let mut pcap_written = 0
+      let mut code = capture_code
+      let mut message = capture_message
+      match captured {
+        Ok(bytes) => {
+          captured_len = bytes.length()
+          captured_digest = bytes_digest(bytes)
+          if captured_len > 0 {
+            pcap_attempted = true
+            let written : Result[Int, Error] = Result::Ok(
+              write_single_packet_pcap(output_path, bytes),
+            ) catch {
+              err => Result::Err(err)
+            }
+            match written {
+              Ok(value) => pcap_written = value
+              Err(_) => {
+                code = native_last_error_code()
+                message = native_last_error_message()
+              }
+            }
+          }
+        }
+        Err(_) => ()
+      }
+      let close_ok = match closed {
+        Ok(_) => true
+        Err(_) => {
+          code = native_last_error_code()
+          message = native_last_error_message()
+          false
+        }
+      }
+      {
+        native_backend_present: surface.native_backend_present,
+        npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+        npcap_runtime_available: surface.npcap_runtime_available,
+        interface_name,
+        output_path,
+        manual_interface_required: true,
+        output_path_required: true,
+        manual_capture_allowed: true,
+        attempted_open: true,
+        opened: true,
+        capture_attempted: true,
+        captured_frame_bytes: captured_len,
+        captured_frame_digest: captured_digest,
+        pcap_write_attempted: pcap_attempted,
+        pcap_written_len: pcap_written,
+        pcap_artifact_evidence: pcap_written == captured_len && captured_len > 0,
+        closed: close_ok,
+        live_capture_evidence: captured_len > 0 && close_ok,
+        snaplen,
+        open_timeout_ms,
+        capture_timeout_ms,
+        last_error_code: code,
+        last_error_message: message,
+        evidence_label: "native.npcap.capture-pcap-artifact",
+      }
+    }
+  }
+}
+
+///|
+pub fn NativeNpcapCapturePcapArtifactReport::passes_manual_boundary(
+  self : NativeNpcapCapturePcapArtifactReport,
+) -> Bool {
+  if self.interface_name == "" ||
+    self.output_path == "" ||
+    !self.manual_capture_allowed {
+    self.manual_interface_required &&
+    self.output_path_required &&
+    self.evidence_label == "native.npcap.capture-pcap-artifact" &&
+    !self.attempted_open &&
+    !self.opened &&
+    !self.capture_attempted &&
+    self.captured_frame_bytes == 0 &&
+    self.captured_frame_digest == 0 &&
+    !self.pcap_write_attempted &&
+    self.pcap_written_len == 0 &&
+    !self.pcap_artifact_evidence &&
+    !self.closed &&
+    !self.live_capture_evidence
+  } else {
+    self.manual_interface_required &&
+    self.output_path_required &&
+    self.evidence_label == "native.npcap.capture-pcap-artifact" &&
+    self.captured_frame_bytes >= 0 &&
+    self.captured_frame_digest >= 0 &&
+    self.pcap_written_len >= 0 &&
+    self.pcap_written_len <= self.captured_frame_bytes &&
+    self.pcap_write_attempted == (self.captured_frame_bytes > 0) &&
+    self.attempted_open &&
+    self.capture_attempted == self.opened
   }
 }
 
@@ -1310,4 +1528,32 @@ fn native_npcap_default_send_smoke_frame() -> Bytes {
     0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d,
     0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
   ]
+}
+
+///|
+fn capture_artifact_skip_reason(
+  interface_name : String,
+  output_path : String,
+  allow_capture : Bool,
+) -> String {
+  if interface_name == "" {
+    "manual interface required"
+  } else if output_path == "" {
+    "manual output path required"
+  } else if !allow_capture {
+    "manual capture permission required"
+  } else {
+    "ok"
+  }
+}
+
+///|
+fn write_single_packet_pcap(
+  path : String,
+  frame : Bytes,
+) -> Int raise NativeLinkError {
+  let writer = NativePcapWriter::open(path)
+  let written = writer.write_packet(frame)
+  writer.close()
+  written
 }

@@ -120,6 +120,24 @@ test "native npcap manual send smoke requires allow flag" {
 }
 
 ///|
+test "native npcap capture pcap artifact requires allow flag" {
+  let report = native_npcap_capture_pcap_artifact(
+    "\\Device\\NPF_{manual}", "_build/manual-capture.pcap",
+  )
+  assert_true(report.native_backend_present)
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.npcap_live_adapter_surface_implemented)
+  assert_true(report.manual_interface_required)
+  assert_true(report.output_path_required)
+  assert_true(!report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.pcap_write_attempted)
+  assert_true(!report.pcap_artifact_evidence)
+  assert_true(!report.live_capture_evidence)
+}
+
+///|
 test "native npcap interface list report does not open adapter" {
   let report = native_npcap_interface_list_report()
   assert_true(report.native_backend_present)

@@ -58,6 +58,23 @@ fn main {
     println(npcap_send_smoke_line(report))
     return
   }
+  if args.length() >= 2 && args[1] == "npcap-capture-pcap" {
+    let iface = parse_text_option(args, "--iface", default="")
+    let out = parse_text_option(args, "--out", default="")
+    let allow_capture = has_flag(args, "--allow-capture")
+    let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
+    let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
+    let report = @lib.native_npcap_capture_pcap_artifact(
+      iface,
+      out,
+      allow_capture~,
+      snaplen~,
+      open_timeout_ms=timeout,
+      capture_timeout_ms=timeout,
+    )
+    println(npcap_capture_pcap_line(report))
+    return
+  }
   println("\{@lib.framework_name} / \{@lib.project_name}")
   println(@lib.m0_scope())
   println("packages:")
@@ -72,6 +89,9 @@ fn main {
   println("  - npcap-list-ifaces")
   println("  - npcap-live-smoke --iface NAME --timeout-ms N")
   println("  - npcap-send-smoke --iface NAME --allow-send --timeout-ms N")
+  println(
+    "  - npcap-capture-pcap --iface NAME --out PATH --allow-capture --timeout-ms N",
+  )
 }
 
 ///|
@@ -186,6 +206,23 @@ fn npcap_send_smoke_line(
     report.interface_name
   }
   "npcap-send-smoke iface=\{iface} allow_send=\{bool_text(report.manual_send_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} closed=\{bool_text(report.closed)} live_send_evidence=\{bool_text(report.live_send_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
+}
+
+///|
+fn npcap_capture_pcap_line(
+  report : @lib.NativeNpcapCapturePcapArtifactReport,
+) -> String {
+  let iface = if report.interface_name == "" {
+    "<missing>"
+  } else {
+    report.interface_name
+  }
+  let out = if report.output_path == "" {
+    "<missing>"
+  } else {
+    report.output_path
+  }
+  "npcap-capture-pcap iface=\{iface} out=\{out} allow_capture=\{bool_text(report.manual_capture_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} capture_attempted=\{bool_text(report.capture_attempted)} captured_bytes=\{report.captured_frame_bytes} pcap_write_attempted=\{bool_text(report.pcap_write_attempted)} pcap_written_len=\{report.pcap_written_len} artifact_evidence=\{bool_text(report.pcap_artifact_evidence)} closed=\{bool_text(report.closed)} live_capture_evidence=\{bool_text(report.live_capture_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
 }
 
 ///|
