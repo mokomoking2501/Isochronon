@@ -154,7 +154,9 @@ pub fn native_stub_declared_c_files() -> Array[String] {
     "stub_common.c", "stub_clock.c", "stub_pcap.c", "stub_npcap_windows_loader.c",
     "stub_npcap_windows_listing.c", "stub_npcap_windows_live.c", "stub_npcap_windows_live_send.c",
     "stub_npcap_windows_live_filter.c", "stub_npcap_windows_live_capture.c", "stub_npcap_unsupported.c",
-    "stub_raw_socket_linux.c", "stub_frame_pool.c", "stub_udp_windows.c", "stub_udp_posix.c",
+    "stub_raw_socket_linux_common.c", "stub_raw_socket_linux_adapter.c", "stub_raw_socket_linux_send.c",
+    "stub_raw_socket_linux_capture.c", "stub_raw_socket_linux_list.c", "stub_raw_socket_unsupported.c",
+    "stub_frame_pool.c", "stub_udp_windows.c", "stub_udp_posix.c",
   ]
 }
 
@@ -348,7 +350,10 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
     },
     {
       id: "native.stub.raw_socket_linux",
-      c_files: ["stub_raw_socket_linux.c"],
+      c_files: [
+        "stub_raw_socket_linux_common.c", "stub_raw_socket_linux_adapter.c", "stub_raw_socket_linux_send.c",
+        "stub_raw_socket_linux_capture.c", "stub_raw_socket_linux_list.c", "stub_raw_socket_unsupported.c",
+      ],
       support_files: ["stub_common.h"],
       native_ffi_files: ["ffi_raw_socket_native.mbt"],
       fallback_ffi_files: ["ffi_raw_socket_fallback.mbt"],
@@ -408,6 +413,15 @@ pub fn native_stub_catalog_c_files() -> Array[String] {
     }
   }
   files
+}
+
+///|
+pub fn native_stub_raw_socket_symbol_roster() -> Array[String] {
+  [
+    "lockwire_native_raw_socket_adapter_implemented", "lockwire_native_raw_socket_list_interfaces_text",
+    "lockwire_native_raw_socket_open", "lockwire_native_raw_socket_send_packet",
+    "lockwire_native_raw_socket_capture_one", "lockwire_native_raw_socket_close",
+  ]
 }
 
 ///|

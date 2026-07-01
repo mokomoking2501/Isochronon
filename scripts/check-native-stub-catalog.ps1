@@ -16,6 +16,32 @@ function UniqueCount($Items) {
   @($Items | Select-Object -Unique).Count
 }
 
+function ExtractQuotedFiles($body) {
+  @(
+    [regex]::Matches($body, '"(?<file>[^"]+)"') |
+      ForEach-Object { $_.Groups['file'].Value }
+  )
+}
+
+function ExtractBlockFiles($text, $key) {
+  @(
+    [regex]::Matches(
+      $text,
+      "$key\s*:\s*\[(?<body>.*?)\]",
+      [System.Text.RegularExpressions.RegexOptions]::Singleline
+    ) |
+      ForEach-Object { ExtractQuotedFiles $_.Groups['body'].Value }
+  )
+}
+
+function EnsureSubsetOf($Label, $Subset, $Superset) {
+  $cleanSubset = @($Subset | Where-Object { $_ -ne $null -and $_ -ne '' })
+  $extra = @($cleanSubset | Where-Object { $_ -notin $Superset })
+  if ($extra.Count -gt 0) {
+    Fail "$Label exports symbols outside allowed set: $($extra -join ', ')"
+  }
+}
+
 function CompareFileSets($Label, $Expected, $Actual) {
   $missing = @($Expected | Where-Object { $_ -notin $Actual })
   $extra = @($Actual | Where-Object { $_ -notin $Expected })
@@ -26,6 +52,140 @@ function CompareFileSets($Label, $Expected, $Actual) {
 
   if ($extra.Count -gt 0) {
     Fail "$Label catalog contains files not listed in moon.pkg: $($extra -join ', ')"
+  }
+}
+
+function CompareRawSocketAbi($Label, $Expected, $Actual) {
+  $missing = @($Expected | Where-Object { $_ -notin $Actual })
+  $extra = @($Actual | Where-Object { $_ -notin $Expected })
+
+  if ($missing.Count -gt 0) {
+    Fail "$Label raw socket ABI symbol mirror is missing: $($missing -join ', ')"
+  }
+  if ($extra.Count -gt 0) {
+    Fail "$Label raw socket ABI symbol mirror has extra symbols: $($extra -join ', ')"
+  }
+}
+
+function ExtractRawSocketExports($filePath) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "raw socket source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  $symbols = @()
+  $matches = [regex]::Matches(
+    $text,
+    'MOONBIT_FFI_EXPORT\s*([\s\S]*?)\{',
+    [System.Text.RegularExpressions.RegexOptions]::Singleline
+  )
+  foreach ($entry in $matches) {
+    $signature = $entry.Groups[1].Value
+    $symbolMatches = [regex]::Matches($signature, '(?<symbol>[A-Za-z_][A-Za-z0-9_]*)\s*\(')
+    if ($symbolMatches.Count -gt 0) {
+      $symbols += $symbolMatches[$symbolMatches.Count - 1].Groups['symbol'].Value
+    }
+  }
+  $symbols |
+    Where-Object { $_ -like 'lockwire_native_raw_socket_*' } |
+    Select-Object -Unique
+}
+
+function ExtractIncludedHeaders($filePath) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "raw socket source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  $headers = @()
+  $matches = [regex]::Matches(
+    $text,
+    '#include\s+"(?<header>[^"]+)"'
+  )
+  foreach ($entry in $matches) {
+    $headers += $entry.Groups['header'].Value
+  }
+  $headers | Select-Object -Unique
+}
+
+function EnsurePlatformGate($Label, $File, $RequiredGate, $ForbiddenGate, $RequireExport) {
+  $filePath = Join-Path $RepoRoot "lockwire\driver\native\$File"
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "$Label platform gate file not found: $File"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  $requiredIndex = $text.IndexOf($RequiredGate)
+  if ($requiredIndex -lt 0) {
+    Fail "$Label expected platform gate '$RequiredGate' in $File"
+  }
+  if ($text.Contains($ForbiddenGate)) {
+    Fail "$Label forbidden platform gate '$ForbiddenGate' in $File"
+  }
+  $endifIndex = $text.LastIndexOf('#endif')
+  if ($endifIndex -lt $requiredIndex) {
+    Fail "$Label platform gate '$RequiredGate' in $File is not closed"
+  }
+  $exportIndex = $text.IndexOf('MOONBIT_FFI_EXPORT')
+  if ($RequireExport -and $exportIndex -lt 0) {
+    Fail "$Label expected at least one MOONBIT_FFI_EXPORT in $File"
+  }
+  if ($exportIndex -ge 0 -and $exportIndex -lt $requiredIndex) {
+    Fail "$Label exports raw socket ABI before platform gate in $File"
+  }
+}
+
+function EnsureRequiredInclude($Label, $File, $Includes, $Required) {
+  for ($i = 0; $i -lt $Required.Count; $i++) {
+    $item = $Required[$i]
+    if ($Includes -notcontains $item) {
+      Fail "$Label expected include '$item' in $File"
+    }
+  }
+}
+
+function EnsureForbiddenInclude($Label, $File, $Includes, $Forbidden) {
+  for ($i = 0; $i -lt $Forbidden.Count; $i++) {
+    $item = $Forbidden[$i]
+    if ($Includes -contains $item) {
+      Fail "$Label forbidden include '$item' in $File"
+    }
+  }
+}
+
+function EnsureIncludeLattice($Label, $File, $Includes, $Kind) {
+  switch ($Kind) {
+    "raw_linux" {
+      EnsureRequiredInclude $Label $File $Includes @("stub_raw_socket_linux.h")
+    }
+    "raw_unsupported" {
+      EnsureForbiddenInclude $Label $File $Includes @(
+        "stub_raw_socket_linux.h",
+        "stub_raw_socket_linux_adapter.c",
+        "stub_raw_socket_linux_common.c",
+        "stub_raw_socket_linux_send.c",
+        "stub_raw_socket_linux_capture.c",
+        "stub_raw_socket_linux_list.c"
+      )
+      EnsureRequiredInclude $Label $File $Includes @("stub_common.h")
+    }
+    default {
+    }
+  }
+}
+
+function EnsureSymbolOwner($Label, $Symbol, $Owners) {
+  if ($Owners.Count -eq 0) {
+    Fail "$Label missing owner for raw socket symbol $Symbol"
+  }
+}
+
+function EnsureSingleLinuxOwner($Label, $Symbol, $Owners) {
+  if ($Owners.Count -ne 1) {
+    Fail "$Label raw socket symbol $Symbol has unexpected Linux owner count: $($Owners.Count) ($($Owners -join ', '))"
+  }
+}
+
+function EnsureExpectedLinuxOwner($Label, $Symbol, $Owners, $Expected) {
+  if ($Owners[0] -ne $Expected) {
+    Fail "$Label raw socket symbol $Symbol expected Linux owner '$Expected' but got '$($Owners[0])'"
   }
 }
 
@@ -43,35 +203,59 @@ if (-not $nativeStubMatch.Success) {
 }
 
 $pkgFiles = @(
-  [regex]::Matches($nativeStubMatch.Groups['body'].Value, '"(?<file>[^"]+\.c)"') |
-    ForEach-Object { $_.Groups['file'].Value }
+  ExtractQuotedFiles $nativeStubMatch.Groups['body'].Value |
+    Where-Object { $_ -match '\.c$' }
 )
 
 $catalogFiles = @(
-  [regex]::Matches($catalogText, 'c_files:\s*\[\s*"(?<file>[^"]+\.c)"\s*\]') |
-    ForEach-Object { $_.Groups['file'].Value }
+  ExtractBlockFiles $catalogText 'c_files' |
+    Where-Object { $_ -match '\.c$' }
 )
 
 $pkgNativeFfiFiles = @(
-  [regex]::Matches($pkgText, '"(?<file>ffi_[^"]+_native\.mbt)"\s*:\s*\[\s*"native"\s*\]') |
+  [regex]::Matches(
+    $pkgText,
+    '"(?<file>ffi_[^"]+_native\.mbt)"\s*:\s*\[\s*"native"\s*\]',
+    [System.Text.RegularExpressions.RegexOptions]::Singleline
+  ) |
     ForEach-Object { $_.Groups['file'].Value }
 )
 
 $pkgFallbackFfiFiles = @(
-  [regex]::Matches($pkgText, '"(?<file>ffi_[^"]+_fallback\.mbt)"\s*:\s*\[\s*"not"\s*,\s*"native"\s*\]') |
+  [regex]::Matches(
+    $pkgText,
+    '"(?<file>ffi_[^"]+_fallback\.mbt)"\s*:\s*\[\s*"not"\s*,\s*"native"\s*\]',
+    [System.Text.RegularExpressions.RegexOptions]::Singleline
+  ) |
     ForEach-Object { $_.Groups['file'].Value }
 )
 
 $catalogNativeFfiFiles = @(
-  [regex]::Matches($catalogText, 'native_ffi_files:\s*\[\s*"(?<file>[^"]+\.mbt)"\s*\]') |
-    ForEach-Object { $_.Groups['file'].Value } |
+  ExtractBlockFiles $catalogText 'native_ffi_files' |
+    Where-Object { $_ -match 'native\.mbt$' } |
     Select-Object -Unique
 )
 
 $catalogFallbackFfiFiles = @(
-  [regex]::Matches($catalogText, 'fallback_ffi_files:\s*\[\s*"(?<file>[^"]+\.mbt)"\s*\]') |
-    ForEach-Object { $_.Groups['file'].Value } |
+  ExtractBlockFiles $catalogText 'fallback_ffi_files' |
+    Where-Object { $_ -match 'fallback\.mbt$' } |
     Select-Object -Unique
+)
+
+$rawSocketRosterMatches = [regex]::Matches(
+  $catalogText,
+  'native_stub_raw_socket_symbol_roster\(\)\s*->\s*Array\[String\]\s*\{(?<body>.*?)\}',
+  [System.Text.RegularExpressions.RegexOptions]::Singleline
+)
+
+$rawSocketRoster = @(
+  if ($rawSocketRosterMatches.Count -gt 0) {
+    [regex]::Matches(
+      $rawSocketRosterMatches[0].Groups['body'].Value,
+      '"(?<sym>lockwire_native_raw_socket_[^"]+)"'
+    ) |
+      ForEach-Object { $_.Groups['sym'].Value }
+  }
 )
 
 if ($pkgFiles.Count -eq 0) {
@@ -98,6 +282,10 @@ if ($catalogFallbackFfiFiles.Count -eq 0) {
   Fail "native_stub_module_catalog has no fallback_ffi_files entries"
 }
 
+if ($rawSocketRoster.Count -eq 0) {
+  Fail "native_stub_raw_socket_symbol_roster() is empty or not parseable"
+}
+
 if ((UniqueCount $pkgFiles) -ne $pkgFiles.Count) {
   Fail "moon.pkg native-stub list contains duplicate C files"
 }
@@ -118,4 +306,113 @@ CompareFileSets 'native-stub C' $pkgFiles $catalogFiles
 CompareFileSets 'native FFI shim' $pkgNativeFfiFiles $catalogNativeFfiFiles
 CompareFileSets 'fallback FFI shim' $pkgFallbackFfiFiles $catalogFallbackFfiFiles
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files)."
+$rawSocketLinuxFiles = @(
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_adapter.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_list.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_send.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_capture.c'
+)
+$rawSocketCommonFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_common.c'
+$rawSocketFallbackFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_unsupported.c'
+
+$rawSocketSymbolOwners = @{}
+
+$expectedOwners = @{
+  lockwire_native_raw_socket_adapter_implemented = 'stub_raw_socket_linux_adapter.c'
+  lockwire_native_raw_socket_open = 'stub_raw_socket_linux_adapter.c'
+  lockwire_native_raw_socket_close = 'stub_raw_socket_linux_adapter.c'
+  lockwire_native_raw_socket_list_interfaces_text = 'stub_raw_socket_linux_list.c'
+  lockwire_native_raw_socket_send_packet = 'stub_raw_socket_linux_send.c'
+  lockwire_native_raw_socket_capture_one = 'stub_raw_socket_linux_capture.c'
+}
+
+foreach ($file in @($rawSocketLinuxFiles + $rawSocketCommonFile + $rawSocketFallbackFile)) {
+  $name = [System.IO.Path]::GetFileName($file)
+  $exportNames = ExtractRawSocketExports $file
+  EnsureSubsetOf "raw socket symbols in $name" $exportNames $rawSocketRoster
+  if ($name -eq 'stub_raw_socket_linux_common.c' -and $exportNames.Count -gt 0) {
+    Fail "raw socket common file should not export lockwire_native_raw_socket_* FFI symbols directly"
+  }
+  foreach ($symbol in $exportNames) {
+    if (-not $rawSocketSymbolOwners.ContainsKey($symbol)) {
+      $rawSocketSymbolOwners[$symbol] = @()
+    }
+    $rawSocketSymbolOwners[$symbol] += $name
+  }
+}
+
+$rawSocketUnsupportedSymbols = ExtractRawSocketExports $rawSocketFallbackFile
+EnsureSubsetOf 'raw socket fallback symbol set' $rawSocketUnsupportedSymbols $rawSocketRoster
+$rawSocketLinuxUnion = @()
+foreach ($file in $rawSocketLinuxFiles) {
+  $rawSocketLinuxUnion += ExtractRawSocketExports $file
+}
+$rawSocketLinuxUnion = $rawSocketLinuxUnion | Select-Object -Unique
+
+for ($i = 0; $i -lt $rawSocketRoster.Length; $i++) {
+  $symbol = $rawSocketRoster[$i]
+  $owners = @($rawSocketSymbolOwners[$symbol])
+  EnsureSymbolOwner 'raw socket symbol ownership' $symbol $owners
+  $linuxOwners = @(
+    $owners | Where-Object {
+      $_ -ne 'stub_raw_socket_linux_common.c' -and $_ -ne 'stub_raw_socket_unsupported.c'
+    }
+  )
+  if (-not $expectedOwners.ContainsKey($symbol)) {
+    Fail "raw socket symbol owner expectation is missing for $symbol"
+  }
+  EnsureSingleLinuxOwner 'raw socket symbol ownership' $symbol $linuxOwners
+  EnsureExpectedLinuxOwner 'raw socket symbol ownership' $symbol $linuxOwners $expectedOwners[$symbol]
+}
+
+if ($rawSocketRoster.Count -ne $rawSocketLinuxUnion.Count) {
+  Fail "raw socket Linux symbol union count mismatch: roster=$($rawSocketRoster.Count), linux=$($rawSocketLinuxUnion.Count)"
+}
+
+CompareRawSocketAbi 'raw socket symbol roster vs Linux implementation exports' $rawSocketRoster $rawSocketLinuxUnion
+if ($rawSocketRoster.Count -ne $rawSocketSymbolOwners.Keys.Count) {
+  $extra = @($rawSocketSymbolOwners.Keys | Where-Object { $_ -notin $rawSocketRoster })
+  $missing = @($rawSocketRoster | Where-Object { -not $rawSocketSymbolOwners.ContainsKey($_) })
+  if ($extra.Count -gt 0) {
+    Fail "raw socket symbol roster has extra symbols in ownership map: $($extra -join ', ')"
+  }
+  if ($missing.Count -gt 0) {
+    Fail "raw socket symbol roster has missing symbol owners: $($missing -join ', ')"
+  }
+}
+
+CompareRawSocketAbi 'raw socket symbol roster vs fallback exports' $rawSocketRoster $rawSocketUnsupportedSymbols
+
+$rawSocketLatticeChecks = @(
+  @{ file = 'stub_raw_socket_linux_adapter.c'; kind = 'raw_linux'; label = 'raw socket adapter' },
+  @{ file = 'stub_raw_socket_linux_send.c'; kind = 'raw_linux'; label = 'raw socket send' },
+  @{ file = 'stub_raw_socket_linux_capture.c'; kind = 'raw_linux'; label = 'raw socket capture' },
+  @{ file = 'stub_raw_socket_linux_list.c'; kind = 'raw_linux'; label = 'raw socket interface-list' },
+  @{ file = 'stub_raw_socket_linux_common.c'; kind = 'raw_linux'; label = 'raw socket shared common' },
+  @{ file = 'stub_raw_socket_unsupported.c'; kind = 'raw_unsupported'; label = 'raw socket unsupported fallback' }
+)
+
+foreach ($entry in $rawSocketLatticeChecks) {
+  $filePath = Join-Path $RepoRoot "lockwire\driver\native\$($entry.file)"
+  $includes = ExtractIncludedHeaders $filePath
+  EnsureIncludeLattice $entry.label $entry.file $includes $entry.kind
+}
+
+$rawSocketPlatformGateChecks = @(
+  @{ file = 'stub_raw_socket_linux_adapter.c'; label = 'raw socket adapter'; gate = '#if defined(__linux__)'; forbidden = '#if !defined(__linux__)'; exports = $true },
+  @{ file = 'stub_raw_socket_linux_send.c'; label = 'raw socket send'; gate = '#if defined(__linux__)'; forbidden = '#if !defined(__linux__)'; exports = $true },
+  @{ file = 'stub_raw_socket_linux_capture.c'; label = 'raw socket capture'; gate = '#if defined(__linux__)'; forbidden = '#if !defined(__linux__)'; exports = $true },
+  @{ file = 'stub_raw_socket_linux_list.c'; label = 'raw socket interface-list'; gate = '#if defined(__linux__)'; forbidden = '#if !defined(__linux__)'; exports = $true },
+  @{ file = 'stub_raw_socket_linux_common.c'; label = 'raw socket shared common'; gate = '#if defined(__linux__)'; forbidden = '#if !defined(__linux__)'; exports = $false },
+  @{ file = 'stub_raw_socket_unsupported.c'; label = 'raw socket unsupported fallback'; gate = '#if !defined(__linux__)'; forbidden = '#if defined(__linux__)'; exports = $true }
+)
+
+foreach ($entry in $rawSocketPlatformGateChecks) {
+  EnsurePlatformGate $entry.label $entry.file $entry.gate $entry.forbidden $entry.exports
+}
+
+$headerPath = Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux.h'
+$headerIncludes = ExtractIncludedHeaders $headerPath
+EnsureRequiredInclude 'raw socket shared header' 'stub_raw_socket_linux.h' $headerIncludes @('stub_common.h')
+
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and raw socket ABI symbol mirrors/platform gates are aligned."

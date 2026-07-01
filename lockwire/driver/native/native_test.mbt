@@ -519,8 +519,8 @@ test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())
   assert_eq(report.module_count, 14)
-  assert_eq(report.catalog_c_file_count, 14)
-  assert_eq(report.moon_pkg_native_stub_file_count, 14)
+  assert_eq(report.catalog_c_file_count, 19)
+  assert_eq(report.moon_pkg_native_stub_file_count, 19)
   assert_eq(report.catalog_native_ffi_file_count, 7)
   assert_eq(report.moon_pkg_native_ffi_file_count, 7)
   assert_eq(report.catalog_fallback_ffi_file_count, 7)
@@ -543,7 +543,12 @@ test "native stub module catalog mirrors declared C files" {
   assert_true(contains_catalog_file("stub_npcap_windows_live_filter.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_live_capture.c"))
   assert_true(contains_catalog_file("stub_npcap_unsupported.c"))
-  assert_true(contains_catalog_file("stub_raw_socket_linux.c"))
+  assert_true(contains_catalog_file("stub_raw_socket_linux_common.c"))
+  assert_true(contains_catalog_file("stub_raw_socket_linux_adapter.c"))
+  assert_true(contains_catalog_file("stub_raw_socket_linux_send.c"))
+  assert_true(contains_catalog_file("stub_raw_socket_linux_capture.c"))
+  assert_true(contains_catalog_file("stub_raw_socket_linux_list.c"))
+  assert_true(contains_catalog_file("stub_raw_socket_unsupported.c"))
   assert_true(contains_catalog_file("stub_frame_pool.c"))
   assert_true(contains_native_ffi_file("ffi_common_native.mbt"))
   assert_true(contains_native_ffi_file("ffi_npcap_native.mbt"))
@@ -604,11 +609,115 @@ test "native stub module catalog declares surface-only live work" {
   assert_true(raw.target_gate == StubTargetLinuxOnly)
   assert_true(raw.raw_adapter_implemented)
   assert_true(raw.live_adapter_implemented)
-  assert_true(contains_file(raw.c_files, "stub_raw_socket_linux.c"))
+  assert_true(contains_file(raw.c_files, "stub_raw_socket_linux_adapter.c"))
   assert_true(contains_file(raw.native_ffi_files, "ffi_raw_socket_native.mbt"))
   assert_true(
     contains_file(raw.fallback_ffi_files, "ffi_raw_socket_fallback.mbt"),
   )
+}
+
+///|
+test "raw socket symbol roster is explicit and in sync with catalog expectations" {
+  let roster = native_stub_raw_socket_symbol_roster()
+  let raw = find_module("native.stub.raw_socket_linux")
+  assert_eq(roster.length(), 6)
+  assert_true(raw.raw_adapter_implemented)
+  assert_true(raw.live_adapter_implemented)
+  assert_true(contains_file(raw.c_files, "stub_raw_socket_linux_adapter.c"))
+  assert_true(contains_file(raw.c_files, "stub_raw_socket_linux_list.c"))
+  assert_true(contains_file(raw.c_files, "stub_raw_socket_linux_send.c"))
+  assert_true(contains_file(raw.c_files, "stub_raw_socket_linux_capture.c"))
+  assert_true(contains_file(raw.c_files, "stub_raw_socket_unsupported.c"))
+  assert_true(contains_file(raw.c_files, "stub_raw_socket_linux_common.c"))
+  assert_true(
+    contains_symbol(roster, "lockwire_native_raw_socket_adapter_implemented"),
+  )
+  assert_true(
+    contains_symbol(roster, "lockwire_native_raw_socket_list_interfaces_text"),
+  )
+  assert_true(contains_symbol(roster, "lockwire_native_raw_socket_open"))
+  assert_true(contains_symbol(roster, "lockwire_native_raw_socket_send_packet"))
+  assert_true(contains_symbol(roster, "lockwire_native_raw_socket_capture_one"))
+  assert_true(contains_symbol(roster, "lockwire_native_raw_socket_close"))
+}
+
+///|
+test "raw socket symbol ownership matrix is explicit and stable" {
+  let raw = find_module("native.stub.raw_socket_linux")
+  let roster = native_stub_raw_socket_symbol_roster()
+  assert_eq(raw.support_files.length(), 1)
+  assert_eq(raw.support_files[0], "stub_common.h")
+  assert_true(raw.live_boundary == StubLiveAdapterSurfaceOnly)
+  assert_true(raw.target_gate == StubTargetLinuxOnly)
+  assert_true(raw.raw_adapter_implemented)
+  assert_true(raw.live_adapter_implemented)
+  assert_eq(roster.length(), raw_socket_symbol_owner_expectations().length())
+  for expectation in raw_socket_symbol_owner_expectations() {
+    assert_true(contains_file(raw.c_files, expectation.file))
+    assert_true(contains_symbol(roster, expectation.symbol))
+  }
+}
+
+///|
+test "raw socket split keeps include boundary and fallback contract explicit" {
+  let raw = find_module("native.stub.raw_socket_linux")
+  let expected_c_files = [
+    "stub_raw_socket_linux_common.c", "stub_raw_socket_linux_adapter.c", "stub_raw_socket_linux_send.c",
+    "stub_raw_socket_linux_capture.c", "stub_raw_socket_linux_list.c", "stub_raw_socket_unsupported.c",
+  ]
+  let expected_support_files = ["stub_common.h"]
+  assert_eq(raw.c_files.length(), expected_c_files.length())
+  for expected in expected_c_files {
+    assert_true(contains_file(raw.c_files, expected))
+  }
+  assert_eq(raw.support_files.length(), expected_support_files.length())
+  for expected in expected_support_files {
+    assert_true(contains_file(raw.support_files, expected))
+  }
+  assert_true(raw.live_boundary == StubLiveAdapterSurfaceOnly)
+  assert_true(raw.target_gate == StubTargetLinuxOnly)
+  assert_true(raw.raw_adapter_implemented)
+  assert_true(raw.live_adapter_implemented)
+  assert_true(raw.moonbit_fallback_available)
+  assert_true(raw.fallback_behavior == StubFallbackMoonBitAndNativeUnsupported)
+}
+
+///|
+struct RawSocketSymbolOwnerExpectation {
+  symbol : String
+  file : String
+}
+
+///|
+fn raw_socket_symbol_owner_expectations() -> Array[
+  RawSocketSymbolOwnerExpectation,
+] {
+  [
+    {
+      symbol: "lockwire_native_raw_socket_adapter_implemented",
+      file: "stub_raw_socket_linux_adapter.c",
+    },
+    {
+      symbol: "lockwire_native_raw_socket_list_interfaces_text",
+      file: "stub_raw_socket_linux_list.c",
+    },
+    {
+      symbol: "lockwire_native_raw_socket_open",
+      file: "stub_raw_socket_linux_adapter.c",
+    },
+    {
+      symbol: "lockwire_native_raw_socket_send_packet",
+      file: "stub_raw_socket_linux_send.c",
+    },
+    {
+      symbol: "lockwire_native_raw_socket_capture_one",
+      file: "stub_raw_socket_linux_capture.c",
+    },
+    {
+      symbol: "lockwire_native_raw_socket_close",
+      file: "stub_raw_socket_linux_adapter.c",
+    },
+  ]
 }
 
 ///|
@@ -645,6 +754,16 @@ fn contains_fallback_ffi_file(file : String) -> Bool {
 fn contains_file(files : Array[String], file : String) -> Bool {
   for got in files {
     if got == file {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn contains_symbol(symbols : Array[String], symbol : String) -> Bool {
+  for candidate in symbols {
+    if candidate == symbol {
       return true
     }
   }
