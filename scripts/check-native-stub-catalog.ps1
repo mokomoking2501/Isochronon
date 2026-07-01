@@ -230,6 +230,59 @@ function EnsureExpectedLinuxOwner($Label, $Symbol, $Owners, $Expected) {
   }
 }
 
+function EnsureRawSocketFallbackLockdown($Label, $File, $ExpectedSymbols) {
+  $filePath = Join-Path $RepoRoot "lockwire\driver\native\$File"
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "$Label fallback file not found: $File"
+  }
+
+  $text = Get-Content -Raw -LiteralPath $filePath
+  $includes = ExtractIncludedHeaders $filePath
+  CompareExactSet "$Label include set" @("stub_common.h") $includes
+
+  EnsureTextContains $Label $File $text '#define LOCKWIRE_RAW_SOCKET_UNSUPPORTED_ERROR (-90)'
+  EnsureTextContains $Label $File $text 'static void raw_socket_unsupported_error(void)'
+
+  $setErrorCalls = [regex]::Matches($text, 'lockwire_native_set_error\s*\(').Count
+  if ($setErrorCalls -ne 1) {
+    Fail "$Label expected exactly one direct lockwire_native_set_error call, got $setErrorCalls"
+  }
+
+  $helperCalls = [regex]::Matches($text, 'raw_socket_unsupported_error\s*\(\s*\);').Count
+  if ($helperCalls -ne $ExpectedSymbols.Count) {
+    Fail "$Label expected one unsupported helper call per fallback ABI symbol ($($ExpectedSymbols.Count)), got $helperCalls"
+  }
+
+  $forbiddenPatterns = @(
+    'stub_raw_socket_linux\.h',
+    'stub_raw_socket_linux_[A-Za-z0-9_]+\.c',
+    '#include\s+<linux/',
+    '#include\s+<sys/socket\.h>',
+    '#include\s+<net/if\.h>',
+    '#include\s+<netpacket/packet\.h>',
+    '#include\s+<arpa/inet\.h>',
+    '#include\s+<poll\.h>',
+    '\bAF_PACKET\b',
+    '\bSOCK_RAW\b',
+    '\bETH_P_[A-Za-z0-9_]+\b',
+    '\bsockaddr_ll\b',
+    '\bif_nametoindex\s*\(',
+    '\bsocket\s*\(',
+    '\bbind\s*\(',
+    '\bsetsockopt\s*\(',
+    '\bsend\s*\(',
+    '\brecv\s*\(',
+    '\bpoll\s*\(',
+    '\bclose\s*\('
+  )
+
+  foreach ($pattern in $forbiddenPatterns) {
+    if ([regex]::IsMatch($text, $pattern)) {
+      Fail "$Label fallback file contains forbidden Linux/raw socket implementation token: $pattern"
+    }
+  }
+}
+
 $pkgText = Get-Content -Raw -LiteralPath $pkgPath
 $catalogText = Get-Content -Raw -LiteralPath $catalogPath
 
@@ -424,6 +477,7 @@ if ($rawSocketRoster.Count -ne $rawSocketSymbolOwners.Keys.Count) {
 }
 
 CompareRawSocketAbi 'raw socket symbol roster vs fallback exports' $rawSocketRoster $rawSocketUnsupportedSymbols
+EnsureRawSocketFallbackLockdown 'raw socket unsupported fallback lockdown' 'stub_raw_socket_unsupported.c' $rawSocketRoster
 
 $rawSocketLatticeChecks = @(
   @{ file = 'stub_raw_socket_linux_adapter.c'; kind = 'raw_linux'; label = 'raw socket adapter' },
@@ -482,4 +536,4 @@ foreach ($symbol in $rawSocketRoster) {
 $commonHelperSymbols = ExtractRawSocketFunctionSymbols $rawSocketCommonFile
 CompareExactSet 'raw socket common helper definitions' $expectedRawSocketHelperSymbols $commonHelperSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and raw socket ABI symbol mirrors/platform gates/header guards are aligned."
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and raw socket ABI symbol mirrors/platform gates/header guards/fallback lockdown are aligned."

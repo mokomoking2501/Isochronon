@@ -50,6 +50,12 @@
   - `stub_raw_socket_unsupported.c` 必须使用 `#if !defined(__linux__)`；
   - `MOONBIT_FFI_EXPORT` 不得出现在平台门控之前；
   - common 文件不要求导出 ABI symbol，但仍必须被 Linux 平台门控包住。
+- `D20S-RAW-SOCKET-C-STUB-SPLIT-FALLBACK-LOCKDOWN` 补 fallback 专属收口：
+  - `stub_raw_socket_unsupported.c` 只允许包含 `stub_common.h`，不得包含 `stub_raw_socket_linux.h` 或任一 Linux 拆分 `.c` 文件；
+  - fallback 文件不得出现 `<linux/...>`、`<sys/socket.h>`、`AF_PACKET`、`SOCK_RAW`、`sockaddr_ll`、`socket()`、`bind()`、`send()`、`recv()`、`poll()`、`close()` 等 Linux/raw socket 实现词汇；
+  - fallback 文件只保留 roster 中的 public ABI 符号镜像，每个 ABI 入口只调用统一 `raw_socket_unsupported_error()`；
+  - `lockwire_native_set_error()` 只允许在 fallback helper 中直接调用一次，错误码固定为 `LOCKWIRE_RAW_SOCKET_UNSUPPORTED_ERROR (-90)`；
+  - `native_test.mbt` 补 catalog 侧断言，要求 `stub_raw_socket_unsupported.c`、`ffi_raw_socket_native.mbt`、`ffi_raw_socket_fallback.mbt` 与 `StubFallbackMoonBitAndNativeUnsupported` 同步存在。
 - `D20S-RAW-SOCKET-C-STUB-SPLIT-ASSURANCE`：新增 MoonBit test 覆盖 `native_test` 与脚本双保险，要求 include 越界/重复导出/符号漂移均 fail-fast 可见。
 - 若文件结构再次变更，同步更新：
   - `lockwire/driver/native/stub_catalog.mbt`

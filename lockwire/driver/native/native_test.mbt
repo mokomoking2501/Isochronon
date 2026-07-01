@@ -683,6 +683,20 @@ test "raw socket split keeps include boundary and fallback contract explicit" {
 }
 
 ///|
+test "raw socket unsupported fallback stays isolated in catalog" {
+  let raw = find_module("native.stub.raw_socket_linux")
+  assert_true(contains_file(raw.c_files, "stub_raw_socket_unsupported.c"))
+  assert_true(contains_file(raw.native_ffi_files, "ffi_raw_socket_native.mbt"))
+  assert_true(
+    contains_file(raw.fallback_ffi_files, "ffi_raw_socket_fallback.mbt"),
+  )
+  assert_true(!contains_file(raw.support_files, "stub_raw_socket_linux.h"))
+  assert_true(raw.moonbit_fallback_available)
+  assert_true(raw.fallback_behavior == StubFallbackMoonBitAndNativeUnsupported)
+  assert_true(raw.live_boundary == StubLiveAdapterSurfaceOnly)
+}
+
+///|
 struct RawSocketSymbolOwnerExpectation {
   symbol : String
   file : String
