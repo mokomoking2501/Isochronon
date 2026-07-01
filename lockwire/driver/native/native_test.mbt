@@ -723,6 +723,98 @@ test "native stub module catalog declares surface-only live work" {
 }
 
 ///|
+test "native stub capability ledger covers every declared C file" {
+  let report = native_stub_capability_ledger_report()
+  assert_true(report.passes())
+  assert_eq(report.entry_count, native_stub_declared_c_files().length())
+  assert_eq(report.entry_count, native_stub_catalog_c_files().length())
+  assert_eq(report.helper_only_count, 4)
+  assert_eq(report.fallback_mirror_count, 3)
+  for file in native_stub_declared_c_files() {
+    assert_true(contains_ledger_file(file))
+  }
+  for entry in native_stub_capability_ledger() {
+    assert_true(contains_catalog_file(entry.c_file))
+    assert_true(contains_module_id(entry.module_id))
+    assert_true(contains_native_ffi_file(entry.native_ffi_file))
+    assert_true(contains_fallback_ffi_file(entry.fallback_ffi_file))
+    if entry.helper_only {
+      assert_eq(entry.public_symbols.length(), 0)
+      assert_eq(entry.ffi_wrappers.length(), 0)
+      assert_true(!entry.fallback_mirror_exports)
+    } else {
+      assert_true(entry.public_symbols.length() > 0)
+      assert_eq(entry.public_symbols.length(), entry.ffi_wrappers.length())
+    }
+  }
+}
+
+///|
+test "native stub capability ledger classifies async-style families" {
+  let required = [
+    "common", "loader", "listing", "adapter", "session", "send", "receive", "capture",
+    "filter", "pcap", "fallback", "clock", "frame-pool",
+  ]
+  for family in required {
+    assert_true(contains_capability_family(family))
+  }
+  for entry in native_stub_capability_ledger() {
+    if entry.capability_family == "fallback" {
+      assert_true(entry.fallback_mirror_exports)
+      assert_true(entry.target_gate == StubTargetNonWindowsUnsupported)
+      assert_true(entry.live_boundary == StubUnsupportedOnly)
+      assert_eq(entry.phase, "phase3-fallback")
+    }
+    if entry.capability_family == "common" && entry.c_file != "stub_common.c" {
+      assert_true(entry.helper_only)
+      assert_eq(entry.public_symbols.length(), 0)
+    }
+    if entry.capability_family == "pcap" {
+      assert_true(entry.live_boundary == StubLocalArtifactOnly)
+      assert_true(!entry.fallback_mirror_exports)
+    }
+  }
+}
+
+///|
+test "native stub capability ledger subsumes split responsibility matrices" {
+  for responsibility in npcap_split_responsibilities() {
+    let entry = find_ledger_entry(responsibility.file)
+    assert_eq(entry.phase, responsibility.phase)
+    assert_eq(entry.helper_only, responsibility.helper_only)
+    assert_eq(
+      entry.fallback_mirror_exports,
+      responsibility.fallback_mirror_exports,
+    )
+    assert_true(
+      same_symbol_set(entry.public_symbols, responsibility.expected_symbols),
+    )
+  }
+  for responsibility in raw_socket_split_responsibilities() {
+    let entry = find_ledger_entry(responsibility.file)
+    assert_eq(entry.helper_only, responsibility.helper_only)
+    assert_eq(
+      entry.fallback_mirror_exports,
+      responsibility.fallback_mirror_exports,
+    )
+    assert_true(
+      same_symbol_set(entry.public_symbols, responsibility.expected_symbols),
+    )
+  }
+  for responsibility in udp_split_responsibilities() {
+    let entry = find_ledger_entry(responsibility.file)
+    assert_eq(entry.helper_only, responsibility.helper_only)
+    assert_eq(
+      entry.fallback_mirror_exports,
+      responsibility.fallback_mirror_exports,
+    )
+    assert_true(
+      same_symbol_set(entry.public_symbols, responsibility.expected_symbols),
+    )
+  }
+}
+
+///|
 test "npcap unsupported fallback stays isolated in catalog" {
   let npcap = find_module("native.stub.npcap_unsupported")
   assert_true(contains_file(npcap.c_files, "stub_npcap_unsupported.c"))
@@ -1660,6 +1752,36 @@ fn contains_fallback_ffi_file(file : String) -> Bool {
 }
 
 ///|
+fn contains_ledger_file(file : String) -> Bool {
+  for got in native_stub_capability_ledger_c_files() {
+    if got == file {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn contains_module_id(id : String) -> Bool {
+  for entry in native_stub_module_catalog() {
+    if entry.id == id {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn contains_capability_family(family : String) -> Bool {
+  for entry in native_stub_capability_ledger() {
+    if entry.capability_family == family {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn contains_file(files : Array[String], file : String) -> Bool {
   for got in files {
     if got == file {
@@ -1680,6 +1802,24 @@ fn contains_symbol(symbols : Array[String], symbol : String) -> Bool {
 }
 
 ///|
+fn same_symbol_set(left : Array[String], right : Array[String]) -> Bool {
+  if left.length() != right.length() {
+    return false
+  }
+  for item in left {
+    if !contains_symbol(right, item) {
+      return false
+    }
+  }
+  for item in right {
+    if !contains_symbol(left, item) {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn find_module(id : String) -> NativeStubModuleDescriptor raise {
   for entry in native_stub_module_catalog() {
     if entry.id == id {
@@ -1687,4 +1827,14 @@ fn find_module(id : String) -> NativeStubModuleDescriptor raise {
     }
   }
   fail("missing native stub module")
+}
+
+///|
+fn find_ledger_entry(id : String) -> NativeStubCapabilityLedgerEntry raise {
+  for entry in native_stub_capability_ledger() {
+    if entry.c_file == id {
+      return entry
+    }
+  }
+  fail("missing native stub capability ledger entry")
 }

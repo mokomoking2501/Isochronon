@@ -180,6 +180,29 @@ function ExtractNpcapExports($filePath) {
     Select-Object -Unique
 }
 
+function ExtractNativeExports($filePath) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "native stub source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  $symbols = @()
+  $matches = [regex]::Matches(
+    $text,
+    'MOONBIT_FFI_EXPORT\s*([\s\S]*?)\{',
+    [System.Text.RegularExpressions.RegexOptions]::Singleline
+  )
+  foreach ($entry in $matches) {
+    $signature = $entry.Groups[1].Value
+    $symbolMatches = [regex]::Matches($signature, '(?<symbol>[A-Za-z_][A-Za-z0-9_]*)\s*\(')
+    if ($symbolMatches.Count -gt 0) {
+      $symbols += $symbolMatches[$symbolMatches.Count - 1].Groups['symbol'].Value
+    }
+  }
+  $symbols |
+    Where-Object { $_ -like 'lockwire_native_*' } |
+    Select-Object -Unique
+}
+
 function ExtractNpcapFunctionSymbols($filePath) {
   if (-not (Test-Path -LiteralPath $filePath)) {
     Fail "Npcap source file not found: $filePath"
@@ -228,6 +251,41 @@ function ExtractMoonbitExternTargets($filePath, $Prefix) {
       ForEach-Object { $_.Groups['target'].Value } |
       Where-Object { $_ -like "$Prefix*" } |
       Select-Object -Unique
+  )
+}
+
+function ExtractCapabilityLedgerEntries($text) {
+  $start = $text.IndexOf('pub fn native_stub_capability_ledger')
+  if ($start -lt 0) {
+    Fail "native_stub_capability_ledger() not found"
+  }
+  $end = $text.IndexOf('pub fn native_stub_module_catalog', $start)
+  if ($end -lt $start) {
+    Fail "native_stub_capability_ledger() end marker not found"
+  }
+  $body = $text.Substring($start, $end - $start)
+  @(
+    [regex]::Matches(
+      $body,
+      '\{\s*c_file:\s*"(?<c_file>[^"]+)",\s*module_id:\s*"(?<module_id>[^"]+)",\s*capability_family:\s*"(?<family>[^"]+)",\s*phase:\s*"(?<phase>[^"]+)",\s*target_gate:\s*(?<target>[A-Za-z0-9_]+),\s*live_boundary:\s*(?<boundary>[A-Za-z0-9_]+),\s*native_ffi_file:\s*"(?<native_ffi>[^"]+)",\s*fallback_ffi_file:\s*"(?<fallback_ffi>[^"]+)",\s*public_symbols:\s*\[(?<symbols>.*?)\],\s*ffi_wrappers:\s*\[(?<wrappers>.*?)\],\s*helper_only:\s*(?<helper>true|false),\s*fallback_mirror_exports:\s*(?<fallback>true|false),\s*\}',
+      [System.Text.RegularExpressions.RegexOptions]::Singleline
+    ) |
+      ForEach-Object {
+        [pscustomobject]@{
+          c_file = $_.Groups['c_file'].Value
+          module_id = $_.Groups['module_id'].Value
+          capability_family = $_.Groups['family'].Value
+          phase = $_.Groups['phase'].Value
+          target_gate = $_.Groups['target'].Value
+          live_boundary = $_.Groups['boundary'].Value
+          native_ffi_file = $_.Groups['native_ffi'].Value
+          fallback_ffi_file = $_.Groups['fallback_ffi'].Value
+          public_symbols = @(ExtractQuotedFiles $_.Groups['symbols'].Value)
+          ffi_wrappers = @(ExtractQuotedFiles $_.Groups['wrappers'].Value)
+          helper_only = ($_.Groups['helper'].Value -eq 'true')
+          fallback_mirror_exports = ($_.Groups['fallback'].Value -eq 'true')
+        }
+      }
   )
 }
 
@@ -593,6 +651,18 @@ $catalogFallbackFfiFiles = @(
     Select-Object -Unique
 )
 
+$catalogModuleIds = @(
+  [regex]::Matches($catalogText, 'id:\s*"(?<id>native\.stub\.[^"]+)"') |
+    ForEach-Object { $_.Groups['id'].Value } |
+    Select-Object -Unique
+)
+
+$capabilityLedgerEntries = @(ExtractCapabilityLedgerEntries $catalogText)
+$capabilityLedgerFiles = @(
+  $capabilityLedgerEntries |
+    ForEach-Object { $_.c_file }
+)
+
 $rawSocketRosterMatches = [regex]::Matches(
   $catalogText,
   'native_stub_raw_socket_symbol_roster\(\)\s*->\s*Array\[String\]\s*\{(?<body>.*?)\}',
@@ -649,6 +719,10 @@ if ($catalogFallbackFfiFiles.Count -eq 0) {
   Fail "native_stub_module_catalog has no fallback_ffi_files entries"
 }
 
+if ($capabilityLedgerEntries.Count -eq 0) {
+  Fail "native_stub_capability_ledger has no entries"
+}
+
 if ($rawSocketRoster.Count -eq 0) {
   Fail "native_stub_raw_socket_symbol_roster() is empty or not parseable"
 }
@@ -665,6 +739,10 @@ if ((UniqueCount $catalogFiles) -ne $catalogFiles.Count) {
   Fail "native_stub_module_catalog contains duplicate C files"
 }
 
+if ((UniqueCount $capabilityLedgerFiles) -ne $capabilityLedgerFiles.Count) {
+  Fail "native_stub_capability_ledger contains duplicate C files"
+}
+
 if ((UniqueCount $pkgNativeFfiFiles) -ne $pkgNativeFfiFiles.Count) {
   Fail "moon.pkg native FFI target list contains duplicate files"
 }
@@ -676,6 +754,101 @@ if ((UniqueCount $pkgFallbackFfiFiles) -ne $pkgFallbackFfiFiles.Count) {
 CompareFileSets 'native-stub C' $pkgFiles $catalogFiles
 CompareFileSets 'native FFI shim' $pkgNativeFfiFiles $catalogNativeFfiFiles
 CompareFileSets 'fallback FFI shim' $pkgFallbackFfiFiles $catalogFallbackFfiFiles
+CompareFileSets 'capability ledger C' $pkgFiles $capabilityLedgerFiles
+
+$requiredCapabilityFamilies = @(
+  'common',
+  'loader',
+  'listing',
+  'adapter',
+  'session',
+  'send',
+  'receive',
+  'capture',
+  'filter',
+  'pcap',
+  'fallback',
+  'clock',
+  'frame-pool'
+)
+
+foreach ($family in $requiredCapabilityFamilies) {
+  $matches = @($capabilityLedgerEntries | Where-Object { $_.capability_family -eq $family })
+  if ($matches.Count -eq 0) {
+    Fail "native_stub_capability_ledger is missing capability family: $family"
+  }
+}
+
+$helperOnlyCount = 0
+$fallbackMirrorCount = 0
+foreach ($entry in $capabilityLedgerEntries) {
+  $filePath = Join-Path $RepoRoot "lockwire\driver\native\$($entry.c_file)"
+  $actualExports = @(ExtractNativeExports $filePath)
+  CompareExactSet "capability ledger public symbols for $($entry.c_file)" $entry.public_symbols $actualExports
+
+  if ($entry.native_ffi_file -notin $pkgNativeFfiFiles) {
+    Fail "capability ledger native FFI file is not in moon.pkg targets for $($entry.c_file): $($entry.native_ffi_file)"
+  }
+  if ($entry.fallback_ffi_file -notin $pkgFallbackFfiFiles) {
+    Fail "capability ledger fallback FFI file is not in moon.pkg targets for $($entry.c_file): $($entry.fallback_ffi_file)"
+  }
+  if ($entry.module_id -notin $catalogModuleIds) {
+    Fail "capability ledger module id is not in native_stub_module_catalog for $($entry.c_file): $($entry.module_id)"
+  }
+
+  if ($entry.helper_only) {
+    $helperOnlyCount += 1
+    if ($entry.public_symbols.Count -ne 0 -or $entry.ffi_wrappers.Count -ne 0) {
+      Fail "helper-only capability ledger entry must not declare public symbols or wrappers: $($entry.c_file)"
+    }
+    if ($entry.fallback_mirror_exports) {
+      Fail "helper-only capability ledger entry must not be a fallback mirror: $($entry.c_file)"
+    }
+  }
+  else {
+    if ($entry.public_symbols.Count -eq 0) {
+      Fail "capability ledger entry has no public symbols: $($entry.c_file)"
+    }
+    if ($entry.public_symbols.Count -ne $entry.ffi_wrappers.Count) {
+      Fail "capability ledger wrapper count mismatch for $($entry.c_file)"
+    }
+  }
+
+  if ($entry.fallback_mirror_exports) {
+    $fallbackMirrorCount += 1
+    if ($entry.capability_family -ne 'fallback') {
+      Fail "fallback mirror capability must use fallback family: $($entry.c_file)"
+    }
+    if ($entry.target_gate -ne 'StubTargetNonWindowsUnsupported') {
+      Fail "fallback mirror capability must be target gated as non-Windows unsupported: $($entry.c_file)"
+    }
+    if ($entry.live_boundary -ne 'StubUnsupportedOnly') {
+      Fail "fallback mirror capability must declare unsupported-only live boundary: $($entry.c_file)"
+    }
+  }
+
+  if ($entry.ffi_wrappers.Count -gt 0) {
+    $nativeFfiPath = Join-Path $RepoRoot "lockwire\driver\native\$($entry.native_ffi_file)"
+    $fallbackFfiPath = Join-Path $RepoRoot "lockwire\driver\native\$($entry.fallback_ffi_file)"
+    $nativeWrappers = @(ExtractMoonbitFnNames $nativeFfiPath 'ffi_')
+    $fallbackWrappers = @(ExtractMoonbitFnNames $fallbackFfiPath 'ffi_')
+    foreach ($wrapper in $entry.ffi_wrappers) {
+      if ($wrapper -notin $nativeWrappers) {
+        Fail "capability ledger wrapper $wrapper missing from native shim $($entry.native_ffi_file)"
+      }
+      if ($wrapper -notin $fallbackWrappers) {
+        Fail "capability ledger wrapper $wrapper missing from fallback shim $($entry.fallback_ffi_file)"
+      }
+    }
+  }
+}
+
+if ($helperOnlyCount -ne 4) {
+  Fail "native_stub_capability_ledger helper-only count expected 4, got $helperOnlyCount"
+}
+if ($fallbackMirrorCount -ne 3) {
+  Fail "native_stub_capability_ledger fallback mirror count expected 3, got $fallbackMirrorCount"
+}
 
 $npcapSymbolRegistry = @(
   @{
@@ -1460,4 +1633,4 @@ CompareExactSet 'UDP POSIX shared header helper declarations' $expectedUdpPosixH
 $udpPosixCommonSymbols = ExtractUdpFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_common.c')
 CompareExactSet 'UDP POSIX common helper definitions' $expectedUdpPosixHelperSymbols $udpPosixCommonSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and Npcap phase boundaries/native shim targets/fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), capability ledger entries ($($capabilityLedgerEntries.Count) files, $helperOnlyCount helper-only, $fallbackMirrorCount fallback mirrors) align with C exports/native+fallback wrappers, and Npcap phase boundaries/native shim targets/fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."

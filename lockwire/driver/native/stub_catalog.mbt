@@ -81,6 +81,22 @@ pub(all) struct NativeStubModuleDescriptor {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeStubCapabilityLedgerEntry {
+  c_file : String
+  module_id : String
+  capability_family : String
+  phase : String
+  target_gate : NativeStubTargetGate
+  live_boundary : NativeStubLiveBoundary
+  native_ffi_file : String
+  fallback_ffi_file : String
+  public_symbols : Array[String]
+  ffi_wrappers : Array[String]
+  helper_only : Bool
+  fallback_mirror_exports : Bool
+} derive(Eq, Debug)
+
+///|
 pub(all) struct NativeStubModuleReport {
   module_count : Int
   catalog_c_file_count : Int
@@ -99,6 +115,19 @@ pub(all) struct NativeStubModuleReport {
   raw_adapter_count : Int
   live_adapter_count : Int
   runtime_probe_only_count : Int
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeStubCapabilityLedgerReport {
+  entry_count : Int
+  declared_c_file_count : Int
+  missing_from_ledger_count : Int
+  extra_in_ledger_count : Int
+  helper_only_count : Int
+  fallback_mirror_count : Int
+  public_symbol_count : Int
+  ffi_wrapper_count : Int
+  wrapper_mismatch_count : Int
 } derive(Eq, Debug)
 
 ///|
@@ -149,6 +178,19 @@ pub fn NativeStubModuleReport::passes(self : NativeStubModuleReport) -> Bool {
 }
 
 ///|
+pub fn NativeStubCapabilityLedgerReport::passes(
+  self : NativeStubCapabilityLedgerReport,
+) -> Bool {
+  self.entry_count == self.declared_c_file_count &&
+  self.missing_from_ledger_count == 0 &&
+  self.extra_in_ledger_count == 0 &&
+  self.helper_only_count == 4 &&
+  self.fallback_mirror_count == 3 &&
+  self.public_symbol_count == self.ffi_wrapper_count &&
+  self.wrapper_mismatch_count == 0
+}
+
+///|
 pub fn native_stub_declared_c_files() -> Array[String] {
   [
     "stub_common.c", "stub_clock.c", "stub_pcap.c", "stub_npcap_windows_loader.c",
@@ -177,6 +219,455 @@ pub fn native_stub_declared_fallback_ffi_files() -> Array[String] {
     "ffi_common_fallback.mbt", "ffi_clock_fallback.mbt", "ffi_pcap_fallback.mbt",
     "ffi_npcap_fallback.mbt", "ffi_raw_socket_fallback.mbt", "ffi_udp_fallback.mbt",
     "ffi_frame_pool_fallback.mbt",
+  ]
+}
+
+///|
+pub fn native_stub_capability_ledger() -> Array[NativeStubCapabilityLedgerEntry] {
+  [
+    {
+      c_file: "stub_common.c",
+      module_id: "native.stub.common",
+      capability_family: "common",
+      phase: "phase0-common",
+      target_gate: StubTargetNativeAll,
+      live_boundary: StubNoLiveIo,
+      native_ffi_file: "ffi_common_native.mbt",
+      fallback_ffi_file: "ffi_common_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_stub_version", "lockwire_native_last_error_code", "lockwire_native_last_error_message",
+      ],
+      ffi_wrappers: [
+        "ffi_stub_version", "ffi_last_error_code", "ffi_last_error_message",
+      ],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_clock.c",
+      module_id: "native.stub.clock",
+      capability_family: "clock",
+      phase: "phase1-platform",
+      target_gate: StubTargetNativeAll,
+      live_boundary: StubNoLiveIo,
+      native_ffi_file: "ffi_clock_native.mbt",
+      fallback_ffi_file: "ffi_clock_fallback.mbt",
+      public_symbols: ["lockwire_native_highres_micros"],
+      ffi_wrappers: ["ffi_highres_micros"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_pcap.c",
+      module_id: "native.stub.pcap_writer",
+      capability_family: "pcap",
+      phase: "phase2-artifact",
+      target_gate: StubTargetNativeAll,
+      live_boundary: StubLocalArtifactOnly,
+      native_ffi_file: "ffi_pcap_native.mbt",
+      fallback_ffi_file: "ffi_pcap_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_pcap_open", "lockwire_native_pcap_write_packet", "lockwire_native_pcap_write_packet_at",
+        "lockwire_native_pcap_close",
+      ],
+      ffi_wrappers: [
+        "ffi_pcap_open", "ffi_pcap_write_packet", "ffi_pcap_write_packet_at", "ffi_pcap_close",
+      ],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_npcap_windows_loader.c",
+      module_id: "native.stub.npcap_windows_loader",
+      capability_family: "loader",
+      phase: "phase1-platform",
+      target_gate: StubTargetWindowsOnly,
+      live_boundary: StubRuntimeProbeOnly,
+      native_ffi_file: "ffi_npcap_native.mbt",
+      fallback_ffi_file: "ffi_npcap_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_npcap_probe_implemented", "lockwire_native_npcap_runtime_available",
+      ],
+      ffi_wrappers: [
+        "ffi_npcap_probe_implemented", "ffi_npcap_runtime_available",
+      ],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_npcap_windows_listing.c",
+      module_id: "native.stub.npcap_windows_listing",
+      capability_family: "listing",
+      phase: "phase2-execution",
+      target_gate: StubTargetWindowsOnly,
+      live_boundary: StubRuntimeProbeOnly,
+      native_ffi_file: "ffi_npcap_native.mbt",
+      fallback_ffi_file: "ffi_npcap_fallback.mbt",
+      public_symbols: ["lockwire_native_npcap_list_interfaces_text"],
+      ffi_wrappers: ["ffi_npcap_list_interfaces_text"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_npcap_windows_common.c",
+      module_id: "native.stub.npcap_windows_common",
+      capability_family: "common",
+      phase: "phase1-platform",
+      target_gate: StubTargetWindowsOnly,
+      live_boundary: StubNoLiveIo,
+      native_ffi_file: "ffi_npcap_native.mbt",
+      fallback_ffi_file: "ffi_npcap_fallback.mbt",
+      public_symbols: [],
+      ffi_wrappers: [],
+      helper_only: true,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_npcap_windows_live.c",
+      module_id: "native.stub.npcap_windows_live",
+      capability_family: "session",
+      phase: "phase2-execution",
+      target_gate: StubTargetWindowsOnly,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      native_ffi_file: "ffi_npcap_native.mbt",
+      fallback_ffi_file: "ffi_npcap_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_npcap_live_adapter_implemented", "lockwire_native_npcap_open_live",
+        "lockwire_native_npcap_close_live",
+      ],
+      ffi_wrappers: [
+        "ffi_npcap_live_adapter_implemented", "ffi_npcap_open_live", "ffi_npcap_close_live",
+      ],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_npcap_windows_live_send.c",
+      module_id: "native.stub.npcap_windows_live_send",
+      capability_family: "send",
+      phase: "phase2-execution",
+      target_gate: StubTargetWindowsOnly,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      native_ffi_file: "ffi_npcap_native.mbt",
+      fallback_ffi_file: "ffi_npcap_fallback.mbt",
+      public_symbols: ["lockwire_native_npcap_send_packet"],
+      ffi_wrappers: ["ffi_npcap_send_packet"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_npcap_windows_live_filter.c",
+      module_id: "native.stub.npcap_windows_live_filter",
+      capability_family: "filter",
+      phase: "phase2-execution",
+      target_gate: StubTargetWindowsOnly,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      native_ffi_file: "ffi_npcap_native.mbt",
+      fallback_ffi_file: "ffi_npcap_fallback.mbt",
+      public_symbols: ["lockwire_native_npcap_set_filter"],
+      ffi_wrappers: ["ffi_npcap_set_filter"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_npcap_windows_live_capture.c",
+      module_id: "native.stub.npcap_windows_live_capture",
+      capability_family: "capture",
+      phase: "phase2-execution",
+      target_gate: StubTargetWindowsOnly,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      native_ffi_file: "ffi_npcap_native.mbt",
+      fallback_ffi_file: "ffi_npcap_fallback.mbt",
+      public_symbols: ["lockwire_native_npcap_capture_one"],
+      ffi_wrappers: ["ffi_npcap_capture_one"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_npcap_unsupported.c",
+      module_id: "native.stub.npcap_unsupported",
+      capability_family: "fallback",
+      phase: "phase3-fallback",
+      target_gate: StubTargetNonWindowsUnsupported,
+      live_boundary: StubUnsupportedOnly,
+      native_ffi_file: "ffi_npcap_native.mbt",
+      fallback_ffi_file: "ffi_npcap_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_npcap_probe_implemented", "lockwire_native_npcap_runtime_available",
+        "lockwire_native_npcap_list_interfaces_text", "lockwire_native_npcap_live_adapter_implemented",
+        "lockwire_native_npcap_open_live", "lockwire_native_npcap_send_packet", "lockwire_native_npcap_set_filter",
+        "lockwire_native_npcap_capture_one", "lockwire_native_npcap_close_live",
+      ],
+      ffi_wrappers: [
+        "ffi_npcap_probe_implemented", "ffi_npcap_runtime_available", "ffi_npcap_list_interfaces_text",
+        "ffi_npcap_live_adapter_implemented", "ffi_npcap_open_live", "ffi_npcap_send_packet",
+        "ffi_npcap_set_filter", "ffi_npcap_capture_one", "ffi_npcap_close_live",
+      ],
+      helper_only: false,
+      fallback_mirror_exports: true,
+    },
+    {
+      c_file: "stub_raw_socket_linux_common.c",
+      module_id: "native.stub.raw_socket_linux",
+      capability_family: "common",
+      phase: "phase1-platform",
+      target_gate: StubTargetLinuxOnly,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      native_ffi_file: "ffi_raw_socket_native.mbt",
+      fallback_ffi_file: "ffi_raw_socket_fallback.mbt",
+      public_symbols: [],
+      ffi_wrappers: [],
+      helper_only: true,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_raw_socket_linux_adapter.c",
+      module_id: "native.stub.raw_socket_linux",
+      capability_family: "adapter",
+      phase: "phase2-execution",
+      target_gate: StubTargetLinuxOnly,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      native_ffi_file: "ffi_raw_socket_native.mbt",
+      fallback_ffi_file: "ffi_raw_socket_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_raw_socket_adapter_implemented", "lockwire_native_raw_socket_open",
+        "lockwire_native_raw_socket_close",
+      ],
+      ffi_wrappers: [
+        "ffi_raw_socket_adapter_implemented", "ffi_raw_socket_open", "ffi_raw_socket_close",
+      ],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_raw_socket_linux_send.c",
+      module_id: "native.stub.raw_socket_linux",
+      capability_family: "send",
+      phase: "phase2-execution",
+      target_gate: StubTargetLinuxOnly,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      native_ffi_file: "ffi_raw_socket_native.mbt",
+      fallback_ffi_file: "ffi_raw_socket_fallback.mbt",
+      public_symbols: ["lockwire_native_raw_socket_send_packet"],
+      ffi_wrappers: ["ffi_raw_socket_send_packet"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_raw_socket_linux_capture.c",
+      module_id: "native.stub.raw_socket_linux",
+      capability_family: "capture",
+      phase: "phase2-execution",
+      target_gate: StubTargetLinuxOnly,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      native_ffi_file: "ffi_raw_socket_native.mbt",
+      fallback_ffi_file: "ffi_raw_socket_fallback.mbt",
+      public_symbols: ["lockwire_native_raw_socket_capture_one"],
+      ffi_wrappers: ["ffi_raw_socket_capture_one"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_raw_socket_linux_list.c",
+      module_id: "native.stub.raw_socket_linux",
+      capability_family: "listing",
+      phase: "phase2-execution",
+      target_gate: StubTargetLinuxOnly,
+      live_boundary: StubLiveAdapterSurfaceOnly,
+      native_ffi_file: "ffi_raw_socket_native.mbt",
+      fallback_ffi_file: "ffi_raw_socket_fallback.mbt",
+      public_symbols: ["lockwire_native_raw_socket_list_interfaces_text"],
+      ffi_wrappers: ["ffi_raw_socket_list_interfaces_text"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_raw_socket_unsupported.c",
+      module_id: "native.stub.raw_socket_linux",
+      capability_family: "fallback",
+      phase: "phase3-fallback",
+      target_gate: StubTargetNonWindowsUnsupported,
+      live_boundary: StubUnsupportedOnly,
+      native_ffi_file: "ffi_raw_socket_native.mbt",
+      fallback_ffi_file: "ffi_raw_socket_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_raw_socket_adapter_implemented", "lockwire_native_raw_socket_list_interfaces_text",
+        "lockwire_native_raw_socket_open", "lockwire_native_raw_socket_send_packet",
+        "lockwire_native_raw_socket_capture_one", "lockwire_native_raw_socket_close",
+      ],
+      ffi_wrappers: [
+        "ffi_raw_socket_adapter_implemented", "ffi_raw_socket_list_interfaces_text",
+        "ffi_raw_socket_open", "ffi_raw_socket_send_packet", "ffi_raw_socket_capture_one",
+        "ffi_raw_socket_close",
+      ],
+      helper_only: false,
+      fallback_mirror_exports: true,
+    },
+    {
+      c_file: "stub_frame_pool.c",
+      module_id: "native.stub.frame_pool",
+      capability_family: "frame-pool",
+      phase: "phase2-buffer",
+      target_gate: StubTargetNativeAll,
+      live_boundary: StubLocalBufferOnly,
+      native_ffi_file: "ffi_frame_pool_native.mbt",
+      fallback_ffi_file: "ffi_frame_pool_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_frame_pool_create", "lockwire_native_frame_pool_destroy",
+        "lockwire_native_frame_pool_acquire", "lockwire_native_frame_pool_acquire_rx",
+        "lockwire_native_frame_pool_release", "lockwire_native_frame_pool_mark_filled",
+        "lockwire_native_frame_pool_mark_sending", "lockwire_native_frame_pool_mark_sent",
+        "lockwire_native_frame_pool_mark_received", "lockwire_native_frame_pool_free_count",
+        "lockwire_native_frame_pool_slot_state", "lockwire_native_frame_pool_slot_length",
+        "lockwire_native_frame_pool_write", "lockwire_native_frame_pool_read_into",
+        "lockwire_native_frame_pool_copy",
+      ],
+      ffi_wrappers: [
+        "ffi_frame_pool_create", "ffi_frame_pool_destroy", "ffi_frame_pool_acquire",
+        "ffi_frame_pool_acquire_rx", "ffi_frame_pool_release", "ffi_frame_pool_mark_filled",
+        "ffi_frame_pool_mark_sending", "ffi_frame_pool_mark_sent", "ffi_frame_pool_mark_received",
+        "ffi_frame_pool_free_count", "ffi_frame_pool_slot_state", "ffi_frame_pool_slot_length",
+        "ffi_frame_pool_write", "ffi_frame_pool_read_into", "ffi_frame_pool_copy",
+      ],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_udp_windows_common.c",
+      module_id: "native.stub.udp_windows_common",
+      capability_family: "common",
+      phase: "phase1-platform",
+      target_gate: StubTargetWindowsOnly,
+      live_boundary: StubLocalLoopbackOnly,
+      native_ffi_file: "ffi_udp_native.mbt",
+      fallback_ffi_file: "ffi_udp_fallback.mbt",
+      public_symbols: [],
+      ffi_wrappers: [],
+      helper_only: true,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_udp_windows_adapter.c",
+      module_id: "native.stub.udp_windows_adapter",
+      capability_family: "adapter",
+      phase: "phase2-execution",
+      target_gate: StubTargetWindowsOnly,
+      live_boundary: StubLocalLoopbackOnly,
+      native_ffi_file: "ffi_udp_native.mbt",
+      fallback_ffi_file: "ffi_udp_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_udp_open", "lockwire_native_udp_bound_port", "lockwire_native_udp_close",
+      ],
+      ffi_wrappers: ["ffi_udp_open", "ffi_udp_bound_port", "ffi_udp_close"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_udp_windows_send.c",
+      module_id: "native.stub.udp_windows_send",
+      capability_family: "send",
+      phase: "phase2-execution",
+      target_gate: StubTargetWindowsOnly,
+      live_boundary: StubLocalLoopbackOnly,
+      native_ffi_file: "ffi_udp_native.mbt",
+      fallback_ffi_file: "ffi_udp_fallback.mbt",
+      public_symbols: ["lockwire_native_udp_sendto"],
+      ffi_wrappers: ["ffi_udp_send_to"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_udp_windows_recv.c",
+      module_id: "native.stub.udp_windows_receive",
+      capability_family: "receive",
+      phase: "phase2-execution",
+      target_gate: StubTargetWindowsOnly,
+      live_boundary: StubLocalLoopbackOnly,
+      native_ffi_file: "ffi_udp_native.mbt",
+      fallback_ffi_file: "ffi_udp_fallback.mbt",
+      public_symbols: ["lockwire_native_udp_receive"],
+      ffi_wrappers: ["ffi_udp_receive"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_udp_posix_common.c",
+      module_id: "native.stub.udp_posix_common",
+      capability_family: "common",
+      phase: "phase1-platform",
+      target_gate: StubTargetPosixLike,
+      live_boundary: StubLocalLoopbackOnly,
+      native_ffi_file: "ffi_udp_native.mbt",
+      fallback_ffi_file: "ffi_udp_fallback.mbt",
+      public_symbols: [],
+      ffi_wrappers: [],
+      helper_only: true,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_udp_posix_adapter.c",
+      module_id: "native.stub.udp_posix_adapter",
+      capability_family: "adapter",
+      phase: "phase2-execution",
+      target_gate: StubTargetPosixLike,
+      live_boundary: StubLocalLoopbackOnly,
+      native_ffi_file: "ffi_udp_native.mbt",
+      fallback_ffi_file: "ffi_udp_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_udp_open", "lockwire_native_udp_bound_port", "lockwire_native_udp_close",
+      ],
+      ffi_wrappers: ["ffi_udp_open", "ffi_udp_bound_port", "ffi_udp_close"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_udp_posix_send.c",
+      module_id: "native.stub.udp_posix_send",
+      capability_family: "send",
+      phase: "phase2-execution",
+      target_gate: StubTargetPosixLike,
+      live_boundary: StubLocalLoopbackOnly,
+      native_ffi_file: "ffi_udp_native.mbt",
+      fallback_ffi_file: "ffi_udp_fallback.mbt",
+      public_symbols: ["lockwire_native_udp_sendto"],
+      ffi_wrappers: ["ffi_udp_send_to"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_udp_posix_recv.c",
+      module_id: "native.stub.udp_posix_receive",
+      capability_family: "receive",
+      phase: "phase2-execution",
+      target_gate: StubTargetPosixLike,
+      live_boundary: StubLocalLoopbackOnly,
+      native_ffi_file: "ffi_udp_native.mbt",
+      fallback_ffi_file: "ffi_udp_fallback.mbt",
+      public_symbols: ["lockwire_native_udp_receive"],
+      ffi_wrappers: ["ffi_udp_receive"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_udp_unsupported.c",
+      module_id: "native.stub.udp_unsupported",
+      capability_family: "fallback",
+      phase: "phase3-fallback",
+      target_gate: StubTargetNonWindowsUnsupported,
+      live_boundary: StubUnsupportedOnly,
+      native_ffi_file: "ffi_udp_native.mbt",
+      fallback_ffi_file: "ffi_udp_fallback.mbt",
+      public_symbols: [
+        "lockwire_native_udp_open", "lockwire_native_udp_bound_port", "lockwire_native_udp_sendto",
+        "lockwire_native_udp_receive", "lockwire_native_udp_close",
+      ],
+      ffi_wrappers: [
+        "ffi_udp_open", "ffi_udp_bound_port", "ffi_udp_send_to", "ffi_udp_receive",
+        "ffi_udp_close",
+      ],
+      helper_only: false,
+      fallback_mirror_exports: true,
+    },
   ]
 }
 
@@ -531,6 +1022,15 @@ pub fn native_stub_catalog_c_files() -> Array[String] {
 }
 
 ///|
+pub fn native_stub_capability_ledger_c_files() -> Array[String] {
+  let files : Array[String] = []
+  for entry in native_stub_capability_ledger() {
+    files.push(entry.c_file)
+  }
+  files
+}
+
+///|
 pub fn native_stub_raw_socket_symbol_roster() -> Array[String] {
   [
     "lockwire_native_raw_socket_adapter_implemented", "lockwire_native_raw_socket_list_interfaces_text",
@@ -545,6 +1045,24 @@ pub fn native_stub_udp_symbol_roster() -> Array[String] {
     "lockwire_native_udp_open", "lockwire_native_udp_bound_port", "lockwire_native_udp_sendto",
     "lockwire_native_udp_receive", "lockwire_native_udp_close",
   ]
+}
+
+///|
+pub fn native_stub_capability_ledger_report() -> NativeStubCapabilityLedgerReport {
+  let declared = native_stub_declared_c_files()
+  let ledger = native_stub_capability_ledger()
+  let ledger_files = native_stub_capability_ledger_c_files()
+  {
+    entry_count: ledger.length(),
+    declared_c_file_count: declared.length(),
+    missing_from_ledger_count: count_missing(declared, ledger_files),
+    extra_in_ledger_count: count_missing(ledger_files, declared),
+    helper_only_count: count_helper_only_entries(ledger),
+    fallback_mirror_count: count_fallback_mirror_entries(ledger),
+    public_symbol_count: count_ledger_public_symbols(ledger),
+    ffi_wrapper_count: count_ledger_ffi_wrappers(ledger),
+    wrapper_mismatch_count: count_wrapper_mismatches(ledger),
+  }
 }
 
 ///|
@@ -618,6 +1136,71 @@ fn count_fallback_gaps(catalog : Array[NativeStubModuleDescriptor]) -> Int {
   let mut count = 0
   for entry in catalog {
     if !entry.moonbit_fallback_available {
+      count = count + 1
+    }
+  }
+  count
+}
+
+///|
+fn count_helper_only_entries(
+  ledger : Array[NativeStubCapabilityLedgerEntry],
+) -> Int {
+  let mut count = 0
+  for entry in ledger {
+    if entry.helper_only {
+      count = count + 1
+    }
+  }
+  count
+}
+
+///|
+fn count_fallback_mirror_entries(
+  ledger : Array[NativeStubCapabilityLedgerEntry],
+) -> Int {
+  let mut count = 0
+  for entry in ledger {
+    if entry.fallback_mirror_exports {
+      count = count + 1
+    }
+  }
+  count
+}
+
+///|
+fn count_ledger_public_symbols(
+  ledger : Array[NativeStubCapabilityLedgerEntry],
+) -> Int {
+  let mut count = 0
+  for entry in ledger {
+    count = count + entry.public_symbols.length()
+  }
+  count
+}
+
+///|
+fn count_ledger_ffi_wrappers(
+  ledger : Array[NativeStubCapabilityLedgerEntry],
+) -> Int {
+  let mut count = 0
+  for entry in ledger {
+    count = count + entry.ffi_wrappers.length()
+  }
+  count
+}
+
+///|
+fn count_wrapper_mismatches(
+  ledger : Array[NativeStubCapabilityLedgerEntry],
+) -> Int {
+  let mut count = 0
+  for entry in ledger {
+    if entry.helper_only {
+      if entry.public_symbols.length() != 0 || entry.ffi_wrappers.length() != 0 {
+        count = count + 1
+      }
+    } else if entry.public_symbols.length() != entry.ffi_wrappers.length() {
       count = count + 1
     }
   }
