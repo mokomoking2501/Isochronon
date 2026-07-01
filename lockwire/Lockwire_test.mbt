@@ -42,9 +42,13 @@ test "native driver stub report exported through facade" {
     interface_report.interface_count,
     interface_report.interfaces.length(),
   )
-  let manual = @lockwire.native_npcap_manual_live_smoke("")
+  let manual = @lockwire.native_npcap_manual_live_smoke(
+    "",
+    filter_expression="ether proto 0x88b5",
+  )
   assert_true(manual.passes_manual_boundary())
   assert_true(!manual.attempted_open)
+  assert_true(!manual.filter_attempted)
   assert_true(!manual.live_capture_evidence)
   let send = @lockwire.native_npcap_manual_send_smoke("\\Device\\NPF_{A}")
   assert_true(send.passes_manual_boundary())
@@ -89,20 +93,25 @@ test "native driver stub report exported through facade" {
   assert_eq(roundtrip_pcap.frame_len, custom_frame.length())
   assert_true(!roundtrip_pcap.live_roundtrip_pcap_evidence)
   let capture = @lockwire.native_npcap_capture_pcap_artifact(
-    "\\Device\\NPF_{A}", "_build/manual-capture.pcap",
+    "\\Device\\NPF_{A}",
+    "_build/manual-capture.pcap",
+    filter_expression="ether proto 0x88b5",
   )
   assert_true(capture.passes_manual_boundary())
   assert_true(!capture.manual_capture_allowed)
   assert_true(!capture.attempted_open)
+  assert_true(!capture.filter_attempted)
   assert_true(!capture.pcap_write_attempted)
   assert_true(!capture.pcap_artifact_evidence)
   assert_true(!capture.live_capture_evidence)
   let capture_pool = @lockwire.native_npcap_capture_frame_pool(
     "\\Device\\NPF_{A}",
+    filter_expression="ether proto 0x88b5",
   )
   assert_true(capture_pool.passes_manual_boundary())
   assert_true(!capture_pool.manual_capture_allowed)
   assert_true(!capture_pool.attempted_open)
+  assert_true(!capture_pool.filter_attempted)
   assert_true(!capture_pool.frame_pool_attempted)
   assert_true(!capture_pool.frame_pool_capture_evidence)
   assert_true(!capture_pool.live_frame_pool_evidence)

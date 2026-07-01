@@ -121,11 +121,17 @@ test "npcap roundtrip report skips send when filter configuration fails" {
 
 ///|
 test "npcap manual live smoke skips without interface name" {
-  let report = native_npcap_manual_live_smoke("")
+  let report = native_npcap_manual_live_smoke(
+    "",
+    filter_expression="ether proto 0x88b5",
+  )
   assert_true(report.passes_manual_boundary())
   assert_true(report.manual_interface_required)
   assert_true(!report.attempted_open)
   assert_true(!report.opened)
+  assert_eq(report.filter_expression, "ether proto 0x88b5")
+  assert_true(!report.filter_attempted)
+  assert_true(!report.filter_configured)
   assert_true(!report.capture_attempted)
   assert_true(!report.closed)
   assert_true(!report.live_capture_evidence)
@@ -292,13 +298,18 @@ test "npcap roundtrip pcap artifact requires both allow flags" {
 ///|
 test "npcap capture pcap artifact skips without interface name" {
   let report = native_npcap_capture_pcap_artifact(
-    "", "_build/manual-capture.pcap",
+    "",
+    "_build/manual-capture.pcap",
+    filter_expression="ether proto 0x88b5",
   )
   assert_true(report.passes_manual_boundary())
   assert_true(report.manual_interface_required)
   assert_true(report.output_path_required)
   assert_true(!report.manual_capture_allowed)
   assert_true(!report.attempted_open)
+  assert_eq(report.filter_expression, "ether proto 0x88b5")
+  assert_true(!report.filter_attempted)
+  assert_true(!report.filter_configured)
   assert_true(!report.capture_attempted)
   assert_true(!report.pcap_write_attempted)
   assert_true(!report.pcap_artifact_evidence)
@@ -312,10 +323,13 @@ test "npcap capture pcap artifact requires output path" {
     "\\Device\\NPF_{A}",
     "",
     allow_capture=true,
+    filter_expression="ether proto 0x88b5",
   )
   assert_true(report.passes_manual_boundary())
   assert_true(report.manual_capture_allowed)
   assert_true(!report.attempted_open)
+  assert_true(!report.filter_attempted)
+  assert_true(!report.filter_configured)
   assert_true(!report.capture_attempted)
   assert_true(!report.pcap_write_attempted)
   assert_true(!report.pcap_artifact_evidence)
@@ -324,11 +338,15 @@ test "npcap capture pcap artifact requires output path" {
 ///|
 test "npcap capture pcap artifact requires explicit allow flag" {
   let report = native_npcap_capture_pcap_artifact(
-    "\\Device\\NPF_{A}", "_build/manual-capture.pcap",
+    "\\Device\\NPF_{A}",
+    "_build/manual-capture.pcap",
+    filter_expression="ether proto 0x88b5",
   )
   assert_true(report.passes_manual_boundary())
   assert_true(!report.manual_capture_allowed)
   assert_true(!report.attempted_open)
+  assert_true(!report.filter_attempted)
+  assert_true(!report.filter_configured)
   assert_true(!report.capture_attempted)
   assert_true(!report.pcap_write_attempted)
   assert_true(!report.live_capture_evidence)
@@ -336,11 +354,17 @@ test "npcap capture pcap artifact requires explicit allow flag" {
 
 ///|
 test "npcap capture frame pool skips without interface name" {
-  let report = native_npcap_capture_frame_pool("")
+  let report = native_npcap_capture_frame_pool(
+    "",
+    filter_expression="ether proto 0x88b5",
+  )
   assert_true(report.passes_manual_boundary())
   assert_true(report.manual_interface_required)
   assert_true(!report.manual_capture_allowed)
   assert_true(!report.attempted_open)
+  assert_eq(report.filter_expression, "ether proto 0x88b5")
+  assert_true(!report.filter_attempted)
+  assert_true(!report.filter_configured)
   assert_true(!report.capture_attempted)
   assert_true(!report.frame_pool_attempted)
   assert_true(!report.frame_pool_capture_evidence)
@@ -350,10 +374,15 @@ test "npcap capture frame pool skips without interface name" {
 
 ///|
 test "npcap capture frame pool requires explicit allow flag" {
-  let report = native_npcap_capture_frame_pool("\\Device\\NPF_{A}")
+  let report = native_npcap_capture_frame_pool(
+    "\\Device\\NPF_{A}",
+    filter_expression="ether proto 0x88b5",
+  )
   assert_true(report.passes_manual_boundary())
   assert_true(!report.manual_capture_allowed)
   assert_true(!report.attempted_open)
+  assert_true(!report.filter_attempted)
+  assert_true(!report.filter_configured)
   assert_true(!report.capture_attempted)
   assert_true(!report.frame_pool_attempted)
   assert_true(!report.frame_pool_created)

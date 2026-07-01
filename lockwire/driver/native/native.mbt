@@ -142,6 +142,9 @@ pub(all) struct NativeNpcapManualLiveSmokeReport {
   manual_interface_required : Bool
   attempted_open : Bool
   opened : Bool
+  filter_expression : String
+  filter_attempted : Bool
+  filter_configured : Bool
   capture_attempted : Bool
   captured_frame_bytes : Int
   captured_frame_digest : Int
@@ -190,6 +193,9 @@ pub(all) struct NativeNpcapCapturePcapArtifactReport {
   manual_capture_allowed : Bool
   attempted_open : Bool
   opened : Bool
+  filter_expression : String
+  filter_attempted : Bool
+  filter_configured : Bool
   capture_attempted : Bool
   captured_frame_bytes : Int
   captured_frame_digest : Int
@@ -217,6 +223,9 @@ pub(all) struct NativeNpcapFramePoolCaptureReport {
   manual_capture_allowed : Bool
   attempted_open : Bool
   opened : Bool
+  filter_expression : String
+  filter_attempted : Bool
+  filter_configured : Bool
   capture_attempted : Bool
   captured_frame_bytes : Int
   captured_frame_digest : Int
@@ -328,6 +337,14 @@ struct CapturedFramePoolResult {
   destroyed : Bool
   free_count_after_release : Int
   evidence : Bool
+} derive(Eq, Debug)
+
+///|
+struct NpcapFilterAttemptResult {
+  attempted : Bool
+  configured : Bool
+  last_error_code : Int
+  last_error_message : String
 } derive(Eq, Debug)
 
 ///|
@@ -534,6 +551,43 @@ pub fn NativeNpcapLiveAdapter::close(
 }
 
 ///|
+fn npcap_configure_optional_filter(
+  adapter : NativeNpcapLiveAdapter,
+  filter_expression : String,
+) -> NpcapFilterAttemptResult {
+  if filter_expression == "" {
+    {
+      attempted: false,
+      configured: false,
+      last_error_code: native_last_error_code(),
+      last_error_message: native_last_error_message(),
+    }
+  } else {
+    let filtered : Result[Unit, Error] = Result::Ok(
+      adapter.set_filter(filter_expression),
+    ) catch {
+      err => Result::Err(err)
+    }
+    match filtered {
+      Ok(_) =>
+        {
+          attempted: true,
+          configured: true,
+          last_error_code: native_last_error_code(),
+          last_error_message: native_last_error_message(),
+        }
+      Err(_) =>
+        {
+          attempted: true,
+          configured: false,
+          last_error_code: native_last_error_code(),
+          last_error_message: native_last_error_message(),
+        }
+    }
+  }
+}
+
+///|
 pub fn native_npcap_runtime_probe() -> NativeNpcapProbeReport {
   let native_present = native_stub_version() > 0
   let implemented = ffi_npcap_probe_implemented() > 0
@@ -608,6 +662,7 @@ pub fn native_npcap_manual_live_smoke(
   promiscuous? : Bool = true,
   open_timeout_ms? : Int = 50,
   capture_timeout_ms? : Int = 50,
+  filter_expression? : String = "",
 ) -> NativeNpcapManualLiveSmokeReport {
   let surface = native_npcap_live_adapter_report()
   if interface_name == "" {
@@ -619,6 +674,9 @@ pub fn native_npcap_manual_live_smoke(
       manual_interface_required: true,
       attempted_open: false,
       opened: false,
+      filter_expression,
+      filter_attempted: false,
+      filter_configured: false,
       capture_attempted: false,
       captured_frame_bytes: 0,
       captured_frame_digest: 0,
@@ -652,6 +710,9 @@ pub fn native_npcap_manual_live_smoke(
         manual_interface_required: true,
         attempted_open: true,
         opened: false,
+        filter_expression,
+        filter_attempted: false,
+        filter_configured: false,
         capture_attempted: false,
         captured_frame_bytes: 0,
         captured_frame_digest: 0,
@@ -665,26 +726,31 @@ pub fn native_npcap_manual_live_smoke(
         evidence_label: "native.npcap.manual-live-smoke",
       }
     Ok(adapter) => {
-      let captured : Result[Bytes, Error] = Result::Ok(
-        adapter.capture_one(timeout_ms=capture_timeout_ms),
-      ) catch {
-        err => Result::Err(err)
-      }
-      let capture_code = native_last_error_code()
-      let capture_message = native_last_error_message()
-      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
-        err => Result::Err(err)
-      }
+      let filter = npcap_configure_optional_filter(adapter, filter_expression)
       let mut bytes_len = 0
       let mut digest = 0
-      let mut code = capture_code
-      let mut message = capture_message
-      match captured {
-        Ok(bytes) => {
-          bytes_len = bytes.length()
-          digest = bytes_digest(bytes)
+      let mut capture_attempted = false
+      let mut code = filter.last_error_code
+      let mut message = filter.last_error_message
+      if filter_expression == "" || filter.configured {
+        capture_attempted = true
+        let captured : Result[Bytes, Error] = Result::Ok(
+          adapter.capture_one(timeout_ms=capture_timeout_ms),
+        ) catch {
+          err => Result::Err(err)
         }
-        Err(_) => ()
+        code = native_last_error_code()
+        message = native_last_error_message()
+        match captured {
+          Ok(bytes) => {
+            bytes_len = bytes.length()
+            digest = bytes_digest(bytes)
+          }
+          Err(_) => ()
+        }
+      }
+      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+        err => Result::Err(err)
       }
       let close_ok = match closed {
         Ok(_) => true
@@ -702,7 +768,10 @@ pub fn native_npcap_manual_live_smoke(
         manual_interface_required: true,
         attempted_open: true,
         opened: true,
-        capture_attempted: true,
+        filter_expression,
+        filter_attempted: filter.attempted,
+        filter_configured: filter.configured,
+        capture_attempted,
         captured_frame_bytes: bytes_len,
         captured_frame_digest: digest,
         closed: close_ok,
@@ -727,6 +796,8 @@ pub fn NativeNpcapManualLiveSmokeReport::passes_manual_boundary(
     self.evidence_label == "native.npcap.manual-live-smoke" &&
     self.captured_frame_bytes >= 0 &&
     self.captured_frame_digest >= 0 &&
+    !self.filter_attempted &&
+    !self.filter_configured &&
     !self.attempted_open &&
     !self.opened &&
     !self.capture_attempted &&
@@ -737,7 +808,18 @@ pub fn NativeNpcapManualLiveSmokeReport::passes_manual_boundary(
     self.evidence_label == "native.npcap.manual-live-smoke" &&
     self.captured_frame_bytes >= 0 &&
     self.captured_frame_digest >= 0 &&
-    self.attempted_open
+    (
+      (
+        self.filter_expression == "" &&
+        !self.filter_attempted &&
+        !self.filter_configured
+      ) ||
+      (self.filter_expression != "" && (!self.opened || self.filter_attempted))
+    ) &&
+    (!self.filter_configured || self.filter_attempted) &&
+    self.attempted_open &&
+    self.capture_attempted ==
+    (self.opened && (self.filter_expression == "" || self.filter_configured))
   }
 }
 
@@ -918,6 +1000,7 @@ pub fn native_npcap_capture_pcap_artifact(
   promiscuous? : Bool = true,
   open_timeout_ms? : Int = 50,
   capture_timeout_ms? : Int = 50,
+  filter_expression? : String = "",
 ) -> NativeNpcapCapturePcapArtifactReport {
   let surface = native_npcap_live_adapter_report()
   if interface_name == "" || output_path == "" || !allow_capture {
@@ -932,6 +1015,9 @@ pub fn native_npcap_capture_pcap_artifact(
       manual_capture_allowed: allow_capture,
       attempted_open: false,
       opened: false,
+      filter_expression,
+      filter_attempted: false,
+      filter_configured: false,
       capture_attempted: false,
       captured_frame_bytes: 0,
       captured_frame_digest: 0,
@@ -973,6 +1059,9 @@ pub fn native_npcap_capture_pcap_artifact(
         manual_capture_allowed: true,
         attempted_open: true,
         opened: false,
+        filter_expression,
+        filter_attempted: false,
+        filter_configured: false,
         capture_attempted: false,
         captured_frame_bytes: 0,
         captured_frame_digest: 0,
@@ -989,43 +1078,48 @@ pub fn native_npcap_capture_pcap_artifact(
         evidence_label: "native.npcap.capture-pcap-artifact",
       }
     Ok(adapter) => {
-      let captured : Result[Bytes, Error] = Result::Ok(
-        adapter.capture_one(timeout_ms=capture_timeout_ms),
-      ) catch {
-        err => Result::Err(err)
-      }
-      let capture_code = native_last_error_code()
-      let capture_message = native_last_error_message()
-      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
-        err => Result::Err(err)
-      }
+      let filter = npcap_configure_optional_filter(adapter, filter_expression)
       let mut captured_len = 0
       let mut captured_digest = 0
+      let mut capture_attempted = false
       let mut pcap_attempted = false
       let mut pcap_written = 0
-      let mut code = capture_code
-      let mut message = capture_message
-      match captured {
-        Ok(bytes) => {
-          captured_len = bytes.length()
-          captured_digest = bytes_digest(bytes)
-          if captured_len > 0 {
-            pcap_attempted = true
-            let written : Result[Int, Error] = Result::Ok(
-              write_single_packet_pcap(output_path, bytes),
-            ) catch {
-              err => Result::Err(err)
-            }
-            match written {
-              Ok(value) => pcap_written = value
-              Err(_) => {
-                code = native_last_error_code()
-                message = native_last_error_message()
+      let mut code = filter.last_error_code
+      let mut message = filter.last_error_message
+      if filter_expression == "" || filter.configured {
+        capture_attempted = true
+        let captured : Result[Bytes, Error] = Result::Ok(
+          adapter.capture_one(timeout_ms=capture_timeout_ms),
+        ) catch {
+          err => Result::Err(err)
+        }
+        code = native_last_error_code()
+        message = native_last_error_message()
+        match captured {
+          Ok(bytes) => {
+            captured_len = bytes.length()
+            captured_digest = bytes_digest(bytes)
+            if captured_len > 0 {
+              pcap_attempted = true
+              let written : Result[Int, Error] = Result::Ok(
+                write_single_packet_pcap(output_path, bytes),
+              ) catch {
+                err => Result::Err(err)
+              }
+              match written {
+                Ok(value) => pcap_written = value
+                Err(_) => {
+                  code = native_last_error_code()
+                  message = native_last_error_message()
+                }
               }
             }
           }
+          Err(_) => ()
         }
-        Err(_) => ()
+      }
+      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+        err => Result::Err(err)
       }
       let close_ok = match closed {
         Ok(_) => true
@@ -1046,7 +1140,10 @@ pub fn native_npcap_capture_pcap_artifact(
         manual_capture_allowed: true,
         attempted_open: true,
         opened: true,
-        capture_attempted: true,
+        filter_expression,
+        filter_attempted: filter.attempted,
+        filter_configured: filter.configured,
+        capture_attempted,
         captured_frame_bytes: captured_len,
         captured_frame_digest: captured_digest,
         pcap_write_attempted: pcap_attempted,
@@ -1075,6 +1172,8 @@ pub fn NativeNpcapCapturePcapArtifactReport::passes_manual_boundary(
     self.manual_interface_required &&
     self.output_path_required &&
     self.evidence_label == "native.npcap.capture-pcap-artifact" &&
+    !self.filter_attempted &&
+    !self.filter_configured &&
     !self.attempted_open &&
     !self.opened &&
     !self.capture_attempted &&
@@ -1089,13 +1188,23 @@ pub fn NativeNpcapCapturePcapArtifactReport::passes_manual_boundary(
     self.manual_interface_required &&
     self.output_path_required &&
     self.evidence_label == "native.npcap.capture-pcap-artifact" &&
+    (
+      (
+        self.filter_expression == "" &&
+        !self.filter_attempted &&
+        !self.filter_configured
+      ) ||
+      (self.filter_expression != "" && (!self.opened || self.filter_attempted))
+    ) &&
+    (!self.filter_configured || self.filter_attempted) &&
     self.captured_frame_bytes >= 0 &&
     self.captured_frame_digest >= 0 &&
     self.pcap_written_len >= 0 &&
     self.pcap_written_len <= self.captured_frame_bytes &&
     self.pcap_write_attempted == (self.captured_frame_bytes > 0) &&
     self.attempted_open &&
-    self.capture_attempted == self.opened
+    self.capture_attempted ==
+    (self.opened && (self.filter_expression == "" || self.filter_configured))
   }
 }
 
@@ -1107,6 +1216,7 @@ pub fn native_npcap_capture_frame_pool(
   promiscuous? : Bool = true,
   open_timeout_ms? : Int = 50,
   capture_timeout_ms? : Int = 50,
+  filter_expression? : String = "",
 ) -> NativeNpcapFramePoolCaptureReport {
   let surface = native_npcap_live_adapter_report()
   let frame_pool_available = native_stub_version() > 0
@@ -1121,6 +1231,9 @@ pub fn native_npcap_capture_frame_pool(
       manual_capture_allowed: allow_capture,
       attempted_open: false,
       opened: false,
+      filter_expression,
+      filter_attempted: false,
+      filter_configured: false,
       capture_attempted: false,
       captured_frame_bytes: 0,
       captured_frame_digest: 0,
@@ -1169,6 +1282,9 @@ pub fn native_npcap_capture_frame_pool(
         manual_capture_allowed: true,
         attempted_open: true,
         opened: false,
+        filter_expression,
+        filter_attempted: false,
+        filter_configured: false,
         capture_attempted: false,
         captured_frame_bytes: 0,
         captured_frame_digest: 0,
@@ -1193,18 +1309,10 @@ pub fn native_npcap_capture_frame_pool(
         evidence_label: "native.npcap.capture-frame-pool",
       }
     Ok(adapter) => {
-      let captured : Result[Bytes, Error] = Result::Ok(
-        adapter.capture_one(timeout_ms=capture_timeout_ms),
-      ) catch {
-        err => Result::Err(err)
-      }
-      let capture_code = native_last_error_code()
-      let capture_message = native_last_error_message()
-      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
-        err => Result::Err(err)
-      }
+      let filter = npcap_configure_optional_filter(adapter, filter_expression)
       let mut captured_len = 0
       let mut captured_digest = 0
+      let mut capture_attempted = false
       let mut frame_pool_attempted = false
       let mut frame_pool_created = false
       let mut frame_pool_slot = -1
@@ -1215,39 +1323,52 @@ pub fn native_npcap_capture_frame_pool(
       let mut frame_pool_destroyed = false
       let mut free_count_after_release = -1
       let mut frame_pool_capture_evidence = false
-      let mut code = capture_code
-      let mut message = capture_message
-      match captured {
-        Ok(bytes) => {
-          captured_len = bytes.length()
-          captured_digest = bytes_digest(bytes)
-          if captured_len > 0 {
-            frame_pool_attempted = true
-            let pool_result : Result[CapturedFramePoolResult, Error] = Result::Ok(
-              captured_frame_to_pool(bytes),
-            ) catch {
-              err => Result::Err(err)
-            }
-            match pool_result {
-              Ok(value) => {
-                frame_pool_created = value.frame_pool_created
-                frame_pool_slot = value.frame_pool_slot
-                frame_pool_written_len = value.written_len
-                frame_pool_read_len = value.read_len
-                frame_pool_payload_digest = value.payload_digest
-                frame_pool_released = value.released
-                frame_pool_destroyed = value.destroyed
-                free_count_after_release = value.free_count_after_release
-                frame_pool_capture_evidence = value.evidence
+      let mut code = filter.last_error_code
+      let mut message = filter.last_error_message
+      if filter_expression == "" || filter.configured {
+        capture_attempted = true
+        let captured : Result[Bytes, Error] = Result::Ok(
+          adapter.capture_one(timeout_ms=capture_timeout_ms),
+        ) catch {
+          err => Result::Err(err)
+        }
+        code = native_last_error_code()
+        message = native_last_error_message()
+        match captured {
+          Ok(bytes) => {
+            captured_len = bytes.length()
+            captured_digest = bytes_digest(bytes)
+            if captured_len > 0 {
+              frame_pool_attempted = true
+              let pool_result : Result[CapturedFramePoolResult, Error] = Result::Ok(
+                captured_frame_to_pool(bytes),
+              ) catch {
+                err => Result::Err(err)
               }
-              Err(_) => {
-                code = native_last_error_code()
-                message = native_last_error_message()
+              match pool_result {
+                Ok(value) => {
+                  frame_pool_created = value.frame_pool_created
+                  frame_pool_slot = value.frame_pool_slot
+                  frame_pool_written_len = value.written_len
+                  frame_pool_read_len = value.read_len
+                  frame_pool_payload_digest = value.payload_digest
+                  frame_pool_released = value.released
+                  frame_pool_destroyed = value.destroyed
+                  free_count_after_release = value.free_count_after_release
+                  frame_pool_capture_evidence = value.evidence
+                }
+                Err(_) => {
+                  code = native_last_error_code()
+                  message = native_last_error_message()
+                }
               }
             }
           }
+          Err(_) => ()
         }
-        Err(_) => ()
+      }
+      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+        err => Result::Err(err)
       }
       let close_ok = match closed {
         Ok(_) => true
@@ -1267,7 +1388,10 @@ pub fn native_npcap_capture_frame_pool(
         manual_capture_allowed: true,
         attempted_open: true,
         opened: true,
-        capture_attempted: true,
+        filter_expression,
+        filter_attempted: filter.attempted,
+        filter_configured: filter.configured,
+        capture_attempted,
         captured_frame_bytes: captured_len,
         captured_frame_digest: captured_digest,
         frame_pool_attempted,
@@ -1303,6 +1427,8 @@ pub fn NativeNpcapFramePoolCaptureReport::passes_manual_boundary(
   if self.interface_name == "" || !self.manual_capture_allowed {
     self.manual_interface_required &&
     self.evidence_label == "native.npcap.capture-frame-pool" &&
+    !self.filter_attempted &&
+    !self.filter_configured &&
     !self.attempted_open &&
     !self.opened &&
     !self.capture_attempted &&
@@ -1324,6 +1450,15 @@ pub fn NativeNpcapFramePoolCaptureReport::passes_manual_boundary(
   } else {
     self.manual_interface_required &&
     self.evidence_label == "native.npcap.capture-frame-pool" &&
+    (
+      (
+        self.filter_expression == "" &&
+        !self.filter_attempted &&
+        !self.filter_configured
+      ) ||
+      (self.filter_expression != "" && (!self.opened || self.filter_attempted))
+    ) &&
+    (!self.filter_configured || self.filter_attempted) &&
     self.captured_frame_bytes >= 0 &&
     self.captured_frame_digest >= 0 &&
     self.frame_pool_written_len >= 0 &&
@@ -1341,7 +1476,8 @@ pub fn NativeNpcapFramePoolCaptureReport::passes_manual_boundary(
     self.live_frame_pool_evidence ==
     (self.live_capture_evidence && self.frame_pool_capture_evidence) &&
     self.attempted_open &&
-    self.capture_attempted == self.opened
+    self.capture_attempted ==
+    (self.opened && (self.filter_expression == "" || self.filter_configured))
   }
 }
 
