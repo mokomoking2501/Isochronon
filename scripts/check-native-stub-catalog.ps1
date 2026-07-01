@@ -195,6 +195,42 @@ function ExtractNpcapFunctionSymbols($filePath) {
   )
 }
 
+function ExtractMoonbitFnNames($filePath, $Prefix) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "MoonBit source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  $matches = [regex]::Matches(
+    $text,
+    '(?m)^(?:\s*extern\s+"c"\s+)?fn\s+(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*\('
+  )
+  $names = @()
+  foreach ($entry in $matches) {
+    $name = $entry.Groups['name'].Value
+    if ($name -like "$Prefix*") {
+      $names += $name
+    }
+  }
+  $names | Select-Object -Unique
+}
+
+function ExtractMoonbitExternTargets($filePath, $Prefix) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "MoonBit source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  @(
+    [regex]::Matches(
+      $text,
+      'extern\s+"c"\s+fn\s+[A-Za-z_][A-Za-z0-9_]*\s*\([^)]*\)\s*->\s*[A-Za-z0-9_\[\]]+\s*=\s*"(?<target>[A-Za-z_][A-Za-z0-9_]*)"',
+      [System.Text.RegularExpressions.RegexOptions]::Singleline
+    ) |
+      ForEach-Object { $_.Groups['target'].Value } |
+      Where-Object { $_ -like "$Prefix*" } |
+      Select-Object -Unique
+  )
+}
+
 function ExtractIncludedHeaders($filePath) {
   if (-not (Test-Path -LiteralPath $filePath)) {
     Fail "raw socket source file not found: $filePath"
@@ -663,6 +699,20 @@ $npcapWindowsFiles = @(
 )
 $npcapFallbackFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_unsupported.c'
 $npcapHeaderFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows.h'
+$npcapNativeFfiFile = Join-Path $RepoRoot 'lockwire\driver\native\ffi_npcap_native.mbt'
+$npcapFallbackFfiFile = Join-Path $RepoRoot 'lockwire\driver\native\ffi_npcap_fallback.mbt'
+
+$npcapFfiWrappers = @(
+  'ffi_npcap_probe_implemented',
+  'ffi_npcap_runtime_available',
+  'ffi_npcap_list_interfaces_text',
+  'ffi_npcap_live_adapter_implemented',
+  'ffi_npcap_open_live',
+  'ffi_npcap_send_packet',
+  'ffi_npcap_set_filter',
+  'ffi_npcap_capture_one',
+  'ffi_npcap_close_live'
+)
 
 $npcapExpectedOwners = @{
   lockwire_native_npcap_probe_implemented = 'stub_npcap_windows_loader.c'
@@ -674,6 +724,15 @@ $npcapExpectedOwners = @{
   lockwire_native_npcap_send_packet = 'stub_npcap_windows_live_send.c'
   lockwire_native_npcap_set_filter = 'stub_npcap_windows_live_filter.c'
   lockwire_native_npcap_capture_one = 'stub_npcap_windows_live_capture.c'
+}
+
+CompareExactSet 'Npcap native shim wrapper set' $npcapFfiWrappers (ExtractMoonbitFnNames $npcapNativeFfiFile 'ffi_npcap_')
+CompareExactSet 'Npcap fallback shim wrapper set' $npcapFfiWrappers (ExtractMoonbitFnNames $npcapFallbackFfiFile 'ffi_npcap_')
+CompareExactSet 'Npcap native shim extern target set' $npcapRoster (ExtractMoonbitExternTargets $npcapNativeFfiFile 'lockwire_native_npcap_')
+
+$npcapFallbackExternTargets = @(ExtractMoonbitExternTargets $npcapFallbackFfiFile 'lockwire_native_npcap_')
+if ($npcapFallbackExternTargets.Count -gt 0) {
+  Fail "Npcap fallback shim must not bind directly to live/native C ABI targets: $($npcapFallbackExternTargets -join ', ')"
 }
 
 $npcapResponsibilityExports = @(
@@ -1240,4 +1299,4 @@ CompareExactSet 'UDP POSIX shared header helper declarations' $expectedUdpPosixH
 $udpPosixCommonSymbols = ExtractUdpFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_common.c')
 CompareExactSet 'UDP POSIX common helper definitions' $expectedUdpPosixHelperSymbols $udpPosixCommonSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and Npcap, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and Npcap/native shim targets, fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."

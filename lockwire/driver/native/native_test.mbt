@@ -775,6 +775,68 @@ test "Npcap split responsibility matrix covers every C file" {
 }
 
 ///|
+test "Npcap FFI shim symbols map one-to-one to split C ownership" {
+  let responsibilities = npcap_split_responsibilities()
+  for binding in npcap_ffi_bindings() {
+    assert_true(binding.file != "stub_npcap_unsupported.c")
+    assert_eq(binding.shim_file, "ffi_npcap_native.mbt")
+    let mut owner_count = 0
+    for responsibility in responsibilities {
+      if contains_symbol(responsibility.expected_symbols, binding.symbol) &&
+        !responsibility.fallback_mirror_exports &&
+        !responsibility.helper_only {
+        owner_count += 1
+        assert_eq(responsibility.file, binding.file)
+      }
+    }
+    assert_eq(owner_count, 1)
+  }
+}
+
+///|
+test "Npcap native/fallback shim ownership matrices are explicit and disjoint" {
+  let roster = npcap_symbol_roster()
+  let responsibilities = npcap_split_responsibilities()
+  let native_bindings = npcap_ffi_bindings()
+  let fallback_bindings = npcap_fallback_ffi_bindings()
+  let mut native_count = 0
+  let mut fallback_count = 0
+  for binding in native_bindings {
+    assert_eq(binding.shim_file, "ffi_npcap_native.mbt")
+    assert_true(contains_symbol(roster, binding.symbol))
+    let mut owner_count = 0
+    for responsibility in responsibilities {
+      if contains_symbol(responsibility.expected_symbols, binding.symbol) &&
+        responsibility.windows_implementation_exports &&
+        !responsibility.helper_only &&
+        !responsibility.fallback_mirror_exports {
+        owner_count += 1
+        assert_eq(responsibility.file, binding.file)
+      }
+    }
+    assert_eq(owner_count, 1)
+    native_count += 1
+  }
+  for binding in fallback_bindings {
+    assert_eq(binding.shim_file, "ffi_npcap_fallback.mbt")
+    assert_eq(binding.file, "stub_npcap_unsupported.c")
+    assert_true(contains_symbol(roster, binding.symbol))
+    let mut owner_count = 0
+    for responsibility in responsibilities {
+      if contains_symbol(responsibility.expected_symbols, binding.symbol) &&
+        responsibility.fallback_mirror_exports &&
+        !responsibility.helper_only {
+        owner_count += 1
+      }
+    }
+    assert_eq(owner_count, 1)
+    fallback_count += 1
+  }
+  assert_eq(native_count, roster.length())
+  assert_eq(fallback_count, roster.length())
+}
+
+///|
 test "UDP symbol roster is explicit and in sync with catalog expectations" {
   let roster = native_stub_udp_symbol_roster()
   assert_eq(roster.length(), 5)
@@ -966,6 +1028,13 @@ struct RawSocketSymbolOwnerExpectation {
 }
 
 ///|
+struct NpcapFfiBinding {
+  symbol : String
+  file : String
+  shim_file : String
+}
+
+///|
 struct UdpSymbolOwnerExpectation {
   symbol : String
   file : String
@@ -1006,6 +1075,108 @@ fn npcap_symbol_roster() -> Array[String] {
     "lockwire_native_npcap_list_interfaces_text", "lockwire_native_npcap_live_adapter_implemented",
     "lockwire_native_npcap_open_live", "lockwire_native_npcap_send_packet", "lockwire_native_npcap_set_filter",
     "lockwire_native_npcap_capture_one", "lockwire_native_npcap_close_live",
+  ]
+}
+
+///|
+fn npcap_ffi_bindings() -> Array[NpcapFfiBinding] {
+  [
+    {
+      symbol: "lockwire_native_npcap_probe_implemented",
+      file: "stub_npcap_windows_loader.c",
+      shim_file: "ffi_npcap_native.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_runtime_available",
+      file: "stub_npcap_windows_loader.c",
+      shim_file: "ffi_npcap_native.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_list_interfaces_text",
+      file: "stub_npcap_windows_listing.c",
+      shim_file: "ffi_npcap_native.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_live_adapter_implemented",
+      file: "stub_npcap_windows_live.c",
+      shim_file: "ffi_npcap_native.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_open_live",
+      file: "stub_npcap_windows_live.c",
+      shim_file: "ffi_npcap_native.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_send_packet",
+      file: "stub_npcap_windows_live_send.c",
+      shim_file: "ffi_npcap_native.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_set_filter",
+      file: "stub_npcap_windows_live_filter.c",
+      shim_file: "ffi_npcap_native.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_capture_one",
+      file: "stub_npcap_windows_live_capture.c",
+      shim_file: "ffi_npcap_native.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_close_live",
+      file: "stub_npcap_windows_live.c",
+      shim_file: "ffi_npcap_native.mbt",
+    },
+  ]
+}
+
+///|
+fn npcap_fallback_ffi_bindings() -> Array[NpcapFfiBinding] {
+  [
+    {
+      symbol: "lockwire_native_npcap_probe_implemented",
+      file: "stub_npcap_unsupported.c",
+      shim_file: "ffi_npcap_fallback.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_runtime_available",
+      file: "stub_npcap_unsupported.c",
+      shim_file: "ffi_npcap_fallback.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_list_interfaces_text",
+      file: "stub_npcap_unsupported.c",
+      shim_file: "ffi_npcap_fallback.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_live_adapter_implemented",
+      file: "stub_npcap_unsupported.c",
+      shim_file: "ffi_npcap_fallback.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_open_live",
+      file: "stub_npcap_unsupported.c",
+      shim_file: "ffi_npcap_fallback.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_send_packet",
+      file: "stub_npcap_unsupported.c",
+      shim_file: "ffi_npcap_fallback.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_set_filter",
+      file: "stub_npcap_unsupported.c",
+      shim_file: "ffi_npcap_fallback.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_capture_one",
+      file: "stub_npcap_unsupported.c",
+      shim_file: "ffi_npcap_fallback.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_close_live",
+      file: "stub_npcap_unsupported.c",
+      shim_file: "ffi_npcap_fallback.mbt",
+    },
   ]
 }
 
