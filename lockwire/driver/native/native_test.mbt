@@ -30,6 +30,60 @@ test "npcap live adapter invalid handle fails without opening nic" {
 }
 
 ///|
+test "npcap live adapter invalid handle rejects filter without opening nic" {
+  let adapter = NativeNpcapLiveAdapter::{ fd: -1, interface_name: "invalid" }
+  let result : Result[Unit, Error] = Result::Ok(
+    adapter.set_filter("ether proto 0x88b5"),
+  ) catch {
+    err => Result::Err(err)
+  }
+  guard result is Err(NativeLinkError::SystemError("npcap_set_filter", _, _)) else {
+    fail("expected invalid npcap filter handle error")
+  }
+}
+
+///|
+test "npcap roundtrip report skips send when filter configuration fails" {
+  let report = NativeNpcapSendCaptureRoundtripReport::{
+    native_backend_present: true,
+    npcap_live_adapter_surface_implemented: true,
+    npcap_runtime_available: true,
+    interface_name: "\\Device\\NPF_{A}",
+    manual_interface_required: true,
+    manual_send_allowed: true,
+    manual_capture_allowed: true,
+    attempted_open: true,
+    opened: true,
+    send_attempted: false,
+    sent_len: 0,
+    frame_len: 60,
+    frame_digest: 1,
+    capture_attempted: false,
+    capture_attempts: 1,
+    filter_expression: "bad filter",
+    filter_attempted: true,
+    filter_configured: false,
+    captured_frame_bytes: 0,
+    captured_frame_digest: 0,
+    captured_matches_sent_frame: false,
+    closed: true,
+    live_send_evidence: false,
+    live_capture_evidence: false,
+    live_roundtrip_evidence: false,
+    snaplen: 65_535,
+    open_timeout_ms: 50,
+    capture_timeout_ms: 50,
+    last_error_code: -81,
+    last_error_message: "bad filter",
+    evidence_label: "native.npcap.send-capture-roundtrip",
+  }
+  assert_true(report.passes_manual_boundary())
+  assert_true(!report.send_attempted)
+  assert_true(report.filter_attempted)
+  assert_true(!report.filter_configured)
+}
+
+///|
 test "npcap manual live smoke skips without interface name" {
   let report = native_npcap_manual_live_smoke("")
   assert_true(report.passes_manual_boundary())
@@ -109,11 +163,14 @@ test "npcap send capture roundtrip requires capture allow flag" {
   let report = native_npcap_send_capture_roundtrip(
     "\\Device\\NPF_{A}",
     allow_send=true,
+    filter_expression="ether proto 0x88b5",
   )
   assert_true(report.passes_manual_boundary())
   assert_true(report.manual_send_allowed)
   assert_true(!report.manual_capture_allowed)
   assert_true(!report.attempted_open)
+  assert_true(!report.filter_attempted)
+  assert_true(!report.filter_configured)
   assert_true(!report.send_attempted)
   assert_true(!report.capture_attempted)
   assert_true(!report.live_roundtrip_evidence)
@@ -162,11 +219,14 @@ test "npcap roundtrip pcap artifact requires both allow flags" {
     "\\Device\\NPF_{A}",
     "_build/roundtrip.pcap",
     allow_send=true,
+    filter_expression="ether proto 0x88b5",
   )
   assert_true(report.passes_manual_boundary())
   assert_true(report.manual_send_allowed)
   assert_true(!report.manual_capture_allowed)
   assert_true(!report.attempted_open)
+  assert_true(!report.filter_attempted)
+  assert_true(!report.filter_configured)
   assert_true(!report.send_attempted)
   assert_true(!report.capture_attempted)
   assert_true(!report.pcap_write_attempted)

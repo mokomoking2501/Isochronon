@@ -123,6 +123,7 @@ pub(all) struct NativeNpcapLiveAdapterReport {
   npcap_runtime_available : Bool
   open_live_abi_present : Bool
   send_packet_abi_present : Bool
+  set_filter_abi_present : Bool
   capture_one_abi_present : Bool
   close_abi_present : Bool
   manual_interface_required : Bool
@@ -257,6 +258,9 @@ pub(all) struct NativeNpcapSendCaptureRoundtripReport {
   frame_digest : Int
   capture_attempted : Bool
   capture_attempts : Int
+  filter_expression : String
+  filter_attempted : Bool
+  filter_configured : Bool
   captured_frame_bytes : Int
   captured_frame_digest : Int
   captured_matches_sent_frame : Bool
@@ -291,6 +295,9 @@ pub(all) struct NativeNpcapRoundtripPcapArtifactReport {
   frame_digest : Int
   capture_attempted : Bool
   capture_attempts : Int
+  filter_expression : String
+  filter_attempted : Bool
+  filter_configured : Bool
   captured_frame_bytes : Int
   captured_frame_digest : Int
   captured_matches_sent_frame : Bool
@@ -484,6 +491,28 @@ pub fn NativeNpcapLiveAdapter::send_packet(
 }
 
 ///|
+pub fn NativeNpcapLiveAdapter::set_filter(
+  self : NativeNpcapLiveAdapter,
+  expression : String,
+  optimize? : Bool = true,
+  netmask? : Int = -1,
+) -> Unit raise NativeLinkError {
+  if ffi_npcap_set_filter(
+      self.fd,
+      @utf8.encode(expression),
+      if optimize {
+        1
+      } else {
+        0
+      },
+      netmask,
+    ) <
+    0 {
+    raise native_link_error("npcap_set_filter")
+  }
+}
+
+///|
 pub fn NativeNpcapLiveAdapter::capture_one(
   self : NativeNpcapLiveAdapter,
   timeout_ms? : Int = 0,
@@ -536,6 +565,7 @@ pub fn native_npcap_live_adapter_report() -> NativeNpcapLiveAdapterReport {
     npcap_runtime_available: runtime,
     open_live_abi_present: surface,
     send_packet_abi_present: surface,
+    set_filter_abi_present: surface,
     capture_one_abi_present: surface,
     close_abi_present: surface,
     manual_interface_required: true,
@@ -554,6 +584,7 @@ pub fn NativeNpcapLiveAdapterReport::passes_surface_boundary(
   self.manual_interface_required &&
   self.open_live_abi_present == self.npcap_live_adapter_surface_implemented &&
   self.send_packet_abi_present == self.npcap_live_adapter_surface_implemented &&
+  self.set_filter_abi_present == self.npcap_live_adapter_surface_implemented &&
   self.capture_one_abi_present == self.npcap_live_adapter_surface_implemented &&
   self.close_abi_present == self.npcap_live_adapter_surface_implemented &&
   self.evidence_label == "native.npcap.live-adapter-surface"
@@ -1321,6 +1352,7 @@ pub fn native_npcap_send_capture_roundtrip(
   promiscuous? : Bool = true,
   open_timeout_ms? : Int = 50,
   capture_timeout_ms? : Int = 50,
+  filter_expression? : String = "",
 ) -> NativeNpcapSendCaptureRoundtripReport {
   let surface = native_npcap_live_adapter_report()
   let frame = native_npcap_default_send_smoke_frame()
@@ -1342,6 +1374,9 @@ pub fn native_npcap_send_capture_roundtrip(
       frame_digest: bytes_digest(frame),
       capture_attempted: false,
       capture_attempts: attempts,
+      filter_expression,
+      filter_attempted: false,
+      filter_configured: false,
       captured_frame_bytes: 0,
       captured_frame_digest: 0,
       captured_matches_sent_frame: false,
@@ -1387,6 +1422,9 @@ pub fn native_npcap_send_capture_roundtrip(
         frame_digest: bytes_digest(frame),
         capture_attempted: false,
         capture_attempts: attempts,
+        filter_expression,
+        filter_attempted: false,
+        filter_configured: false,
         captured_frame_bytes: 0,
         captured_frame_digest: 0,
         captured_matches_sent_frame: false,
@@ -1402,15 +1440,42 @@ pub fn native_npcap_send_capture_roundtrip(
         evidence_label: "native.npcap.send-capture-roundtrip",
       }
     Ok(adapter) => {
-      let sent : Result[Int, Error] = Result::Ok(adapter.send_packet(frame)) catch {
-        err => Result::Err(err)
-      }
+      let mut filter_attempted = false
+      let mut filter_configured = false
       let mut code = native_last_error_code()
       let mut message = native_last_error_message()
+      if filter_expression != "" {
+        filter_attempted = true
+        let filtered : Result[Unit, Error] = Result::Ok(
+          adapter.set_filter(filter_expression),
+        ) catch {
+          err => Result::Err(err)
+        }
+        match filtered {
+          Ok(_) => {
+            filter_configured = true
+            code = native_last_error_code()
+            message = native_last_error_message()
+          }
+          Err(_) => {
+            code = native_last_error_code()
+            message = native_last_error_message()
+          }
+        }
+      }
+      let mut send_attempted = false
       let mut sent_len = 0
-      match sent {
-        Ok(value) => sent_len = value
-        Err(_) => ()
+      if filter_expression == "" || filter_configured {
+        send_attempted = true
+        let sent : Result[Int, Error] = Result::Ok(adapter.send_packet(frame)) catch {
+          err => Result::Err(err)
+        }
+        code = native_last_error_code()
+        message = native_last_error_message()
+        match sent {
+          Ok(value) => sent_len = value
+          Err(_) => ()
+        }
       }
       let mut capture_attempted = false
       let mut captured_len = 0
@@ -1460,12 +1525,15 @@ pub fn native_npcap_send_capture_roundtrip(
         manual_capture_allowed: true,
         attempted_open: true,
         opened: true,
-        send_attempted: true,
+        send_attempted,
         sent_len,
         frame_len: frame.length(),
         frame_digest: bytes_digest(frame),
         capture_attempted,
         capture_attempts: attempts,
+        filter_expression,
+        filter_attempted,
+        filter_configured,
         captured_frame_bytes: captured_len,
         captured_frame_digest: captured_digest,
         captured_matches_sent_frame: captured_matches,
@@ -1499,6 +1567,8 @@ pub fn NativeNpcapSendCaptureRoundtripReport::passes_manual_boundary(
     self.frame_digest > 0 &&
     self.sent_len == 0 &&
     self.capture_attempts >= 1 &&
+    !self.filter_attempted &&
+    !self.filter_configured &&
     !self.attempted_open &&
     !self.opened &&
     !self.send_attempted &&
@@ -1516,6 +1586,15 @@ pub fn NativeNpcapSendCaptureRoundtripReport::passes_manual_boundary(
     self.frame_len >= 60 &&
     self.frame_digest > 0 &&
     self.capture_attempts >= 1 &&
+    (
+      (
+        self.filter_expression == "" &&
+        !self.filter_attempted &&
+        !self.filter_configured
+      ) ||
+      (self.filter_expression != "" && self.filter_attempted)
+    ) &&
+    (!self.filter_configured || self.filter_attempted) &&
     self.sent_len >= 0 &&
     self.sent_len <= self.frame_len &&
     self.captured_frame_bytes >= 0 &&
@@ -1523,7 +1602,8 @@ pub fn NativeNpcapSendCaptureRoundtripReport::passes_manual_boundary(
     self.live_roundtrip_evidence ==
     (self.live_send_evidence && self.captured_matches_sent_frame && self.closed) &&
     self.attempted_open &&
-    self.send_attempted == self.opened
+    self.send_attempted ==
+    (self.opened && (self.filter_expression == "" || self.filter_configured))
   }
 }
 
@@ -1538,6 +1618,7 @@ pub fn native_npcap_roundtrip_pcap_artifact(
   promiscuous? : Bool = true,
   open_timeout_ms? : Int = 50,
   capture_timeout_ms? : Int = 50,
+  filter_expression? : String = "",
 ) -> NativeNpcapRoundtripPcapArtifactReport {
   let surface = native_npcap_live_adapter_report()
   let frame = native_npcap_default_send_smoke_frame()
@@ -1561,6 +1642,9 @@ pub fn native_npcap_roundtrip_pcap_artifact(
       frame_digest: bytes_digest(frame),
       capture_attempted: false,
       capture_attempts: attempts,
+      filter_expression,
+      filter_attempted: false,
+      filter_configured: false,
       captured_frame_bytes: 0,
       captured_frame_digest: 0,
       captured_matches_sent_frame: false,
@@ -1591,6 +1675,7 @@ pub fn native_npcap_roundtrip_pcap_artifact(
     promiscuous~,
     open_timeout_ms~,
     capture_timeout_ms~,
+    filter_expression~,
   )
   let mut pcap_attempted = false
   let mut pcap_written = 0
@@ -1630,6 +1715,9 @@ pub fn native_npcap_roundtrip_pcap_artifact(
     frame_digest: roundtrip.frame_digest,
     capture_attempted: roundtrip.capture_attempted,
     capture_attempts: roundtrip.capture_attempts,
+    filter_expression: roundtrip.filter_expression,
+    filter_attempted: roundtrip.filter_attempted,
+    filter_configured: roundtrip.filter_configured,
     captured_frame_bytes: roundtrip.captured_frame_bytes,
     captured_frame_digest: roundtrip.captured_frame_digest,
     captured_matches_sent_frame: roundtrip.captured_matches_sent_frame,
@@ -1666,6 +1754,8 @@ pub fn NativeNpcapRoundtripPcapArtifactReport::passes_manual_boundary(
     self.frame_digest > 0 &&
     self.sent_len == 0 &&
     self.capture_attempts >= 1 &&
+    !self.filter_attempted &&
+    !self.filter_configured &&
     !self.attempted_open &&
     !self.opened &&
     !self.send_attempted &&
@@ -1688,6 +1778,15 @@ pub fn NativeNpcapRoundtripPcapArtifactReport::passes_manual_boundary(
     self.frame_len >= 60 &&
     self.frame_digest > 0 &&
     self.capture_attempts >= 1 &&
+    (
+      (
+        self.filter_expression == "" &&
+        !self.filter_attempted &&
+        !self.filter_configured
+      ) ||
+      (self.filter_expression != "" && self.filter_attempted)
+    ) &&
+    (!self.filter_configured || self.filter_attempted) &&
     self.sent_len >= 0 &&
     self.sent_len <= self.frame_len &&
     self.captured_frame_bytes >= 0 &&
@@ -1700,7 +1799,8 @@ pub fn NativeNpcapRoundtripPcapArtifactReport::passes_manual_boundary(
     self.live_roundtrip_pcap_evidence ==
     (self.live_roundtrip_evidence && self.pcap_artifact_evidence) &&
     self.attempted_open &&
-    self.send_attempted == self.opened
+    self.send_attempted ==
+    (self.opened && (self.filter_expression == "" || self.filter_configured))
   }
 }
 

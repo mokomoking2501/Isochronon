@@ -89,6 +89,7 @@ test "native npcap live adapter surface does not open a nic" {
   assert_true(report.npcap_live_adapter_surface_implemented)
   assert_true(report.open_live_abi_present)
   assert_true(report.send_packet_abi_present)
+  assert_true(report.set_filter_abi_present)
   assert_true(report.capture_one_abi_present)
   assert_true(report.close_abi_present)
   assert_true(report.manual_interface_required)

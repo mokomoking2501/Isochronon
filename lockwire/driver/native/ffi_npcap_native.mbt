@@ -24,6 +24,15 @@ extern "c" fn npcap_open_live_ffi(
 extern "c" fn npcap_send_packet_ffi(fd : Int, frame : Bytes) -> Int = "lockwire_native_npcap_send_packet"
 
 ///|
+#borrow(expression)
+extern "c" fn npcap_set_filter_ffi(
+  fd : Int,
+  expression : Bytes,
+  optimize : Int,
+  netmask : Int,
+) -> Int = "lockwire_native_npcap_set_filter"
+
+///|
 extern "c" fn npcap_capture_one_ffi(fd : Int, timeout_ms : Int) -> Bytes = "lockwire_native_npcap_capture_one"
 
 ///|
@@ -62,6 +71,16 @@ fn ffi_npcap_open_live(
 ///|
 fn ffi_npcap_send_packet(fd : Int, frame : Bytes) -> Int {
   npcap_send_packet_ffi(fd, frame)
+}
+
+///|
+fn ffi_npcap_set_filter(
+  fd : Int,
+  expression : Bytes,
+  optimize : Int,
+  netmask : Int,
+) -> Int {
+  npcap_set_filter_ffi(fd, expression, optimize, netmask)
 }
 
 ///|

@@ -26,6 +26,10 @@ test "native driver stub report exported through facade" {
   let live = @lockwire.native_npcap_live_adapter_report()
   assert_true(live.passes_surface_boundary())
   assert_true(!live.live_capture_evidence)
+  assert_eq(
+    live.set_filter_abi_present,
+    live.npcap_live_adapter_surface_implemented,
+  )
   let interfaces = @lockwire.native_npcap_parse_interfaces_text(
     "\\Device\\NPF_{A}\tIntel Ethernet\n",
   )
@@ -50,11 +54,13 @@ test "native driver stub report exported through facade" {
   let roundtrip = @lockwire.native_npcap_send_capture_roundtrip(
     "\\Device\\NPF_{A}",
     allow_send=true,
+    filter_expression="ether proto 0x88b5",
   )
   assert_true(roundtrip.passes_manual_boundary())
   assert_true(roundtrip.manual_send_allowed)
   assert_true(!roundtrip.manual_capture_allowed)
   assert_true(!roundtrip.attempted_open)
+  assert_true(!roundtrip.filter_attempted)
   assert_true(!roundtrip.send_attempted)
   assert_true(!roundtrip.capture_attempted)
   assert_true(!roundtrip.live_roundtrip_evidence)
@@ -62,11 +68,13 @@ test "native driver stub report exported through facade" {
     "\\Device\\NPF_{A}",
     "_build/roundtrip.pcap",
     allow_send=true,
+    filter_expression="ether proto 0x88b5",
   )
   assert_true(roundtrip_pcap.passes_manual_boundary())
   assert_true(roundtrip_pcap.manual_send_allowed)
   assert_true(!roundtrip_pcap.manual_capture_allowed)
   assert_true(!roundtrip_pcap.attempted_open)
+  assert_true(!roundtrip_pcap.filter_attempted)
   assert_true(!roundtrip_pcap.pcap_write_attempted)
   assert_true(!roundtrip_pcap.live_roundtrip_pcap_evidence)
   let capture = @lockwire.native_npcap_capture_pcap_artifact(

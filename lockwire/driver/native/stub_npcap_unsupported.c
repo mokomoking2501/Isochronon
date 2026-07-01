@@ -56,6 +56,19 @@ int32_t lockwire_native_npcap_send_packet(int32_t fd, moonbit_bytes_t frame)
 }
 
 MOONBIT_FFI_EXPORT
+int32_t lockwire_native_npcap_set_filter(int32_t fd, const char *expression,
+                                         int32_t optimize, int32_t netmask)
+{
+  (void)fd;
+  (void)expression;
+  (void)optimize;
+  (void)netmask;
+  lockwire_native_set_error(-30,
+                            "Npcap live adapter is only available on Windows");
+  return -1;
+}
+
+MOONBIT_FFI_EXPORT
 moonbit_bytes_t lockwire_native_npcap_capture_one(int32_t fd,
                                                   int32_t timeout_ms)
 {

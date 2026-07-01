@@ -25,6 +25,13 @@ typedef int(__cdecl *lockwire_pcap_next_ex_fn)(
     const unsigned char **);
 typedef const char *(__cdecl *lockwire_pcap_geterr_fn)(
     struct lockwire_pcap *);
+typedef int(__cdecl *lockwire_pcap_compile_fn)(
+    struct lockwire_pcap *, struct lockwire_bpf_program *, const char *,
+    int, unsigned int);
+typedef int(__cdecl *lockwire_pcap_setfilter_fn)(
+    struct lockwire_pcap *, struct lockwire_bpf_program *);
+typedef void(__cdecl *lockwire_pcap_freecode_fn)(
+    struct lockwire_bpf_program *);
 
 static int g_npcap_init_done;
 static int g_npcap_initialized;
@@ -39,6 +46,9 @@ static lockwire_pcap_close_fn g_pcap_close;
 static lockwire_pcap_sendpacket_fn g_pcap_sendpacket;
 static lockwire_pcap_next_ex_fn g_pcap_next_ex;
 static lockwire_pcap_geterr_fn g_pcap_geterr;
+static lockwire_pcap_compile_fn g_pcap_compile;
+static lockwire_pcap_setfilter_fn g_pcap_setfilter;
+static lockwire_pcap_freecode_fn g_pcap_freecode;
 
 static void add_npcap_dll_directory(void)
 {
@@ -103,8 +113,15 @@ static int load_npcap_live_symbols(void)
       (lockwire_pcap_next_ex_fn)GetProcAddress(g_wpcap, "pcap_next_ex");
   g_pcap_geterr =
       (lockwire_pcap_geterr_fn)GetProcAddress(g_wpcap, "pcap_geterr");
+  g_pcap_compile =
+      (lockwire_pcap_compile_fn)GetProcAddress(g_wpcap, "pcap_compile");
+  g_pcap_setfilter =
+      (lockwire_pcap_setfilter_fn)GetProcAddress(g_wpcap, "pcap_setfilter");
+  g_pcap_freecode =
+      (lockwire_pcap_freecode_fn)GetProcAddress(g_wpcap, "pcap_freecode");
   if (!g_pcap_open_live || !g_pcap_close || !g_pcap_sendpacket ||
-      !g_pcap_next_ex || !g_pcap_geterr)
+      !g_pcap_next_ex || !g_pcap_geterr || !g_pcap_compile ||
+      !g_pcap_setfilter || !g_pcap_freecode)
   {
     lockwire_native_set_error(-35,
                               "Npcap live adapter symbols unavailable");
@@ -218,6 +235,38 @@ const char *lockwire_native_npcap_geterr_handle(struct lockwire_pcap *handle)
     return "Npcap handle unavailable";
   }
   return g_pcap_geterr(handle);
+}
+
+int lockwire_native_npcap_compile_filter_handle(
+    struct lockwire_pcap *handle, struct lockwire_bpf_program *program,
+    const char *expression, int optimize, unsigned int netmask)
+{
+  if (!g_pcap_compile || !handle || !program || !expression)
+  {
+    lockwire_native_set_error(-38, "Npcap filter compile handle unavailable");
+    return -1;
+  }
+  return g_pcap_compile(handle, program, expression, optimize, netmask);
+}
+
+int lockwire_native_npcap_setfilter_handle(
+    struct lockwire_pcap *handle, struct lockwire_bpf_program *program)
+{
+  if (!g_pcap_setfilter || !handle || !program)
+  {
+    lockwire_native_set_error(-39, "Npcap filter handle unavailable");
+    return -1;
+  }
+  return g_pcap_setfilter(handle, program);
+}
+
+void lockwire_native_npcap_freecode_handle(
+    struct lockwire_bpf_program *program)
+{
+  if (g_pcap_freecode && program)
+  {
+    g_pcap_freecode(program);
+  }
 }
 
 MOONBIT_FFI_EXPORT

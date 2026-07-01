@@ -32,6 +32,12 @@ struct lockwire_pcap_pkthdr
   unsigned int len;
 };
 
+struct lockwire_bpf_program
+{
+  unsigned int bf_len;
+  void *bf_insns;
+};
+
 int lockwire_native_npcap_ensure(void);
 int lockwire_native_npcap_findalldevs(struct lockwire_pcap_if **alldevs,
                                       char *errbuf);
@@ -49,6 +55,13 @@ int lockwire_native_npcap_next_ex_handle(
     const unsigned char **data);
 const char *lockwire_native_npcap_geterr_handle(
     struct lockwire_pcap *handle);
+int lockwire_native_npcap_compile_filter_handle(
+    struct lockwire_pcap *handle, struct lockwire_bpf_program *program,
+    const char *expression, int optimize, unsigned int netmask);
+int lockwire_native_npcap_setfilter_handle(
+    struct lockwire_pcap *handle, struct lockwire_bpf_program *program);
+void lockwire_native_npcap_freecode_handle(
+    struct lockwire_bpf_program *program);
 
 #endif
 

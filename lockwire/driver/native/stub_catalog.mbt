@@ -278,7 +278,7 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       support_files: ["stub_common.h", "stub_npcap_windows.h"],
       native_ffi_files: ["ffi_npcap_native.mbt"],
       fallback_ffi_files: ["ffi_npcap_fallback.mbt"],
-      symbol_family: "lockwire_native_npcap_open_live/send_packet/capture_one/close_live",
+      symbol_family: "lockwire_native_npcap_open_live/send_packet/set_filter/capture_one/close_live",
       target_gate: StubTargetWindowsOnly,
       fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
       live_boundary: StubLiveAdapterSurfaceOnly,

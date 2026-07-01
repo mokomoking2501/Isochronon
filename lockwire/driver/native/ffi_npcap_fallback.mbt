@@ -40,6 +40,20 @@ fn ffi_npcap_send_packet(fd : Int, frame : Bytes) -> Int {
 }
 
 ///|
+fn ffi_npcap_set_filter(
+  fd : Int,
+  expression : Bytes,
+  optimize : Int,
+  netmask : Int,
+) -> Int {
+  ignore(fd)
+  ignore(expression)
+  ignore(optimize)
+  ignore(netmask)
+  -1
+}
+
+///|
 fn ffi_npcap_capture_one(fd : Int, timeout_ms : Int) -> Bytes {
   ignore(fd)
   ignore(timeout_ms)
