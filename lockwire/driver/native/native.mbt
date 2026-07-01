@@ -22,6 +22,30 @@ pub(all) struct NativeUdpSocket {
 } derive(Eq, Debug)
 
 ///|
+pub(all) enum NativeFrameSlotState {
+  FrameSlotFree
+  FrameSlotAcquired
+  FrameSlotFilled
+  FrameSlotSending
+  FrameSlotSent
+  FrameSlotReceiving
+  FrameSlotReceived
+  FrameSlotInvalid
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeFrameRef {
+  pool_id : Int
+  slot : Int
+  length : Int
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeFramePool {
+  id : Int
+} derive(Eq, Debug)
+
+///|
 pub(all) struct NativeUdpLoopbackSmokeReport {
   native_backend_present : Bool
   udp_socket_adapter_implemented : Bool
@@ -31,6 +55,23 @@ pub(all) struct NativeUdpLoopbackSmokeReport {
   bind_port : Int
   sent_len : Int
   received_len : Int
+  payload_digest : Int
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeFramePoolSmokeReport {
+  native_backend_present : Bool
+  frame_pool_available : Bool
+  pool_smoke_passed : Bool
+  zero_copy_live_evidence : Bool
+  capacity : Int
+  frame_size : Int
+  acquired_slot : Int
+  rx_slot : Int
+  copied_len : Int
+  read_len : Int
+  free_count_after_release : Int
   payload_digest : Int
   evidence_label : String
 } derive(Eq, Debug)
@@ -57,6 +98,7 @@ pub(all) struct NativeLinkStubReport {
   highres_clock_available : Bool
   pcap_writer_available : Bool
   local_pcap_writer_smoke_safe : Bool
+  frame_pool_available : Bool
   raw_socket_adapter_implemented : Bool
   udp_socket_adapter_implemented : Bool
   npcap_runtime_adapter_implemented : Bool
@@ -242,6 +284,182 @@ pub fn NativeUdpSocket::close(
 }
 
 ///|
+pub fn NativeFramePool::create(
+  capacity? : Int = 4,
+  frame_size? : Int = 1_536,
+) -> NativeFramePool raise NativeLinkError {
+  let id = ffi_frame_pool_create(capacity, frame_size)
+  if id < 0 {
+    raise native_link_error("frame_pool_create")
+  }
+  { id, }
+}
+
+///|
+pub fn NativeFramePool::destroy(
+  self : NativeFramePool,
+) -> Unit raise NativeLinkError {
+  if ffi_frame_pool_destroy(self.id) < 0 {
+    raise native_link_error("frame_pool_destroy")
+  }
+}
+
+///|
+pub fn NativeFramePool::acquire(
+  self : NativeFramePool,
+) -> NativeFrameRef raise NativeLinkError {
+  let slot = ffi_frame_pool_acquire(self.id)
+  if slot < 0 {
+    raise native_link_error("frame_pool_acquire")
+  }
+  { pool_id: self.id, slot, length: 0 }
+}
+
+///|
+pub fn NativeFramePool::acquire_rx(
+  self : NativeFramePool,
+) -> NativeFrameRef raise NativeLinkError {
+  let slot = ffi_frame_pool_acquire_rx(self.id)
+  if slot < 0 {
+    raise native_link_error("frame_pool_acquire_rx")
+  }
+  { pool_id: self.id, slot, length: 0 }
+}
+
+///|
+pub fn NativeFramePool::write(
+  self : NativeFramePool,
+  fref : NativeFrameRef,
+  offset : Int,
+  src : FixedArray[Byte],
+  count : Int,
+) -> NativeFrameRef raise NativeLinkError {
+  let written = ffi_frame_pool_write(self.id, fref.slot, offset, src, count)
+  if written < 0 {
+    raise native_link_error("frame_pool_write")
+  }
+  { ..fref, length: max_int(fref.length, offset + written) }
+}
+
+///|
+pub fn NativeFramePool::read_into(
+  self : NativeFramePool,
+  fref : NativeFrameRef,
+  offset : Int,
+  dst : FixedArray[Byte],
+  count : Int,
+) -> Int raise NativeLinkError {
+  let read = ffi_frame_pool_read_into(self.id, fref.slot, offset, dst, count)
+  if read < 0 {
+    raise native_link_error("frame_pool_read_into")
+  }
+  read
+}
+
+///|
+pub fn NativeFramePool::copy(
+  self : NativeFramePool,
+  src : NativeFrameRef,
+  dst : NativeFrameRef,
+  count : Int,
+) -> Int raise NativeLinkError {
+  let copied = ffi_frame_pool_copy(self.id, src.slot, dst.slot, count)
+  if copied < 0 {
+    raise native_link_error("frame_pool_copy")
+  }
+  copied
+}
+
+///|
+pub fn NativeFramePool::mark_filled(
+  self : NativeFramePool,
+  fref : NativeFrameRef,
+  length : Int,
+) -> NativeFrameRef raise NativeLinkError {
+  if ffi_frame_pool_mark_filled(self.id, fref.slot, length) < 0 {
+    raise native_link_error("frame_pool_mark_filled")
+  }
+  { ..fref, length, }
+}
+
+///|
+pub fn NativeFramePool::mark_sending(
+  self : NativeFramePool,
+  fref : NativeFrameRef,
+) -> Unit raise NativeLinkError {
+  if ffi_frame_pool_mark_sending(self.id, fref.slot) < 0 {
+    raise native_link_error("frame_pool_mark_sending")
+  }
+}
+
+///|
+pub fn NativeFramePool::mark_sent(
+  self : NativeFramePool,
+  fref : NativeFrameRef,
+) -> Unit raise NativeLinkError {
+  if ffi_frame_pool_mark_sent(self.id, fref.slot) < 0 {
+    raise native_link_error("frame_pool_mark_sent")
+  }
+}
+
+///|
+pub fn NativeFramePool::mark_received(
+  self : NativeFramePool,
+  fref : NativeFrameRef,
+  length : Int,
+) -> NativeFrameRef raise NativeLinkError {
+  if ffi_frame_pool_mark_received(self.id, fref.slot, length) < 0 {
+    raise native_link_error("frame_pool_mark_received")
+  }
+  { ..fref, length, }
+}
+
+///|
+pub fn NativeFramePool::release(
+  self : NativeFramePool,
+  fref : NativeFrameRef,
+) -> Unit raise NativeLinkError {
+  if ffi_frame_pool_release(self.id, fref.slot) < 0 {
+    raise native_link_error("frame_pool_release")
+  }
+}
+
+///|
+pub fn NativeFramePool::free_count(
+  self : NativeFramePool,
+) -> Int raise NativeLinkError {
+  let count = ffi_frame_pool_free_count(self.id)
+  if count < 0 {
+    raise native_link_error("frame_pool_free_count")
+  }
+  count
+}
+
+///|
+pub fn NativeFramePool::slot_state(
+  self : NativeFramePool,
+  fref : NativeFrameRef,
+) -> NativeFrameSlotState raise NativeLinkError {
+  let state = ffi_frame_pool_slot_state(self.id, fref.slot)
+  if state < 0 {
+    raise native_link_error("frame_pool_slot_state")
+  }
+  frame_slot_state_from_int(state)
+}
+
+///|
+pub fn NativeFramePool::slot_length(
+  self : NativeFramePool,
+  fref : NativeFrameRef,
+) -> Int raise NativeLinkError {
+  let length = ffi_frame_pool_slot_length(self.id, fref.slot)
+  if length < 0 {
+    raise native_link_error("frame_pool_slot_length")
+  }
+  length
+}
+
+///|
 pub fn native_udp_loopback_smoke(
   timeout_ms? : Int = 1_000,
 ) -> NativeUdpLoopbackSmokeReport raise NativeLinkError {
@@ -269,6 +487,95 @@ pub fn native_udp_loopback_smoke(
 }
 
 ///|
+pub fn native_frame_pool_smoke() -> NativeFramePoolSmokeReport raise NativeLinkError {
+  let capacity = 4
+  let frame_size = 64
+  if native_stub_version() <= 0 {
+    return {
+      native_backend_present: false,
+      frame_pool_available: false,
+      pool_smoke_passed: false,
+      zero_copy_live_evidence: false,
+      capacity,
+      frame_size,
+      acquired_slot: -1,
+      rx_slot: -1,
+      copied_len: 0,
+      read_len: 0,
+      free_count_after_release: -1,
+      payload_digest: 0,
+      evidence_label: "native.frame-pool.local-smoke",
+    }
+  }
+  let pool = NativeFramePool::create(capacity~, frame_size~)
+  let payload : FixedArray[Byte] = [
+    b'\xde', b'\xad', b'\xbe', b'\xef', b'\x4c', b'\x57',
+  ]
+  let tx0 = pool.acquire()
+  let tx1 = pool.write(tx0, 0, payload, payload.length())
+  let tx = pool.mark_filled(tx1, tx1.length)
+  pool.mark_sending(tx)
+  let rx0 = pool.acquire_rx()
+  let copied = pool.copy(tx, rx0, payload.length())
+  let rx = pool.mark_received(rx0, copied)
+  let dst : FixedArray[Byte] = FixedArray::make(payload.length(), b'\x00')
+  let read = pool.read_into(rx, 0, dst, payload.length())
+  pool.mark_sent(tx)
+  pool.release(tx)
+  pool.release(rx)
+  let free_count = pool.free_count()
+  pool.destroy()
+  {
+    native_backend_present: true,
+    frame_pool_available: true,
+    pool_smoke_passed: read == payload.length() &&
+    copied == payload.length() &&
+    fixed_array_prefix_equals(payload, dst, payload.length()) &&
+    free_count == capacity,
+    zero_copy_live_evidence: false,
+    capacity,
+    frame_size,
+    acquired_slot: tx.slot,
+    rx_slot: rx.slot,
+    copied_len: copied,
+    read_len: read,
+    free_count_after_release: free_count,
+    payload_digest: fixed_array_digest(dst, read),
+    evidence_label: "native.frame-pool.local-smoke",
+  }
+}
+
+///|
+pub fn NativeFramePoolSmokeReport::passes(
+  self : NativeFramePoolSmokeReport,
+) -> Bool {
+  self.native_backend_present &&
+  self.frame_pool_available &&
+  self.pool_smoke_passed &&
+  !self.zero_copy_live_evidence &&
+  self.capacity > 0 &&
+  self.frame_size > 0 &&
+  self.acquired_slot >= 0 &&
+  self.rx_slot >= 0 &&
+  self.acquired_slot != self.rx_slot &&
+  self.copied_len == self.read_len &&
+  self.free_count_after_release == self.capacity &&
+  self.payload_digest > 0 &&
+  self.evidence_label == "native.frame-pool.local-smoke"
+}
+
+///|
+pub fn NativeFramePoolSmokeReport::passes_no_live_boundary(
+  self : NativeFramePoolSmokeReport,
+) -> Bool {
+  !self.zero_copy_live_evidence &&
+  self.capacity > 0 &&
+  self.frame_size > 0 &&
+  self.free_count_after_release >= -1 &&
+  self.evidence_label == "native.frame-pool.local-smoke"
+}
+
+///|
 pub fn NativeUdpLoopbackSmokeReport::passes(
   self : NativeUdpLoopbackSmokeReport,
 ) -> Bool {
@@ -293,6 +600,7 @@ pub fn native_link_stub_report() -> NativeLinkStubReport {
     highres_clock_available: present,
     pcap_writer_available: present,
     local_pcap_writer_smoke_safe: true,
+    frame_pool_available: present,
     raw_socket_adapter_implemented: false,
     udp_socket_adapter_implemented: present,
     npcap_runtime_adapter_implemented: false,
@@ -307,6 +615,7 @@ pub fn NativeLinkStubReport::passes_local_smoke_boundary(
   self.lockwire_owns_c_stubs &&
   self.local_pcap_writer_smoke_safe &&
   self.live_nic_smoke_locked &&
+  self.frame_pool_available == self.native_backend_present &&
   !self.raw_socket_adapter_implemented &&
   !self.npcap_runtime_adapter_implemented
 }
@@ -326,6 +635,20 @@ fn native_loopback_ipv4() -> Bytes {
 }
 
 ///|
+fn frame_slot_state_from_int(value : Int) -> NativeFrameSlotState {
+  match value {
+    0 => FrameSlotFree
+    1 => FrameSlotAcquired
+    2 => FrameSlotFilled
+    3 => FrameSlotSending
+    4 => FrameSlotSent
+    5 => FrameSlotReceiving
+    6 => FrameSlotReceived
+    _ => FrameSlotInvalid
+  }
+}
+
+///|
 fn bytes_digest(bytes : Bytes) -> Int {
   let modulus = 65_521
   let mut digest = 17
@@ -333,6 +656,52 @@ fn bytes_digest(bytes : Bytes) -> Int {
     digest = (digest * 31 + byte.to_int()) % modulus
   }
   digest
+}
+
+///|
+fn fixed_array_digest(bytes : FixedArray[Byte], count : Int) -> Int {
+  let modulus = 65_521
+  let limit = min_int(max_int(count, 0), bytes.length())
+  let mut digest = 17
+  for i in 0..<limit {
+    digest = (digest * 31 + bytes[i].to_int()) % modulus
+  }
+  digest
+}
+
+///|
+fn fixed_array_prefix_equals(
+  left : FixedArray[Byte],
+  right : FixedArray[Byte],
+  count : Int,
+) -> Bool {
+  if count < 0 || count > left.length() || count > right.length() {
+    return false
+  }
+  for i in 0..<count {
+    if left[i] != right[i] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn min_int(left : Int, right : Int) -> Int {
+  if left < right {
+    left
+  } else {
+    right
+  }
+}
+
+///|
+fn max_int(left : Int, right : Int) -> Int {
+  if left > right {
+    left
+  } else {
+    right
+  }
 }
 
 ///|

@@ -9,7 +9,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
 | `driver` | Driver seam | Native link-driver catalog, provider-owned master harness descriptors, and trace evidence |
-| `driver/native` | Native driver stubs | Split Lockwire-owned C ABI for common state, highres clock, local pcap writer smoke, UDP loopback smoke, and Npcap runtime probe |
+| `driver/native` | Native driver stubs | Split Lockwire-owned C ABI for common state, highres clock, local pcap writer smoke, UDP loopback smoke, local FramePool smoke, and Npcap runtime probe |
 | `sim` | Simulation | Deterministic P2P, segment toy, and minimal fabric partition/heal runners |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, golden text, and pcapng artifact bridge |
@@ -170,8 +170,8 @@ test "fault resource smoke" {
 
 K1 adds a minimal partitionable fabric runner for architecture-level scenario completeness: delay/drop/reorder plus partition/heal trace vocabulary. It does not implement background traffic, netload, PROFINET ART behavior, real I/O, or a complete switched-fabric queueing model.
 
-The native driver package now includes a UDP loopback smoke path. It validates local OS socket ABI, send/receive, timeout, and report plumbing without claiming raw NIC, Npcap/libpcap, pcap/tshark, or hardware evidence.
+The native driver package now includes UDP loopback and FramePool smoke paths. UDP validates local OS socket ABI, send/receive, timeout, and report plumbing. FramePool validates Lockwire-owned preallocated frame slots, borrowed `FixedArray[Byte]` write/read, copy, lifecycle marks, reuse, and free-count plumbing. Neither path claims raw NIC, Npcap/libpcap raw frame I/O, DMA/AF_XDP, pcap/tshark, or hardware evidence.
 
-Its C stubs are split by capability: `stub_common.c/.h` owns shared error and handle helpers, `stub_clock.c` owns high-resolution time, `stub_pcap.c` owns the classic pcap artifact writer, `stub_udp_windows.c` / `stub_udp_posix.c` own the platform UDP socket ABI, and `stub_npcap_windows_loader.c` / `stub_npcap_windows_listing.c` split Npcap dynamic loading from interface listing. This is a structure boundary only; raw Ethernet, Npcap/libpcap raw frame I/O, zero-copy, live capture, and hardware evidence remain separate locked work.
+Its C stubs are split by capability: `stub_common.c/.h` owns shared error and handle helpers, `stub_clock.c` owns high-resolution time, `stub_pcap.c` owns the classic pcap artifact writer, `stub_udp_windows.c` / `stub_udp_posix.c` own the platform UDP socket ABI, `stub_frame_pool.c` owns the local preallocated frame-slot ABI, and `stub_npcap_windows_loader.c` / `stub_npcap_windows_listing.c` split Npcap dynamic loading from interface listing. This is a structure boundary only; raw Ethernet, Npcap/libpcap raw frame I/O, live zero-copy adapter integration, live capture, and hardware evidence remain separate locked work.
 
 The Npcap path currently stops at runtime availability and interface listing. `NativeNpcapProbeReport` records whether Npcap could be dynamically loaded and how many interfaces were enumerated, while keeping `live_capture_evidence=false`; it does not open a raw adapter, capture, send, apply filters, or produce pcap/tshark evidence.

@@ -96,12 +96,17 @@ pub using @driver {
 ///|
 pub using @native {
   type NativeLinkError,
+  type NativeFramePool,
+  type NativeFramePoolSmokeReport,
+  type NativeFrameRef,
+  type NativeFrameSlotState,
   type NativeLinkStubReport,
   type NativeNpcapProbeReport,
   type NativePcapWriter,
   type NativeUdpLoopbackSmokeReport,
   type NativeUdpSocket,
   highres_micros,
+  native_frame_pool_smoke,
   native_last_error_code,
   native_last_error_message,
   native_link_stub_report,

@@ -38,6 +38,38 @@ test "native udp receive timeout is benign" {
 }
 
 ///|
+test "native frame pool smoke reuses slots without live nic" {
+  let report = native_link_stub_report()
+  assert_true(report.native_backend_present)
+  assert_true(report.frame_pool_available)
+  let smoke = native_frame_pool_smoke()
+  assert_true(smoke.passes())
+  assert_eq(smoke.capacity, 4)
+  assert_eq(smoke.copied_len, 6)
+  assert_eq(smoke.read_len, 6)
+  assert_eq(smoke.free_count_after_release, smoke.capacity)
+  assert_true(!smoke.zero_copy_live_evidence)
+}
+
+///|
+test "native frame pool exposes local slot lifecycle" {
+  let pool = NativeFramePool::create(capacity=2, frame_size=16)
+  let payload : FixedArray[Byte] = [b'\x01', b'\x02']
+  let acquired = pool.acquire()
+  assert_true(pool.slot_state(acquired) == FrameSlotAcquired)
+  let written = pool.write(acquired, 0, payload, payload.length())
+  let filled = pool.mark_filled(written, written.length)
+  assert_true(pool.slot_state(filled) == FrameSlotFilled)
+  pool.mark_sending(filled)
+  assert_true(pool.slot_state(filled) == FrameSlotSending)
+  pool.mark_sent(filled)
+  assert_true(pool.slot_state(filled) == FrameSlotSent)
+  pool.release(filled)
+  assert_eq(pool.free_count(), 2)
+  pool.destroy()
+}
+
+///|
 test "native npcap runtime probe does not require live capture" {
   let probe = native_npcap_runtime_probe()
   assert_true(probe.native_backend_present)

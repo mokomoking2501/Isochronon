@@ -6,6 +6,7 @@ test "native link stub report keeps live adapters locked" {
   assert_true(report.local_pcap_writer_smoke_safe)
   assert_true(report.live_nic_smoke_locked)
   assert_true(!report.raw_socket_adapter_implemented)
+  assert_eq(report.frame_pool_available, report.native_backend_present)
   assert_eq(
     report.udp_socket_adapter_implemented,
     report.native_backend_present,

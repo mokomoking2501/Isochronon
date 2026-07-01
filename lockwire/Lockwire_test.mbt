@@ -23,6 +23,9 @@ test "native driver stub report exported through facade" {
   let probe = @lockwire.native_npcap_runtime_probe()
   assert_true(probe.passes_no_live_boundary())
   assert_true(!probe.live_capture_evidence)
+  let frame_pool = @lockwire.native_frame_pool_smoke()
+  assert_true(frame_pool.passes_no_live_boundary())
+  assert_true(!frame_pool.zero_copy_live_evidence)
 }
 
 ///|
