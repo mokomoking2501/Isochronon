@@ -837,6 +837,63 @@ test "Npcap native/fallback shim ownership matrices are explicit and disjoint" {
 }
 
 ///|
+test "Npcap split phase boundaries cover shim and fallback owners" {
+  let responsibilities = npcap_split_responsibilities()
+  let mut phase1_count = 0
+  let mut phase2_count = 0
+  let mut phase3_count = 0
+  for responsibility in responsibilities {
+    assert_npcap_file_phase(responsibility.file, responsibility.phase)
+    if responsibility.phase == "phase1-platform" {
+      assert_true(!responsibility.fallback_mirror_exports)
+      phase1_count += 1
+    } else if responsibility.phase == "phase2-execution" {
+      assert_true(responsibility.windows_implementation_exports)
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_true(!responsibility.helper_only)
+      phase2_count += 1
+    } else if responsibility.phase == "phase3-fallback" {
+      assert_true(!responsibility.windows_implementation_exports)
+      assert_true(responsibility.fallback_mirror_exports)
+      assert_true(!responsibility.helper_only)
+      phase3_count += 1
+    } else {
+      abort("unexpected Npcap phase")
+    }
+  }
+  assert_eq(phase1_count, 2)
+  assert_eq(phase2_count, 5)
+  assert_eq(phase3_count, 1)
+  for binding in npcap_ffi_bindings() {
+    let mut owner_count = 0
+    for responsibility in responsibilities {
+      if responsibility.file == binding.file &&
+        contains_symbol(responsibility.expected_symbols, binding.symbol) {
+        owner_count += 1
+        assert_true(
+          responsibility.phase == "phase1-platform" ||
+          responsibility.phase == "phase2-execution",
+        )
+        assert_true(!responsibility.fallback_mirror_exports)
+      }
+    }
+    assert_eq(owner_count, 1)
+  }
+  for binding in npcap_fallback_ffi_bindings() {
+    let mut owner_count = 0
+    for responsibility in responsibilities {
+      if responsibility.file == binding.file &&
+        contains_symbol(responsibility.expected_symbols, binding.symbol) {
+        owner_count += 1
+        assert_eq(responsibility.phase, "phase3-fallback")
+        assert_true(responsibility.fallback_mirror_exports)
+      }
+    }
+    assert_eq(owner_count, 1)
+  }
+}
+
+///|
 test "UDP symbol roster is explicit and in sync with catalog expectations" {
   let roster = native_stub_udp_symbol_roster()
   assert_eq(roster.length(), 5)
@@ -1043,6 +1100,7 @@ struct UdpSymbolOwnerExpectation {
 ///|
 struct NpcapSplitResponsibility {
   file : String
+  phase : String
   windows_implementation_exports : Bool
   fallback_mirror_exports : Bool
   helper_only : Bool
@@ -1185,6 +1243,7 @@ fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
   [
     {
       file: "stub_npcap_windows_loader.c",
+      phase: "phase1-platform",
       windows_implementation_exports: true,
       fallback_mirror_exports: false,
       helper_only: false,
@@ -1194,6 +1253,7 @@ fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
     },
     {
       file: "stub_npcap_windows_listing.c",
+      phase: "phase2-execution",
       windows_implementation_exports: true,
       fallback_mirror_exports: false,
       helper_only: false,
@@ -1201,6 +1261,7 @@ fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
     },
     {
       file: "stub_npcap_windows_common.c",
+      phase: "phase1-platform",
       windows_implementation_exports: false,
       fallback_mirror_exports: false,
       helper_only: true,
@@ -1208,6 +1269,7 @@ fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
     },
     {
       file: "stub_npcap_windows_live.c",
+      phase: "phase2-execution",
       windows_implementation_exports: true,
       fallback_mirror_exports: false,
       helper_only: false,
@@ -1218,6 +1280,7 @@ fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
     },
     {
       file: "stub_npcap_windows_live_send.c",
+      phase: "phase2-execution",
       windows_implementation_exports: true,
       fallback_mirror_exports: false,
       helper_only: false,
@@ -1225,6 +1288,7 @@ fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
     },
     {
       file: "stub_npcap_windows_live_filter.c",
+      phase: "phase2-execution",
       windows_implementation_exports: true,
       fallback_mirror_exports: false,
       helper_only: false,
@@ -1232,6 +1296,7 @@ fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
     },
     {
       file: "stub_npcap_windows_live_capture.c",
+      phase: "phase2-execution",
       windows_implementation_exports: true,
       fallback_mirror_exports: false,
       helper_only: false,
@@ -1239,6 +1304,7 @@ fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
     },
     {
       file: "stub_npcap_unsupported.c",
+      phase: "phase3-fallback",
       windows_implementation_exports: false,
       fallback_mirror_exports: true,
       helper_only: false,
@@ -1250,6 +1316,28 @@ fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
       ],
     },
   ]
+}
+
+///|
+fn assert_npcap_file_phase(file : String, phase : String) -> Unit raise {
+  if phase == "phase1-platform" {
+    assert_true(
+      file == "stub_npcap_windows_loader.c" ||
+      file == "stub_npcap_windows_common.c",
+    )
+  } else if phase == "phase2-execution" {
+    assert_true(
+      file == "stub_npcap_windows_listing.c" ||
+      file == "stub_npcap_windows_live.c" ||
+      file == "stub_npcap_windows_live_send.c" ||
+      file == "stub_npcap_windows_live_filter.c" ||
+      file == "stub_npcap_windows_live_capture.c",
+    )
+  } else if phase == "phase3-fallback" {
+    assert_eq(file, "stub_npcap_unsupported.c")
+  } else {
+    abort("unexpected Npcap phase")
+  }
 }
 
 ///|

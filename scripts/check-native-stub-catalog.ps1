@@ -810,6 +810,68 @@ CompareRawSocketAbi 'Npcap symbol roster vs Windows implementation exports' $npc
 CompareRawSocketAbi 'Npcap symbol roster vs fallback exports' $npcapRoster $npcapFallbackSymbols
 EnsureNpcapFallbackLockdown 'Npcap unsupported fallback lockdown' 'stub_npcap_unsupported.c' $npcapFallbackSymbols
 
+$npcapPhaseBoundaries = @(
+  @{
+    label = 'Npcap phase1 platform/helper'
+    files = @(
+      'stub_npcap_windows_loader.c',
+      'stub_npcap_windows_common.c'
+    )
+    expected = @(
+      'lockwire_native_npcap_ensure',
+      'lockwire_native_npcap_findalldevs',
+      'lockwire_native_npcap_freealldevs',
+      'lockwire_native_npcap_live_ensure',
+      'lockwire_native_npcap_open_live_handle',
+      'lockwire_native_npcap_close_handle',
+      'lockwire_native_npcap_sendpacket_handle',
+      'lockwire_native_npcap_next_ex_handle',
+      'lockwire_native_npcap_geterr_handle',
+      'lockwire_native_npcap_compile_filter_handle',
+      'lockwire_native_npcap_setfilter_handle',
+      'lockwire_native_npcap_freecode_handle',
+      'lockwire_native_npcap_probe_implemented',
+      'lockwire_native_npcap_runtime_available',
+      'lockwire_native_npcap_live_handle_get',
+      'lockwire_native_npcap_live_handle_alloc',
+      'lockwire_native_npcap_live_handle_release',
+      'lockwire_native_npcap_copy_moonbit_bytes_to_c_string'
+    )
+  },
+  @{
+    label = 'Npcap phase2 execution'
+    files = @(
+      'stub_npcap_windows_listing.c',
+      'stub_npcap_windows_live.c',
+      'stub_npcap_windows_live_send.c',
+      'stub_npcap_windows_live_filter.c',
+      'stub_npcap_windows_live_capture.c'
+    )
+    expected = @(
+      'lockwire_native_npcap_list_interfaces_text',
+      'lockwire_native_npcap_live_adapter_implemented',
+      'lockwire_native_npcap_open_live',
+      'lockwire_native_npcap_close_live',
+      'lockwire_native_npcap_send_packet',
+      'lockwire_native_npcap_set_filter',
+      'lockwire_native_npcap_capture_one'
+    )
+  },
+  @{
+    label = 'Npcap phase3 fallback'
+    files = @('stub_npcap_unsupported.c')
+    expected = $npcapRoster
+  }
+)
+
+foreach ($entry in $npcapPhaseBoundaries) {
+  $actual = @()
+  foreach ($file in $entry.files) {
+    $actual += ExtractNpcapFunctionSymbols (Join-Path $RepoRoot "lockwire\driver\native\$file")
+  }
+  CompareExactSet "$($entry.label) phase-only symbol set" $entry.expected ($actual | Select-Object -Unique)
+}
+
 $npcapLatticeChecks = @(
   @{ file = 'stub_npcap_windows_loader.c'; kind = 'npcap_windows'; label = 'Npcap loader' },
   @{ file = 'stub_npcap_windows_listing.c'; kind = 'npcap_windows'; label = 'Npcap interface-list' },
@@ -1299,4 +1361,4 @@ CompareExactSet 'UDP POSIX shared header helper declarations' $expectedUdpPosixH
 $udpPosixCommonSymbols = ExtractUdpFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_common.c')
 CompareExactSet 'UDP POSIX common helper definitions' $expectedUdpPosixHelperSymbols $udpPosixCommonSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and Npcap/native shim targets, fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and Npcap phase boundaries/native shim targets/fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."
