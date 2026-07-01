@@ -281,6 +281,7 @@ $plan = [ordered]@{
   live_manifest_path = $liveManifestPath
   plan_path = $resolvedPlanPath
   command_text_path = $commandTextPath
+  command_text_sha256 = Get-PlanFileHash $commandTextPath
   policy = [ordered]@{
     require_live_attempt = $true
     require_environment_snapshot = $true
