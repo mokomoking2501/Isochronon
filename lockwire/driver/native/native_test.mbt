@@ -900,6 +900,35 @@ test "Npcap split phase boundaries cover shim and fallback owners" {
 }
 
 ///|
+test "Npcap shared header contract stays helper-only in catalog vocabulary" {
+  let roster = npcap_symbol_roster()
+  let header_helpers = npcap_header_helper_declarations()
+  let common_helpers = npcap_common_helper_symbols()
+  for symbol in header_helpers {
+    assert_true(!contains_symbol(roster, symbol))
+  }
+  for symbol in common_helpers {
+    assert_true(contains_symbol(header_helpers, symbol))
+  }
+  let mut common_count = 0
+  for responsibility in npcap_split_responsibilities() {
+    if responsibility.file == "stub_npcap_windows_common.c" {
+      common_count += 1
+      assert_eq(responsibility.phase, "phase1-platform")
+      assert_true(responsibility.helper_only)
+      assert_true(!responsibility.windows_implementation_exports)
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_eq(responsibility.expected_symbols.length(), 0)
+    }
+    if responsibility.helper_only {
+      assert_eq(responsibility.file, "stub_npcap_windows_common.c")
+    }
+  }
+  assert_eq(common_count, 1)
+  assert_eq(common_helpers.length(), 4)
+}
+
+///|
 test "UDP symbol roster is explicit and in sync with catalog expectations" {
   let roster = native_stub_udp_symbol_roster()
   assert_eq(roster.length(), 5)
@@ -1140,6 +1169,28 @@ fn npcap_symbol_roster() -> Array[String] {
     "lockwire_native_npcap_list_interfaces_text", "lockwire_native_npcap_live_adapter_implemented",
     "lockwire_native_npcap_open_live", "lockwire_native_npcap_send_packet", "lockwire_native_npcap_set_filter",
     "lockwire_native_npcap_capture_one", "lockwire_native_npcap_close_live",
+  ]
+}
+
+///|
+fn npcap_header_helper_declarations() -> Array[String] {
+  [
+    "lockwire_native_npcap_ensure", "lockwire_native_npcap_findalldevs", "lockwire_native_npcap_freealldevs",
+    "lockwire_native_npcap_live_ensure", "lockwire_native_npcap_open_live_handle",
+    "lockwire_native_npcap_close_handle", "lockwire_native_npcap_sendpacket_handle",
+    "lockwire_native_npcap_next_ex_handle", "lockwire_native_npcap_geterr_handle",
+    "lockwire_native_npcap_compile_filter_handle", "lockwire_native_npcap_setfilter_handle",
+    "lockwire_native_npcap_freecode_handle", "lockwire_native_npcap_live_handle_get",
+    "lockwire_native_npcap_live_handle_alloc", "lockwire_native_npcap_live_handle_release",
+    "lockwire_native_npcap_copy_moonbit_bytes_to_c_string",
+  ]
+}
+
+///|
+fn npcap_common_helper_symbols() -> Array[String] {
+  [
+    "lockwire_native_npcap_live_handle_get", "lockwire_native_npcap_live_handle_alloc",
+    "lockwire_native_npcap_live_handle_release", "lockwire_native_npcap_copy_moonbit_bytes_to_c_string",
   ]
 }
 

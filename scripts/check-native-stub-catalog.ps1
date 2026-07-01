@@ -1022,29 +1022,11 @@ foreach ($entry in $npcapPlatformGateChecks) {
 }
 
 $expectedNpcapHeaderSymbols = @(
-  'lockwire_native_npcap_ensure',
-  'lockwire_native_npcap_findalldevs',
-  'lockwire_native_npcap_freealldevs',
-  'lockwire_native_npcap_live_ensure',
-  'lockwire_native_npcap_open_live_handle',
-  'lockwire_native_npcap_close_handle',
-  'lockwire_native_npcap_sendpacket_handle',
-  'lockwire_native_npcap_next_ex_handle',
-  'lockwire_native_npcap_geterr_handle',
-  'lockwire_native_npcap_compile_filter_handle',
-  'lockwire_native_npcap_setfilter_handle',
-  'lockwire_native_npcap_freecode_handle',
-  'lockwire_native_npcap_live_handle_get',
-  'lockwire_native_npcap_live_handle_alloc',
-  'lockwire_native_npcap_live_handle_release',
-  'lockwire_native_npcap_copy_moonbit_bytes_to_c_string'
+  $npcapSymbolRegistry |
+    Where-Object { $_.wrapper -eq '' } |
+    ForEach-Object { $_.symbol }
 )
-$expectedNpcapCommonSymbols = @(
-  'lockwire_native_npcap_live_handle_get',
-  'lockwire_native_npcap_live_handle_alloc',
-  'lockwire_native_npcap_live_handle_release',
-  'lockwire_native_npcap_copy_moonbit_bytes_to_c_string'
-)
+$expectedNpcapCommonSymbols = SelectNpcapRegistrySymbolsByOwner 'stub_npcap_windows_common.c'
 
 $npcapHeaderIncludes = ExtractIncludedHeaders $npcapHeaderFile
 EnsureRequiredInclude 'Npcap shared header' 'stub_npcap_windows.h' $npcapHeaderIncludes @('stub_common.h')
