@@ -183,6 +183,10 @@ function Uses-RawSocket {
   return $Adapter -eq 'auto' -or $Adapter -eq 'both' -or $Adapter -eq 'raw-socket'
 }
 
+function Uses-LocalUdpLoopback {
+  return $Target -eq 'native'
+}
+
 function FilterArgs {
   if ($Filter -eq '') {
     return @()
@@ -346,6 +350,7 @@ function Write-PreflightManifest {
     pcap_artifact_checker = 'scripts\check-native-pcap-artifact.ps1'
     pcap_tshark_check_requested = $CheckPcapWithTShark.IsPresent
     pcap_tshark_checker = 'scripts\check-native-pcap-tshark.ps1'
+    udp_loopback_smoke_included = (Uses-LocalUdpLoopback)
     live_attempt_permitted = ($hasInterface -and ($AllowSend.IsPresent -or $AllowCapture.IsPresent))
     timeout_ms = $TimeoutMs
     attempts = $Attempts
@@ -378,6 +383,10 @@ try {
   if (-not $PlanOnly) {
     New-Item -ItemType Directory -Path $OutDir -Force | Out-Null
     New-Item -ItemType Directory -Path $script:LogDir -Force | Out-Null
+  }
+
+  if (Uses-LocalUdpLoopback) {
+    Invoke-LockwireCommand 'udp loopback smoke' @('udp-loopback-smoke', '--timeout-ms', "$TimeoutMs") $false
   }
 
   if (Uses-Npcap) {

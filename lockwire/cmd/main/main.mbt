@@ -54,6 +54,19 @@ fn main {
     )
     return
   }
+  if args.length() >= 2 && args[1] == "udp-loopback-smoke" {
+    let timeout = parse_positive_int_option(args, "--timeout-ms", default=100)
+    let result : Result[@lib.NativeUdpLoopbackSmokeReport, Error] = Result::Ok(
+      @lib.native_udp_loopback_smoke(timeout_ms=timeout),
+    ) catch {
+      err => Result::Err(err)
+    }
+    match result {
+      Ok(report) => println(udp_loopback_smoke_line(report))
+      Err(_) => println(udp_loopback_smoke_failure_line(timeout))
+    }
+    return
+  }
   if args.length() >= 2 && args[1] == "raw-socket-smoke" {
     let iface = parse_text_option(args, "--iface", default="")
     let allow_send = has_flag(args, "--allow-send")
@@ -211,6 +224,7 @@ fn main {
   println("  - cl7-pcapng-hex --seed N")
   println("  - npcap-list-ifaces")
   println("  - raw-socket-list-ifaces")
+  println("  - udp-loopback-smoke --timeout-ms N")
   println(
     "  - raw-socket-smoke --iface NAME --allow-send --allow-capture --timeout-ms N --attempts N [--ethertype HEX] [--dst-mac HEX] [--src-mac HEX] [--payload-hex HEX]",
   )
@@ -475,6 +489,21 @@ fn raw_socket_interface_list_text(
     buf.write_string(iface.description)
   }
   buf.to_string()
+}
+
+///|
+fn udp_loopback_smoke_line(
+  report : @lib.NativeUdpLoopbackSmokeReport,
+) -> String {
+  let local_evidence = report.loopback_smoke_passed && !report.live_nic_evidence
+  "udp-loopback-smoke native_backend_present=\{bool_text(report.native_backend_present)} udp_socket_adapter_implemented=\{bool_text(report.udp_socket_adapter_implemented)} loopback_smoke_passed=\{bool_text(report.loopback_smoke_passed)} timeout_is_benign=\{bool_text(report.timeout_is_benign)} local_loopback_evidence=\{bool_text(local_evidence)} live_nic_evidence=\{bool_text(report.live_nic_evidence)} bind_port=\{report.bind_port} sent_len=\{report.sent_len} received_len=\{report.received_len} payload_digest=\{report.payload_digest} label=\{report.evidence_label}"
+}
+
+///|
+fn udp_loopback_smoke_failure_line(timeout_ms : Int) -> String {
+  ignore(timeout_ms)
+  let native_present = @lib.native_stub_version() > 0
+  "udp-loopback-smoke native_backend_present=\{bool_text(native_present)} udp_socket_adapter_implemented=\{bool_text(native_present)} loopback_smoke_passed=false timeout_is_benign=false local_loopback_evidence=false live_nic_evidence=false bind_port=-1 sent_len=0 received_len=0 payload_digest=0 last_error_code=\{@lib.native_last_error_code()} label=native.udp.loopback.local-smoke"
 }
 
 ///|

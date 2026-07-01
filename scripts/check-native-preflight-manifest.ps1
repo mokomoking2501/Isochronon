@@ -7,6 +7,7 @@ param(
   [switch]$RequireLiveAttempt,
   [switch]$RequirePcapArtifactChecks,
   [switch]$RequirePcapTSharkChecks,
+  [switch]$RequireUdpLoopbackSmoke,
   [switch]$RequireEnvironmentSnapshot,
   [switch]$RequireLiveEvidenceFields,
   [switch]$AllowFailedCommands
@@ -141,6 +142,20 @@ function Require-LiveEvidenceTokens([object]$Command, [string]$Prefix) {
   }
 }
 
+function Require-UdpLoopbackSmokeTokens([object]$Command, [string]$Prefix) {
+  $stdout = Get-CommandStdoutText $Command $Prefix
+  foreach ($token in @(
+      'loopback_smoke_passed=true',
+      'timeout_is_benign=true',
+      'local_loopback_evidence=true',
+      'live_nic_evidence=false'
+    )) {
+    if (-not $stdout.Contains($token)) {
+      Add-CheckError "$prefix.stdout must contain $token"
+    }
+  }
+}
+
 if ($RootDir -eq '') {
   $RootDir = (Get-Location).ProviderPath
 }
@@ -222,6 +237,12 @@ $pcapTSharkCheckCommands = @(
   }
 )
 
+$udpLoopbackSmokeCommands = @(
+  $commands | Where-Object {
+    "$($_.name)" -eq 'udp loopback smoke'
+  }
+)
+
 if ($RequirePcapArtifactChecks) {
   if (-not $manifest.pcap_artifact_check_requested) {
     Add-CheckError 'pcap_artifact_check_requested must be true'
@@ -243,6 +264,18 @@ if ($RequirePcapTSharkChecks) {
   }
   if ($pcapTSharkCheckCommands.Count -eq 0) {
     Add-CheckError 'at least one pcap tshark checker command is required'
+  }
+}
+
+if ($RequireUdpLoopbackSmoke) {
+  if ("$($manifest.target)" -ne 'native') {
+    Add-CheckError 'target must be native when -RequireUdpLoopbackSmoke is used'
+  }
+  if (-not $manifest.udp_loopback_smoke_included) {
+    Add-CheckError 'udp_loopback_smoke_included must be true'
+  }
+  if ($udpLoopbackSmokeCommands.Count -eq 0) {
+    Add-CheckError 'at least one udp loopback smoke command is required'
   }
 }
 
@@ -296,6 +329,16 @@ if ($RequireEnvironmentSnapshot) {
         Add-CheckError "$prefix.exit_code must be 0"
       }
     }
+  }
+}
+
+for ($i = 0; $i -lt $udpLoopbackSmokeCommands.Count; $i += 1) {
+  $command = $udpLoopbackSmokeCommands[$i]
+  if ($command.may_open_nic) {
+    Add-CheckError "udp loopback smoke command[$i] must not be marked may_open_nic"
+  }
+  if (@($command.args | Where-Object { "$_" -eq 'udp-loopback-smoke' }).Count -eq 0) {
+    Add-CheckError "udp loopback smoke command[$i] must include udp-loopback-smoke"
   }
 }
 
@@ -380,6 +423,9 @@ for ($i = 0; $i -lt $commands.Count; $i += 1) {
     if ($RequireLiveEvidenceFields -and $command.may_open_nic) {
       Require-LiveEvidenceTokens $command $prefix
     }
+    if ($RequireUdpLoopbackSmoke -and "$($command.name)" -eq 'udp loopback smoke') {
+      Require-UdpLoopbackSmokeTokens $command $prefix
+    }
   } elseif ($command.status -ne 'planned') {
     Add-CheckError "$prefix not executed command must remain planned"
   }
@@ -395,5 +441,6 @@ if ($script:Errors.Count -ne 0) {
 $environmentState = if ($null -ne $manifest.environment) { 'present' } else { 'absent' }
 $liveEvidencePolicy = if ($RequireLiveEvidenceFields) { 'required' } else { 'not-required' }
 $tsharkPolicy = if ($RequirePcapTSharkChecks) { 'required' } else { 'not-required' }
-Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState live_evidence_policy=$liveEvidencePolicy pcap_tshark_policy=$tsharkPolicy"
+$udpLoopbackPolicy = if ($RequireUdpLoopbackSmoke) { 'required' } else { 'not-required' }
+Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState live_evidence_policy=$liveEvidencePolicy pcap_tshark_policy=$tsharkPolicy udp_loopback_policy=$udpLoopbackPolicy"
 Write-Output "manifest_check=PASS path=$ManifestPath"
