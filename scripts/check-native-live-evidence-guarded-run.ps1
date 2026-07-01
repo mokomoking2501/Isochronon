@@ -226,6 +226,7 @@ Require-GuardedRunString $summary.bundle_summary_path 'bundle_summary_path'
 Require-GuardedRunString $summary.bundle_summary_sha256 'bundle_summary_sha256'
 Require-GuardedRunString $summary.bundle_status 'bundle_status'
 Require-GuardedRunString $summary.bundle_pipeline_status 'bundle_pipeline_status'
+Require-GuardedRunString $summary.adapter 'adapter'
 Require-GuardedRunString $summary.selected_interface 'selected_interface'
 Require-GuardedRunString $summary.plan_path 'plan_path'
 Require-GuardedRunString $summary.plan_status 'plan_status'
@@ -251,6 +252,9 @@ if ($null -ne $bundle) {
   }
   if ("$($bundle.selected_interface)" -ne "$($summary.selected_interface)") {
     Add-GuardedRunCheckError 'selected_interface must match bundle'
+  }
+  if ("$($bundle.adapter)" -ne "$($summary.adapter)") {
+    Add-GuardedRunCheckError 'adapter must match bundle'
   }
   if ([bool]$bundle.selected_interface_known -ne [bool]$summary.selected_interface_known) {
     Add-GuardedRunCheckError 'selected_interface_known must match bundle'

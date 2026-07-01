@@ -1,6 +1,8 @@
 param(
   [string]$OutDir = '_build\lockwire-live-evidence-session',
   [string]$InterfaceName = '',
+  [ValidateSet('npcap', 'raw-socket')]
+  [string]$Adapter = 'npcap',
   [ValidateSet('send-capture', 'capture-only', 'send-only')]
   [string]$Mode = 'send-capture',
   [int]$TimeoutMs = 100,
@@ -9,6 +11,7 @@ param(
   [string]$Ethertype = '0x88b5',
   [string]$PayloadHex = 'de ad be ef',
   [int]$MinNpcapInterfaceCount = 1,
+  [int]$MinRawSocketInterfaceCount = 0,
   [switch]$RequireReady,
   [switch]$AllowUnlistedInterface,
   [switch]$SkipPcapArtifacts,
@@ -99,6 +102,9 @@ if ($Attempts -lt 1) {
 if ($MinNpcapInterfaceCount -lt 0) {
   throw '-MinNpcapInterfaceCount must be 0 or greater'
 }
+if ($MinRawSocketInterfaceCount -lt 0) {
+  throw '-MinRawSocketInterfaceCount must be 0 or greater'
+}
 if ($AllowUnlistedInterface -and $RequireReady) {
   throw '-AllowUnlistedInterface and -RequireReady are intentionally separate; ready sessions require a discovered interface'
 }
@@ -118,8 +124,16 @@ New-Item -ItemType Directory -Path $guardedOutDir -Force | Out-Null
 New-Item -ItemType Directory -Path $logsDir -Force | Out-Null
 
 $modeCaptures = $Mode -eq 'send-capture' -or $Mode -eq 'capture-only'
-$requirePcapArtifactChecks = $modeCaptures -and (-not $SkipPcapArtifacts)
-$requirePcapTSharkChecks = $modeCaptures -and (-not $SkipTShark)
+$requirePcapArtifactChecks = if ($Adapter -eq 'raw-socket') {
+  $Mode -eq 'send-capture' -and (-not $SkipPcapArtifacts)
+} else {
+  $modeCaptures -and (-not $SkipPcapArtifacts)
+}
+$requirePcapTSharkChecks = if ($Adapter -eq 'raw-socket') {
+  $Mode -eq 'send-capture' -and (-not $SkipTShark)
+} else {
+  $modeCaptures -and (-not $SkipTShark)
+}
 
 $bundleArgs = @(
   '-ExecutionPolicy',
@@ -128,6 +142,8 @@ $bundleArgs = @(
   'scripts\native-live-evidence-bundle.ps1',
   '-OutDir',
   $bundleOutDir,
+  '-Adapter',
+  $Adapter,
   '-Mode',
   $Mode,
   '-TimeoutMs',
@@ -141,7 +157,9 @@ $bundleArgs = @(
   '-PayloadHex',
   $PayloadHex,
   '-MinNpcapInterfaceCount',
-  "$MinNpcapInterfaceCount"
+  "$MinNpcapInterfaceCount",
+  '-MinRawSocketInterfaceCount',
+  "$MinRawSocketInterfaceCount"
 )
 if ($InterfaceName -ne '') {
   $bundleArgs += @('-InterfaceName', $InterfaceName)
@@ -302,6 +320,7 @@ $summary = [ordered]@{
   workspace_root = $repoRoot
   out_dir = $resolvedOutDir
   summary_path = $summaryPath
+  adapter = $Adapter
   mode = $Mode
   selected_interface = if ($null -ne $bundle) { "$($bundle.selected_interface)" } else { $InterfaceName }
   selected_interface_known = if ($null -ne $bundle) { [bool]$bundle.selected_interface_known } else { $false }
@@ -313,6 +332,7 @@ $summary = [ordered]@{
     require_pcap_artifact_checks = $requirePcapArtifactChecks
     require_pcap_tshark_checks = $requirePcapTSharkChecks
     min_npcap_interface_count = $MinNpcapInterfaceCount
+    min_raw_socket_interface_count = $MinRawSocketInterfaceCount
   }
   bundle = [ordered]@{
     out_dir = $bundleOutDir

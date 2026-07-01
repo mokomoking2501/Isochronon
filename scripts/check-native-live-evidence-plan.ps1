@@ -125,8 +125,10 @@ if ("$($plan.status)" -notin @('needs-interface', 'ready', 'ready-unlisted-inter
 if ([bool]$plan.executes_live_io) {
   Add-PlanCheckError 'executes_live_io must be false'
 }
-if ("$($plan.adapter)" -ne 'npcap') {
-  Add-PlanCheckError 'adapter must be npcap'
+$adapter = "$($plan.adapter)"
+$interfacePlaceholder = if ($adapter -eq 'raw-socket') { '<RAW_SOCKET_INTERFACE_NAME>' } else { '<NPF_INTERFACE_NAME>' }
+if ($adapter -notin @('npcap', 'raw-socket')) {
+  Add-PlanCheckError 'adapter must be npcap or raw-socket'
 }
 if ("$($plan.mode)" -notin @('send-capture', 'capture-only', 'send-only')) {
   Add-PlanCheckError 'mode must be send-capture, capture-only, or send-only'
@@ -170,6 +172,9 @@ if ($null -ne $summary) {
   if ($summary.status -ne 'passed') {
     Add-PlanCheckError 'readiness summary status must be passed'
   }
+  if ("$($summary.adapter)" -notin @($adapter, 'auto', 'both')) {
+    Add-PlanCheckError 'readiness summary adapter must match plan adapter or be auto/both'
+  }
 }
 
 $manifest = Read-PlanJson $manifestPath 'preflight manifest'
@@ -183,24 +188,27 @@ if ($null -ne $manifest) {
   if ($manifest.live_attempt_permitted) {
     Add-PlanCheckError 'preflight manifest live_attempt_permitted must be false'
   }
+  if ("$($manifest.adapter)" -notin @($adapter, 'auto', 'both')) {
+    Add-PlanCheckError 'preflight manifest adapter must match plan adapter or be auto/both'
+  }
 }
 
-if ($interfaces.Count -eq 0) {
-  Add-PlanCheckError 'candidate_interfaces must not be empty'
+if ($adapter -eq 'npcap' -and $interfaces.Count -eq 0) {
+  Add-PlanCheckError 'npcap candidate_interfaces must not be empty'
 }
 
 $selectedInterface = "$($plan.selected_interface)"
 $selectedInCandidates = @($interfaces | Where-Object { "$($_.name)" -eq $selectedInterface }).Count -ne 0
 if ("$($plan.status)" -eq 'needs-interface') {
-  if ($selectedInterface -ne '<NPF_INTERFACE_NAME>') {
-    Add-PlanCheckError 'needs-interface plan must use <NPF_INTERFACE_NAME> placeholder'
+  if ($selectedInterface -ne $interfacePlaceholder) {
+    Add-PlanCheckError "needs-interface plan must use $interfacePlaceholder placeholder"
   }
   if ($plan.selected_interface_known) {
     Add-PlanCheckError 'needs-interface plan selected_interface_known must be false'
   }
 }
 if ("$($plan.status)" -eq 'ready') {
-  if ($selectedInterface -eq '<NPF_INTERFACE_NAME>') {
+  if ($selectedInterface -eq $interfacePlaceholder) {
     Add-PlanCheckError 'ready plan must not use interface placeholder'
   }
   if (-not $plan.selected_interface_known) {
@@ -238,7 +246,7 @@ if ($null -ne $runner) {
     Add-PlanCheckError 'runner may_open_nic_when_run must be true'
   }
   Require-PlanArgValue $runner '-File' 'scripts\native-live-preflight.ps1' 'runner'
-  Require-PlanArgValue $runner '-Adapter' 'npcap' 'runner'
+  Require-PlanArgValue $runner '-Adapter' $adapter 'runner'
   Require-PlanArgValue $runner '-InterfaceName' $selectedInterface 'runner'
   Require-PlanArgValue $runner '-OutDir' "$($plan.live_out_dir)" 'runner'
 

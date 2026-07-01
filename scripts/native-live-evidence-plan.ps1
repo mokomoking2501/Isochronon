@@ -1,5 +1,5 @@
 param(
-  [ValidateSet('npcap')]
+  [ValidateSet('npcap', 'raw-socket')]
   [string]$Adapter = 'npcap',
 
   [string]$ReadinessOutDir = '_build\lockwire-native-readiness',
@@ -90,6 +90,44 @@ function New-NpcapInterfaceRecord([string]$Line) {
   }
 }
 
+function New-RawSocketInterfaceRecord([string]$Line) {
+  if ($Line -notmatch '^(?<index>\d+)\t(?<name>[^\t]+)\t(?<description>.*)$') {
+    return $null
+  }
+  $index = [int]$Matches['index']
+  $name = $Matches['name']
+  $description = $Matches['description']
+  $looksPhysical = ($name -match '^(eth|en|eno|ens|enp|wlan|wl)') -and
+    ($name -notmatch '^(lo|docker|br-|veth|virbr|tun|tap)')
+  return [ordered]@{
+    index = $index
+    name = $name
+    description = $description
+    likely_physical = $looksPhysical
+  }
+}
+
+function Get-PlanInterfacePlaceholder {
+  if ($Adapter -eq 'raw-socket') {
+    return '<RAW_SOCKET_INTERFACE_NAME>'
+  }
+  return '<NPF_INTERFACE_NAME>'
+}
+
+function Get-PlanDiscoveryCommandName {
+  if ($Adapter -eq 'raw-socket') {
+    return 'raw socket interface discovery'
+  }
+  return 'npcap interface discovery'
+}
+
+function New-PlanInterfaceRecord([string]$Line) {
+  if ($Adapter -eq 'raw-socket') {
+    return New-RawSocketInterfaceRecord $Line
+  }
+  return New-NpcapInterfaceRecord $Line
+}
+
 if ($TimeoutMs -lt 0) {
   throw '-TimeoutMs must be non-negative'
 }
@@ -136,24 +174,26 @@ if ($manifest.live_attempt_permitted) {
   throw 'readiness manifest must be no-live; refusing to plan from a live-attempt manifest'
 }
 
-$discoveryCommand = @($manifest.commands | Where-Object { $_.name -eq 'npcap interface discovery' } | Select-Object -First 1)
+$discoveryCommandName = Get-PlanDiscoveryCommandName
+$discoveryCommand = @($manifest.commands | Where-Object { $_.name -eq $discoveryCommandName } | Select-Object -First 1)
 if ($discoveryCommand.Count -eq 0) {
-  throw 'preflight manifest does not contain npcap interface discovery'
+  throw "preflight manifest does not contain $discoveryCommandName"
 }
 $discoveryStdoutPath = Resolve-PlanInputPath ([string]$discoveryCommand[0].stdout_path) $ReadinessOutDir
 if (-not (Test-Path -LiteralPath $discoveryStdoutPath)) {
-  throw "npcap interface discovery stdout not found: $discoveryStdoutPath"
+  throw "$discoveryCommandName stdout not found: $discoveryStdoutPath"
 }
 
 $interfaces = @()
 Get-Content -LiteralPath $discoveryStdoutPath | ForEach-Object {
-  $record = New-NpcapInterfaceRecord $_
+  $record = New-PlanInterfaceRecord $_
   if ($null -ne $record) {
     $interfaces += $record
   }
 }
 
-$selectedInterface = if ($InterfaceName -ne '') { $InterfaceName } else { '<NPF_INTERFACE_NAME>' }
+$interfacePlaceholder = Get-PlanInterfacePlaceholder
+$selectedInterface = if ($InterfaceName -ne '') { $InterfaceName } else { $interfacePlaceholder }
 $selectedKnown = $false
 foreach ($iface in $interfaces) {
   if ($iface['name'] -eq $InterfaceName) {
@@ -181,8 +221,17 @@ $liveManifestPath = Join-Path $LiveOutDir 'preflight-manifest.json'
 
 $planSend = $Mode -eq 'send-capture' -or $Mode -eq 'send-only'
 $planCapture = $Mode -eq 'send-capture' -or $Mode -eq 'capture-only'
-$includePcapChecks = $planCapture -and (-not $SkipPcapArtifacts)
-$includeTSharkChecks = $planCapture -and (-not $SkipTShark)
+$planRawSocketPcapArtifact = $Adapter -eq 'raw-socket' -and $Mode -eq 'send-capture'
+$includePcapChecks = if ($Adapter -eq 'raw-socket') {
+  $planRawSocketPcapArtifact -and (-not $SkipPcapArtifacts)
+} else {
+  $planCapture -and (-not $SkipPcapArtifacts)
+}
+$includeTSharkChecks = if ($Adapter -eq 'raw-socket') {
+  $planRawSocketPcapArtifact -and (-not $SkipTShark)
+} else {
+  $planCapture -and (-not $SkipTShark)
+}
 
 $runnerArgs = @(
   '-ExecutionPolicy',
@@ -252,13 +301,16 @@ $commandLines | Set-Content -LiteralPath $commandTextPath -Encoding UTF8
 
 $warnings = @()
 if ($InterfaceName -eq '') {
-  $warnings += 'No -InterfaceName was supplied; generated commands contain <NPF_INTERFACE_NAME> placeholder.'
+  $warnings += "No -InterfaceName was supplied; generated commands contain $interfacePlaceholder placeholder."
 }
 if ($InterfaceName -ne '' -and (-not $selectedKnown)) {
   $warnings += 'Selected interface was not present in the readiness discovery output.'
 }
 if ($Mode -eq 'send-only') {
   $warnings += 'send-only mode cannot produce pcap artifact or TShark evidence.'
+}
+if ($Adapter -eq 'raw-socket' -and $Mode -eq 'capture-only' -and (-not $SkipPcapArtifacts -or -not $SkipTShark)) {
+  $warnings += 'raw-socket capture-only mode has no standalone pcap artifact route; pcap/TShark checks are only planned for send-capture roundtrip.'
 }
 
 $plan = [ordered]@{
@@ -267,6 +319,7 @@ $plan = [ordered]@{
   status = $status
   adapter = $Adapter
   mode = $Mode
+  interface_placeholder = $interfacePlaceholder
   executes_live_io = $false
   readiness_summary_path = $resolvedSummaryPath
   readiness_summary_sha256 = Get-PlanFileHash $resolvedSummaryPath

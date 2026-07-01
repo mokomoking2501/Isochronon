@@ -11,6 +11,9 @@ param(
   [switch]$RequireNpcapInterfaceDiscovery,
   [switch]$RequireNpcapNoLiveDryRuns,
   [int]$MinNpcapInterfaceCount = 1,
+  [switch]$RequireRawSocketInterfaceDiscovery,
+  [switch]$RequireRawSocketNoLiveDryRuns,
+  [int]$MinRawSocketInterfaceCount = 0,
   [switch]$RequireEnvironmentSnapshot,
   [switch]$RequireLiveEvidenceFields,
   [switch]$AllowFailedCommands
@@ -196,6 +199,31 @@ function Require-NpcapInterfaceDiscoveryTokens([object]$Command, [string]$Prefix
   }
 }
 
+function Require-RawSocketInterfaceDiscoveryTokens([object]$Command, [string]$Prefix) {
+  $stdout = Get-CommandStdoutText $Command $Prefix
+  foreach ($token in @(
+      'surface_implemented=',
+      'listing_supported=',
+      'live_capture_evidence=false',
+      'label=native.raw-socket.interface-list'
+    )) {
+    if (-not $stdout.Contains($token)) {
+      Add-CheckError "$prefix.stdout must contain $token"
+    }
+  }
+
+  $match = [regex]::Match($stdout, 'raw-socket-list-ifaces count=(?<count>[0-9]+)')
+  if (-not $match.Success) {
+    Add-CheckError "$prefix.stdout must contain raw-socket-list-ifaces count=N"
+    return
+  }
+
+  $count = [int]$match.Groups['count'].Value
+  if ($count -lt $MinRawSocketInterfaceCount) {
+    Add-CheckError "$prefix.stdout count $count is less than MinRawSocketInterfaceCount $MinRawSocketInterfaceCount"
+  }
+}
+
 function Require-NpcapNoLiveDryRunTokens([object]$Command, [string]$Prefix) {
   $name = "$($Command.name)"
   $tokens = @()
@@ -253,12 +281,42 @@ function Require-NpcapNoLiveDryRunTokens([object]$Command, [string]$Prefix) {
   }
 }
 
+function Require-RawSocketNoLiveDryRunTokens([object]$Command, [string]$Prefix) {
+  if ("$($Command.name)" -ne 'raw socket dry-run without interface or allow flags') {
+    Add-CheckError "$prefix has no raw socket no-live dry-run policy for command name '$($Command.name)'"
+    return
+  }
+
+  $stdout = Get-CommandStdoutText $Command $Prefix
+  foreach ($token in @(
+      'iface=<missing>',
+      'allow_send=false',
+      'allow_capture=false',
+      'attempted_open=false',
+      'opened=false',
+      'send_attempted=false',
+      'capture_attempted=false',
+      'matched=false',
+      'live_send_evidence=false',
+      'live_capture_evidence=false',
+      'live_roundtrip_evidence=false',
+      'label=native.raw-socket.manual-smoke'
+    )) {
+    if (-not $stdout.Contains($token)) {
+      Add-CheckError "$prefix.stdout must contain $token"
+    }
+  }
+}
+
 if ($RootDir -eq '') {
   $RootDir = (Get-Location).ProviderPath
 }
 
 if ($MinNpcapInterfaceCount -lt 0) {
   Add-CheckError '-MinNpcapInterfaceCount must be 0 or greater'
+}
+if ($MinRawSocketInterfaceCount -lt 0) {
+  Add-CheckError '-MinRawSocketInterfaceCount must be 0 or greater'
 }
 
 if (-not (Test-Path -LiteralPath $ManifestPath)) {
@@ -374,6 +432,18 @@ $npcapNoLiveDryRunCommands = @(
   $npcapCaptureArtifactDryRunCommands
 )
 
+$rawSocketInterfaceDiscoveryCommands = @(
+  $commands | Where-Object {
+    "$($_.name)" -eq 'raw socket interface discovery'
+  }
+)
+
+$rawSocketNoLiveDryRunCommands = @(
+  $commands | Where-Object {
+    "$($_.name)" -eq 'raw socket dry-run without interface or allow flags'
+  }
+)
+
 if ($RequirePcapArtifactChecks) {
   if (-not $manifest.pcap_artifact_check_requested) {
     Add-CheckError 'pcap_artifact_check_requested must be true'
@@ -428,6 +498,21 @@ if ($RequireNpcapNoLiveDryRuns) {
   }
   if ($npcapCaptureArtifactDryRunCommands.Count -eq 0) {
     Add-CheckError 'at least one npcap capture artifact no-live dry-run command is required'
+  }
+}
+
+if ($RequireRawSocketInterfaceDiscovery) {
+  if ("$($manifest.target)" -ne 'native') {
+    Add-CheckError 'target must be native when -RequireRawSocketInterfaceDiscovery is used'
+  }
+  if ($rawSocketInterfaceDiscoveryCommands.Count -eq 0) {
+    Add-CheckError 'at least one raw socket interface discovery command is required'
+  }
+}
+
+if ($RequireRawSocketNoLiveDryRuns) {
+  if ($rawSocketNoLiveDryRunCommands.Count -eq 0) {
+    Add-CheckError 'at least one raw socket no-live dry-run command is required'
   }
 }
 
@@ -542,6 +627,43 @@ for ($i = 0; $i -lt $npcapNoLiveDryRunCommands.Count; $i += 1) {
   }
 }
 
+for ($i = 0; $i -lt $rawSocketInterfaceDiscoveryCommands.Count; $i += 1) {
+  $command = $rawSocketInterfaceDiscoveryCommands[$i]
+  if ($command.may_open_nic) {
+    Add-CheckError "raw socket interface discovery command[$i] must not be marked may_open_nic"
+  }
+  if (@($command.args | Where-Object { "$_" -eq 'raw-socket-list-ifaces' }).Count -eq 0) {
+    Add-CheckError "raw socket interface discovery command[$i] must include raw-socket-list-ifaces"
+  }
+  if ($RequireRawSocketInterfaceDiscovery) {
+    if (-not $command.executed) {
+      Add-CheckError "raw socket interface discovery command[$i] must be executed"
+    }
+    if ("$($command.status)" -ne 'passed') {
+      Add-CheckError "raw socket interface discovery command[$i] must pass"
+    }
+  }
+}
+
+for ($i = 0; $i -lt $rawSocketNoLiveDryRunCommands.Count; $i += 1) {
+  $command = $rawSocketNoLiveDryRunCommands[$i]
+  if ($command.may_open_nic) {
+    Add-CheckError "raw socket no-live dry-run command[$i] must not be marked may_open_nic"
+  }
+  if ($RequireRawSocketNoLiveDryRuns) {
+    if (-not $command.executed) {
+      Add-CheckError "raw socket no-live dry-run command[$i] must be executed"
+    }
+    if ("$($command.status)" -ne 'passed') {
+      Add-CheckError "raw socket no-live dry-run command[$i] must pass"
+    }
+  }
+  Command-MustHaveArg $command 'raw-socket-smoke' "raw socket no-live dry-run command[$i]"
+  Command-MustNotHaveArg $command '--iface' "raw socket no-live dry-run command[$i]"
+  Command-MustNotHaveArg $command '--allow-send' "raw socket no-live dry-run command[$i]"
+  Command-MustNotHaveArg $command '--allow-capture' "raw socket no-live dry-run command[$i]"
+}
+
 for ($i = 0; $i -lt $pcapCheckCommands.Count; $i += 1) {
   $command = $pcapCheckCommands[$i]
   if ($command.may_open_nic) {
@@ -632,6 +754,12 @@ for ($i = 0; $i -lt $commands.Count; $i += 1) {
     if ($RequireNpcapNoLiveDryRuns -and (@($npcapNoLiveDryRunCommands | Where-Object { $_.index -eq $command.index }).Count -ne 0)) {
       Require-NpcapNoLiveDryRunTokens $command $prefix
     }
+    if ($RequireRawSocketInterfaceDiscovery -and "$($command.name)" -eq 'raw socket interface discovery') {
+      Require-RawSocketInterfaceDiscoveryTokens $command $prefix
+    }
+    if ($RequireRawSocketNoLiveDryRuns -and (@($rawSocketNoLiveDryRunCommands | Where-Object { $_.index -eq $command.index }).Count -ne 0)) {
+      Require-RawSocketNoLiveDryRunTokens $command $prefix
+    }
   } elseif ($command.status -ne 'planned') {
     Add-CheckError "$prefix not executed command must remain planned"
   }
@@ -650,5 +778,7 @@ $tsharkPolicy = if ($RequirePcapTSharkChecks) { 'required' } else { 'not-require
 $udpLoopbackPolicy = if ($RequireUdpLoopbackSmoke) { 'required' } else { 'not-required' }
 $npcapDiscoveryPolicy = if ($RequireNpcapInterfaceDiscovery) { 'required' } else { 'not-required' }
 $npcapNoLivePolicy = if ($RequireNpcapNoLiveDryRuns) { 'required' } else { 'not-required' }
-Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState live_evidence_policy=$liveEvidencePolicy pcap_tshark_policy=$tsharkPolicy udp_loopback_policy=$udpLoopbackPolicy npcap_discovery_policy=$npcapDiscoveryPolicy npcap_no_live_policy=$npcapNoLivePolicy"
+$rawSocketDiscoveryPolicy = if ($RequireRawSocketInterfaceDiscovery) { 'required' } else { 'not-required' }
+$rawSocketNoLivePolicy = if ($RequireRawSocketNoLiveDryRuns) { 'required' } else { 'not-required' }
+Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState live_evidence_policy=$liveEvidencePolicy pcap_tshark_policy=$tsharkPolicy udp_loopback_policy=$udpLoopbackPolicy npcap_discovery_policy=$npcapDiscoveryPolicy npcap_no_live_policy=$npcapNoLivePolicy raw_socket_discovery_policy=$rawSocketDiscoveryPolicy raw_socket_no_live_policy=$rawSocketNoLivePolicy"
 Write-Output "manifest_check=PASS path=$ManifestPath"

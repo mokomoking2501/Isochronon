@@ -2,7 +2,7 @@ param(
   [ValidateSet('native')]
   [string]$Target = 'native',
 
-  [ValidateSet('npcap', 'auto', 'both')]
+  [ValidateSet('npcap', 'raw-socket', 'auto', 'both')]
   [string]$Adapter = 'npcap',
 
   [string]$OutDir = '_build\lockwire-native-readiness',
@@ -12,6 +12,7 @@ param(
   [string]$Ethertype = '0x88b5',
   [string]$PayloadHex = 'de ad be ef',
   [int]$MinNpcapInterfaceCount = 1,
+  [int]$MinRawSocketInterfaceCount = 0,
   [string]$ManifestPath = ''
 )
 
@@ -70,6 +71,17 @@ if ($Attempts -lt 1) {
 }
 if ($MinNpcapInterfaceCount -lt 0) {
   throw '-MinNpcapInterfaceCount must be 0 or greater'
+}
+if ($MinRawSocketInterfaceCount -lt 0) {
+  throw '-MinRawSocketInterfaceCount must be 0 or greater'
+}
+
+function Uses-ReadinessNpcap {
+  return $Adapter -eq 'npcap' -or $Adapter -eq 'auto' -or $Adapter -eq 'both'
+}
+
+function Uses-ReadinessRawSocket {
+  return $Adapter -eq 'raw-socket' -or $Adapter -eq 'auto' -or $Adapter -eq 'both'
 }
 
 $runnerPath = 'scripts\native-live-preflight.ps1'
@@ -133,12 +145,40 @@ $checkerArgs = @(
   (Get-Location).ProviderPath,
   '-RequireNoLiveAttempt',
   '-RequireEnvironmentSnapshot',
-  '-RequireUdpLoopbackSmoke',
+  '-RequireUdpLoopbackSmoke'
+)
+
+$policyNames = @(
+  'RequireNoLiveAttempt',
+  'RequireEnvironmentSnapshot',
+  'RequireUdpLoopbackSmoke'
+)
+
+if (Uses-ReadinessNpcap) {
+  $checkerArgs += @(
   '-RequireNpcapInterfaceDiscovery',
   '-MinNpcapInterfaceCount',
   "$MinNpcapInterfaceCount",
   '-RequireNpcapNoLiveDryRuns'
-)
+  )
+  $policyNames += @(
+    'RequireNpcapInterfaceDiscovery',
+    'RequireNpcapNoLiveDryRuns'
+  )
+}
+
+if (Uses-ReadinessRawSocket) {
+  $checkerArgs += @(
+    '-RequireRawSocketInterfaceDiscovery',
+    '-MinRawSocketInterfaceCount',
+    "$MinRawSocketInterfaceCount",
+    '-RequireRawSocketNoLiveDryRuns'
+  )
+  $policyNames += @(
+    'RequireRawSocketInterfaceDiscovery',
+    'RequireRawSocketNoLiveDryRuns'
+  )
+}
 
 try {
   Write-Output "lockwire native no-live readiness gate target=$Target adapter=$Adapter out_dir=$OutDir"
@@ -166,14 +206,9 @@ try {
     out_dir = $OutDir
     manifest_path = $resolvedManifestPath
     summary_path = $summaryPath
-    policies = @(
-      'RequireNoLiveAttempt',
-      'RequireEnvironmentSnapshot',
-      'RequireUdpLoopbackSmoke',
-      'RequireNpcapInterfaceDiscovery',
-      'RequireNpcapNoLiveDryRuns'
-    )
+    policies = $policyNames
     min_npcap_interface_count = $MinNpcapInterfaceCount
+    min_raw_socket_interface_count = $MinRawSocketInterfaceCount
     runner = $runnerRecord
     checker = $checkerRecord
   }

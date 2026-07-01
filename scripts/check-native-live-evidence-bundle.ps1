@@ -170,9 +170,13 @@ $bundle = Get-Content -Raw -LiteralPath $BundleSummaryPath | ConvertFrom-Json
 $artifacts = @($bundle.artifacts)
 $commands = @($bundle.commands)
 $pipelinePassed = "$($bundle.pipeline_status)" -eq 'passed'
+$adapter = "$($bundle.adapter)"
 
 if ($bundle.schema -ne 'lockwire.native-live-evidence-bundle.v1') {
   Add-BundleCheckError 'schema must be lockwire.native-live-evidence-bundle.v1'
+}
+if ($adapter -notin @('npcap', 'raw-socket')) {
+  Add-BundleCheckError 'adapter must be npcap or raw-socket'
 }
 if ("$($bundle.status)" -notin @('needs-interface', 'ready', 'ready-unlisted-interface', 'failed')) {
   Add-BundleCheckError 'status must be needs-interface, ready, ready-unlisted-interface, or failed'
@@ -204,8 +208,13 @@ if ($RequirePcapArtifactChecks -and -not [bool]$bundle.policy.require_pcap_artif
 if ($RequirePcapTSharkChecks -and -not [bool]$bundle.policy.require_pcap_tshark_checks) {
   Add-BundleCheckError '-RequirePcapTSharkChecks requires policy.require_pcap_tshark_checks=true'
 }
-if ([int]$bundle.candidate_interface_count -lt 1) {
-  Add-BundleCheckError 'candidate_interface_count must be at least 1'
+$minInterfaceCount = if ($adapter -eq 'raw-socket') {
+  if ($null -ne $bundle.policy.min_raw_socket_interface_count) { [int]$bundle.policy.min_raw_socket_interface_count } else { 0 }
+} else {
+  if ($null -ne $bundle.policy.min_npcap_interface_count) { [int]$bundle.policy.min_npcap_interface_count } else { 1 }
+}
+if ([int]$bundle.candidate_interface_count -lt $minInterfaceCount) {
+  Add-BundleCheckError "candidate_interface_count is below adapter policy minimum $minInterfaceCount"
 }
 
 $expectedReady = $pipelinePassed -and "$($bundle.status)" -eq 'ready'
@@ -276,6 +285,9 @@ if ($pipelinePassed) {
     if ([bool]$plan.executes_live_io) {
       Add-BundleCheckError 'live evidence plan executes_live_io must be false'
     }
+    if ("$($plan.adapter)" -ne $adapter) {
+      Add-BundleCheckError 'bundle adapter must match plan.adapter'
+    }
     if ("$($plan.status)" -ne "$($bundle.live_plan.status)") {
       Add-BundleCheckError 'bundle live_plan.status must match plan.status'
     }
@@ -312,6 +324,7 @@ if ($script:Errors.Count -ne 0) {
 Write-Output 'bundle_check=PASS'
 Write-Output "bundle_status=$($bundle.status)"
 Write-Output "bundle_pipeline_status=$($bundle.pipeline_status)"
+Write-Output "bundle_adapter=$($bundle.adapter)"
 Write-Output "bundle_executes_live_io=$($bundle.executes_live_io)"
 Write-Output "candidate_interface_count=$($bundle.candidate_interface_count)"
 Write-Output "selected_interface_known=$($bundle.selected_interface_known)"

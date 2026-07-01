@@ -1,6 +1,8 @@
 param(
   [string]$OutDir = '_build\lockwire-live-evidence-bundle',
   [string]$InterfaceName = '',
+  [ValidateSet('npcap', 'raw-socket')]
+  [string]$Adapter = 'npcap',
   [ValidateSet('send-capture', 'capture-only', 'send-only')]
   [string]$Mode = 'send-capture',
   [int]$TimeoutMs = 100,
@@ -9,6 +11,7 @@ param(
   [string]$Ethertype = '0x88b5',
   [string]$PayloadHex = 'de ad be ef',
   [int]$MinNpcapInterfaceCount = 1,
+  [int]$MinRawSocketInterfaceCount = 0,
   [switch]$RequireReady,
   [switch]$AllowUnlistedInterface,
   [switch]$SkipPcapArtifacts,
@@ -97,6 +100,9 @@ if ($Attempts -lt 1) {
 if ($MinNpcapInterfaceCount -lt 0) {
   throw '-MinNpcapInterfaceCount must be 0 or greater'
 }
+if ($MinRawSocketInterfaceCount -lt 0) {
+  throw '-MinRawSocketInterfaceCount must be 0 or greater'
+}
 
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderPath
 $resolvedOutDir = Resolve-BundleOutputPath $OutDir $repoRoot
@@ -126,6 +132,8 @@ $readinessArgs = @(
   'Bypass',
   '-File',
   'scripts\native-readiness-gate.ps1',
+  '-Adapter',
+  $Adapter,
   '-OutDir',
   $readinessOutDir,
   '-ManifestPath',
@@ -141,7 +149,9 @@ $readinessArgs = @(
   '-PayloadHex',
   $PayloadHex,
   '-MinNpcapInterfaceCount',
-  "$MinNpcapInterfaceCount"
+  "$MinNpcapInterfaceCount",
+  '-MinRawSocketInterfaceCount',
+  "$MinRawSocketInterfaceCount"
 )
 
 $planArgs = @(
@@ -149,6 +159,8 @@ $planArgs = @(
   'Bypass',
   '-File',
   'scripts\native-live-evidence-plan.ps1',
+  '-Adapter',
+  $Adapter,
   '-ReadinessOutDir',
   $readinessOutDir,
   '-ReadinessSummaryPath',
@@ -199,10 +211,20 @@ if ($AllowUnlistedInterface) {
   $checkArgs += '-AllowUnlistedInterface'
 }
 $modeCaptures = $Mode -eq 'send-capture' -or $Mode -eq 'capture-only'
-if ($modeCaptures -and (-not $SkipPcapArtifacts)) {
+$requirePcapArtifactChecks = if ($Adapter -eq 'raw-socket') {
+  $Mode -eq 'send-capture' -and (-not $SkipPcapArtifacts)
+} else {
+  $modeCaptures -and (-not $SkipPcapArtifacts)
+}
+$requirePcapTSharkChecks = if ($Adapter -eq 'raw-socket') {
+  $Mode -eq 'send-capture' -and (-not $SkipTShark)
+} else {
+  $modeCaptures -and (-not $SkipTShark)
+}
+if ($requirePcapArtifactChecks) {
   $checkArgs += '-RequirePcapArtifactChecks'
 }
-if ($modeCaptures -and (-not $SkipTShark)) {
+if ($requirePcapTSharkChecks) {
   $checkArgs += '-RequirePcapTSharkChecks'
 }
 
@@ -261,6 +283,7 @@ $summary = [ordered]@{
   workspace_root = $repoRoot
   out_dir = $resolvedOutDir
   summary_path = $summaryPath
+  adapter = $Adapter
   mode = $Mode
   selected_interface = if ($null -ne $plan) { "$($plan.selected_interface)" } else { $InterfaceName }
   selected_interface_known = if ($null -ne $plan) { [bool]$plan.selected_interface_known } else { $false }
@@ -269,9 +292,10 @@ $summary = [ordered]@{
   require_ready = [bool]$RequireReady
   allow_unlisted_interface = [bool]$AllowUnlistedInterface
   policy = [ordered]@{
-    require_pcap_artifact_checks = $modeCaptures -and (-not $SkipPcapArtifacts)
-    require_pcap_tshark_checks = $modeCaptures -and (-not $SkipTShark)
+    require_pcap_artifact_checks = $requirePcapArtifactChecks
+    require_pcap_tshark_checks = $requirePcapTSharkChecks
     min_npcap_interface_count = $MinNpcapInterfaceCount
+    min_raw_socket_interface_count = $MinRawSocketInterfaceCount
   }
   readiness = [ordered]@{
     out_dir = $readinessOutDir

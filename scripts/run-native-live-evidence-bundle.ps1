@@ -142,6 +142,13 @@ function Test-GuardedPlanShape([object]$Plan, [object]$Bundle) {
   if ("$($Plan.selected_interface)" -ne "$($Bundle.selected_interface)") {
     Add-GuardedRunError 'bundle selected_interface must match live evidence plan selected_interface'
   }
+  $adapter = "$($Plan.adapter)"
+  if ($adapter -notin @('npcap', 'raw-socket')) {
+    Add-GuardedRunError 'live evidence plan adapter must be npcap or raw-socket'
+  }
+  if ("$($Bundle.adapter)" -ne $adapter) {
+    Add-GuardedRunError 'bundle adapter must match live evidence plan adapter'
+  }
 
   $commands = @($Plan.commands)
   if ($commands.Count -ne 2) {
@@ -159,7 +166,7 @@ function Test-GuardedPlanShape([object]$Plan, [object]$Bundle) {
     Add-GuardedRunError 'runner may_open_nic_when_run must be true'
   }
   Require-GuardedLeadingPowerShellArgs $runner 'scripts\native-live-preflight.ps1' 'runner'
-  Require-GuardedArgValue $runner '-Adapter' 'npcap' 'runner'
+  Require-GuardedArgValue $runner '-Adapter' $adapter 'runner'
   Require-GuardedArgValue $runner '-InterfaceName' "$($Plan.selected_interface)" 'runner'
   Require-GuardedArgValue $runner '-OutDir' "$($Plan.live_out_dir)" 'runner'
 
@@ -359,8 +366,13 @@ if ($AllowLiveExecution) {
   } elseif ("$($bundle.selected_interface)" -ne $ConfirmInterfaceName) {
     $refusalReasons += '-ConfirmInterfaceName must match bundle selected_interface'
   }
-  if ($null -ne $plan -and "$($plan.selected_interface)" -eq '<NPF_INTERFACE_NAME>') {
-    $refusalReasons += 'live execution refuses <NPF_INTERFACE_NAME> placeholder'
+  $interfacePlaceholder = if ($null -ne $plan -and "$($plan.adapter)" -eq 'raw-socket') {
+    '<RAW_SOCKET_INTERFACE_NAME>'
+  } else {
+    '<NPF_INTERFACE_NAME>'
+  }
+  if ($null -ne $plan -and "$($plan.selected_interface)" -eq $interfacePlaceholder) {
+    $refusalReasons += "live execution refuses $interfacePlaceholder placeholder"
   }
 }
 
@@ -431,6 +443,7 @@ $summary = [ordered]@{
   bundle_status = "$($bundle.status)"
   bundle_pipeline_status = "$($bundle.pipeline_status)"
   bundle_ready_to_execute_live_plan = [bool]$bundle.ready_to_execute_live_plan
+  adapter = "$($bundle.adapter)"
   selected_interface = "$($bundle.selected_interface)"
   selected_interface_known = [bool]$bundle.selected_interface_known
   plan_path = $planPath

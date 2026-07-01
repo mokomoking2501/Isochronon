@@ -206,9 +206,13 @@ if (Test-Path -LiteralPath $RootDir) {
 $commands = @($session.commands)
 $artifacts = @($session.artifacts)
 $pipelinePassed = "$($session.pipeline_status)" -eq 'passed'
+$adapter = "$($session.adapter)"
 
 if ($session.schema -ne 'lockwire.native-live-evidence-session.v1') {
   Add-SessionCheckError 'schema must be lockwire.native-live-evidence-session.v1'
+}
+if ($adapter -notin @('npcap', 'raw-socket')) {
+  Add-SessionCheckError 'adapter must be npcap or raw-socket'
 }
 if ("$($session.status)" -notin @('needs-interface', 'ready', 'ready-unlisted-interface', 'failed')) {
   Add-SessionCheckError 'status must be needs-interface, ready, ready-unlisted-interface, or failed'
@@ -240,8 +244,13 @@ if ("$($session.status)" -eq 'ready' -and -not [bool]$session.selected_interface
 if ($RequireReady -and -not [bool]$session.ready_to_execute_live_plan) {
   Add-SessionCheckError '-RequireReady requires ready_to_execute_live_plan=true'
 }
-if ([int]$session.candidate_interface_count -lt [int]$session.policy.min_npcap_interface_count) {
-  Add-SessionCheckError 'candidate_interface_count is below policy.min_npcap_interface_count'
+$minInterfaceCount = if ($adapter -eq 'raw-socket') {
+  if ($null -ne $session.policy.min_raw_socket_interface_count) { [int]$session.policy.min_raw_socket_interface_count } else { 0 }
+} else {
+  if ($null -ne $session.policy.min_npcap_interface_count) { [int]$session.policy.min_npcap_interface_count } else { 1 }
+}
+if ([int]$session.candidate_interface_count -lt $minInterfaceCount) {
+  Add-SessionCheckError "candidate_interface_count is below adapter policy minimum $minInterfaceCount"
 }
 if ($RequirePcapArtifactChecks -and -not [bool]$session.policy.require_pcap_artifact_checks) {
   Add-SessionCheckError '-RequirePcapArtifactChecks requires policy.require_pcap_artifact_checks=true'
@@ -288,6 +297,10 @@ if ($pipelinePassed) {
   Test-SessionCommandRecord $bundleCheckCommand 'native live evidence bundle checker' 'scripts\check-native-live-evidence-bundle.ps1' $true
   Test-SessionCommandRecord $guardedRunCommand 'native guarded live evidence dry-run' 'scripts\run-native-live-evidence-bundle.ps1' $true
   Test-SessionCommandRecord $guardedCheckCommand 'native guarded live evidence checker' 'scripts\check-native-live-evidence-guarded-run.ps1' $true
+
+  if ((Get-SessionArgValue $bundleCommand '-Adapter') -ne $adapter) {
+    Add-SessionCheckError 'bundle command -Adapter must match session adapter'
+  }
 
   if ($RequireReady) {
     if (-not (Test-SessionArg $bundleCommand '-RequireReady')) {
@@ -354,6 +367,9 @@ if ($null -ne $bundle) {
   if ([bool]$bundle.executes_live_io -or [bool]$session.bundle.executes_live_io) {
     Add-SessionCheckError 'bundle executes_live_io must be false'
   }
+  if ("$($bundle.adapter)" -ne $adapter) {
+    Add-SessionCheckError 'bundle adapter must match session adapter'
+  }
   if ([bool]$bundle.ready_to_execute_live_plan -ne [bool]$session.ready_to_execute_live_plan) {
     Add-SessionCheckError 'ready_to_execute_live_plan must match bundle'
   }
@@ -399,6 +415,7 @@ if ($script:Errors.Count -ne 0) {
 Write-Output 'session_check=PASS'
 Write-Output "session_status=$($session.status)"
 Write-Output "session_pipeline_status=$($session.pipeline_status)"
+Write-Output "session_adapter=$($session.adapter)"
 Write-Output "session_executes_live_io=$($session.executes_live_io)"
 Write-Output "bundle_status=$($session.bundle.status)"
 Write-Output "guarded_run_status=$($session.guarded_run.status)"
