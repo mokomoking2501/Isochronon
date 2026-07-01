@@ -71,3 +71,9 @@
 - C symbol 迁移不引入新导出名称；
 - `check-native-stub-catalog.ps1`、`native_test` 对应断言通过；
 - `TASKS.md` 回填完成后转入 `Done`。
+
+## 闭环状态
+
+- `D20S-RAW-SOCKET-C-STUB-SPLIT-FOLLOWUP` 已拆成并完成 include lattice、platform gate、symbol ownership、header guard、fallback lockdown、assurance matrix 等子任务。
+- 当前闭环只证明 C stub 拆分、catalog、FFI file list、roster、ownership、fallback 与 helper/header 边界可审计；不证明 live NIC、pcap/tshark、Linux raw socket 权限实跑或设备互操作。
+- 后续若继续补实机底层能力，应从 `D1V-LINK-DRIVER-NATIVE-FFI-SMOKE-LOCKED` 或新的显式 live/manual task 进入，不把 D20S closeout 当作实机 evidence。
