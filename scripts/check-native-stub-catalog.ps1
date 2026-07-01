@@ -345,6 +345,54 @@ function EnsureExpectedLinuxOwner($Label, $Symbol, $Owners, $Expected) {
   }
 }
 
+function EnsureNpcapFallbackLockdown($Label, $File, $ExpectedSymbols) {
+  $filePath = Join-Path $RepoRoot "lockwire\driver\native\$File"
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "$Label fallback file not found: $File"
+  }
+
+  $text = Get-Content -Raw -LiteralPath $filePath
+  $includes = ExtractIncludedHeaders $filePath
+  CompareExactSet "$Label include set" @("stub_common.h") $includes
+
+  EnsureTextContains $Label $File $text '#if !defined(_WIN32)'
+  EnsureTextContains $Label $File $text 'MOONBIT_FFI_EXPORT'
+
+  $setErrorCalls = [regex]::Matches($text, 'lockwire_native_set_error\s*\(').Count
+  if ($setErrorCalls -ne $ExpectedSymbols.Count) {
+    Fail "$Label expected one Npcap set_error call per fallback ABI symbol ($($ExpectedSymbols.Count)), got $setErrorCalls"
+  }
+
+  $forbiddenPatterns = @(
+    'stub_npcap_windows\.h',
+    'stub_npcap_windows_[A-Za-z0-9_]+\.c',
+    '#include\s+<pcap\.h>',
+    'PCAP_OPENFLAG_PROMISCUOUS',
+    '\blockwire_native_npcap_ensure\b',
+    '\blockwire_native_npcap_findalldevs\b',
+    '\blockwire_native_npcap_freealldevs\b',
+    '\blockwire_native_npcap_live_ensure\b',
+    '\blockwire_native_npcap_open_live_handle\b',
+    '\blockwire_native_npcap_close_handle\b',
+    '\blockwire_native_npcap_sendpacket_handle\b',
+    '\blockwire_native_npcap_next_ex_handle\b',
+    '\blockwire_native_npcap_geterr_handle\b',
+    '\blockwire_native_npcap_compile_filter_handle\b',
+    '\blockwire_native_npcap_setfilter_handle\b',
+    '\blockwire_native_npcap_freecode_handle\b',
+    '\blockwire_native_npcap_live_handle_get\b',
+    '\blockwire_native_npcap_live_handle_alloc\b',
+    '\blockwire_native_npcap_live_handle_release\b',
+    '\blockwire_native_npcap_copy_moonbit_bytes_to_c_string\b'
+  )
+
+  foreach ($pattern in $forbiddenPatterns) {
+    if ([regex]::IsMatch($text, $pattern)) {
+      Fail "$Label fallback file contains forbidden Npcap implementation token: $pattern"
+    }
+  }
+}
+
 function EnsureRawSocketFallbackLockdown($Label, $File, $ExpectedSymbols) {
   $filePath = Join-Path $RepoRoot "lockwire\driver\native\$File"
   if (-not (Test-Path -LiteralPath $filePath)) {
@@ -701,6 +749,7 @@ $npcapWindowsUnion = $npcapWindowsUnion | Select-Object -Unique
 $npcapFallbackSymbols = ExtractNpcapExports $npcapFallbackFile
 CompareRawSocketAbi 'Npcap symbol roster vs Windows implementation exports' $npcapRoster $npcapWindowsUnion
 CompareRawSocketAbi 'Npcap symbol roster vs fallback exports' $npcapRoster $npcapFallbackSymbols
+EnsureNpcapFallbackLockdown 'Npcap unsupported fallback lockdown' 'stub_npcap_unsupported.c' $npcapFallbackSymbols
 
 $npcapLatticeChecks = @(
   @{ file = 'stub_npcap_windows_loader.c'; kind = 'npcap_windows'; label = 'Npcap loader' },

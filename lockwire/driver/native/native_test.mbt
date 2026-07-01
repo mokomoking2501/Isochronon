@@ -723,6 +723,23 @@ test "native stub module catalog declares surface-only live work" {
 }
 
 ///|
+test "npcap unsupported fallback stays isolated in catalog" {
+  let npcap = find_module("native.stub.npcap_unsupported")
+  assert_true(contains_file(npcap.c_files, "stub_npcap_unsupported.c"))
+  assert_eq(npcap.c_files.length(), 1)
+  assert_true(contains_file(npcap.fallback_ffi_files, "ffi_npcap_fallback.mbt"))
+  assert_true(contains_file(npcap.native_ffi_files, "ffi_npcap_native.mbt"))
+  assert_eq(npcap.support_files.length(), 1)
+  assert_true(contains_file(npcap.support_files, "stub_common.h"))
+  assert_true(!contains_file(npcap.support_files, "stub_npcap_windows.h"))
+  assert_true(npcap.fallback_behavior == StubFallbackNativeUnsupportedSymbols)
+  assert_true(npcap.live_boundary == StubUnsupportedOnly)
+  assert_true(npcap.target_gate == StubTargetNonWindowsUnsupported)
+  assert_true(!npcap.raw_adapter_implemented)
+  assert_true(!npcap.live_adapter_implemented)
+}
+
+///|
 test "Npcap split responsibility matrix covers every C file" {
   let roster = npcap_symbol_roster()
   let responsibilities = npcap_split_responsibilities()
