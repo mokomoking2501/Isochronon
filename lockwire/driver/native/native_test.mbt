@@ -589,9 +589,9 @@ test "npcap interface list report stays no-live" {
 test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())
-  assert_eq(report.module_count, 21)
-  assert_eq(report.catalog_c_file_count, 26)
-  assert_eq(report.moon_pkg_native_stub_file_count, 26)
+  assert_eq(report.module_count, 22)
+  assert_eq(report.catalog_c_file_count, 27)
+  assert_eq(report.moon_pkg_native_stub_file_count, 27)
   assert_eq(report.catalog_native_ffi_file_count, 7)
   assert_eq(report.moon_pkg_native_ffi_file_count, 7)
   assert_eq(report.catalog_fallback_ffi_file_count, 7)
@@ -609,6 +609,7 @@ test "native stub module catalog mirrors declared C files" {
   assert_true(contains_catalog_file("stub_common.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_loader.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_listing.c"))
+  assert_true(contains_catalog_file("stub_npcap_windows_common.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_live.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_live_send.c"))
   assert_true(contains_catalog_file("stub_npcap_windows_live_filter.c"))
@@ -656,6 +657,13 @@ test "native stub module catalog declares surface-only live work" {
   assert_true(
     loader.fallback_behavior == StubFallbackMoonBitAndNativeUnsupported,
   )
+  let common = find_module("native.stub.npcap_windows_common")
+  assert_true(common.live_boundary == StubNoLiveIo)
+  assert_true(common.target_gate == StubTargetWindowsOnly)
+  assert_true(!common.raw_adapter_implemented)
+  assert_true(!common.live_adapter_implemented)
+  assert_true(contains_file(common.native_ffi_files, "ffi_npcap_native.mbt"))
+  assert_true(contains_file(common.c_files, "stub_npcap_windows_common.c"))
   let live = find_module("native.stub.npcap_windows_live")
   assert_true(live.live_boundary == StubLiveAdapterSurfaceOnly)
   assert_true(live.target_gate == StubTargetWindowsOnly)
@@ -712,6 +720,41 @@ test "native stub module catalog declares surface-only live work" {
   assert_true(
     udp_unsupported.fallback_behavior == StubFallbackNativeUnsupportedSymbols,
   )
+}
+
+///|
+test "Npcap split responsibility matrix covers every C file" {
+  let roster = npcap_symbol_roster()
+  let responsibilities = npcap_split_responsibilities()
+  let mut windows_export_count = 0
+  let mut fallback_mirror_count = 0
+  let mut helper_only_count = 0
+  for responsibility in responsibilities {
+    assert_true(contains_catalog_file(responsibility.file))
+    for symbol in responsibility.expected_symbols {
+      assert_true(contains_symbol(roster, symbol))
+    }
+    if responsibility.windows_implementation_exports {
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_true(!responsibility.helper_only)
+      windows_export_count += responsibility.expected_symbols.length()
+    }
+    if responsibility.fallback_mirror_exports {
+      assert_true(!responsibility.windows_implementation_exports)
+      assert_true(!responsibility.helper_only)
+      assert_eq(responsibility.expected_symbols.length(), roster.length())
+      fallback_mirror_count += 1
+    }
+    if responsibility.helper_only {
+      assert_true(!responsibility.windows_implementation_exports)
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_eq(responsibility.expected_symbols.length(), 0)
+      helper_only_count += 1
+    }
+  }
+  assert_eq(windows_export_count, roster.length())
+  assert_eq(fallback_mirror_count, 1)
+  assert_eq(helper_only_count, 1)
 }
 
 ///|
@@ -912,6 +955,15 @@ struct UdpSymbolOwnerExpectation {
 }
 
 ///|
+struct NpcapSplitResponsibility {
+  file : String
+  windows_implementation_exports : Bool
+  fallback_mirror_exports : Bool
+  helper_only : Bool
+  expected_symbols : Array[String]
+}
+
+///|
 struct RawSocketSplitResponsibility {
   file : String
   linux_implementation_exports : Bool
@@ -928,6 +980,88 @@ struct UdpSplitResponsibility {
   fallback_mirror_exports : Bool
   helper_only : Bool
   expected_symbols : Array[String]
+}
+
+///|
+fn npcap_symbol_roster() -> Array[String] {
+  [
+    "lockwire_native_npcap_probe_implemented", "lockwire_native_npcap_runtime_available",
+    "lockwire_native_npcap_list_interfaces_text", "lockwire_native_npcap_live_adapter_implemented",
+    "lockwire_native_npcap_open_live", "lockwire_native_npcap_send_packet", "lockwire_native_npcap_set_filter",
+    "lockwire_native_npcap_capture_one", "lockwire_native_npcap_close_live",
+  ]
+}
+
+///|
+fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
+  [
+    {
+      file: "stub_npcap_windows_loader.c",
+      windows_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_npcap_probe_implemented", "lockwire_native_npcap_runtime_available",
+      ],
+    },
+    {
+      file: "stub_npcap_windows_listing.c",
+      windows_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_npcap_list_interfaces_text"],
+    },
+    {
+      file: "stub_npcap_windows_common.c",
+      windows_implementation_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: true,
+      expected_symbols: [],
+    },
+    {
+      file: "stub_npcap_windows_live.c",
+      windows_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_npcap_live_adapter_implemented", "lockwire_native_npcap_open_live",
+        "lockwire_native_npcap_close_live",
+      ],
+    },
+    {
+      file: "stub_npcap_windows_live_send.c",
+      windows_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_npcap_send_packet"],
+    },
+    {
+      file: "stub_npcap_windows_live_filter.c",
+      windows_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_npcap_set_filter"],
+    },
+    {
+      file: "stub_npcap_windows_live_capture.c",
+      windows_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_npcap_capture_one"],
+    },
+    {
+      file: "stub_npcap_unsupported.c",
+      windows_implementation_exports: false,
+      fallback_mirror_exports: true,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_npcap_probe_implemented", "lockwire_native_npcap_runtime_available",
+        "lockwire_native_npcap_list_interfaces_text", "lockwire_native_npcap_live_adapter_implemented",
+        "lockwire_native_npcap_open_live", "lockwire_native_npcap_send_packet", "lockwire_native_npcap_set_filter",
+        "lockwire_native_npcap_capture_one", "lockwire_native_npcap_close_live",
+      ],
+    },
+  ]
 }
 
 ///|

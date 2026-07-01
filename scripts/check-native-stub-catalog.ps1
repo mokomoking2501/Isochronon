@@ -157,6 +157,44 @@ function ExtractUdpFunctionSymbols($filePath) {
   )
 }
 
+function ExtractNpcapExports($filePath) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "Npcap source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  $symbols = @()
+  $matches = [regex]::Matches(
+    $text,
+    'MOONBIT_FFI_EXPORT\s*([\s\S]*?)\{',
+    [System.Text.RegularExpressions.RegexOptions]::Singleline
+  )
+  foreach ($entry in $matches) {
+    $signature = $entry.Groups[1].Value
+    $symbolMatches = [regex]::Matches($signature, '(?<symbol>[A-Za-z_][A-Za-z0-9_]*)\s*\(')
+    if ($symbolMatches.Count -gt 0) {
+      $symbols += $symbolMatches[$symbolMatches.Count - 1].Groups['symbol'].Value
+    }
+  }
+  $symbols |
+    Where-Object { $_ -like 'lockwire_native_npcap_*' } |
+    Select-Object -Unique
+}
+
+function ExtractNpcapFunctionSymbols($filePath) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "Npcap source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  @(
+    [regex]::Matches(
+      $text,
+      '(?m)^\s*(?:[A-Za-z_][A-Za-z0-9_]*\s+)+(?:\*)?(?<symbol>lockwire_native_npcap_[A-Za-z0-9_]+)\s*\('
+    ) |
+      ForEach-Object { $_.Groups['symbol'].Value } |
+      Select-Object -Unique
+  )
+}
+
 function ExtractIncludedHeaders($filePath) {
   if (-not (Test-Path -LiteralPath $filePath)) {
     Fail "raw socket source file not found: $filePath"
@@ -259,6 +297,22 @@ function EnsureIncludeLattice($Label, $File, $Includes, $Kind) {
         "stub_udp_posix_adapter.c",
         "stub_udp_posix_send.c",
         "stub_udp_posix_recv.c"
+      )
+      EnsureRequiredInclude $Label $File $Includes @("stub_common.h")
+    }
+    "npcap_windows" {
+      EnsureRequiredInclude $Label $File $Includes @("stub_npcap_windows.h")
+    }
+    "npcap_unsupported" {
+      EnsureForbiddenInclude $Label $File $Includes @(
+        "stub_npcap_windows.h",
+        "stub_npcap_windows_loader.c",
+        "stub_npcap_windows_listing.c",
+        "stub_npcap_windows_common.c",
+        "stub_npcap_windows_live.c",
+        "stub_npcap_windows_live_send.c",
+        "stub_npcap_windows_live_filter.c",
+        "stub_npcap_windows_live_capture.c"
       )
       EnsureRequiredInclude $Label $File $Includes @("stub_common.h")
     }
@@ -538,6 +592,193 @@ if ((UniqueCount $pkgFallbackFfiFiles) -ne $pkgFallbackFfiFiles.Count) {
 CompareFileSets 'native-stub C' $pkgFiles $catalogFiles
 CompareFileSets 'native FFI shim' $pkgNativeFfiFiles $catalogNativeFfiFiles
 CompareFileSets 'fallback FFI shim' $pkgFallbackFfiFiles $catalogFallbackFfiFiles
+
+$npcapRoster = @(
+  'lockwire_native_npcap_probe_implemented',
+  'lockwire_native_npcap_runtime_available',
+  'lockwire_native_npcap_list_interfaces_text',
+  'lockwire_native_npcap_live_adapter_implemented',
+  'lockwire_native_npcap_open_live',
+  'lockwire_native_npcap_send_packet',
+  'lockwire_native_npcap_set_filter',
+  'lockwire_native_npcap_capture_one',
+  'lockwire_native_npcap_close_live'
+)
+$npcapWindowsFiles = @(
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_loader.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_listing.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_common.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_send.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_filter.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_capture.c'
+)
+$npcapFallbackFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_unsupported.c'
+$npcapHeaderFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows.h'
+
+$npcapExpectedOwners = @{
+  lockwire_native_npcap_probe_implemented = 'stub_npcap_windows_loader.c'
+  lockwire_native_npcap_runtime_available = 'stub_npcap_windows_loader.c'
+  lockwire_native_npcap_list_interfaces_text = 'stub_npcap_windows_listing.c'
+  lockwire_native_npcap_live_adapter_implemented = 'stub_npcap_windows_live.c'
+  lockwire_native_npcap_open_live = 'stub_npcap_windows_live.c'
+  lockwire_native_npcap_close_live = 'stub_npcap_windows_live.c'
+  lockwire_native_npcap_send_packet = 'stub_npcap_windows_live_send.c'
+  lockwire_native_npcap_set_filter = 'stub_npcap_windows_live_filter.c'
+  lockwire_native_npcap_capture_one = 'stub_npcap_windows_live_capture.c'
+}
+
+$npcapResponsibilityExports = @(
+  @{
+    label = 'Npcap loader'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_loader.c'
+    expected = @(
+      'lockwire_native_npcap_probe_implemented',
+      'lockwire_native_npcap_runtime_available'
+    )
+  },
+  @{
+    label = 'Npcap interface listing'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_listing.c'
+    expected = @('lockwire_native_npcap_list_interfaces_text')
+  },
+  @{
+    label = 'Npcap shared common'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_common.c'
+    expected = @()
+  },
+  @{
+    label = 'Npcap live session'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live.c'
+    expected = @(
+      'lockwire_native_npcap_live_adapter_implemented',
+      'lockwire_native_npcap_open_live',
+      'lockwire_native_npcap_close_live'
+    )
+  },
+  @{
+    label = 'Npcap live send'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_send.c'
+    expected = @('lockwire_native_npcap_send_packet')
+  },
+  @{
+    label = 'Npcap live filter'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_filter.c'
+    expected = @('lockwire_native_npcap_set_filter')
+  },
+  @{
+    label = 'Npcap live capture'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_live_capture.c'
+    expected = @('lockwire_native_npcap_capture_one')
+  },
+  @{
+    label = 'Npcap unsupported fallback'
+    file = $npcapFallbackFile
+    expected = $npcapRoster
+  }
+)
+
+foreach ($entry in $npcapResponsibilityExports) {
+  CompareRawSocketAbi "$($entry.label) responsibility export set" $entry.expected (ExtractNpcapExports $entry.file)
+}
+
+$npcapWindowsUnion = @()
+foreach ($file in $npcapWindowsFiles) {
+  $fileName = [System.IO.Path]::GetFileName($file)
+  $exports = ExtractNpcapExports $file
+  EnsureSubsetOf "Npcap symbols in $fileName" $exports $npcapRoster
+  foreach ($symbol in $exports) {
+    if (-not $npcapExpectedOwners.ContainsKey($symbol)) {
+      Fail "Npcap symbol owner expectation is missing for $symbol"
+    }
+    if ($npcapExpectedOwners[$symbol] -ne $fileName) {
+      Fail "Npcap symbol $symbol expected owner '$($npcapExpectedOwners[$symbol])' but got '$fileName'"
+    }
+  }
+  $npcapWindowsUnion += $exports
+}
+$npcapWindowsUnion = $npcapWindowsUnion | Select-Object -Unique
+$npcapFallbackSymbols = ExtractNpcapExports $npcapFallbackFile
+CompareRawSocketAbi 'Npcap symbol roster vs Windows implementation exports' $npcapRoster $npcapWindowsUnion
+CompareRawSocketAbi 'Npcap symbol roster vs fallback exports' $npcapRoster $npcapFallbackSymbols
+
+$npcapLatticeChecks = @(
+  @{ file = 'stub_npcap_windows_loader.c'; kind = 'npcap_windows'; label = 'Npcap loader' },
+  @{ file = 'stub_npcap_windows_listing.c'; kind = 'npcap_windows'; label = 'Npcap interface-list' },
+  @{ file = 'stub_npcap_windows_common.c'; kind = 'npcap_windows'; label = 'Npcap shared common' },
+  @{ file = 'stub_npcap_windows_live.c'; kind = 'npcap_windows'; label = 'Npcap live session' },
+  @{ file = 'stub_npcap_windows_live_send.c'; kind = 'npcap_windows'; label = 'Npcap live send' },
+  @{ file = 'stub_npcap_windows_live_filter.c'; kind = 'npcap_windows'; label = 'Npcap live filter' },
+  @{ file = 'stub_npcap_windows_live_capture.c'; kind = 'npcap_windows'; label = 'Npcap live capture' },
+  @{ file = 'stub_npcap_unsupported.c'; kind = 'npcap_unsupported'; label = 'Npcap unsupported fallback' }
+)
+
+foreach ($entry in $npcapLatticeChecks) {
+  $filePath = Join-Path $RepoRoot "lockwire\driver\native\$($entry.file)"
+  $includes = ExtractIncludedHeaders $filePath
+  EnsureIncludeLattice $entry.label $entry.file $includes $entry.kind
+}
+
+$npcapPlatformGateChecks = @(
+  @{ file = 'stub_npcap_windows_loader.c'; label = 'Npcap loader'; gate = '#if defined(_WIN32)'; forbidden = '#if !defined(_WIN32)'; exports = $true },
+  @{ file = 'stub_npcap_windows_listing.c'; label = 'Npcap interface-list'; gate = '#if defined(_WIN32)'; forbidden = '#if !defined(_WIN32)'; exports = $true },
+  @{ file = 'stub_npcap_windows_common.c'; label = 'Npcap shared common'; gate = '#if defined(_WIN32)'; forbidden = '#if !defined(_WIN32)'; exports = $false },
+  @{ file = 'stub_npcap_windows_live.c'; label = 'Npcap live session'; gate = '#if defined(_WIN32)'; forbidden = '#if !defined(_WIN32)'; exports = $true },
+  @{ file = 'stub_npcap_windows_live_send.c'; label = 'Npcap live send'; gate = '#if defined(_WIN32)'; forbidden = '#if !defined(_WIN32)'; exports = $true },
+  @{ file = 'stub_npcap_windows_live_filter.c'; label = 'Npcap live filter'; gate = '#if defined(_WIN32)'; forbidden = '#if !defined(_WIN32)'; exports = $true },
+  @{ file = 'stub_npcap_windows_live_capture.c'; label = 'Npcap live capture'; gate = '#if defined(_WIN32)'; forbidden = '#if !defined(_WIN32)'; exports = $true },
+  @{ file = 'stub_npcap_unsupported.c'; label = 'Npcap unsupported fallback'; gate = '#if !defined(_WIN32)'; forbidden = '#if defined(_WIN32)'; exports = $true }
+)
+
+foreach ($entry in $npcapPlatformGateChecks) {
+  EnsurePlatformGate $entry.label $entry.file $entry.gate $entry.forbidden $entry.exports
+}
+
+$expectedNpcapHeaderSymbols = @(
+  'lockwire_native_npcap_ensure',
+  'lockwire_native_npcap_findalldevs',
+  'lockwire_native_npcap_freealldevs',
+  'lockwire_native_npcap_live_ensure',
+  'lockwire_native_npcap_open_live_handle',
+  'lockwire_native_npcap_close_handle',
+  'lockwire_native_npcap_sendpacket_handle',
+  'lockwire_native_npcap_next_ex_handle',
+  'lockwire_native_npcap_geterr_handle',
+  'lockwire_native_npcap_compile_filter_handle',
+  'lockwire_native_npcap_setfilter_handle',
+  'lockwire_native_npcap_freecode_handle',
+  'lockwire_native_npcap_live_handle_get',
+  'lockwire_native_npcap_live_handle_alloc',
+  'lockwire_native_npcap_live_handle_release',
+  'lockwire_native_npcap_copy_moonbit_bytes_to_c_string'
+)
+$expectedNpcapCommonSymbols = @(
+  'lockwire_native_npcap_live_handle_get',
+  'lockwire_native_npcap_live_handle_alloc',
+  'lockwire_native_npcap_live_handle_release',
+  'lockwire_native_npcap_copy_moonbit_bytes_to_c_string'
+)
+
+$npcapHeaderIncludes = ExtractIncludedHeaders $npcapHeaderFile
+EnsureRequiredInclude 'Npcap shared header' 'stub_npcap_windows.h' $npcapHeaderIncludes @('stub_common.h')
+$npcapHeaderText = Get-Content -Raw -LiteralPath $npcapHeaderFile
+EnsureTextContains 'Npcap shared header guard' 'stub_npcap_windows.h' $npcapHeaderText '#ifndef LOCKWIRE_NATIVE_STUB_NPCAP_WINDOWS_H'
+EnsureTextContains 'Npcap shared header guard' 'stub_npcap_windows.h' $npcapHeaderText '#define LOCKWIRE_NATIVE_STUB_NPCAP_WINDOWS_H'
+EnsureTextContains 'Npcap shared header constants' 'stub_npcap_windows.h' $npcapHeaderText '#define LOCKWIRE_MAX_NPCAP_LIVE_HANDLES 32'
+EnsureTextContains 'Npcap shared header constants' 'stub_npcap_windows.h' $npcapHeaderText '#define LOCKWIRE_NPCAP_LIVE_MAX_FRAME_SIZE 65536'
+EnsureTextContains 'Npcap shared header constants' 'stub_npcap_windows.h' $npcapHeaderText '#define LOCKWIRE_NPCAP_FILTER_MAX_EXPR_SIZE 4096'
+if ($npcapHeaderText.Contains('MOONBIT_FFI_EXPORT')) {
+  Fail "Npcap shared header must not declare exported FFI ABI symbols"
+}
+$npcapHeaderSymbols = ExtractNpcapFunctionSymbols $npcapHeaderFile
+CompareExactSet 'Npcap shared header helper declarations' $expectedNpcapHeaderSymbols $npcapHeaderSymbols
+foreach ($symbol in $npcapRoster) {
+  if ($npcapHeaderSymbols -contains $symbol) {
+    Fail "Npcap shared header must not declare public ABI roster symbol $symbol"
+  }
+}
+$npcapCommonSymbols = ExtractNpcapFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_npcap_windows_common.c')
+CompareExactSet 'Npcap common helper definitions' $expectedNpcapCommonSymbols $npcapCommonSymbols
 
 $rawSocketLinuxFiles = @(
   Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_adapter.c'
@@ -928,4 +1169,4 @@ CompareExactSet 'UDP POSIX shared header helper declarations' $expectedUdpPosixH
 $udpPosixCommonSymbols = ExtractUdpFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_common.c')
 CompareExactSet 'UDP POSIX common helper definitions' $expectedUdpPosixHelperSymbols $udpPosixCommonSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and raw socket plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and Npcap, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."

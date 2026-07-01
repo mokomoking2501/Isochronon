@@ -1,6 +1,12 @@
 #ifndef LOCKWIRE_NATIVE_STUB_NPCAP_WINDOWS_H
 #define LOCKWIRE_NATIVE_STUB_NPCAP_WINDOWS_H
 
+/* Windows-only Npcap shared helper contract.
+ * Public FFI ABI symbols stay in their owning stub_npcap_windows_*.c files.
+ * This header centralizes dynamic pcap wrappers, live handle helpers, and
+ * platform constants used by the loader/list/live/send/filter/capture split.
+ */
+
 #include "stub_common.h"
 
 #if defined(_WIN32)
@@ -66,6 +72,8 @@ int lockwire_native_npcap_setfilter_handle(
 void lockwire_native_npcap_freecode_handle(
     struct lockwire_bpf_program *program);
 struct lockwire_pcap *lockwire_native_npcap_live_handle_get(int32_t fd);
+int lockwire_native_npcap_live_handle_alloc(struct lockwire_pcap *handle);
+void lockwire_native_npcap_live_handle_release(int32_t fd);
 int lockwire_native_npcap_copy_moonbit_bytes_to_c_string(
     const char *src, char *dst, int32_t capacity);
 

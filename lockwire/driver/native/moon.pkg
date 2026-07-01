@@ -10,6 +10,7 @@ options(
     "stub_pcap.c",
     "stub_npcap_windows_loader.c",
     "stub_npcap_windows_listing.c",
+    "stub_npcap_windows_common.c",
     "stub_npcap_windows_live.c",
     "stub_npcap_windows_live_send.c",
     "stub_npcap_windows_live_filter.c",

@@ -152,14 +152,14 @@ pub fn NativeStubModuleReport::passes(self : NativeStubModuleReport) -> Bool {
 pub fn native_stub_declared_c_files() -> Array[String] {
   [
     "stub_common.c", "stub_clock.c", "stub_pcap.c", "stub_npcap_windows_loader.c",
-    "stub_npcap_windows_listing.c", "stub_npcap_windows_live.c", "stub_npcap_windows_live_send.c",
-    "stub_npcap_windows_live_filter.c", "stub_npcap_windows_live_capture.c", "stub_npcap_unsupported.c",
-    "stub_raw_socket_linux_common.c", "stub_raw_socket_linux_adapter.c", "stub_raw_socket_linux_send.c",
-    "stub_raw_socket_linux_capture.c", "stub_raw_socket_linux_list.c", "stub_raw_socket_unsupported.c",
-    "stub_frame_pool.c", "stub_udp_windows_common.c", "stub_udp_windows_adapter.c",
-    "stub_udp_windows_send.c", "stub_udp_windows_recv.c", "stub_udp_posix_common.c",
-    "stub_udp_posix_adapter.c", "stub_udp_posix_send.c", "stub_udp_posix_recv.c",
-    "stub_udp_unsupported.c",
+    "stub_npcap_windows_listing.c", "stub_npcap_windows_common.c", "stub_npcap_windows_live.c",
+    "stub_npcap_windows_live_send.c", "stub_npcap_windows_live_filter.c", "stub_npcap_windows_live_capture.c",
+    "stub_npcap_unsupported.c", "stub_raw_socket_linux_common.c", "stub_raw_socket_linux_adapter.c",
+    "stub_raw_socket_linux_send.c", "stub_raw_socket_linux_capture.c", "stub_raw_socket_linux_list.c",
+    "stub_raw_socket_unsupported.c", "stub_frame_pool.c", "stub_udp_windows_common.c",
+    "stub_udp_windows_adapter.c", "stub_udp_windows_send.c", "stub_udp_windows_recv.c",
+    "stub_udp_posix_common.c", "stub_udp_posix_adapter.c", "stub_udp_posix_send.c",
+    "stub_udp_posix_recv.c", "stub_udp_unsupported.c",
   ]
 }
 
@@ -375,6 +375,20 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
       target_gate: StubTargetWindowsOnly,
       fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
       live_boundary: StubRuntimeProbeOnly,
+      moonbit_fallback_available: true,
+      raw_adapter_implemented: false,
+      live_adapter_implemented: false,
+    },
+    {
+      id: "native.stub.npcap_windows_common",
+      c_files: ["stub_npcap_windows_common.c"],
+      support_files: ["stub_common.h", "stub_npcap_windows.h"],
+      native_ffi_files: ["ffi_npcap_native.mbt"],
+      fallback_ffi_files: ["ffi_npcap_fallback.mbt"],
+      symbol_family: "lockwire_native_npcap_live_handle/copy_bytes",
+      target_gate: StubTargetWindowsOnly,
+      fallback_behavior: StubFallbackMoonBitAndNativeUnsupported,
+      live_boundary: StubNoLiveIo,
       moonbit_fallback_available: true,
       raw_adapter_implemented: false,
       live_adapter_implemented: false,

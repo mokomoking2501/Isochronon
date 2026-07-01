@@ -2,51 +2,6 @@
 
 #if defined(_WIN32)
 
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-
-#include <stdint.h>
-#include <string.h>
-
-static struct lockwire_pcap
-    *g_npcap_live_handles[LOCKWIRE_MAX_NPCAP_LIVE_HANDLES];
-static int g_npcap_live_used[LOCKWIRE_MAX_NPCAP_LIVE_HANDLES];
-
-struct lockwire_pcap *lockwire_native_npcap_live_handle_get(int32_t fd)
-{
-  if (!lockwire_native_handle_is_valid(
-          g_npcap_live_used, LOCKWIRE_MAX_NPCAP_LIVE_HANDLES, fd))
-  {
-    lockwire_native_set_error(-73, "invalid Npcap live adapter handle");
-    return NULL;
-  }
-  return g_npcap_live_handles[fd];
-}
-
-static int npcap_live_handle_alloc(struct lockwire_pcap *handle)
-{
-  int fd = lockwire_native_handle_alloc(
-      g_npcap_live_used, LOCKWIRE_MAX_NPCAP_LIVE_HANDLES);
-  if (fd >= 0)
-  {
-    g_npcap_live_handles[fd] = handle;
-  }
-  return fd;
-}
-
-int lockwire_native_npcap_copy_moonbit_bytes_to_c_string(
-    const char *src, char *dst, int32_t capacity)
-{
-  int32_t len = (int32_t)Moonbit_array_length((const uint8_t *)src);
-  if (len <= 0 || len >= capacity)
-  {
-    return 0;
-  }
-  memcpy(dst, src, (size_t)len);
-  dst[len] = '\0';
-  return 1;
-}
-
 MOONBIT_FFI_EXPORT
 int32_t lockwire_native_npcap_live_adapter_implemented(void)
 {
@@ -91,7 +46,7 @@ int32_t lockwire_native_npcap_open_live(const char *name, int32_t snaplen,
     return -1;
   }
 
-  fd = npcap_live_handle_alloc(handle);
+  fd = lockwire_native_npcap_live_handle_alloc(handle);
   if (fd < 0)
   {
     lockwire_native_npcap_close_handle(handle);
@@ -111,8 +66,7 @@ int32_t lockwire_native_npcap_close_live(int32_t fd)
     return -1;
   }
   lockwire_native_npcap_close_handle(handle);
-  g_npcap_live_used[fd] = 0;
-  g_npcap_live_handles[fd] = NULL;
+  lockwire_native_npcap_live_handle_release(fd);
   lockwire_native_set_error(LOCKWIRE_NATIVE_OK, "ok");
   return 0;
 }
