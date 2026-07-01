@@ -288,16 +288,16 @@ $summary = [ordered]@{
   }
   commands = @($readinessRecord, $planRecord, $checkRecord) | Where-Object { $null -ne $_ }
   artifacts = @(
-    New-BundleArtifact 'readiness_summary' $readinessSummaryPath,
-    New-BundleArtifact 'readiness_manifest' $readinessManifestPath,
-    New-BundleArtifact 'live_evidence_plan' $planPath,
-    New-BundleArtifact 'live_evidence_commands' $commandTextPath,
-    New-BundleArtifact 'readiness_gate_stdout' $readinessStdout,
-    New-BundleArtifact 'readiness_gate_stderr' $readinessStderr,
-    New-BundleArtifact 'live_evidence_plan_stdout' $planStdout,
-    New-BundleArtifact 'live_evidence_plan_stderr' $planStderr,
-    New-BundleArtifact 'live_evidence_plan_check_stdout' $checkStdout,
-    New-BundleArtifact 'live_evidence_plan_check_stderr' $checkStderr
+    (New-BundleArtifact 'readiness_summary' $readinessSummaryPath)
+    (New-BundleArtifact 'readiness_manifest' $readinessManifestPath)
+    (New-BundleArtifact 'live_evidence_plan' $planPath)
+    (New-BundleArtifact 'live_evidence_commands' $commandTextPath)
+    (New-BundleArtifact 'readiness_gate_stdout' $readinessStdout)
+    (New-BundleArtifact 'readiness_gate_stderr' $readinessStderr)
+    (New-BundleArtifact 'live_evidence_plan_stdout' $planStdout)
+    (New-BundleArtifact 'live_evidence_plan_stderr' $planStderr)
+    (New-BundleArtifact 'live_evidence_plan_check_stdout' $checkStdout)
+    (New-BundleArtifact 'live_evidence_plan_check_stderr' $checkStderr)
   )
 }
 
