@@ -273,6 +273,44 @@ pub(all) struct NativeNpcapSendCaptureRoundtripReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeNpcapRoundtripPcapArtifactReport {
+  native_backend_present : Bool
+  npcap_live_adapter_surface_implemented : Bool
+  npcap_runtime_available : Bool
+  interface_name : String
+  output_path : String
+  manual_interface_required : Bool
+  output_path_required : Bool
+  manual_send_allowed : Bool
+  manual_capture_allowed : Bool
+  attempted_open : Bool
+  opened : Bool
+  send_attempted : Bool
+  sent_len : Int
+  frame_len : Int
+  frame_digest : Int
+  capture_attempted : Bool
+  capture_attempts : Int
+  captured_frame_bytes : Int
+  captured_frame_digest : Int
+  captured_matches_sent_frame : Bool
+  pcap_write_attempted : Bool
+  pcap_written_len : Int
+  pcap_artifact_evidence : Bool
+  closed : Bool
+  live_send_evidence : Bool
+  live_capture_evidence : Bool
+  live_roundtrip_evidence : Bool
+  live_roundtrip_pcap_evidence : Bool
+  snaplen : Int
+  open_timeout_ms : Int
+  capture_timeout_ms : Int
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
 struct CapturedFramePoolResult {
   frame_pool_created : Bool
   frame_pool_slot : Int
@@ -1490,6 +1528,183 @@ pub fn NativeNpcapSendCaptureRoundtripReport::passes_manual_boundary(
 }
 
 ///|
+pub fn native_npcap_roundtrip_pcap_artifact(
+  interface_name : String,
+  output_path : String,
+  allow_send? : Bool = false,
+  allow_capture? : Bool = false,
+  capture_attempts? : Int = 3,
+  snaplen? : Int = 65_535,
+  promiscuous? : Bool = true,
+  open_timeout_ms? : Int = 50,
+  capture_timeout_ms? : Int = 50,
+) -> NativeNpcapRoundtripPcapArtifactReport {
+  let surface = native_npcap_live_adapter_report()
+  let frame = native_npcap_default_send_smoke_frame()
+  let attempts = bounded_capture_attempts(capture_attempts)
+  if interface_name == "" || output_path == "" || !allow_send || !allow_capture {
+    return {
+      native_backend_present: surface.native_backend_present,
+      npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+      npcap_runtime_available: surface.npcap_runtime_available,
+      interface_name,
+      output_path,
+      manual_interface_required: true,
+      output_path_required: true,
+      manual_send_allowed: allow_send,
+      manual_capture_allowed: allow_capture,
+      attempted_open: false,
+      opened: false,
+      send_attempted: false,
+      sent_len: 0,
+      frame_len: frame.length(),
+      frame_digest: bytes_digest(frame),
+      capture_attempted: false,
+      capture_attempts: attempts,
+      captured_frame_bytes: 0,
+      captured_frame_digest: 0,
+      captured_matches_sent_frame: false,
+      pcap_write_attempted: false,
+      pcap_written_len: 0,
+      pcap_artifact_evidence: false,
+      closed: false,
+      live_send_evidence: false,
+      live_capture_evidence: false,
+      live_roundtrip_evidence: false,
+      live_roundtrip_pcap_evidence: false,
+      snaplen,
+      open_timeout_ms,
+      capture_timeout_ms,
+      last_error_code: surface.last_error_code,
+      last_error_message: roundtrip_artifact_skip_reason(
+        interface_name, output_path, allow_send, allow_capture,
+      ),
+      evidence_label: "native.npcap.roundtrip-pcap-artifact",
+    }
+  }
+  let roundtrip = native_npcap_send_capture_roundtrip(
+    interface_name,
+    allow_send=true,
+    allow_capture=true,
+    capture_attempts=attempts,
+    snaplen~,
+    promiscuous~,
+    open_timeout_ms~,
+    capture_timeout_ms~,
+  )
+  let mut pcap_attempted = false
+  let mut pcap_written = 0
+  let mut code = roundtrip.last_error_code
+  let mut message = roundtrip.last_error_message
+  if roundtrip.live_roundtrip_evidence {
+    pcap_attempted = true
+    let written : Result[Int, Error] = Result::Ok(
+      write_single_packet_pcap(output_path, frame),
+    ) catch {
+      err => Result::Err(err)
+    }
+    match written {
+      Ok(value) => pcap_written = value
+      Err(_) => {
+        code = native_last_error_code()
+        message = native_last_error_message()
+      }
+    }
+  }
+  let pcap_evidence = pcap_attempted && pcap_written == frame.length()
+  {
+    native_backend_present: roundtrip.native_backend_present,
+    npcap_live_adapter_surface_implemented: roundtrip.npcap_live_adapter_surface_implemented,
+    npcap_runtime_available: roundtrip.npcap_runtime_available,
+    interface_name,
+    output_path,
+    manual_interface_required: true,
+    output_path_required: true,
+    manual_send_allowed: true,
+    manual_capture_allowed: true,
+    attempted_open: roundtrip.attempted_open,
+    opened: roundtrip.opened,
+    send_attempted: roundtrip.send_attempted,
+    sent_len: roundtrip.sent_len,
+    frame_len: roundtrip.frame_len,
+    frame_digest: roundtrip.frame_digest,
+    capture_attempted: roundtrip.capture_attempted,
+    capture_attempts: roundtrip.capture_attempts,
+    captured_frame_bytes: roundtrip.captured_frame_bytes,
+    captured_frame_digest: roundtrip.captured_frame_digest,
+    captured_matches_sent_frame: roundtrip.captured_matches_sent_frame,
+    pcap_write_attempted: pcap_attempted,
+    pcap_written_len: pcap_written,
+    pcap_artifact_evidence: pcap_evidence,
+    closed: roundtrip.closed,
+    live_send_evidence: roundtrip.live_send_evidence,
+    live_capture_evidence: roundtrip.live_capture_evidence,
+    live_roundtrip_evidence: roundtrip.live_roundtrip_evidence,
+    live_roundtrip_pcap_evidence: roundtrip.live_roundtrip_evidence &&
+    pcap_evidence,
+    snaplen,
+    open_timeout_ms,
+    capture_timeout_ms,
+    last_error_code: code,
+    last_error_message: message,
+    evidence_label: "native.npcap.roundtrip-pcap-artifact",
+  }
+}
+
+///|
+pub fn NativeNpcapRoundtripPcapArtifactReport::passes_manual_boundary(
+  self : NativeNpcapRoundtripPcapArtifactReport,
+) -> Bool {
+  if self.interface_name == "" ||
+    self.output_path == "" ||
+    !self.manual_send_allowed ||
+    !self.manual_capture_allowed {
+    self.manual_interface_required &&
+    self.output_path_required &&
+    self.evidence_label == "native.npcap.roundtrip-pcap-artifact" &&
+    self.frame_len >= 60 &&
+    self.frame_digest > 0 &&
+    self.sent_len == 0 &&
+    self.capture_attempts >= 1 &&
+    !self.attempted_open &&
+    !self.opened &&
+    !self.send_attempted &&
+    !self.capture_attempted &&
+    self.captured_frame_bytes == 0 &&
+    self.captured_frame_digest == 0 &&
+    !self.captured_matches_sent_frame &&
+    !self.pcap_write_attempted &&
+    self.pcap_written_len == 0 &&
+    !self.pcap_artifact_evidence &&
+    !self.closed &&
+    !self.live_send_evidence &&
+    !self.live_capture_evidence &&
+    !self.live_roundtrip_evidence &&
+    !self.live_roundtrip_pcap_evidence
+  } else {
+    self.manual_interface_required &&
+    self.output_path_required &&
+    self.evidence_label == "native.npcap.roundtrip-pcap-artifact" &&
+    self.frame_len >= 60 &&
+    self.frame_digest > 0 &&
+    self.capture_attempts >= 1 &&
+    self.sent_len >= 0 &&
+    self.sent_len <= self.frame_len &&
+    self.captured_frame_bytes >= 0 &&
+    self.captured_frame_digest >= 0 &&
+    self.pcap_written_len >= 0 &&
+    self.pcap_written_len <= self.frame_len &&
+    self.pcap_write_attempted == self.live_roundtrip_evidence &&
+    self.pcap_artifact_evidence ==
+    (self.pcap_write_attempted && self.pcap_written_len == self.frame_len) &&
+    self.live_roundtrip_pcap_evidence ==
+    (self.live_roundtrip_evidence && self.pcap_artifact_evidence) &&
+    self.attempted_open &&
+    self.send_attempted == self.opened
+  }
+}
+
+///|
 pub fn NativeNpcapProbeReport::passes_no_live_boundary(
   self : NativeNpcapProbeReport,
 ) -> Bool {
@@ -2115,6 +2330,26 @@ fn roundtrip_skip_reason(
 ) -> String {
   if interface_name == "" {
     "manual interface required"
+  } else if !allow_send {
+    "manual send permission required"
+  } else if !allow_capture {
+    "manual capture permission required"
+  } else {
+    "ok"
+  }
+}
+
+///|
+fn roundtrip_artifact_skip_reason(
+  interface_name : String,
+  output_path : String,
+  allow_send : Bool,
+  allow_capture : Bool,
+) -> String {
+  if interface_name == "" {
+    "manual interface required"
+  } else if output_path == "" {
+    "manual output path required"
   } else if !allow_send {
     "manual send permission required"
   } else if !allow_capture {

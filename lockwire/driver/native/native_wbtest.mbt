@@ -140,6 +140,27 @@ test "native npcap send capture roundtrip requires both allow flags" {
 }
 
 ///|
+test "native npcap roundtrip pcap artifact requires both allow flags" {
+  let report = native_npcap_roundtrip_pcap_artifact(
+    "\\Device\\NPF_{manual}",
+    "_build/roundtrip.pcap",
+    allow_send=true,
+  )
+  assert_true(report.native_backend_present)
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.npcap_live_adapter_surface_implemented)
+  assert_true(report.manual_send_allowed)
+  assert_true(!report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.pcap_write_attempted)
+  assert_true(!report.pcap_artifact_evidence)
+  assert_true(!report.live_roundtrip_evidence)
+  assert_true(!report.live_roundtrip_pcap_evidence)
+}
+
+///|
 test "native npcap capture pcap artifact requires allow flag" {
   let report = native_npcap_capture_pcap_artifact(
     "\\Device\\NPF_{manual}", "_build/manual-capture.pcap",

@@ -120,6 +120,60 @@ test "npcap send capture roundtrip requires capture allow flag" {
 }
 
 ///|
+test "npcap roundtrip pcap artifact skips without interface name" {
+  let report = native_npcap_roundtrip_pcap_artifact(
+    "",
+    "_build/roundtrip.pcap",
+    allow_send=true,
+    allow_capture=true,
+  )
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_interface_required)
+  assert_true(report.output_path_required)
+  assert_true(report.manual_send_allowed)
+  assert_true(report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.pcap_write_attempted)
+  assert_true(!report.live_roundtrip_pcap_evidence)
+  assert_eq(report.evidence_label, "native.npcap.roundtrip-pcap-artifact")
+}
+
+///|
+test "npcap roundtrip pcap artifact requires output path" {
+  let report = native_npcap_roundtrip_pcap_artifact(
+    "\\Device\\NPF_{A}",
+    "",
+    allow_send=true,
+    allow_capture=true,
+  )
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_send_allowed)
+  assert_true(report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.pcap_write_attempted)
+  assert_true(!report.live_roundtrip_pcap_evidence)
+}
+
+///|
+test "npcap roundtrip pcap artifact requires both allow flags" {
+  let report = native_npcap_roundtrip_pcap_artifact(
+    "\\Device\\NPF_{A}",
+    "_build/roundtrip.pcap",
+    allow_send=true,
+  )
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_send_allowed)
+  assert_true(!report.manual_capture_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.capture_attempted)
+  assert_true(!report.pcap_write_attempted)
+  assert_true(!report.live_roundtrip_pcap_evidence)
+}
+
+///|
 test "npcap capture pcap artifact skips without interface name" {
   let report = native_npcap_capture_pcap_artifact(
     "", "_build/manual-capture.pcap",
