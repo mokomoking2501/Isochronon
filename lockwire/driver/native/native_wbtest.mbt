@@ -15,3 +15,24 @@ test "native pcap writer smoke does not require live nic" {
   writer.close()
   assert_true(highres_micros() >= start)
 }
+
+///|
+test "native udp loopback smoke does not require live nic" {
+  let report = native_link_stub_report()
+  assert_true(report.native_backend_present)
+  assert_true(report.udp_socket_adapter_implemented)
+  let smoke = native_udp_loopback_smoke()
+  assert_true(smoke.passes())
+  assert_eq(smoke.sent_len, 6)
+  assert_eq(smoke.received_len, 6)
+  assert_true(!smoke.live_nic_evidence)
+}
+
+///|
+test "native udp receive timeout is benign" {
+  let socket = NativeUdpSocket::open_loopback()
+  let got = socket.receive(20)
+  assert_true(got.is_empty())
+  socket.close()
+  assert_eq(native_last_error_code(), 1)
+}

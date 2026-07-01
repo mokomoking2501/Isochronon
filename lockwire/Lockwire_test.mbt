@@ -13,6 +13,16 @@ test "driver layer exported through facade" {
 }
 
 ///|
+test "native driver stub report exported through facade" {
+  let report = @lockwire.native_link_stub_report()
+  assert_true(report.lockwire_owns_c_stubs)
+  assert_eq(
+    report.udp_socket_adapter_implemented,
+    report.native_backend_present,
+  )
+}
+
+///|
 test "mvp stages exported through facade" {
   let stages = @lockwire.mvp_stages()
   assert_eq(stages.length(), 8)

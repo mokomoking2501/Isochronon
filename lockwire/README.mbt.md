@@ -9,7 +9,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
 | `driver` | Driver seam | Native link-driver catalog, provider-owned master harness descriptors, and trace evidence |
-| `driver/native` | Native driver stubs | Lockwire-owned C ABI, highres clock, and local pcap writer smoke |
+| `driver/native` | Native driver stubs | Lockwire-owned C ABI, highres clock, local pcap writer smoke, and UDP loopback smoke |
 | `sim` | Simulation | Deterministic P2P, segment toy, and minimal fabric partition/heal runners |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, golden text, and pcapng artifact bridge |
@@ -169,3 +169,5 @@ test "fault resource smoke" {
 ## Current Boundary
 
 K1 adds a minimal partitionable fabric runner for architecture-level scenario completeness: delay/drop/reorder plus partition/heal trace vocabulary. It does not implement background traffic, netload, PROFINET ART behavior, real I/O, or a complete switched-fabric queueing model.
+
+The native driver package now includes a UDP loopback smoke path. It validates local OS socket ABI, send/receive, timeout, and report plumbing without claiming raw NIC, Npcap/libpcap, pcap/tshark, or hardware evidence.

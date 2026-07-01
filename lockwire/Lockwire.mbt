@@ -98,11 +98,14 @@ pub using @native {
   type NativeLinkError,
   type NativeLinkStubReport,
   type NativePcapWriter,
+  type NativeUdpLoopbackSmokeReport,
+  type NativeUdpSocket,
   highres_micros,
   native_last_error_code,
   native_last_error_message,
   native_link_stub_report,
   native_stub_version,
+  native_udp_loopback_smoke,
 }
 
 ///|
