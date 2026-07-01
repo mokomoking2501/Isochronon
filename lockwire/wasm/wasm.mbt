@@ -18,22 +18,7 @@ pub fn p2p_trace_log(
   seed~ : Int,
   backend~ : @core.BackendProfile,
 ) -> @trace.TraceLog {
-  let run = @sim.run_p2p_demo(seed~)
-  let log = @trace.TraceLog::new()
-  for rx in run.events {
-    log.append(
-      @trace.rx_event_to_trace(
-        rx,
-        seed~,
-        rng_step=run.digest.rng_steps,
-        clock_domain="sim",
-        node_id="p2p",
-        medium_id="p2p",
-        backend~,
-      ),
-    )
-  }
-  log
+  @sim.run_p2p_demo(seed~).to_trace_log(backend~)
 }
 
 ///|
@@ -67,4 +52,26 @@ pub fn p2p_digest_line(seed~ : Int) -> String {
   fingerprint.digest.rng_steps.to_string() +
   "|event_count=" +
   fingerprint.digest.event_count.to_string()
+}
+
+///|
+pub fn p2p_benchmark_report(
+  seed~ : Int,
+  backend~ : @core.BackendProfile,
+) -> @trace.RuntimeBenchmarkReport {
+  @sim.p2p_benchmark_report(seed~, backend~)
+}
+
+///|
+pub fn p2p_native_wasm_benchmark_match(seed~ : Int) -> Bool {
+  let native = p2p_benchmark_report(seed~, backend=@core.SimNative)
+  let wasm = p2p_benchmark_report(seed~, backend=@core.SimWasm)
+  native.digest == wasm.digest &&
+  native.metric_value("events/run") == wasm.metric_value("events/run") &&
+  native.metric_value("trace-bytes/run") == wasm.metric_value("trace-bytes/run")
+}
+
+///|
+pub fn p2p_benchmark_line(seed~ : Int) -> String {
+  p2p_benchmark_report(seed~, backend=@core.SimNative).to_text()
 }

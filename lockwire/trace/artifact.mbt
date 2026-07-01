@@ -96,14 +96,12 @@ pub fn TraceArtifact::to_text(self : TraceArtifact) -> String {
   buf.write_string("schema=" + self.sidecar.schema + "\n")
   buf.write_string("pcapng_route=" + self.sidecar.pcapng_route + "\n")
   buf.write_string(
-    "pcapng_blocker=" + string_option_to_artifact_text(
-      self.sidecar.pcapng_blocker,
-    ) + "\n",
+    "pcapng_blocker=" +
+    string_option_to_artifact_text(self.sidecar.pcapng_blocker) +
+    "\n",
   )
   buf.write_string("seed=" + self.sidecar.seed.to_string() + "\n")
-  buf.write_string(
-    "event_count=" + self.sidecar.event_count.to_string() + "\n",
-  )
+  buf.write_string("event_count=" + self.sidecar.event_count.to_string() + "\n")
   buf.write_string("rng_steps=" + self.sidecar.rng_steps.to_string() + "\n")
   buf.write_string(
     "digest_state=" + self.sidecar.digest_state.to_string() + "\n",
@@ -159,18 +157,11 @@ pub fn parse_trace_artifact_text(
     event_count: parse_artifact_int(fields, "event_count"),
     rng_steps: parse_artifact_int(fields, "rng_steps"),
     digest_state: parse_artifact_int64(fields, "digest_state"),
-    portable_digest_state: parse_artifact_int64(
-      fields,
-      "portable_digest_state",
-    ),
+    portable_digest_state: parse_artifact_int64(fields, "portable_digest_state"),
     clock_domains: split_csv(required_artifact_field(fields, "clock_domains")),
     backend_labels: split_csv(required_artifact_field(fields, "backend_labels")),
   }
-  let artifact = {
-    format,
-    sidecar,
-    trace_text: join_lines(trace_lines),
-  }
+  let artifact = { format, sidecar, trace_text: join_lines(trace_lines) }
   ignore(artifact.import_log())
   artifact
 }
@@ -328,7 +319,10 @@ fn parse_required_int64(
 }
 
 ///|
-fn parse_int_field(value : String, name : String) -> Int raise TraceArtifactError {
+fn parse_int_field(
+  value : String,
+  name : String,
+) -> Int raise TraceArtifactError {
   @string.parse_int(value[:]) catch {
     _ => raise TraceArtifactError::InvalidField(name, value)
   }
@@ -354,7 +348,9 @@ fn parse_int_option(value : String) -> Int? raise TraceArtifactError {
 }
 
 ///|
-fn parse_channel_option(value : String) -> @core.ChannelId? raise TraceArtifactError {
+fn parse_channel_option(
+  value : String,
+) -> @core.ChannelId? raise TraceArtifactError {
   if value == "none" {
     None
   } else {
@@ -363,7 +359,9 @@ fn parse_channel_option(value : String) -> @core.ChannelId? raise TraceArtifactE
 }
 
 ///|
-fn parse_trace_direction(value : String) -> TraceDirection raise TraceArtifactError {
+fn parse_trace_direction(
+  value : String,
+) -> TraceDirection raise TraceArtifactError {
   match value {
     "tx" => Tx
     "rx" => Rx
@@ -495,7 +493,9 @@ fn split_csv(value : String) -> Array[String] {
   if value == "" {
     []
   } else {
-    [ for part in value.split(",") => part.to_owned() ]
+    [
+      for part in value.split(",") => part.to_owned()
+    ]
   }
 }
 

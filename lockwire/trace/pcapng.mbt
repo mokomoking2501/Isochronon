@@ -40,7 +40,9 @@ pub fn TraceArtifact::to_pcapng(
 }
 
 ///|
-pub fn parse_trace_pcapng(bytes : Bytes) -> TraceArtifact raise TraceArtifactError {
+pub fn parse_trace_pcapng(
+  bytes : Bytes,
+) -> TraceArtifact raise TraceArtifactError {
   let mut offset = 0
   let mut saw_section = false
   let mut saw_interface = false
@@ -56,19 +58,25 @@ pub fn parse_trace_pcapng(bytes : Bytes) -> TraceArtifact raise TraceArtifactErr
     }
     let trailing_len = read_u32_le(bytes, offset + block_len - 4)
     if trailing_len != block_len {
-      raise TraceArtifactError::InvalidArtifact("pcapng trailing length mismatch")
+      raise TraceArtifactError::InvalidArtifact(
+        "pcapng trailing length mismatch",
+      )
     }
     if block_type == pcapng_section_header_block_type() {
       validate_section_header(bytes, offset, block_len)
       saw_section = true
     } else if block_type == pcapng_interface_description_block_type() {
       if !saw_section {
-        raise TraceArtifactError::InvalidArtifact("pcapng interface before section")
+        raise TraceArtifactError::InvalidArtifact(
+          "pcapng interface before section",
+        )
       }
       validate_interface_description(bytes, offset, block_len)
       saw_interface = true
     } else if block_type == pcapng_custom_block_type() {
-      artifact = Some(parse_trace_artifact_custom_block(bytes, offset, block_len))
+      artifact = Some(
+        parse_trace_artifact_custom_block(bytes, offset, block_len),
+      )
     }
     offset += block_len
   }
@@ -80,7 +88,10 @@ pub fn parse_trace_pcapng(bytes : Bytes) -> TraceArtifact raise TraceArtifactErr
   }
   match artifact {
     Some(value) => value
-    None => raise TraceArtifactError::InvalidArtifact("missing trace artifact custom block")
+    None =>
+      raise TraceArtifactError::InvalidArtifact(
+        "missing trace artifact custom block",
+      )
   }
 }
 
@@ -135,7 +146,11 @@ fn append_trace_artifact_custom_block(
 }
 
 ///|
-fn append_block(out : Array[Byte], block_type : Int, body : Array[Byte]) -> Unit {
+fn append_block(
+  out : Array[Byte],
+  block_type : Int,
+  body : Array[Byte],
+) -> Unit {
   let block_len = 12 + body.length()
   append_u32_le(out, block_type)
   append_u32_le(out, block_len)
@@ -220,7 +235,9 @@ fn validate_section_header(
     raise TraceArtifactError::InvalidArtifact("unsupported pcapng byte order")
   }
   if read_u16_le(bytes, offset + 12) != 1 {
-    raise TraceArtifactError::InvalidArtifact("unsupported pcapng major version")
+    raise TraceArtifactError::InvalidArtifact(
+      "unsupported pcapng major version",
+    )
   }
 }
 
@@ -253,7 +270,9 @@ fn parse_trace_artifact_custom_block(
   block_len : Int,
 ) -> TraceArtifact raise TraceArtifactError {
   if block_len < 20 {
-    raise TraceArtifactError::InvalidArtifact("short trace artifact custom block")
+    raise TraceArtifactError::InvalidArtifact(
+      "short trace artifact custom block",
+    )
   }
   let pen = read_u32_le(bytes, offset + 8)
   if pen != pcapng_private_enterprise_number() {
@@ -262,14 +281,17 @@ fn parse_trace_artifact_custom_block(
   let payload_len = read_u32_le(bytes, offset + 12)
   let payload_offset = offset + 16
   if payload_offset + payload_len > offset + block_len - 4 {
-    raise TraceArtifactError::InvalidArtifact("truncated trace artifact payload")
+    raise TraceArtifactError::InvalidArtifact(
+      "truncated trace artifact payload",
+    )
   }
   let payload : Array[Byte] = []
   for i in 0..<payload_len {
     payload.push(bytes[payload_offset + i])
   }
   let text = @utf8.decode(Bytes::from_array(payload)) catch {
-    _ => raise TraceArtifactError::InvalidArtifact("malformed trace artifact utf8")
+    _ =>
+      raise TraceArtifactError::InvalidArtifact("malformed trace artifact utf8")
   }
   parse_trace_artifact_text(text)
 }
@@ -285,7 +307,7 @@ fn normalize_timestamp_us(raw_ns : Int64) -> Int64 {
 
 ///|
 fn int64_high_u32(value : Int64) -> Int {
-  ((value / 4294967296L) % 4294967296L).to_int()
+  (value / 4294967296L % 4294967296L).to_int()
 }
 
 ///|

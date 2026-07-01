@@ -132,6 +132,52 @@ pub fn same_seed_digest_stable(seed~ : Int) -> Bool {
 }
 
 ///|
+pub fn SimRun::to_trace_log(
+  self : SimRun,
+  backend~ : @core.BackendProfile,
+) -> @trace.TraceLog {
+  let log = @trace.TraceLog::new()
+  for rx in self.events {
+    log.append(
+      @trace.rx_event_to_trace(
+        rx,
+        seed=self.seed,
+        rng_step=self.digest.rng_steps,
+        clock_domain="sim",
+        node_id="p2p",
+        medium_id="p2p",
+        backend~,
+      ),
+    )
+  }
+  log
+}
+
+///|
+pub fn SimRun::benchmark_report(
+  self : SimRun,
+  scenario~ : String,
+  backend~ : @core.BackendProfile,
+) -> @trace.RuntimeBenchmarkReport {
+  self
+  .to_trace_log(backend~)
+  .benchmark_report(
+    scenario~,
+    seed=self.seed,
+    backend~,
+    copies_per_frame=self.benchmark.copies_per_frame,
+  )
+}
+
+///|
+pub fn p2p_benchmark_report(
+  seed~ : Int,
+  backend~ : @core.BackendProfile,
+) -> @trace.RuntimeBenchmarkReport {
+  run_p2p_demo(seed~).benchmark_report(scenario="p2p", backend~)
+}
+
+///|
 pub(all) struct SegmentNode {
   id : @core.EndpointId
   name : String

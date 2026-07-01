@@ -13,13 +13,13 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `os` | OS capability gates | Profile-gated OS descriptors for virtual clocks/timers, native stubs, UDP sockets, raw NIC, pcap writer, and event-loop boundaries |
 | `hal` | HAL capability gates | Profile-gated HAL descriptors for virtual link ports, native FramePool, embedded clock/IRQ/DMA/MAC/CAN-FD/UART boundaries |
 | `reactor` | Reactor backend gates | Descriptor-only backend profiles for `reactor_sim`, `reactor_epoll`, `reactor_iocp`, and `reactor_threadx` |
-| `sim` | Simulation | Deterministic P2P, segment toy, and minimal fabric partition/heal runners |
+| `sim` | Simulation | Deterministic P2P, segment toy, minimal fabric partition/heal runners, and local benchmark reports |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
-| `trace` | Trace/replay | Recording/Replay/TraceLog digest, golden text, and pcapng artifact bridge |
+| `trace` | Trace/replay | Recording/Replay/TraceLog digest, benchmark reports, golden text, and pcapng artifact bridge |
 | `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder and topology-level partition/heal labels |
 | `resource` | Resource modeling | Resource/Container/Store capacity model |
 | `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
-| `wasm` | Wasm/diff runner | Portable trace digest for native/wasm comparison |
+| `wasm` | Wasm/diff runner | Portable trace digest and benchmark comparison for native/wasm |
 | `cmd/main` | CLI | Smoke entry point |
 
 ## Quick Start
@@ -77,6 +77,7 @@ test "clock virtual sequence smoke" {
 ///|
 test "native wasm digest smoke" {
   assert_true(p2p_native_wasm_match(seed=42))
+  assert_true(p2p_native_wasm_benchmark_match(seed=42))
   let line = p2p_digest_line(seed=42)
   assert_true(line.contains("scenario=p2p|seed=42|trace_digest="))
   assert_true(line.contains("|rng_steps=1|event_count=2"))
@@ -183,3 +184,5 @@ The Npcap path currently stops at runtime availability and interface listing. `N
 The OS/HAL capability packages are descriptor-only gates. `os_capability_report()` and `hal_capability_report()` prove that `sim-wasm` forbids C FFI/raw NIC/IRQ/DMA/live I/O, while `native-real`, `real-linux`, and `real-embedded` declare the missing real backends as explicit capabilities. They do not implement epoll/IOCP/ThreadX, DMA, raw sockets, or embedded drivers.
 
 The reactor package follows the same descriptor-only boundary. `reactor_backend_catalog()` records the planned `reactor_sim`, `reactor_epoll`, `reactor_iocp`, and `reactor_threadx` backends with deterministic/live/profile gates, so future engineering run plans can reference them without pulling in real event-loop dependencies. `reactor_sim` is deterministic and `sim-wasm` safe; epoll, IOCP, and ThreadX are marked real-only/live runtime entries. This does not implement fd readiness, async timers, cancellation, cleanup, ThreadX events, or jitter/latency evidence.
+
+The benchmark report path is deterministic and offline. `RuntimeBenchmarkReport` exposes `events/run`, portable `trace-bytes/run`, and declared `copy/frame`, while `events/s`, `trace-throughput`, and `alloc/event` are explicit `unsupported` metrics until a backend supplies wall-clock and allocation counters. The P2P native/wasm comparison uses portable trace size and digest, not backend-labelled golden text, and does not claim hard real-time or real NIC performance.

@@ -237,6 +237,288 @@ pub fn TraceLog::to_golden_text(self : TraceLog) -> String {
 }
 
 ///|
+fn TraceLog::to_portable_benchmark_text(self : TraceLog) -> String {
+  let buf = StringBuilder::new()
+  for i, event in self.events {
+    if i > 0 {
+      buf.write_char('\n')
+    }
+    buf.write_string(event.to_portable_benchmark_line())
+  }
+  buf.to_string()
+}
+
+///|
+pub(all) enum BenchmarkMetricStatus {
+  Measured
+  Estimated
+  Unsupported
+  Missing
+} derive(Eq, Debug)
+
+///|
+pub fn BenchmarkMetricStatus::label(self : BenchmarkMetricStatus) -> String {
+  match self {
+    Measured => "measured"
+    Estimated => "estimated"
+    Unsupported => "unsupported"
+    Missing => "missing"
+  }
+}
+
+///|
+pub(all) struct BenchmarkMetric {
+  name : String
+  status : BenchmarkMetricStatus
+  value : Int64?
+  unit : String
+  note : String
+} derive(Eq, Debug)
+
+///|
+pub fn BenchmarkMetric::make(
+  name~ : String,
+  status~ : BenchmarkMetricStatus,
+  value~ : Int64?,
+  unit~ : String,
+  note~ : String,
+) -> BenchmarkMetric {
+  { name, status, value, unit, note }
+}
+
+///|
+pub fn BenchmarkMetric::measured(
+  name~ : String,
+  value~ : Int64,
+  unit~ : String,
+  note~ : String,
+) -> BenchmarkMetric {
+  BenchmarkMetric::make(name~, status=Measured, value=Some(value), unit~, note~)
+}
+
+///|
+pub fn BenchmarkMetric::estimated(
+  name~ : String,
+  value~ : Int64,
+  unit~ : String,
+  note~ : String,
+) -> BenchmarkMetric {
+  BenchmarkMetric::make(
+    name~,
+    status=Estimated,
+    value=Some(value),
+    unit~,
+    note~,
+  )
+}
+
+///|
+pub fn BenchmarkMetric::unsupported(
+  name~ : String,
+  unit~ : String,
+  note~ : String,
+) -> BenchmarkMetric {
+  BenchmarkMetric::make(name~, status=Unsupported, value=None, unit~, note~)
+}
+
+///|
+pub fn BenchmarkMetric::missing(
+  name~ : String,
+  unit~ : String,
+  note~ : String,
+) -> BenchmarkMetric {
+  BenchmarkMetric::make(name~, status=Missing, value=None, unit~, note~)
+}
+
+///|
+pub fn BenchmarkMetric::to_text(self : BenchmarkMetric) -> String {
+  "metric=" +
+  escape_text(self.name) +
+  "|status=" +
+  self.status.label() +
+  "|value=" +
+  int64_option_to_text(self.value) +
+  "|unit=" +
+  escape_text(self.unit) +
+  "|note=" +
+  escape_text(self.note)
+}
+
+///|
+pub(all) struct RuntimeBenchmarkReport {
+  scenario : String
+  seed : Int
+  backend : @core.BackendProfile
+  digest : @core.SimDigest
+  metrics : Array[BenchmarkMetric]
+  hard_realtime_claim : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn RuntimeBenchmarkReport::make(
+  scenario~ : String,
+  seed~ : Int,
+  backend~ : @core.BackendProfile,
+  digest~ : @core.SimDigest,
+  metrics~ : Array[BenchmarkMetric],
+  hard_realtime_claim~ : Bool,
+  live_io_evidence~ : Bool,
+) -> RuntimeBenchmarkReport {
+  {
+    scenario,
+    seed,
+    backend,
+    digest,
+    metrics,
+    hard_realtime_claim,
+    live_io_evidence,
+  }
+}
+
+///|
+pub fn RuntimeBenchmarkReport::metric_status(
+  self : RuntimeBenchmarkReport,
+  name : String,
+) -> BenchmarkMetricStatus? {
+  for metric in self.metrics {
+    if metric.name == name {
+      return Some(metric.status)
+    }
+  }
+  None
+}
+
+///|
+pub fn RuntimeBenchmarkReport::metric_value(
+  self : RuntimeBenchmarkReport,
+  name : String,
+) -> Int64? {
+  for metric in self.metrics {
+    if metric.name == name {
+      return metric.value
+    }
+  }
+  None
+}
+
+///|
+pub fn RuntimeBenchmarkReport::unsupported_count(
+  self : RuntimeBenchmarkReport,
+) -> Int {
+  let mut count = 0
+  for metric in self.metrics {
+    if metric.status is Unsupported {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+pub fn RuntimeBenchmarkReport::missing_count(
+  self : RuntimeBenchmarkReport,
+) -> Int {
+  let mut count = 0
+  for metric in self.metrics {
+    if metric.status is Missing {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+pub fn RuntimeBenchmarkReport::passes_offline_boundary(
+  self : RuntimeBenchmarkReport,
+) -> Bool {
+  self.digest.event_count > 0 &&
+  self.metrics.length() >= 6 &&
+  !self.hard_realtime_claim &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn RuntimeBenchmarkReport::to_text(self : RuntimeBenchmarkReport) -> String {
+  let buf = StringBuilder::new()
+  buf.write_string("benchmark=")
+  buf.write_string(escape_text(self.scenario))
+  buf.write_string("|seed=")
+  buf.write_string(self.seed.to_string())
+  buf.write_string("|backend=")
+  buf.write_string(@core.backend_profile_label(self.backend))
+  buf.write_string("|digest=")
+  buf.write_string(self.digest.state_digest.to_string())
+  buf.write_string("|rng_steps=")
+  buf.write_string(self.digest.rng_steps.to_string())
+  buf.write_string("|event_count=")
+  buf.write_string(self.digest.event_count.to_string())
+  buf.write_string("|hard_realtime_claim=")
+  buf.write_string(bool_to_text(self.hard_realtime_claim))
+  buf.write_string("|live_io_evidence=")
+  buf.write_string(bool_to_text(self.live_io_evidence))
+  for metric in self.metrics {
+    buf.write_char('\n')
+    buf.write_string(metric.to_text())
+  }
+  buf.to_string()
+}
+
+///|
+pub fn TraceLog::benchmark_report(
+  self : TraceLog,
+  scenario~ : String,
+  seed~ : Int,
+  backend~ : @core.BackendProfile,
+  copies_per_frame~ : Int,
+) -> RuntimeBenchmarkReport {
+  let trace_text = self.to_portable_benchmark_text()
+  RuntimeBenchmarkReport::make(
+    scenario~,
+    seed~,
+    backend~,
+    digest=self.portable_digest(seed~),
+    metrics=[
+      BenchmarkMetric::measured(
+        name="events/run",
+        value=Int64::from_int(self.len()),
+        unit="events",
+        note="deterministic event count; not wall-clock throughput",
+      ),
+      BenchmarkMetric::unsupported(
+        name="events/s",
+        unit="events/s",
+        note="wall-clock timer is not part of offline deterministic run",
+      ),
+      BenchmarkMetric::measured(
+        name="trace-bytes/run",
+        value=Int64::from_int(trace_text.length()),
+        unit="bytes",
+        note="portable trace text size excluding backend label",
+      ),
+      BenchmarkMetric::unsupported(
+        name="trace-throughput",
+        unit="bytes/s",
+        note="wall-clock timer is not part of offline deterministic run",
+      ),
+      BenchmarkMetric::unsupported(
+        name="alloc/event",
+        unit="alloc/event",
+        note="MoonBit runtime allocation counter is unavailable here",
+      ),
+      BenchmarkMetric::measured(
+        name="copy/frame",
+        value=Int64::from_int(copies_per_frame),
+        unit="copies/frame",
+        note="declared by the offline medium fixture",
+      ),
+    ],
+    hard_realtime_claim=false,
+    live_io_evidence=false,
+  )
+}
+
+///|
 pub struct Recording {
   priv log : TraceLog
 } derive(Debug)
@@ -384,6 +666,36 @@ pub fn TraceEvent::to_golden_line(self : TraceEvent) -> String {
 }
 
 ///|
+fn TraceEvent::to_portable_benchmark_line(self : TraceEvent) -> String {
+  "event_id=" +
+  self.event_id.to_string() +
+  "|parent_id=" +
+  int_option_to_text(self.parent_id) +
+  "|vtime_ns=" +
+  self.vtime.ns().to_string() +
+  "|clock_domain=" +
+  escape_text(self.clock_domain) +
+  "|raw_ns=" +
+  self.raw_ns.to_string() +
+  "|node_id=" +
+  escape_text(self.node_id) +
+  "|medium_id=" +
+  escape_text(self.medium_id) +
+  "|channel_id=" +
+  channel_option_to_text(self.channel_id) +
+  "|direction=" +
+  self.direction.label() +
+  "|payload_digest=" +
+  int_option_to_text(self.payload_digest) +
+  "|rng_step=" +
+  self.rng_step.to_string() +
+  "|seed=" +
+  self.seed.to_string() +
+  "|label=" +
+  escape_text(self.label)
+}
+
+///|
 fn mix_event(digest : @core.SimDigest, event : TraceEvent) -> @core.SimDigest {
   let digest = digest
     .mix(event.event_id)
@@ -467,6 +779,23 @@ fn int_option_to_text(value : Int?) -> String {
   match value {
     Some(v) => v.to_string()
     None => "none"
+  }
+}
+
+///|
+fn int64_option_to_text(value : Int64?) -> String {
+  match value {
+    Some(v) => v.to_string()
+    None => "none"
+  }
+}
+
+///|
+fn bool_to_text(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
   }
 }
 

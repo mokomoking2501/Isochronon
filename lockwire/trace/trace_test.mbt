@@ -137,6 +137,44 @@ test "portable trace digest ignores backend label only" {
 }
 
 ///|
+test "runtime benchmark report keeps unsupported performance fields explicit" {
+  let log = @trace.TraceLog::new()
+  log.append(
+    @trace.rx_event_to_trace(
+      sample_rx_event(),
+      seed=42,
+      rng_step=1,
+      clock_domain="sim",
+      node_id="p2p",
+      medium_id="p2p",
+      backend=@core.SimNative,
+    ),
+  )
+  let report = log.benchmark_report(
+    scenario="p2p",
+    seed=42,
+    backend=@core.SimNative,
+    copies_per_frame=0,
+  )
+  assert_true(report.passes_offline_boundary())
+  assert_true(report.metric_value("events/run") == Some(1L))
+  assert_true(report.metric_status("events/s") == Some(@trace.Unsupported))
+  assert_true(
+    report.metric_status("trace-throughput") == Some(@trace.Unsupported),
+  )
+  assert_true(report.metric_status("alloc/event") == Some(@trace.Unsupported))
+  assert_true(report.metric_value("copy/frame") == Some(0L))
+  assert_eq(report.unsupported_count(), 3)
+  assert_eq(report.missing_count(), 0)
+  assert_false(report.hard_realtime_claim)
+  assert_false(report.live_io_evidence)
+  let text = report.to_text()
+  assert_true(text.contains("benchmark=p2p|seed=42|backend=sim-native"))
+  assert_true(text.contains("metric=events/s|status=unsupported"))
+  assert_true(text.contains("metric=copy/frame|status=measured|value=0"))
+}
+
+///|
 test "trace artifact exports imports and preserves replay digest" {
   let log = @trace.TraceLog::new()
   log.append(

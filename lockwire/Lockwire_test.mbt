@@ -77,3 +77,12 @@ test "mvp stages exported through facade" {
   assert_eq(stages.length(), 8)
   assert_eq(@lockwire.mvp_stage_label(stages[0]), "M0 Skeleton")
 }
+
+///|
+test "benchmark report exported through facade" {
+  let report = @lockwire.p2p_benchmark_report(seed=42, backend=@core.SimNative)
+  assert_true(report.passes_offline_boundary())
+  assert_true(report.metric_value("events/run") == Some(2L))
+  assert_true(report.metric_status("events/s") == Some(@trace.Unsupported))
+  assert_true(@lockwire.p2p_native_wasm_benchmark_match(seed=42))
+}

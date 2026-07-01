@@ -10,6 +10,20 @@ test "p2p demo is stable for same seed" {
 }
 
 ///|
+test "p2p benchmark report is deterministic and honest about unsupported counters" {
+  let report = @sim.p2p_benchmark_report(seed=42, backend=@core.SimNative)
+  let again = @sim.p2p_benchmark_report(seed=42, backend=@core.SimNative)
+  assert_true(report.digest == again.digest)
+  assert_true(report.passes_offline_boundary())
+  assert_true(report.metric_value("events/run") == Some(2L))
+  assert_true(report.metric_value("copy/frame") == Some(0L))
+  assert_true(report.metric_status("events/s") == Some(@trace.Unsupported))
+  assert_true(report.metric_status("alloc/event") == Some(@trace.Unsupported))
+  assert_false(report.hard_realtime_claim)
+  assert_false(report.live_io_evidence)
+}
+
+///|
 test "p2p demo seed affects same-time tie break" {
   let even = @sim.run_p2p_demo(seed=42)
   let odd = @sim.run_p2p_demo(seed=43)

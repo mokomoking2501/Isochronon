@@ -184,6 +184,7 @@ pub using @sim {
   type SegmentNode,
   type SegmentRun,
   type SimRun,
+  p2p_benchmark_report,
   profinet_rt_load_profile,
   profinet_rt_load_profile_report,
   profinet_rt_load_trace_fixture,
@@ -216,8 +217,11 @@ pub using @scenario {
 
 ///|
 pub using @trace {
+  type BenchmarkMetric,
+  type BenchmarkMetricStatus,
   type Recording,
   type Replay,
+  type RuntimeBenchmarkReport,
   type TraceArtifact,
   type TraceArtifactError,
   type TraceArtifactFormat,
@@ -263,8 +267,10 @@ pub using @resource {
 ///|
 pub using @wasm {
   type DiffFingerprint,
+  p2p_benchmark_line,
   p2p_digest_line,
   p2p_fingerprint,
+  p2p_native_wasm_benchmark_match,
   p2p_native_wasm_match,
   p2p_trace_log,
 }
