@@ -7,6 +7,7 @@ param(
   [switch]$RequireLiveAttempt,
   [switch]$RequirePcapArtifactChecks,
   [switch]$RequireEnvironmentSnapshot,
+  [switch]$RequireLiveEvidenceFields,
   [switch]$AllowFailedCommands
 )
 
@@ -53,6 +54,80 @@ function Get-EvidenceFileHash([string]$Path) {
 function Require-String([object]$Value, [string]$Field) {
   if ($null -eq $Value -or "$Value" -eq '') {
     Add-CheckError "$Field is required"
+  }
+}
+
+function Command-HasArg([object]$Command, [string]$Arg) {
+  return @($Command.args | Where-Object { "$_" -eq $Arg }).Count -ne 0
+}
+
+function Get-LiveEvidenceTokensForCommand([object]$Command) {
+  $name = "$($Command.name)"
+  if ($name -eq 'npcap live capture smoke') {
+    return @('live_capture_evidence=true')
+  }
+  if ($name -eq 'npcap capture pcap artifact') {
+    return @('live_capture_evidence=true', 'artifact_evidence=true')
+  }
+  if ($name -eq 'npcap capture frame pool') {
+    return @('live_capture_evidence=true', 'frame_pool_evidence=true', 'live_frame_pool_evidence=true')
+  }
+  if ($name -eq 'npcap send smoke') {
+    return @('live_send_evidence=true')
+  }
+  if ($name -eq 'npcap send capture roundtrip smoke') {
+    return @('live_send_evidence=true', 'live_capture_evidence=true', 'live_roundtrip_evidence=true')
+  }
+  if ($name -eq 'npcap roundtrip pcap artifact') {
+    return @('live_roundtrip_evidence=true', 'artifact_evidence=true', 'live_roundtrip_pcap_evidence=true')
+  }
+  if ($name -eq 'raw socket manual smoke') {
+    $tokens = @()
+    $sendAllowed = Command-HasArg $Command '--allow-send'
+    $captureAllowed = Command-HasArg $Command '--allow-capture'
+    if ($sendAllowed) {
+      $tokens += 'live_send_evidence=true'
+    }
+    if ($captureAllowed) {
+      $tokens += 'live_capture_evidence=true'
+    }
+    if ($sendAllowed -and $captureAllowed) {
+      $tokens += 'live_roundtrip_evidence=true'
+    }
+    return $tokens
+  }
+  return @()
+}
+
+function Get-CommandStdoutText([object]$Command, [string]$Prefix) {
+  $relativePath = "$($Command.stdout_path)"
+  if ($relativePath -eq '') {
+    Add-CheckError "$prefix.stdout_path is required for live evidence field checks"
+    return ''
+  }
+  $resolvedPath = Resolve-EvidencePath $relativePath
+  if (-not (Test-Path -LiteralPath $resolvedPath)) {
+    Add-CheckError "$prefix.stdout_path does not exist for live evidence field checks: $relativePath"
+    return ''
+  }
+  $content = Get-Content -Raw -LiteralPath $resolvedPath
+  if ($null -eq $content) {
+    return ''
+  }
+  return "$content"
+}
+
+function Require-LiveEvidenceTokens([object]$Command, [string]$Prefix) {
+  $tokens = @(Get-LiveEvidenceTokensForCommand $Command)
+  if ($tokens.Count -eq 0) {
+    Add-CheckError "$prefix has no live evidence field policy for command name '$($Command.name)'"
+    return
+  }
+  $stdout = Get-CommandStdoutText $Command $Prefix
+  foreach ($token in $tokens) {
+    if (-not $stdout.Contains($token)) {
+      Add-CheckError "$prefix.stdout must contain $token"
+    }
   }
 }
 
@@ -120,6 +195,9 @@ if ($RequireLiveAttempt) {
   if ($mayOpenCount -eq 0) {
     Add-CheckError 'at least one may_open_nic command is required'
   }
+}
+if ($RequireLiveEvidenceFields -and $mayOpenCount -eq 0) {
+  Add-CheckError 'at least one may_open_nic command is required for live evidence field checks'
 }
 
 $pcapCheckCommands = @(
@@ -258,6 +336,9 @@ for ($i = 0; $i -lt $commands.Count; $i += 1) {
         Add-CheckError "$prefix.$hashField mismatch"
       }
     }
+    if ($RequireLiveEvidenceFields -and $command.may_open_nic) {
+      Require-LiveEvidenceTokens $command $prefix
+    }
   } elseif ($command.status -ne 'planned') {
     Add-CheckError "$prefix not executed command must remain planned"
   }
@@ -271,5 +352,6 @@ if ($script:Errors.Count -ne 0) {
 }
 
 $environmentState = if ($null -ne $manifest.environment) { 'present' } else { 'absent' }
-Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState"
+$liveEvidencePolicy = if ($RequireLiveEvidenceFields) { 'required' } else { 'not-required' }
+Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState live_evidence_policy=$liveEvidencePolicy"
 Write-Output "manifest_check=PASS path=$ManifestPath"
