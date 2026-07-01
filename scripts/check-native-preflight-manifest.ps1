@@ -8,6 +8,8 @@ param(
   [switch]$RequirePcapArtifactChecks,
   [switch]$RequirePcapTSharkChecks,
   [switch]$RequireUdpLoopbackSmoke,
+  [switch]$RequireNpcapInterfaceDiscovery,
+  [int]$MinNpcapInterfaceCount = 1,
   [switch]$RequireEnvironmentSnapshot,
   [switch]$RequireLiveEvidenceFields,
   [switch]$AllowFailedCommands
@@ -156,8 +158,37 @@ function Require-UdpLoopbackSmokeTokens([object]$Command, [string]$Prefix) {
   }
 }
 
+function Require-NpcapInterfaceDiscoveryTokens([object]$Command, [string]$Prefix) {
+  $stdout = Get-CommandStdoutText $Command $Prefix
+  foreach ($token in @(
+      'runtime_available=true',
+      'listing_supported=true',
+      'live_capture_evidence=false',
+      'label=native.npcap.interface-list'
+    )) {
+    if (-not $stdout.Contains($token)) {
+      Add-CheckError "$prefix.stdout must contain $token"
+    }
+  }
+
+  $match = [regex]::Match($stdout, 'npcap-list-ifaces count=(?<count>[0-9]+)')
+  if (-not $match.Success) {
+    Add-CheckError "$prefix.stdout must contain npcap-list-ifaces count=N"
+    return
+  }
+
+  $count = [int]$match.Groups['count'].Value
+  if ($count -lt $MinNpcapInterfaceCount) {
+    Add-CheckError "$prefix.stdout count $count is less than MinNpcapInterfaceCount $MinNpcapInterfaceCount"
+  }
+}
+
 if ($RootDir -eq '') {
   $RootDir = (Get-Location).ProviderPath
+}
+
+if ($MinNpcapInterfaceCount -lt 0) {
+  Add-CheckError '-MinNpcapInterfaceCount must be 0 or greater'
 }
 
 if (-not (Test-Path -LiteralPath $ManifestPath)) {
@@ -243,6 +274,12 @@ $udpLoopbackSmokeCommands = @(
   }
 )
 
+$npcapInterfaceDiscoveryCommands = @(
+  $commands | Where-Object {
+    "$($_.name)" -eq 'npcap interface discovery'
+  }
+)
+
 if ($RequirePcapArtifactChecks) {
   if (-not $manifest.pcap_artifact_check_requested) {
     Add-CheckError 'pcap_artifact_check_requested must be true'
@@ -276,6 +313,15 @@ if ($RequireUdpLoopbackSmoke) {
   }
   if ($udpLoopbackSmokeCommands.Count -eq 0) {
     Add-CheckError 'at least one udp loopback smoke command is required'
+  }
+}
+
+if ($RequireNpcapInterfaceDiscovery) {
+  if ("$($manifest.target)" -ne 'native') {
+    Add-CheckError 'target must be native when -RequireNpcapInterfaceDiscovery is used'
+  }
+  if ($npcapInterfaceDiscoveryCommands.Count -eq 0) {
+    Add-CheckError 'at least one npcap interface discovery command is required'
   }
 }
 
@@ -339,6 +385,24 @@ for ($i = 0; $i -lt $udpLoopbackSmokeCommands.Count; $i += 1) {
   }
   if (@($command.args | Where-Object { "$_" -eq 'udp-loopback-smoke' }).Count -eq 0) {
     Add-CheckError "udp loopback smoke command[$i] must include udp-loopback-smoke"
+  }
+}
+
+for ($i = 0; $i -lt $npcapInterfaceDiscoveryCommands.Count; $i += 1) {
+  $command = $npcapInterfaceDiscoveryCommands[$i]
+  if ($command.may_open_nic) {
+    Add-CheckError "npcap interface discovery command[$i] must not be marked may_open_nic"
+  }
+  if (@($command.args | Where-Object { "$_" -eq 'npcap-list-ifaces' }).Count -eq 0) {
+    Add-CheckError "npcap interface discovery command[$i] must include npcap-list-ifaces"
+  }
+  if ($RequireNpcapInterfaceDiscovery) {
+    if (-not $command.executed) {
+      Add-CheckError "npcap interface discovery command[$i] must be executed"
+    }
+    if ("$($command.status)" -ne 'passed') {
+      Add-CheckError "npcap interface discovery command[$i] must pass"
+    }
   }
 }
 
@@ -426,6 +490,9 @@ for ($i = 0; $i -lt $commands.Count; $i += 1) {
     if ($RequireUdpLoopbackSmoke -and "$($command.name)" -eq 'udp loopback smoke') {
       Require-UdpLoopbackSmokeTokens $command $prefix
     }
+    if ($RequireNpcapInterfaceDiscovery -and "$($command.name)" -eq 'npcap interface discovery') {
+      Require-NpcapInterfaceDiscoveryTokens $command $prefix
+    }
   } elseif ($command.status -ne 'planned') {
     Add-CheckError "$prefix not executed command must remain planned"
   }
@@ -442,5 +509,6 @@ $environmentState = if ($null -ne $manifest.environment) { 'present' } else { 'a
 $liveEvidencePolicy = if ($RequireLiveEvidenceFields) { 'required' } else { 'not-required' }
 $tsharkPolicy = if ($RequirePcapTSharkChecks) { 'required' } else { 'not-required' }
 $udpLoopbackPolicy = if ($RequireUdpLoopbackSmoke) { 'required' } else { 'not-required' }
-Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState live_evidence_policy=$liveEvidencePolicy pcap_tshark_policy=$tsharkPolicy udp_loopback_policy=$udpLoopbackPolicy"
+$npcapDiscoveryPolicy = if ($RequireNpcapInterfaceDiscovery) { 'required' } else { 'not-required' }
+Write-Output "native-preflight-manifest-check schema=$($manifest.schema) status=$($manifest.run_status) commands=$($commands.Count) executed=$executedCount may_open_nic=$mayOpenCount live_attempt_permitted=$($manifest.live_attempt_permitted) environment=$environmentState live_evidence_policy=$liveEvidencePolicy pcap_tshark_policy=$tsharkPolicy udp_loopback_policy=$udpLoopbackPolicy npcap_discovery_policy=$npcapDiscoveryPolicy"
 Write-Output "manifest_check=PASS path=$ManifestPath"
