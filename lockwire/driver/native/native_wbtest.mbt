@@ -107,6 +107,19 @@ test "native npcap manual live smoke requires explicit interface" {
 }
 
 ///|
+test "native npcap manual send smoke requires allow flag" {
+  let report = native_npcap_manual_send_smoke("\\Device\\NPF_{manual}")
+  assert_true(report.native_backend_present)
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.npcap_live_adapter_surface_implemented)
+  assert_true(report.manual_interface_required)
+  assert_true(!report.manual_send_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.live_send_evidence)
+}
+
+///|
 test "native npcap interface list report does not open adapter" {
   let report = native_npcap_interface_list_report()
   assert_true(report.native_backend_present)

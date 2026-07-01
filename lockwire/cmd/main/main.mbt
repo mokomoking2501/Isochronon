@@ -44,6 +44,20 @@ fn main {
     )
     return
   }
+  if args.length() >= 2 && args[1] == "npcap-send-smoke" {
+    let iface = parse_text_option(args, "--iface", default="")
+    let allow_send = has_flag(args, "--allow-send")
+    let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
+    let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
+    let report = @lib.native_npcap_manual_send_smoke(
+      iface,
+      allow_send~,
+      snaplen~,
+      open_timeout_ms=timeout,
+    )
+    println(npcap_send_smoke_line(report))
+    return
+  }
   println("\{@lib.framework_name} / \{@lib.project_name}")
   println(@lib.m0_scope())
   println("packages:")
@@ -57,6 +71,7 @@ fn main {
   println("  - cl7-pcapng-hex --seed N")
   println("  - npcap-list-ifaces")
   println("  - npcap-live-smoke --iface NAME --timeout-ms N")
+  println("  - npcap-send-smoke --iface NAME --allow-send --timeout-ms N")
 }
 
 ///|
@@ -95,6 +110,16 @@ fn parse_positive_int_option(
     }
   }
   default
+}
+
+///|
+fn has_flag(args : Array[String], name : String) -> Bool {
+  for arg in args {
+    if arg == name {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -149,6 +174,18 @@ fn npcap_interface_list_text(
     buf.write_string(iface.description)
   }
   buf.to_string()
+}
+
+///|
+fn npcap_send_smoke_line(
+  report : @lib.NativeNpcapManualSendSmokeReport,
+) -> String {
+  let iface = if report.interface_name == "" {
+    "<missing>"
+  } else {
+    report.interface_name
+  }
+  "npcap-send-smoke iface=\{iface} allow_send=\{bool_text(report.manual_send_allowed)} attempted_open=\{bool_text(report.attempted_open)} opened=\{bool_text(report.opened)} send_attempted=\{bool_text(report.send_attempted)} sent_len=\{report.sent_len} frame_len=\{report.frame_len} closed=\{bool_text(report.closed)} live_send_evidence=\{bool_text(report.live_send_evidence)} last_error_code=\{report.last_error_code} label=\{report.evidence_label}"
 }
 
 ///|

@@ -43,6 +43,34 @@ test "npcap manual live smoke skips without interface name" {
 }
 
 ///|
+test "npcap manual send smoke skips without interface name" {
+  let report = native_npcap_manual_send_smoke("")
+  assert_true(report.passes_manual_boundary())
+  assert_true(report.manual_interface_required)
+  assert_true(!report.manual_send_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.opened)
+  assert_true(!report.send_attempted)
+  assert_eq(report.sent_len, 0)
+  assert_true(report.frame_len >= 60)
+  assert_true(report.frame_digest > 0)
+  assert_true(!report.closed)
+  assert_true(!report.live_send_evidence)
+  assert_eq(report.evidence_label, "native.npcap.manual-send-smoke")
+}
+
+///|
+test "npcap manual send smoke requires explicit allow flag" {
+  let report = native_npcap_manual_send_smoke("\\Device\\NPF_{A}")
+  assert_true(report.passes_manual_boundary())
+  assert_eq(report.interface_name, "\\Device\\NPF_{A}")
+  assert_true(!report.manual_send_allowed)
+  assert_true(!report.attempted_open)
+  assert_true(!report.send_attempted)
+  assert_true(!report.live_send_evidence)
+}
+
+///|
 test "npcap interface text parser keeps pcap names copyable" {
   let interfaces = native_npcap_parse_interfaces_text(
     "\\Device\\NPF_{A}\tIntel Ethernet\r\n\\Device\\NPF_{B}\tUSB NIC\n",

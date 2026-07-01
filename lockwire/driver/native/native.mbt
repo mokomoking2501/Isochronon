@@ -155,6 +155,29 @@ pub(all) struct NativeNpcapManualLiveSmokeReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeNpcapManualSendSmokeReport {
+  native_backend_present : Bool
+  npcap_live_adapter_surface_implemented : Bool
+  npcap_runtime_available : Bool
+  interface_name : String
+  manual_interface_required : Bool
+  manual_send_allowed : Bool
+  attempted_open : Bool
+  opened : Bool
+  send_attempted : Bool
+  sent_len : Int
+  frame_len : Int
+  frame_digest : Int
+  closed : Bool
+  live_send_evidence : Bool
+  snaplen : Int
+  open_timeout_ms : Int
+  last_error_code : Int
+  last_error_message : String
+  evidence_label : String
+} derive(Eq, Debug)
+
+///|
 pub(all) struct NativeLinkStubReport {
   stub_version : Int
   native_backend_present : Bool
@@ -538,6 +561,171 @@ pub fn NativeNpcapManualLiveSmokeReport::passes_manual_boundary(
     self.captured_frame_bytes >= 0 &&
     self.captured_frame_digest >= 0 &&
     self.attempted_open
+  }
+}
+
+///|
+pub fn native_npcap_manual_send_smoke(
+  interface_name : String,
+  allow_send? : Bool = false,
+  snaplen? : Int = 65_535,
+  promiscuous? : Bool = true,
+  open_timeout_ms? : Int = 50,
+) -> NativeNpcapManualSendSmokeReport {
+  let surface = native_npcap_live_adapter_report()
+  let frame = native_npcap_default_send_smoke_frame()
+  if interface_name == "" {
+    return {
+      native_backend_present: surface.native_backend_present,
+      npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+      npcap_runtime_available: surface.npcap_runtime_available,
+      interface_name,
+      manual_interface_required: true,
+      manual_send_allowed: allow_send,
+      attempted_open: false,
+      opened: false,
+      send_attempted: false,
+      sent_len: 0,
+      frame_len: frame.length(),
+      frame_digest: bytes_digest(frame),
+      closed: false,
+      live_send_evidence: false,
+      snaplen,
+      open_timeout_ms,
+      last_error_code: surface.last_error_code,
+      last_error_message: "manual interface required",
+      evidence_label: "native.npcap.manual-send-smoke",
+    }
+  }
+  if !allow_send {
+    return {
+      native_backend_present: surface.native_backend_present,
+      npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+      npcap_runtime_available: surface.npcap_runtime_available,
+      interface_name,
+      manual_interface_required: true,
+      manual_send_allowed: false,
+      attempted_open: false,
+      opened: false,
+      send_attempted: false,
+      sent_len: 0,
+      frame_len: frame.length(),
+      frame_digest: bytes_digest(frame),
+      closed: false,
+      live_send_evidence: false,
+      snaplen,
+      open_timeout_ms,
+      last_error_code: surface.last_error_code,
+      last_error_message: "manual send permission required",
+      evidence_label: "native.npcap.manual-send-smoke",
+    }
+  }
+  let opened : Result[NativeNpcapLiveAdapter, Error] = Result::Ok(
+    NativeNpcapLiveAdapter::open(
+      interface_name,
+      snaplen~,
+      promiscuous~,
+      timeout_ms=open_timeout_ms,
+    ),
+  ) catch {
+    err => Result::Err(err)
+  }
+  match opened {
+    Err(_) =>
+      {
+        native_backend_present: surface.native_backend_present,
+        npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+        npcap_runtime_available: surface.npcap_runtime_available,
+        interface_name,
+        manual_interface_required: true,
+        manual_send_allowed: true,
+        attempted_open: true,
+        opened: false,
+        send_attempted: false,
+        sent_len: 0,
+        frame_len: frame.length(),
+        frame_digest: bytes_digest(frame),
+        closed: false,
+        live_send_evidence: false,
+        snaplen,
+        open_timeout_ms,
+        last_error_code: native_last_error_code(),
+        last_error_message: native_last_error_message(),
+        evidence_label: "native.npcap.manual-send-smoke",
+      }
+    Ok(adapter) => {
+      let sent : Result[Int, Error] = Result::Ok(adapter.send_packet(frame)) catch {
+        err => Result::Err(err)
+      }
+      let send_code = native_last_error_code()
+      let send_message = native_last_error_message()
+      let closed : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+        err => Result::Err(err)
+      }
+      let mut sent_len = 0
+      let mut code = send_code
+      let mut message = send_message
+      match sent {
+        Ok(value) => sent_len = value
+        Err(_) => ()
+      }
+      let close_ok = match closed {
+        Ok(_) => true
+        Err(_) => {
+          code = native_last_error_code()
+          message = native_last_error_message()
+          false
+        }
+      }
+      {
+        native_backend_present: surface.native_backend_present,
+        npcap_live_adapter_surface_implemented: surface.npcap_live_adapter_surface_implemented,
+        npcap_runtime_available: surface.npcap_runtime_available,
+        interface_name,
+        manual_interface_required: true,
+        manual_send_allowed: true,
+        attempted_open: true,
+        opened: true,
+        send_attempted: true,
+        sent_len,
+        frame_len: frame.length(),
+        frame_digest: bytes_digest(frame),
+        closed: close_ok,
+        live_send_evidence: sent_len == frame.length() && close_ok,
+        snaplen,
+        open_timeout_ms,
+        last_error_code: code,
+        last_error_message: message,
+        evidence_label: "native.npcap.manual-send-smoke",
+      }
+    }
+  }
+}
+
+///|
+pub fn NativeNpcapManualSendSmokeReport::passes_manual_boundary(
+  self : NativeNpcapManualSendSmokeReport,
+) -> Bool {
+  if self.interface_name == "" || !self.manual_send_allowed {
+    self.manual_interface_required &&
+    self.evidence_label == "native.npcap.manual-send-smoke" &&
+    self.frame_len >= 60 &&
+    self.frame_digest > 0 &&
+    self.sent_len == 0 &&
+    !self.attempted_open &&
+    !self.opened &&
+    !self.send_attempted &&
+    !self.closed &&
+    !self.live_send_evidence
+  } else {
+    self.manual_interface_required &&
+    self.evidence_label == "native.npcap.manual-send-smoke" &&
+    self.frame_len >= 60 &&
+    self.frame_digest > 0 &&
+    self.sent_len >= 0 &&
+    self.sent_len <= self.frame_len &&
+    self.attempted_open &&
+    self.send_attempted == self.opened
   }
 }
 
@@ -1111,4 +1299,15 @@ fn parse_npcap_interface_line(line : String) -> NativeNpcapInterfaceInfo {
     }
   }
   { name: name.to_string(), description: description.to_string() }
+}
+
+///|
+fn native_npcap_default_send_smoke_frame() -> Bytes {
+  [
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0x02, 0x4c, 0x57, 0x00, 0x00, 0x01, 0x88,
+    0xb5, 0x4c, 0x4f, 0x43, 0x4b, 0x57, 0x49, 0x52, 0x45, 0x2d, 0x4e, 0x50, 0x43,
+    0x41, 0x50, 0x2d, 0x53, 0x45, 0x4e, 0x44, 0x2d, 0x53, 0x4d, 0x4f, 0x4b, 0x45,
+    0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x0a, 0x0b, 0x0c, 0x0d,
+    0x0e, 0x0f, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15,
+  ]
 }
