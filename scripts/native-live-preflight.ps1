@@ -14,6 +14,7 @@ param(
   [string]$PayloadHex = 'de ad be ef',
   [switch]$AllowSend,
   [switch]$AllowCapture,
+  [switch]$CheckPcapArtifacts,
   [switch]$PlanOnly,
   [string]$ManifestPath = ''
 )
@@ -66,8 +67,9 @@ function Get-PreflightFileBytes([string]$Path) {
   return [int64](Get-Item -LiteralPath $Path).Length
 }
 
-function Format-MoonCommand([string[]]$MoonArgs) {
-  return 'moon ' + (($MoonArgs | ForEach-Object { Quote-CommandArg $_ }) -join ' ')
+function Format-ProcessCommand([string]$Executable, [string[]]$ProcessArgs) {
+  $parts = @((Quote-CommandArg $Executable)) + ($ProcessArgs | ForEach-Object { Quote-CommandArg $_ })
+  return $parts -join ' '
 }
 
 function Uses-Npcap {
@@ -89,20 +91,20 @@ function FrameArgs {
   return @('--ethertype', $Ethertype, '--payload-hex', $PayloadHex)
 }
 
-function Invoke-LockwireCommand(
+function Invoke-LoggedCommand(
   [string]$Name,
-  [string[]]$CommandArgs,
+  [string]$Executable,
+  [string[]]$ProcessArgs,
   [bool]$MayOpenNic
 ) {
   $script:CommandIndex += 1
-  $moonArgs = @('run', '--target', $Target, 'lockwire\cmd\main', '--') + $CommandArgs
-  $commandText = Format-MoonCommand $moonArgs
+  $commandText = Format-ProcessCommand $Executable $ProcessArgs
   $record = [ordered]@{
     index = $script:CommandIndex
     name = $Name
     may_open_nic = $MayOpenNic
     command = $commandText
-    args = $moonArgs
+    args = $ProcessArgs
     executed = (-not $PlanOnly)
     exit_code = $null
     status = 'planned'
@@ -128,7 +130,7 @@ function Invoke-LockwireCommand(
   $record['stderr_path'] = $stderrPath
   $record['status'] = 'running'
 
-  & moon @moonArgs 1> $stdoutPath 2> $stderrPath
+  & $Executable @ProcessArgs 1> $stdoutPath 2> $stderrPath
   $code = $LASTEXITCODE
   $record['exit_code'] = $code
   $record['stdout_bytes'] = Get-PreflightFileBytes $stdoutPath
@@ -148,6 +150,32 @@ function Invoke-LockwireCommand(
     throw "Lockwire preflight command failed with exit code ${code}: $commandText"
   }
   $record['status'] = 'passed'
+}
+
+function Invoke-LockwireCommand(
+  [string]$Name,
+  [string[]]$CommandArgs,
+  [bool]$MayOpenNic
+) {
+  $moonArgs = @('run', '--target', $Target, 'lockwire\cmd\main', '--') + $CommandArgs
+  Invoke-LoggedCommand $Name 'moon' $moonArgs $MayOpenNic
+}
+
+function Invoke-PcapArtifactCheck([string]$Name, [string]$PcapPath) {
+  if (-not $CheckPcapArtifacts) {
+    return
+  }
+  $checkerArgs = @(
+    '-ExecutionPolicy',
+    'Bypass',
+    '-File',
+    'scripts\check-native-pcap-artifact.ps1',
+    '-PcapPath',
+    $PcapPath,
+    '-RequireEtherType',
+    $Ethertype
+  )
+  Invoke-LoggedCommand $Name 'powershell' $checkerArgs $false
 }
 
 if ($TimeoutMs -lt 0) {
@@ -193,6 +221,8 @@ function Write-PreflightManifest {
     interface_name = $InterfaceName
     allow_send = $AllowSend.IsPresent
     allow_capture = $AllowCapture.IsPresent
+    pcap_artifact_check_requested = $CheckPcapArtifacts.IsPresent
+    pcap_artifact_checker = 'scripts\check-native-pcap-artifact.ps1'
     live_attempt_permitted = ($hasInterface -and ($AllowSend.IsPresent -or $AllowCapture.IsPresent))
     timeout_ms = $TimeoutMs
     attempts = $Attempts
@@ -246,6 +276,7 @@ try {
       if ($AllowCapture) {
         Invoke-LockwireCommand 'npcap live capture smoke' (@('npcap-live-smoke', '--iface', $InterfaceName, '--timeout-ms', "$TimeoutMs") + (FilterArgs)) $true
         Invoke-LockwireCommand 'npcap capture pcap artifact' (@('npcap-capture-pcap', '--iface', $InterfaceName, '--out', $capturePcap, '--allow-capture', '--timeout-ms', "$TimeoutMs") + (FilterArgs)) $true
+        Invoke-PcapArtifactCheck 'check npcap capture pcap artifact' $capturePcap
         Invoke-LockwireCommand 'npcap capture frame pool' (@('npcap-capture-frame-pool', '--iface', $InterfaceName, '--allow-capture', '--timeout-ms', "$TimeoutMs") + (FilterArgs)) $true
       }
       if ($AllowSend) {
@@ -254,6 +285,7 @@ try {
       if ($AllowSend -and $AllowCapture) {
         Invoke-LockwireCommand 'npcap send capture roundtrip smoke' (@('npcap-roundtrip-smoke', '--iface', $InterfaceName, '--allow-send', '--allow-capture', '--timeout-ms', "$TimeoutMs", '--attempts', "$Attempts") + (FilterArgs) + (FrameArgs)) $true
         Invoke-LockwireCommand 'npcap roundtrip pcap artifact' (@('npcap-roundtrip-pcap', '--iface', $InterfaceName, '--out', $roundtripPcap, '--allow-send', '--allow-capture', '--timeout-ms', "$TimeoutMs", '--attempts', "$Attempts") + (FilterArgs) + (FrameArgs)) $true
+        Invoke-PcapArtifactCheck 'check npcap roundtrip pcap artifact' $roundtripPcap
       }
     }
 
