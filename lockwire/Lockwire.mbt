@@ -24,6 +24,7 @@ pub fn package_ids() -> Array[String] {
     @native.package_id(),
     @os.package_id(),
     @hal.package_id(),
+    @reactor.package_id(),
     @sim.package_id(),
     @scenario.package_id(),
     @trace.package_id(),
@@ -145,6 +146,16 @@ pub using @hal {
   type HalCapabilityReport,
   hal_capability_catalog,
   hal_capability_report,
+}
+
+///|
+pub using @reactor {
+  type ReactorBackendDescriptor,
+  type ReactorBackendKind,
+  type ReactorBackendReport,
+  type ReactorBoundary,
+  reactor_backend_catalog,
+  reactor_backend_report,
 }
 
 ///|

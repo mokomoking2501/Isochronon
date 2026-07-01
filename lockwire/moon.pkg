@@ -7,6 +7,7 @@ import {
   "afate/lockwire/hal",
   "afate/lockwire/observe",
   "afate/lockwire/os",
+  "afate/lockwire/reactor",
   "afate/lockwire/resource",
   "afate/lockwire/scenario",
   "afate/lockwire/sim",

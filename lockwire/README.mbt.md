@@ -12,6 +12,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `driver/native` | Native driver stubs | Split Lockwire-owned C ABI plus a module catalog for common state, highres clock, local pcap writer smoke, UDP loopback smoke, local FramePool smoke, and Npcap runtime probe |
 | `os` | OS capability gates | Profile-gated OS descriptors for virtual clocks/timers, native stubs, UDP sockets, raw NIC, pcap writer, and event-loop boundaries |
 | `hal` | HAL capability gates | Profile-gated HAL descriptors for virtual link ports, native FramePool, embedded clock/IRQ/DMA/MAC/CAN-FD/UART boundaries |
+| `reactor` | Reactor backend gates | Descriptor-only backend profiles for `reactor_sim`, `reactor_epoll`, `reactor_iocp`, and `reactor_threadx` |
 | `sim` | Simulation | Deterministic P2P, segment toy, and minimal fabric partition/heal runners |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, golden text, and pcapng artifact bridge |
@@ -39,7 +40,7 @@ moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
 ///|
 test "readme smoke" {
   inspect(project_name, content="Lockwire")
-  assert_eq(package_ids().length(), 13)
+  assert_eq(package_ids().length(), 14)
 }
 ```
 
@@ -179,3 +180,5 @@ Its C stubs are split by capability: `stub_common.c/.h` owns shared error and ha
 The Npcap path currently stops at runtime availability and interface listing. `NativeNpcapProbeReport` records whether Npcap could be dynamically loaded and how many interfaces were enumerated, while keeping `live_capture_evidence=false`; it does not open a raw adapter, capture, send, apply filters, or produce pcap/tshark evidence.
 
 The OS/HAL capability packages are descriptor-only gates. `os_capability_report()` and `hal_capability_report()` prove that `sim-wasm` forbids C FFI/raw NIC/IRQ/DMA/live I/O, while `native-real`, `real-linux`, and `real-embedded` declare the missing real backends as explicit capabilities. They do not implement epoll/IOCP/ThreadX, DMA, raw sockets, or embedded drivers.
+
+The reactor package follows the same descriptor-only boundary. `reactor_backend_catalog()` records the planned `reactor_sim`, `reactor_epoll`, `reactor_iocp`, and `reactor_threadx` backends with deterministic/live/profile gates, so future engineering run plans can reference them without pulling in real event-loop dependencies. `reactor_sim` is deterministic and `sim-wasm` safe; epoll, IOCP, and ThreadX are marked real-only/live runtime entries. This does not implement fd readiness, async timers, cancellation, cleanup, ThreadX events, or jitter/latency evidence.

@@ -2,7 +2,7 @@
 test "root package metadata" {
   assert_eq(@lockwire.project_name, "Lockwire")
   assert_eq(@lockwire.framework_name, "Isochronon")
-  assert_eq(@lockwire.package_ids().length(), 13)
+  assert_eq(@lockwire.package_ids().length(), 14)
 }
 
 ///|
@@ -48,6 +48,23 @@ test "os hal capability gates exported through facade" {
   let hal_report = @lockwire.hal_capability_report()
   assert_true(hal_report.passes())
   assert_eq(hal_report.wasm_violation_count, 0)
+}
+
+///|
+test "reactor backend profile gates exported through facade" {
+  let report = @lockwire.reactor_backend_report()
+  assert_true(report.passes())
+  assert_eq(report.catalog_count, 4)
+  assert_eq(report.sim_wasm_count, 1)
+  assert_eq(report.wasm_violation_count, 0)
+  let catalog = @lockwire.reactor_backend_catalog()
+  let sim_wasm = @lockwire.capability_profiles()[1]
+  assert_eq(sim_wasm.label(), "sim-wasm")
+  assert_eq(catalog.length(), 4)
+  assert_true(catalog[0].deterministic)
+  assert_true(catalog[0].supports_profile(sim_wasm))
+  assert_false(catalog[1].supports_profile(sim_wasm))
+  assert_true(catalog[1].is_real_only())
 }
 
 ///|
