@@ -67,6 +67,18 @@ function CompareRawSocketAbi($Label, $Expected, $Actual) {
   }
 }
 
+function CompareExactSet($Label, $Expected, $Actual) {
+  $missing = @($Expected | Where-Object { $_ -notin $Actual })
+  $extra = @($Actual | Where-Object { $_ -notin $Expected })
+
+  if ($missing.Count -gt 0) {
+    Fail "$Label missing entries: $($missing -join ', ')"
+  }
+  if ($extra.Count -gt 0) {
+    Fail "$Label has unexpected entries: $($extra -join ', ')"
+  }
+}
+
 function ExtractRawSocketExports($filePath) {
   if (-not (Test-Path -LiteralPath $filePath)) {
     Fail "raw socket source file not found: $filePath"
@@ -88,6 +100,21 @@ function ExtractRawSocketExports($filePath) {
   $symbols |
     Where-Object { $_ -like 'lockwire_native_raw_socket_*' } |
     Select-Object -Unique
+}
+
+function ExtractRawSocketFunctionSymbols($filePath) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "raw socket source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  @(
+    [regex]::Matches(
+      $text,
+      '(?m)^\s*(?:[A-Za-z_][A-Za-z0-9_]*\s+)+(?:\*)?(?<symbol>lockwire_native_raw_socket_[A-Za-z0-9_]+)\s*\('
+    ) |
+      ForEach-Object { $_.Groups['symbol'].Value } |
+      Select-Object -Unique
+  )
 }
 
 function ExtractIncludedHeaders($filePath) {
@@ -150,7 +177,15 @@ function EnsureForbiddenInclude($Label, $File, $Includes, $Forbidden) {
   }
 }
 
+function EnsureNoSourceIncludes($Label, $File, $Includes) {
+  $sourceIncludes = @($Includes | Where-Object { $_ -match '\.c$' })
+  if ($sourceIncludes.Count -gt 0) {
+    Fail "$Label source file include is forbidden in ${File}: $($sourceIncludes -join ', ')"
+  }
+}
+
 function EnsureIncludeLattice($Label, $File, $Includes, $Kind) {
+  EnsureNoSourceIncludes $Label $File $Includes
   switch ($Kind) {
     "raw_linux" {
       EnsureRequiredInclude $Label $File $Includes @("stub_raw_socket_linux.h")
@@ -168,6 +203,12 @@ function EnsureIncludeLattice($Label, $File, $Includes, $Kind) {
     }
     default {
     }
+  }
+}
+
+function EnsureTextContains($Label, $File, $Text, $Needle) {
+  if (-not $Text.Contains($Needle)) {
+    Fail "$Label expected '$Needle' in $File"
   }
 }
 
@@ -314,6 +355,7 @@ $rawSocketLinuxFiles = @(
 )
 $rawSocketCommonFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux_common.c'
 $rawSocketFallbackFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_unsupported.c'
+$rawSocketHeaderFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux.h'
 
 $rawSocketSymbolOwners = @{}
 
@@ -411,8 +453,33 @@ foreach ($entry in $rawSocketPlatformGateChecks) {
   EnsurePlatformGate $entry.label $entry.file $entry.gate $entry.forbidden $entry.exports
 }
 
-$headerPath = Join-Path $RepoRoot 'lockwire\driver\native\stub_raw_socket_linux.h'
+$expectedRawSocketHelperSymbols = @(
+  'lockwire_native_raw_socket_handle_get',
+  'lockwire_native_raw_socket_handle_alloc',
+  'lockwire_native_raw_socket_copy_interface_name',
+  'lockwire_native_raw_socket_set_errno_error',
+  'lockwire_native_raw_socket_handle_release'
+)
+
+$headerPath = $rawSocketHeaderFile
 $headerIncludes = ExtractIncludedHeaders $headerPath
 EnsureRequiredInclude 'raw socket shared header' 'stub_raw_socket_linux.h' $headerIncludes @('stub_common.h')
+$headerText = Get-Content -Raw -LiteralPath $headerPath
+EnsureTextContains 'raw socket shared header guard' 'stub_raw_socket_linux.h' $headerText '#ifndef LOCKWIRE_NATIVE_STUB_RAW_SOCKET_LINUX_H'
+EnsureTextContains 'raw socket shared header guard' 'stub_raw_socket_linux.h' $headerText '#define LOCKWIRE_NATIVE_STUB_RAW_SOCKET_LINUX_H'
+EnsureTextContains 'raw socket shared header constants' 'stub_raw_socket_linux.h' $headerText '#define LOCKWIRE_MAX_RAW_SOCKET_HANDLES 32'
+EnsureTextContains 'raw socket shared header constants' 'stub_raw_socket_linux.h' $headerText '#define LOCKWIRE_RAW_SOCKET_MAX_FRAME_SIZE 65535'
+if ($headerText.Contains('MOONBIT_FFI_EXPORT')) {
+  Fail "raw socket shared header must not declare exported FFI ABI symbols"
+}
+$headerSymbols = ExtractRawSocketFunctionSymbols $headerPath
+CompareExactSet 'raw socket shared header helper declarations' $expectedRawSocketHelperSymbols $headerSymbols
+foreach ($symbol in $rawSocketRoster) {
+  if ($headerSymbols -contains $symbol) {
+    Fail "raw socket shared header must not declare public ABI roster symbol $symbol"
+  }
+}
+$commonHelperSymbols = ExtractRawSocketFunctionSymbols $rawSocketCommonFile
+CompareExactSet 'raw socket common helper definitions' $expectedRawSocketHelperSymbols $commonHelperSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and raw socket ABI symbol mirrors/platform gates are aligned."
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and raw socket ABI symbol mirrors/platform gates/header guards are aligned."

@@ -38,6 +38,13 @@
   - `stub_raw_socket_linux_{adapter,send,capture,list,common}.c` 必须包含 `stub_raw_socket_linux.h`；
   - `stub_raw_socket_unsupported.c` 仅允许 `stub_common.h` 作为共享声明输入（不允许包含 `stub_raw_socket_linux.h`）；
   - `stub_raw_socket_linux.h` 本身必须包含 `stub_common.h`，作为 ABI/契约层声明入口。
+- `scripts/check-native-stub-catalog.ps1` 补 header guard / helper exact-set 检查：
+  - 任一 raw socket C 文件不得 `#include` 另一个 `.c` 文件；
+  - `stub_raw_socket_linux.h` 必须保留 `LOCKWIRE_NATIVE_STUB_RAW_SOCKET_LINUX_H` include guard；
+  - `stub_raw_socket_linux.h` 必须集中声明 `LOCKWIRE_MAX_RAW_SOCKET_HANDLES` 与 `LOCKWIRE_RAW_SOCKET_MAX_FRAME_SIZE`；
+  - `stub_raw_socket_linux.h` 只能声明 helper symbol：`handle_get`、`handle_alloc`、`copy_interface_name`、`set_errno_error`、`handle_release`；
+  - `stub_raw_socket_linux_common.c` 必须且只能定义同一组 helper symbol；
+  - `stub_raw_socket_linux.h` 不得声明 roster 中的 public FFI ABI symbol，也不得出现 `MOONBIT_FFI_EXPORT`。
 - `scripts/check-native-stub-catalog.ps1` 补平台门控检查：
   - Linux 实现文件必须使用 `#if defined(__linux__)`；
   - `stub_raw_socket_unsupported.c` 必须使用 `#if !defined(__linux__)`；

@@ -2,11 +2,11 @@
 #ifndef LOCKWIRE_NATIVE_STUB_RAW_SOCKET_LINUX_H
 #define LOCKWIRE_NATIVE_STUB_RAW_SOCKET_LINUX_H
 
-/* Linux-only raw socket FFI ABI declarations.
- * Linux-only implementation lives in *_linux_*.c and exports:
- * - adapter/close/open/send/capture interface
- * - interface listing helper
+/* Linux-only raw socket shared helper contract.
+ * Public FFI ABI symbols stay in their owning *_linux_*.c files.
+ * This header only centralizes:
  * - internal handle + error helpers for shared state reuse
+ * - shared raw socket size and handle-table constants
  * Non-Linux entry points are intentionally stubbed in
  * stub_raw_socket_unsupported.c and must preserve this contract:
  * same symbol set, same return/error shape, no live I/O side effects.
