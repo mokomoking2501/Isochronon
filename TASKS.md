@@ -26,6 +26,18 @@
 | Status | ID | Scope | Reference / Trigger | Target | Acceptance / Blocker |
 | --- | --- | --- | --- | --- | --- |
 
+### Engineering Framework Backlog
+
+来源：根据用户 2026-07-01 要求“参考 TwinCAT、CODESYS 等工程设计思路，思考主框架的设计思路，目标是做成可用的工程”以及 `docs/research/e1-engineering-framework-design.md` 追加；目标是先补工程项目模型与运行计划，而不是直接构建协议桥接层或 IDE。
+
+| Status | ID | Scope | Reference / Trigger | Target | Acceptance / Blocker |
+| --- | --- | --- | --- | --- | --- |
+| Open | E1-ENGINEERING-PROJECT-MODEL | 新增工程项目模型第一片：声明 `IsoProject`、`DeviceTree`、`Application`、`TaskConfig`、`LibraryRegistry`、`RuntimeProfile`，用 typed builder 和 fixture 表达一个本地可检查工程。 | `docs/research/e1-engineering-framework-design.md`；TwinCAT engineering/runtime 分离；CODESYS Application/Task/Library/Runtime 结构。 | 新 workspace member `isoproject/`、`moon.work`、README、package tests。 | 通过 `moon check/test`；fixture 能表达设备树、应用、任务、库/provider、运行剖面；lint 能发现缺 device/app/task/binding/library 的基本错误；不得接入 live device 或修改本地参考协议资产。 |
+| Open | E2-ENGINEERING-PROJECT-INGEST-LINT | 为工程模型增加仓库 fixture 子集文本摄取与 lint：先支持稳定 JSON/YAML-like 子集到 E1 typed model，不追求完整格式生态。 | E1 完成后；`isocontract` 文本摄取经验；CODESYS 项目对象树的可声明化。 | `isoproject/ingest/`、fixture、negative tests。 | 文本 fixture 与 typed builder 等价；负例覆盖重复 id、缺 task、缺 runtime profile、未知 library/provider、非法 binding；不替代 MoonBit `moon.work`/`moon.mod`。 |
+| Open | E3-RUN-PROFILE-PLAN-ARTIFACT | 将工程模型转换为 deterministic run/test plan artifact：sim/replay/real/wasm/fault profile、Lockwire backend、trace/observer/report 路由和 provider slot 选择。 | E1/E2 完成后；`docs/lockwire-plan.md` backend profile；TwinCAT engineering/runtime components 分离。 | `isoproject/plan/`、可比较 plan report、targeted tests。 | 同一工程可生成 `sim-native`、`sim-wasm`、`replay`、`fault-campaign` plan；plan 只引用 Lockwire/contract/provider 能力，不执行真实 I/O；digest/report 稳定。 |
+| Open | E4-COMMISSIONING-REPORT-SKELETON | 建立工程 commissioning/report 骨架：scan/import/check/plan/run/record/replay/report 的 evidence slot 与离线验收状态。 | E3 完成后；TwinCAT trace/diagnostics/project management；当前 Locked Validation Backlog 的 live evidence 缺口。 | `isoproject/commissioning/`、docs/research 回填、tests。 | 离线 fixture 能生成 report；live NIC、pcap/tshark、认证、真实设备 evidence 必须显示为 missing/blocked，不得用 mock/replay 替代；可链接 `TASKS.md` blocker id。 |
+| Deferred | E5-ENGINEERING-WORKBENCH-UI-LIVE | 工程工作台/在线能力：device scan、可视工程树、任务监控、live commissioning、在线诊断与 UI。 | E1-E4 形成 headless 工程闭环后再裁决；TwinCAT/CODESYS IDE 经验仅作远期参考。 | 后续 `workbench`/CLI/GUI、live adapters、真实设备。 | Deferred：需要 UI 范围、真实 runtime adapter、硬件/pcap/权限和发布形态裁决；不得阻塞 E1-E4 headless 工程闭环。 |
+
 ### Locked Validation Backlog
 
 来源：根据用户要求“先别管真实验证的事情，把验证任务放进锁定分类里”在 2026-06-30 追加；本节只保存硬件、外部 oracle、live network、pcap/tshark、认证、发布凭据等不能本地闭合的任务，不作为当前架构实现入口。
