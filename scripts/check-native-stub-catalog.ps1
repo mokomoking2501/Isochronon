@@ -119,6 +119,44 @@ function ExtractRawSocketFunctionSymbols($filePath) {
   )
 }
 
+function ExtractUdpExports($filePath) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "UDP source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  $symbols = @()
+  $matches = [regex]::Matches(
+    $text,
+    'MOONBIT_FFI_EXPORT\s*([\s\S]*?)\{',
+    [System.Text.RegularExpressions.RegexOptions]::Singleline
+  )
+  foreach ($entry in $matches) {
+    $signature = $entry.Groups[1].Value
+    $symbolMatches = [regex]::Matches($signature, '(?<symbol>[A-Za-z_][A-Za-z0-9_]*)\s*\(')
+    if ($symbolMatches.Count -gt 0) {
+      $symbols += $symbolMatches[$symbolMatches.Count - 1].Groups['symbol'].Value
+    }
+  }
+  $symbols |
+    Where-Object { $_ -like 'lockwire_native_udp_*' } |
+    Select-Object -Unique
+}
+
+function ExtractUdpFunctionSymbols($filePath) {
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "UDP source file not found: $filePath"
+  }
+  $text = Get-Content -Raw -LiteralPath $filePath
+  @(
+    [regex]::Matches(
+      $text,
+      '(?m)^\s*(?:[A-Za-z_][A-Za-z0-9_]*\s+)+(?:\*)?(?<symbol>lockwire_native_udp_(?:windows|posix)_[A-Za-z0-9_]+)\s*\('
+    ) |
+      ForEach-Object { $_.Groups['symbol'].Value } |
+      Select-Object -Unique
+  )
+}
+
 function ExtractIncludedHeaders($filePath) {
   if (-not (Test-Path -LiteralPath $filePath)) {
     Fail "raw socket source file not found: $filePath"
@@ -200,6 +238,27 @@ function EnsureIncludeLattice($Label, $File, $Includes, $Kind) {
         "stub_raw_socket_linux_send.c",
         "stub_raw_socket_linux_capture.c",
         "stub_raw_socket_linux_list.c"
+      )
+      EnsureRequiredInclude $Label $File $Includes @("stub_common.h")
+    }
+    "udp_windows" {
+      EnsureRequiredInclude $Label $File $Includes @("stub_udp_windows.h")
+    }
+    "udp_posix" {
+      EnsureRequiredInclude $Label $File $Includes @("stub_udp_posix.h")
+    }
+    "udp_unsupported" {
+      EnsureForbiddenInclude $Label $File $Includes @(
+        "stub_udp_windows.h",
+        "stub_udp_posix.h",
+        "stub_udp_windows_common.c",
+        "stub_udp_windows_adapter.c",
+        "stub_udp_windows_send.c",
+        "stub_udp_windows_recv.c",
+        "stub_udp_posix_common.c",
+        "stub_udp_posix_adapter.c",
+        "stub_udp_posix_send.c",
+        "stub_udp_posix_recv.c"
       )
       EnsureRequiredInclude $Label $File $Includes @("stub_common.h")
     }
@@ -285,6 +344,64 @@ function EnsureRawSocketFallbackLockdown($Label, $File, $ExpectedSymbols) {
   }
 }
 
+function EnsureUdpFallbackLockdown($Label, $File, $ExpectedSymbols) {
+  $filePath = Join-Path $RepoRoot "lockwire\driver\native\$File"
+  if (-not (Test-Path -LiteralPath $filePath)) {
+    Fail "$Label fallback file not found: $File"
+  }
+
+  $text = Get-Content -Raw -LiteralPath $filePath
+  $includes = ExtractIncludedHeaders $filePath
+  CompareExactSet "$Label include set" @("stub_common.h") $includes
+
+  EnsureTextContains $Label $File $text '#define LOCKWIRE_UDP_UNSUPPORTED_ERROR (-20)'
+  EnsureTextContains $Label $File $text 'static void udp_unsupported_error(void)'
+  EnsureTextContains $Label $File $text '#if !defined(_WIN32)'
+  EnsureTextContains $Label $File $text '!defined(__linux__)'
+  EnsureTextContains $Label $File $text '!defined(__APPLE__)'
+  EnsureTextContains $Label $File $text '!defined(__FreeBSD__)'
+
+  $setErrorCalls = [regex]::Matches($text, 'lockwire_native_set_error\s*\(').Count
+  if ($setErrorCalls -ne 1) {
+    Fail "$Label expected exactly one direct lockwire_native_set_error call, got $setErrorCalls"
+  }
+
+  $helperCalls = [regex]::Matches($text, 'udp_unsupported_error\s*\(\s*\);').Count
+  if ($helperCalls -ne $ExpectedSymbols.Count) {
+    Fail "$Label expected one unsupported helper call per fallback ABI symbol ($($ExpectedSymbols.Count)), got $helperCalls"
+  }
+
+  $forbiddenPatterns = @(
+    'stub_udp_windows\.h',
+    'stub_udp_posix\.h',
+    'stub_udp_[A-Za-z0-9_]+\.c',
+    '#include\s+<windows\.h>',
+    '#include\s+<sys/socket\.h>',
+    '#include\s+<netinet/in\.h>',
+    '#include\s+<unistd\.h>',
+    '\bAF_INET\b',
+    '\bSOCK_DGRAM\b',
+    '\bsockaddr_in\b',
+    '\bWSAStartup\b',
+    '\bLoadLibraryA\s*\(',
+    '\bGetProcAddress\s*\(',
+    '\bsocket\s*\(',
+    '\bbind\s*\(',
+    '\bsetsockopt\s*\(',
+    '\bsendto\s*\(',
+    '\brecvfrom\s*\(',
+    '\bgetsockname\s*\(',
+    '\bclose\s*\(',
+    '\bclosesocket\s*\('
+  )
+
+  foreach ($pattern in $forbiddenPatterns) {
+    if ([regex]::IsMatch($text, $pattern)) {
+      Fail "$Label fallback file contains forbidden UDP implementation token: $pattern"
+    }
+  }
+}
+
 $pkgText = Get-Content -Raw -LiteralPath $pkgPath
 $catalogText = Get-Content -Raw -LiteralPath $catalogPath
 
@@ -354,6 +471,22 @@ $rawSocketRoster = @(
   }
 )
 
+$udpRosterMatches = [regex]::Matches(
+  $catalogText,
+  'native_stub_udp_symbol_roster\(\)\s*->\s*Array\[String\]\s*\{(?<body>.*?)\}',
+  [System.Text.RegularExpressions.RegexOptions]::Singleline
+)
+
+$udpRoster = @(
+  if ($udpRosterMatches.Count -gt 0) {
+    [regex]::Matches(
+      $udpRosterMatches[0].Groups['body'].Value,
+      '"(?<sym>lockwire_native_udp_[^"]+)"'
+    ) |
+      ForEach-Object { $_.Groups['sym'].Value }
+  }
+)
+
 if ($pkgFiles.Count -eq 0) {
   Fail "moon.pkg native-stub list is empty"
 }
@@ -380,6 +513,10 @@ if ($catalogFallbackFfiFiles.Count -eq 0) {
 
 if ($rawSocketRoster.Count -eq 0) {
   Fail "native_stub_raw_socket_symbol_roster() is empty or not parseable"
+}
+
+if ($udpRoster.Count -eq 0) {
+  Fail "native_stub_udp_symbol_roster() is empty or not parseable"
 }
 
 if ((UniqueCount $pkgFiles) -ne $pkgFiles.Count) {
@@ -579,4 +716,216 @@ foreach ($symbol in $rawSocketRoster) {
 $commonHelperSymbols = ExtractRawSocketFunctionSymbols $rawSocketCommonFile
 CompareExactSet 'raw socket common helper definitions' $expectedRawSocketHelperSymbols $commonHelperSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and raw socket ABI symbol mirrors/responsibility matrix/platform gates/header guards/fallback lockdown are aligned."
+$udpWindowsFiles = @(
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_windows_common.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_windows_adapter.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_windows_send.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_windows_recv.c'
+)
+$udpPosixFiles = @(
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_common.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_adapter.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_send.c'
+  Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_recv.c'
+)
+$udpFallbackFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_unsupported.c'
+$udpWindowsHeaderFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_windows.h'
+$udpPosixHeaderFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix.h'
+
+$udpResponsibilityExports = @(
+  @{
+    label = 'UDP Windows shared common'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_windows_common.c'
+    expected = @()
+  },
+  @{
+    label = 'UDP Windows adapter lifecycle'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_windows_adapter.c'
+    expected = @(
+      'lockwire_native_udp_open',
+      'lockwire_native_udp_bound_port',
+      'lockwire_native_udp_close'
+    )
+  },
+  @{
+    label = 'UDP Windows send'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_windows_send.c'
+    expected = @('lockwire_native_udp_sendto')
+  },
+  @{
+    label = 'UDP Windows receive'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_windows_recv.c'
+    expected = @('lockwire_native_udp_receive')
+  },
+  @{
+    label = 'UDP POSIX shared common'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_common.c'
+    expected = @()
+  },
+  @{
+    label = 'UDP POSIX adapter lifecycle'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_adapter.c'
+    expected = @(
+      'lockwire_native_udp_open',
+      'lockwire_native_udp_bound_port',
+      'lockwire_native_udp_close'
+    )
+  },
+  @{
+    label = 'UDP POSIX send'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_send.c'
+    expected = @('lockwire_native_udp_sendto')
+  },
+  @{
+    label = 'UDP POSIX receive'
+    file = Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_recv.c'
+    expected = @('lockwire_native_udp_receive')
+  },
+  @{
+    label = 'UDP unsupported fallback'
+    file = $udpFallbackFile
+    expected = $udpRoster
+  }
+)
+
+foreach ($entry in $udpResponsibilityExports) {
+  CompareRawSocketAbi "$($entry.label) responsibility export set" $entry.expected (ExtractUdpExports $entry.file)
+}
+
+$udpExpectedWindowsOwners = @{
+  lockwire_native_udp_open = 'stub_udp_windows_adapter.c'
+  lockwire_native_udp_bound_port = 'stub_udp_windows_adapter.c'
+  lockwire_native_udp_sendto = 'stub_udp_windows_send.c'
+  lockwire_native_udp_receive = 'stub_udp_windows_recv.c'
+  lockwire_native_udp_close = 'stub_udp_windows_adapter.c'
+}
+$udpExpectedPosixOwners = @{
+  lockwire_native_udp_open = 'stub_udp_posix_adapter.c'
+  lockwire_native_udp_bound_port = 'stub_udp_posix_adapter.c'
+  lockwire_native_udp_sendto = 'stub_udp_posix_send.c'
+  lockwire_native_udp_receive = 'stub_udp_posix_recv.c'
+  lockwire_native_udp_close = 'stub_udp_posix_adapter.c'
+}
+
+function EnsureUdpPlatformOwner($Label, $Symbol, $Files, $ExpectedOwners) {
+  $owners = @()
+  foreach ($filePath in $Files) {
+    $fileName = [System.IO.Path]::GetFileName($filePath)
+    $exports = ExtractUdpExports $filePath
+    EnsureSubsetOf "$Label symbols in $fileName" $exports $udpRoster
+    if ($exports -contains $Symbol) {
+      $owners += $fileName
+    }
+  }
+  if ($owners.Count -ne 1) {
+    Fail "$Label UDP symbol $Symbol has unexpected owner count: $($owners.Count) ($($owners -join ', '))"
+  }
+  if (-not $ExpectedOwners.ContainsKey($Symbol)) {
+    Fail "$Label UDP symbol owner expectation is missing for $Symbol"
+  }
+  if ($owners[0] -ne $ExpectedOwners[$Symbol]) {
+    Fail "$Label UDP symbol $Symbol expected owner '$($ExpectedOwners[$Symbol])' but got '$($owners[0])'"
+  }
+}
+
+foreach ($symbol in $udpRoster) {
+  EnsureUdpPlatformOwner 'UDP Windows' $symbol $udpWindowsFiles $udpExpectedWindowsOwners
+  EnsureUdpPlatformOwner 'UDP POSIX' $symbol $udpPosixFiles $udpExpectedPosixOwners
+}
+
+$udpWindowsUnion = @()
+foreach ($file in $udpWindowsFiles) {
+  $udpWindowsUnion += ExtractUdpExports $file
+}
+$udpWindowsUnion = $udpWindowsUnion | Select-Object -Unique
+
+$udpPosixUnion = @()
+foreach ($file in $udpPosixFiles) {
+  $udpPosixUnion += ExtractUdpExports $file
+}
+$udpPosixUnion = $udpPosixUnion | Select-Object -Unique
+
+$udpFallbackSymbols = ExtractUdpExports $udpFallbackFile
+CompareRawSocketAbi 'UDP symbol roster vs Windows implementation exports' $udpRoster $udpWindowsUnion
+CompareRawSocketAbi 'UDP symbol roster vs POSIX implementation exports' $udpRoster $udpPosixUnion
+CompareRawSocketAbi 'UDP symbol roster vs fallback exports' $udpRoster $udpFallbackSymbols
+EnsureUdpFallbackLockdown 'UDP unsupported fallback lockdown' 'stub_udp_unsupported.c' $udpRoster
+
+$udpLatticeChecks = @(
+  @{ file = 'stub_udp_windows_common.c'; kind = 'udp_windows'; label = 'UDP Windows shared common' },
+  @{ file = 'stub_udp_windows_adapter.c'; kind = 'udp_windows'; label = 'UDP Windows adapter' },
+  @{ file = 'stub_udp_windows_send.c'; kind = 'udp_windows'; label = 'UDP Windows send' },
+  @{ file = 'stub_udp_windows_recv.c'; kind = 'udp_windows'; label = 'UDP Windows receive' },
+  @{ file = 'stub_udp_posix_common.c'; kind = 'udp_posix'; label = 'UDP POSIX shared common' },
+  @{ file = 'stub_udp_posix_adapter.c'; kind = 'udp_posix'; label = 'UDP POSIX adapter' },
+  @{ file = 'stub_udp_posix_send.c'; kind = 'udp_posix'; label = 'UDP POSIX send' },
+  @{ file = 'stub_udp_posix_recv.c'; kind = 'udp_posix'; label = 'UDP POSIX receive' },
+  @{ file = 'stub_udp_unsupported.c'; kind = 'udp_unsupported'; label = 'UDP unsupported fallback' }
+)
+
+foreach ($entry in $udpLatticeChecks) {
+  $filePath = Join-Path $RepoRoot "lockwire\driver\native\$($entry.file)"
+  $includes = ExtractIncludedHeaders $filePath
+  EnsureIncludeLattice $entry.label $entry.file $includes $entry.kind
+}
+
+$udpPlatformGateChecks = @(
+  @{ file = 'stub_udp_windows_common.c'; label = 'UDP Windows shared common'; gate = '#if defined(_WIN32)'; forbidden = '#if !defined(_WIN32)'; exports = $false },
+  @{ file = 'stub_udp_windows_adapter.c'; label = 'UDP Windows adapter'; gate = '#if defined(_WIN32)'; forbidden = '#if !defined(_WIN32)'; exports = $true },
+  @{ file = 'stub_udp_windows_send.c'; label = 'UDP Windows send'; gate = '#if defined(_WIN32)'; forbidden = '#if !defined(_WIN32)'; exports = $true },
+  @{ file = 'stub_udp_windows_recv.c'; label = 'UDP Windows receive'; gate = '#if defined(_WIN32)'; forbidden = '#if !defined(_WIN32)'; exports = $true },
+  @{ file = 'stub_udp_posix_common.c'; label = 'UDP POSIX shared common'; gate = '#if defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)'; forbidden = '#if !defined(__linux__)'; exports = $false },
+  @{ file = 'stub_udp_posix_adapter.c'; label = 'UDP POSIX adapter'; gate = '#if defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)'; forbidden = '#if !defined(__linux__)'; exports = $true },
+  @{ file = 'stub_udp_posix_send.c'; label = 'UDP POSIX send'; gate = '#if defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)'; forbidden = '#if !defined(__linux__)'; exports = $true },
+  @{ file = 'stub_udp_posix_recv.c'; label = 'UDP POSIX receive'; gate = '#if defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)'; forbidden = '#if !defined(__linux__)'; exports = $true },
+  @{ file = 'stub_udp_unsupported.c'; label = 'UDP unsupported fallback'; gate = '#if !defined(_WIN32)'; forbidden = '#if defined(_WIN32)'; exports = $true }
+)
+
+foreach ($entry in $udpPlatformGateChecks) {
+  EnsurePlatformGate $entry.label $entry.file $entry.gate $entry.forbidden $entry.exports
+}
+
+$expectedUdpWindowsHelperSymbols = @(
+  'lockwire_native_udp_windows_ensure',
+  'lockwire_native_udp_windows_fill_sockaddr',
+  'lockwire_native_udp_windows_handle_get',
+  'lockwire_native_udp_windows_handle_alloc',
+  'lockwire_native_udp_windows_handle_release'
+)
+$expectedUdpPosixHelperSymbols = @(
+  'lockwire_native_udp_posix_fill_sockaddr',
+  'lockwire_native_udp_posix_handle_get',
+  'lockwire_native_udp_posix_handle_alloc',
+  'lockwire_native_udp_posix_handle_release'
+)
+
+$udpWindowsHeaderIncludes = ExtractIncludedHeaders $udpWindowsHeaderFile
+EnsureRequiredInclude 'UDP Windows shared header' 'stub_udp_windows.h' $udpWindowsHeaderIncludes @('stub_common.h')
+$udpWindowsHeaderText = Get-Content -Raw -LiteralPath $udpWindowsHeaderFile
+EnsureTextContains 'UDP Windows shared header guard' 'stub_udp_windows.h' $udpWindowsHeaderText '#ifndef LOCKWIRE_NATIVE_STUB_UDP_WINDOWS_H'
+EnsureTextContains 'UDP Windows shared header guard' 'stub_udp_windows.h' $udpWindowsHeaderText '#define LOCKWIRE_NATIVE_STUB_UDP_WINDOWS_H'
+EnsureTextContains 'UDP Windows shared header constants' 'stub_udp_windows.h' $udpWindowsHeaderText '#define LOCKWIRE_MAX_UDP_HANDLES 32'
+EnsureTextContains 'UDP Windows shared header constants' 'stub_udp_windows.h' $udpWindowsHeaderText '#define LOCKWIRE_UDP_WSAETIMEDOUT 10060'
+if ($udpWindowsHeaderText.Contains('MOONBIT_FFI_EXPORT')) {
+  Fail "UDP Windows shared header must not declare exported FFI ABI symbols"
+}
+$udpWindowsHeaderSymbols = ExtractUdpFunctionSymbols $udpWindowsHeaderFile
+CompareExactSet 'UDP Windows shared header helper declarations' $expectedUdpWindowsHelperSymbols $udpWindowsHeaderSymbols
+$udpWindowsCommonSymbols = ExtractUdpFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_windows_common.c')
+CompareExactSet 'UDP Windows common helper definitions' $expectedUdpWindowsHelperSymbols $udpWindowsCommonSymbols
+
+$udpPosixHeaderIncludes = ExtractIncludedHeaders $udpPosixHeaderFile
+EnsureRequiredInclude 'UDP POSIX shared header' 'stub_udp_posix.h' $udpPosixHeaderIncludes @('stub_common.h')
+$udpPosixHeaderText = Get-Content -Raw -LiteralPath $udpPosixHeaderFile
+EnsureTextContains 'UDP POSIX shared header guard' 'stub_udp_posix.h' $udpPosixHeaderText '#ifndef LOCKWIRE_NATIVE_STUB_UDP_POSIX_H'
+EnsureTextContains 'UDP POSIX shared header guard' 'stub_udp_posix.h' $udpPosixHeaderText '#define LOCKWIRE_NATIVE_STUB_UDP_POSIX_H'
+EnsureTextContains 'UDP POSIX shared header constants' 'stub_udp_posix.h' $udpPosixHeaderText '#define LOCKWIRE_MAX_UDP_HANDLES 32'
+if ($udpPosixHeaderText.Contains('MOONBIT_FFI_EXPORT')) {
+  Fail "UDP POSIX shared header must not declare exported FFI ABI symbols"
+}
+$udpPosixHeaderSymbols = ExtractUdpFunctionSymbols $udpPosixHeaderFile
+CompareExactSet 'UDP POSIX shared header helper declarations' $expectedUdpPosixHelperSymbols $udpPosixHeaderSymbols
+$udpPosixCommonSymbols = ExtractUdpFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_common.c')
+CompareExactSet 'UDP POSIX common helper definitions' $expectedUdpPosixHelperSymbols $udpPosixCommonSymbols
+
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), and raw socket plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."

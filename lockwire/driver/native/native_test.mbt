@@ -589,9 +589,9 @@ test "npcap interface list report stays no-live" {
 test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())
-  assert_eq(report.module_count, 14)
-  assert_eq(report.catalog_c_file_count, 19)
-  assert_eq(report.moon_pkg_native_stub_file_count, 19)
+  assert_eq(report.module_count, 21)
+  assert_eq(report.catalog_c_file_count, 26)
+  assert_eq(report.moon_pkg_native_stub_file_count, 26)
   assert_eq(report.catalog_native_ffi_file_count, 7)
   assert_eq(report.moon_pkg_native_ffi_file_count, 7)
   assert_eq(report.catalog_fallback_ffi_file_count, 7)
@@ -621,6 +621,15 @@ test "native stub module catalog mirrors declared C files" {
   assert_true(contains_catalog_file("stub_raw_socket_linux_list.c"))
   assert_true(contains_catalog_file("stub_raw_socket_unsupported.c"))
   assert_true(contains_catalog_file("stub_frame_pool.c"))
+  assert_true(contains_catalog_file("stub_udp_windows_common.c"))
+  assert_true(contains_catalog_file("stub_udp_windows_adapter.c"))
+  assert_true(contains_catalog_file("stub_udp_windows_send.c"))
+  assert_true(contains_catalog_file("stub_udp_windows_recv.c"))
+  assert_true(contains_catalog_file("stub_udp_posix_common.c"))
+  assert_true(contains_catalog_file("stub_udp_posix_adapter.c"))
+  assert_true(contains_catalog_file("stub_udp_posix_send.c"))
+  assert_true(contains_catalog_file("stub_udp_posix_recv.c"))
+  assert_true(contains_catalog_file("stub_udp_unsupported.c"))
   assert_true(contains_native_ffi_file("ffi_common_native.mbt"))
   assert_true(contains_native_ffi_file("ffi_npcap_native.mbt"))
   assert_true(contains_native_ffi_file("ffi_raw_socket_native.mbt"))
@@ -685,6 +694,89 @@ test "native stub module catalog declares surface-only live work" {
   assert_true(
     contains_file(raw.fallback_ffi_files, "ffi_raw_socket_fallback.mbt"),
   )
+  let udp_windows_adapter = find_module("native.stub.udp_windows_adapter")
+  assert_true(udp_windows_adapter.live_boundary == StubLocalLoopbackOnly)
+  assert_true(udp_windows_adapter.target_gate == StubTargetWindowsOnly)
+  assert_true(
+    contains_file(udp_windows_adapter.native_ffi_files, "ffi_udp_native.mbt"),
+  )
+  let udp_posix_adapter = find_module("native.stub.udp_posix_adapter")
+  assert_true(udp_posix_adapter.live_boundary == StubLocalLoopbackOnly)
+  assert_true(udp_posix_adapter.target_gate == StubTargetPosixLike)
+  assert_true(
+    contains_file(udp_posix_adapter.fallback_ffi_files, "ffi_udp_fallback.mbt"),
+  )
+  let udp_unsupported = find_module("native.stub.udp_unsupported")
+  assert_true(udp_unsupported.live_boundary == StubUnsupportedOnly)
+  assert_true(udp_unsupported.target_gate == StubTargetNonWindowsUnsupported)
+  assert_true(
+    udp_unsupported.fallback_behavior == StubFallbackNativeUnsupportedSymbols,
+  )
+}
+
+///|
+test "UDP symbol roster is explicit and in sync with catalog expectations" {
+  let roster = native_stub_udp_symbol_roster()
+  assert_eq(roster.length(), 5)
+  assert_true(contains_symbol(roster, "lockwire_native_udp_open"))
+  assert_true(contains_symbol(roster, "lockwire_native_udp_bound_port"))
+  assert_true(contains_symbol(roster, "lockwire_native_udp_sendto"))
+  assert_true(contains_symbol(roster, "lockwire_native_udp_receive"))
+  assert_true(contains_symbol(roster, "lockwire_native_udp_close"))
+  for expectation in udp_windows_symbol_owner_expectations() {
+    assert_true(contains_catalog_file(expectation.file))
+    assert_true(contains_symbol(roster, expectation.symbol))
+  }
+  for expectation in udp_posix_symbol_owner_expectations() {
+    assert_true(contains_catalog_file(expectation.file))
+    assert_true(contains_symbol(roster, expectation.symbol))
+  }
+}
+
+///|
+test "UDP split responsibility matrix covers every C file" {
+  let roster = native_stub_udp_symbol_roster()
+  let responsibilities = udp_split_responsibilities()
+  let mut windows_export_count = 0
+  let mut posix_export_count = 0
+  let mut fallback_mirror_count = 0
+  let mut helper_only_count = 0
+  for responsibility in responsibilities {
+    assert_true(contains_catalog_file(responsibility.file))
+    for symbol in responsibility.expected_symbols {
+      assert_true(contains_symbol(roster, symbol))
+    }
+    if responsibility.windows_implementation_exports {
+      assert_true(!responsibility.posix_implementation_exports)
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_true(!responsibility.helper_only)
+      windows_export_count += responsibility.expected_symbols.length()
+    }
+    if responsibility.posix_implementation_exports {
+      assert_true(!responsibility.windows_implementation_exports)
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_true(!responsibility.helper_only)
+      posix_export_count += responsibility.expected_symbols.length()
+    }
+    if responsibility.fallback_mirror_exports {
+      assert_true(!responsibility.windows_implementation_exports)
+      assert_true(!responsibility.posix_implementation_exports)
+      assert_true(!responsibility.helper_only)
+      assert_eq(responsibility.expected_symbols.length(), roster.length())
+      fallback_mirror_count += 1
+    }
+    if responsibility.helper_only {
+      assert_true(!responsibility.windows_implementation_exports)
+      assert_true(!responsibility.posix_implementation_exports)
+      assert_true(!responsibility.fallback_mirror_exports)
+      assert_eq(responsibility.expected_symbols.length(), 0)
+      helper_only_count += 1
+    }
+  }
+  assert_eq(windows_export_count, roster.length())
+  assert_eq(posix_export_count, roster.length())
+  assert_eq(fallback_mirror_count, 1)
+  assert_eq(helper_only_count, 2)
 }
 
 ///|
@@ -814,9 +906,25 @@ struct RawSocketSymbolOwnerExpectation {
 }
 
 ///|
+struct UdpSymbolOwnerExpectation {
+  symbol : String
+  file : String
+}
+
+///|
 struct RawSocketSplitResponsibility {
   file : String
   linux_implementation_exports : Bool
+  fallback_mirror_exports : Bool
+  helper_only : Bool
+  expected_symbols : Array[String]
+}
+
+///|
+struct UdpSplitResponsibility {
+  file : String
+  windows_implementation_exports : Bool
+  posix_implementation_exports : Bool
   fallback_mirror_exports : Bool
   helper_only : Bool
   expected_symbols : Array[String]
@@ -878,6 +986,91 @@ fn raw_socket_split_responsibilities() -> Array[RawSocketSplitResponsibility] {
 }
 
 ///|
+fn udp_split_responsibilities() -> Array[UdpSplitResponsibility] {
+  [
+    {
+      file: "stub_udp_windows_common.c",
+      windows_implementation_exports: false,
+      posix_implementation_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: true,
+      expected_symbols: [],
+    },
+    {
+      file: "stub_udp_windows_adapter.c",
+      windows_implementation_exports: true,
+      posix_implementation_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_udp_open", "lockwire_native_udp_bound_port", "lockwire_native_udp_close",
+      ],
+    },
+    {
+      file: "stub_udp_windows_send.c",
+      windows_implementation_exports: true,
+      posix_implementation_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_udp_sendto"],
+    },
+    {
+      file: "stub_udp_windows_recv.c",
+      windows_implementation_exports: true,
+      posix_implementation_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_udp_receive"],
+    },
+    {
+      file: "stub_udp_posix_common.c",
+      windows_implementation_exports: false,
+      posix_implementation_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: true,
+      expected_symbols: [],
+    },
+    {
+      file: "stub_udp_posix_adapter.c",
+      windows_implementation_exports: false,
+      posix_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_udp_open", "lockwire_native_udp_bound_port", "lockwire_native_udp_close",
+      ],
+    },
+    {
+      file: "stub_udp_posix_send.c",
+      windows_implementation_exports: false,
+      posix_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_udp_sendto"],
+    },
+    {
+      file: "stub_udp_posix_recv.c",
+      windows_implementation_exports: false,
+      posix_implementation_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_udp_receive"],
+    },
+    {
+      file: "stub_udp_unsupported.c",
+      windows_implementation_exports: false,
+      posix_implementation_exports: false,
+      fallback_mirror_exports: true,
+      helper_only: false,
+      expected_symbols: [
+        "lockwire_native_udp_open", "lockwire_native_udp_bound_port", "lockwire_native_udp_sendto",
+        "lockwire_native_udp_receive", "lockwire_native_udp_close",
+      ],
+    },
+  ]
+}
+
+///|
 fn contains_responsibility_file(
   responsibilities : Array[RawSocketSplitResponsibility],
   file : String,
@@ -888,6 +1081,34 @@ fn contains_responsibility_file(
     }
   }
   false
+}
+
+///|
+fn udp_windows_symbol_owner_expectations() -> Array[UdpSymbolOwnerExpectation] {
+  [
+    { symbol: "lockwire_native_udp_open", file: "stub_udp_windows_adapter.c" },
+    {
+      symbol: "lockwire_native_udp_bound_port",
+      file: "stub_udp_windows_adapter.c",
+    },
+    { symbol: "lockwire_native_udp_sendto", file: "stub_udp_windows_send.c" },
+    { symbol: "lockwire_native_udp_receive", file: "stub_udp_windows_recv.c" },
+    { symbol: "lockwire_native_udp_close", file: "stub_udp_windows_adapter.c" },
+  ]
+}
+
+///|
+fn udp_posix_symbol_owner_expectations() -> Array[UdpSymbolOwnerExpectation] {
+  [
+    { symbol: "lockwire_native_udp_open", file: "stub_udp_posix_adapter.c" },
+    {
+      symbol: "lockwire_native_udp_bound_port",
+      file: "stub_udp_posix_adapter.c",
+    },
+    { symbol: "lockwire_native_udp_sendto", file: "stub_udp_posix_send.c" },
+    { symbol: "lockwire_native_udp_receive", file: "stub_udp_posix_recv.c" },
+    { symbol: "lockwire_native_udp_close", file: "stub_udp_posix_adapter.c" },
+  ]
 }
 
 ///|
