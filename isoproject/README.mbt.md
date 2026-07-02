@@ -20,6 +20,12 @@ trace/observer/report routes, provider slots, a stable digest, and the
 `sim-wasm` timeline event stream/viewer artifact description without executing
 live I/O.
 
+`afate/isoproject/commissioning` turns a run/test plan into an offline
+commissioning report skeleton. It records scan/import/check/plan/run/record/
+replay/report evidence slots, keeps observer verdicts missing until an observer
+actually runs, carries wasm timeline artifact slots, and links live NIC,
+pcap/tshark, real-device, and certification evidence to locked blockers.
+
 ```mbt check
 ///|
 test "isoproject fixture is lint clean" {
