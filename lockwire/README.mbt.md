@@ -16,7 +16,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `sim` | Simulation | Deterministic P2P, segment toy, minimal fabric partition/heal runners, offline switched-fabric queue/load/QoS/IRT reports, and local benchmark reports |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, benchmark reports, golden text, and pcapng artifact bridge |
-| `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder and topology-level partition/heal labels |
+| `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder, topology-level partition/heal labels, and offline buggify/swarm seed-pool reports |
 | `resource` | Resource modeling | Resource/Container/Store capacity model |
 | `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
 | `wasm` | Wasm/diff runner | Portable trace digest and benchmark comparison for native/wasm |
@@ -213,6 +213,10 @@ test "fault resource smoke" {
   plan.add_rule(FaultRule::new(@fault.Drop, @fault.Once))
   let dropped = plan.apply(b"x")
   assert_true(dropped.dropped)
+
+  let campaign = buggify_swarm_seed_pool_fixture()
+  assert_true(campaign.passes())
+  assert_true(campaign.to_text().contains("lockwire.fault-campaign-report.v1"))
 
   let env = SimEnv::new(seed=8)
   let resource = Resource::new(name="rt-cpu", capacity=1)

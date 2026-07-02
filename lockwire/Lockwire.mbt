@@ -323,6 +323,9 @@ pub using @observe {type MetricPoint, type TimelineProbe}
 
 ///|
 pub using @fault {
+  type BuggifyGate,
+  type FaultCampaignCase,
+  type FaultCampaignReport,
   type FaultHit,
   type FaultKind,
   type FaultOutcome,
@@ -330,8 +333,14 @@ pub using @fault {
   type FaultReport,
   type FaultRule,
   type FaultSchedule,
+  type SwarmSeedPool,
   type TopologyFaultHit,
   type TopologyFaultKind,
+  buggify_swarm_seed_pool_fixture,
+  buggify_swarm_trace_fixture,
+  default_buggify_gates,
+  default_swarm_seed_pool,
+  run_buggify_swarm_seed_pool,
 }
 
 ///|

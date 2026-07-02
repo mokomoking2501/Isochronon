@@ -140,3 +140,63 @@ test "topology fault hit records partition and heal trace labels" {
   assert_eq(heal_event.label, "fabric.heal")
   assert_true(heal_event.payload_digest == Some(102))
 }
+
+///|
+test "buggify swarm seed pool reports stable failures" {
+  let first = @fault.buggify_swarm_seed_pool_fixture()
+  let second = @fault.buggify_swarm_seed_pool_fixture()
+  assert_true(first == second)
+  assert_true(first.passes())
+  assert_eq(first.seed_count, 5)
+  assert_eq(first.gate_count, 3)
+  assert_eq(first.cases.length(), 15)
+  assert_true(first.triggered_case_count > 0)
+  assert_true(first.fault_hit_count == first.triggered_case_count)
+  guard first.first_failure_seed is Some(seed) else {
+    abort("expected first failure seed")
+  }
+  assert_true(first.shrink_candidate_seed == Some(seed))
+  assert_eq(first.shrink_status, "placeholder-first-failure-seed-not-minimized")
+  assert_false(first.real_hot_path)
+}
+
+///|
+test "buggify campaign text lists point seed hit digest and first failure" {
+  let report = @fault.buggify_swarm_seed_pool_fixture()
+  let text = report.to_text()
+  assert_true(text.contains("schema=lockwire.fault-campaign-report.v1"))
+  assert_true(text.contains("first_failure_summary=seed="))
+  assert_true(text.contains("|point=rx.drop.boundary|"))
+  assert_true(text.contains("|fault_hit_count=1|"))
+  assert_true(text.contains("digest_state="))
+  assert_true(text.contains("real_hot_path=false"))
+}
+
+///|
+test "buggify gate decision is deterministic and clamped" {
+  let never = @fault.BuggifyGate::make(
+    point_id="never",
+    threshold_per_mille=-1,
+    fault_kind=@fault.Drop,
+  )
+  let always = @fault.BuggifyGate::make(
+    point_id="always",
+    threshold_per_mille=2_000,
+    fault_kind=@fault.Drop,
+  )
+  assert_false(never.should_trigger(42))
+  assert_true(always.should_trigger(42))
+  assert_eq(always.should_trigger(42), always.should_trigger(42))
+}
+
+///|
+test "buggify swarm trace fixture records triggered fault events" {
+  let report = @fault.buggify_swarm_seed_pool_fixture()
+  let trace = @fault.buggify_swarm_trace_fixture(report)
+  assert_eq(trace.len(), report.triggered_case_count)
+  let digest = trace.digest(seed=99)
+  assert_eq(digest.event_count, report.triggered_case_count)
+  let text = trace.to_golden_text()
+  assert_true(text.contains("buggify."))
+  assert_true(text.contains("fault"))
+}

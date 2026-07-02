@@ -205,6 +205,225 @@ pub(all) struct FaultReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BuggifyGate {
+  point_id : String
+  threshold_per_mille : Int
+  fault_kind : FaultKind
+} derive(Eq, Debug)
+
+///|
+pub fn BuggifyGate::make(
+  point_id~ : String,
+  threshold_per_mille~ : Int,
+  fault_kind~ : FaultKind,
+) -> BuggifyGate {
+  { point_id, threshold_per_mille, fault_kind }
+}
+
+///|
+pub fn BuggifyGate::should_trigger(self : BuggifyGate, seed : Int) -> Bool {
+  gate_score(seed, self.point_id) < clamp_per_mille(self.threshold_per_mille)
+}
+
+///|
+pub(all) struct SwarmSeedPool {
+  id : String
+  seeds : Array[Int]
+} derive(Eq, Debug)
+
+///|
+pub fn SwarmSeedPool::make(id~ : String, seeds~ : Array[Int]) -> SwarmSeedPool {
+  { id, seeds }
+}
+
+///|
+pub fn default_swarm_seed_pool() -> SwarmSeedPool {
+  SwarmSeedPool::make(id="lockwire.l4a.default", seeds=[7, 11, 23, 31, 42])
+}
+
+///|
+pub fn default_buggify_gates() -> Array[BuggifyGate] {
+  [
+    BuggifyGate::make(
+      point_id="retry.cleanup.delay",
+      threshold_per_mille=650,
+      fault_kind=Delay(@core.Duration::from_ns(2L)),
+    ),
+    BuggifyGate::make(
+      point_id="rx.drop.boundary",
+      threshold_per_mille=450,
+      fault_kind=Drop,
+    ),
+    BuggifyGate::make(
+      point_id="payload.corrupt.branch",
+      threshold_per_mille=350,
+      fault_kind=Corrupt(offset=0, value=b'!'),
+    ),
+  ]
+}
+
+///|
+pub(all) struct FaultCampaignCase {
+  seed : Int
+  point_id : String
+  fault_kind_label : String
+  fault_kind_code : Int
+  triggered : Bool
+  fault_hit_count : Int
+  digest : @core.SimDigest
+  failed : Bool
+  failure_summary : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct FaultCampaignReport {
+  campaign_id : String
+  seed_pool_id : String
+  seed_count : Int
+  gate_count : Int
+  cases : Array[FaultCampaignCase]
+  triggered_case_count : Int
+  fault_hit_count : Int
+  failure_count : Int
+  first_failure_seed : Int?
+  first_failure_point_id : String
+  first_failure_summary : String
+  shrink_candidate_seed : Int?
+  shrink_status : String
+  digest : @core.SimDigest
+  real_hot_path : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn FaultCampaignReport::passes(self : FaultCampaignReport) -> Bool {
+  self.seed_count > 0 &&
+  self.gate_count > 0 &&
+  self.cases.length() == self.seed_count * self.gate_count &&
+  self.triggered_case_count > 0 &&
+  self.fault_hit_count == self.triggered_case_count &&
+  self.failure_count > 0 &&
+  self.first_failure_summary != "" &&
+  self.shrink_status == "placeholder-first-failure-seed-not-minimized" &&
+  !self.real_hot_path
+}
+
+///|
+pub fn FaultCampaignReport::to_text(self : FaultCampaignReport) -> String {
+  let buf = StringBuilder::new()
+  buf.write_string("schema=lockwire.fault-campaign-report.v1\n")
+  buf.write_string("campaign_id=" + self.campaign_id + "\n")
+  buf.write_string("seed_pool_id=" + self.seed_pool_id + "\n")
+  buf.write_string("seed_count=" + self.seed_count.to_string() + "\n")
+  buf.write_string("gate_count=" + self.gate_count.to_string() + "\n")
+  buf.write_string(
+    "triggered_case_count=" + self.triggered_case_count.to_string() + "\n",
+  )
+  buf.write_string("fault_hit_count=" + self.fault_hit_count.to_string() + "\n")
+  buf.write_string("failure_count=" + self.failure_count.to_string() + "\n")
+  buf.write_string(
+    "first_failure_seed=" + int_option_text(self.first_failure_seed) + "\n",
+  )
+  buf.write_string(
+    "first_failure_point_id=" + self.first_failure_point_id + "\n",
+  )
+  buf.write_string("first_failure_summary=" + self.first_failure_summary + "\n")
+  buf.write_string(
+    "shrink_candidate_seed=" +
+    int_option_text(self.shrink_candidate_seed) +
+    "\n",
+  )
+  buf.write_string("shrink_status=" + self.shrink_status + "\n")
+  buf.write_string(
+    "digest_state=" + self.digest.state_digest.to_string() + "\n",
+  )
+  buf.write_string(
+    "digest_events=" + self.digest.event_count.to_string() + "\n",
+  )
+  buf.write_string("real_hot_path=" + bool_text(self.real_hot_path) + "\n")
+  for case in self.cases {
+    buf.write_string("case=" + case.to_text_line() + "\n")
+  }
+  buf.to_string()
+}
+
+///|
+pub fn run_buggify_swarm_seed_pool(
+  seed_pool : SwarmSeedPool,
+  gates : Array[BuggifyGate],
+) -> FaultCampaignReport {
+  let cases : Array[FaultCampaignCase] = []
+  for seed in seed_pool.seeds {
+    for gate in gates {
+      cases.push(run_buggify_case(seed, gate))
+    }
+  }
+  let mut digest = @core.SimDigest::empty(seed=seed_pool.seeds.length())
+  digest = mix_string(digest, seed_pool.id)
+  for case in cases {
+    digest = mix_case(digest, case)
+  }
+  let first_failure = find_first_failure(cases)
+  {
+    campaign_id: seed_pool.id + ".buggify-swarm",
+    seed_pool_id: seed_pool.id,
+    seed_count: seed_pool.seeds.length(),
+    gate_count: gates.length(),
+    cases,
+    triggered_case_count: count_triggered(cases),
+    fault_hit_count: count_fault_hits(cases),
+    failure_count: count_failures(cases),
+    first_failure_seed: first_failure_seed(first_failure),
+    first_failure_point_id: first_failure_point(first_failure),
+    first_failure_summary: first_failure_summary(first_failure),
+    shrink_candidate_seed: first_failure_seed(first_failure),
+    shrink_status: "placeholder-first-failure-seed-not-minimized",
+    digest,
+    real_hot_path: false,
+  }
+}
+
+///|
+pub fn buggify_swarm_seed_pool_fixture() -> FaultCampaignReport {
+  run_buggify_swarm_seed_pool(
+    default_swarm_seed_pool(),
+    default_buggify_gates(),
+  )
+}
+
+///|
+pub fn buggify_swarm_trace_fixture(
+  report : FaultCampaignReport,
+) -> @trace.TraceLog {
+  let log = @trace.TraceLog::new()
+  let mut event_id = 1
+  for case in report.cases {
+    if case.triggered {
+      let ns = Int64::from_int(event_id) * 100L
+      log.append(
+        @trace.TraceEvent::make(
+          event_id~,
+          parent_id=None,
+          vtime=@core.VTime::from_ns(ns),
+          clock_domain="sim",
+          raw_ns=ns,
+          node_id="buggify-swarm",
+          medium_id=report.campaign_id,
+          channel_id=None,
+          direction=@trace.Fault,
+          payload_digest=Some(case.fault_kind_code),
+          rng_step=case.seed,
+          seed=case.seed,
+          backend=@core.SimNative,
+          label="buggify." + case.point_id,
+        ),
+      )
+      event_id += 1
+    }
+  }
+  log
+}
+
+///|
 pub struct FaultPlan {
   priv seed : Int
   priv rules : Array[FaultRule]
@@ -350,4 +569,239 @@ fn corrupt_payload(payload : Bytes, offset : Int, value : Byte) -> Bytes {
   }
   buf[offset] = value
   Bytes::from_array(buf)
+}
+
+///|
+fn run_buggify_case(seed : Int, gate : BuggifyGate) -> FaultCampaignCase {
+  let triggered = gate.should_trigger(seed)
+  let plan = FaultPlan::new(seed~)
+  if triggered {
+    plan.add_rule(FaultRule::new(gate.fault_kind, Once))
+  }
+  let outcome = plan.apply(case_payload(seed, gate.point_id))
+  let report = plan.report()
+  let failed = outcome.dropped
+  let failure_summary = if failed {
+    "seed=" +
+    seed.to_string() +
+    "|point=" +
+    gate.point_id +
+    "|kind=" +
+    gate.fault_kind.label() +
+    "|step=0"
+  } else {
+    ""
+  }
+  {
+    seed,
+    point_id: gate.point_id,
+    fault_kind_label: gate.fault_kind.label(),
+    fault_kind_code: gate.fault_kind.code(),
+    triggered,
+    fault_hit_count: report.hits.length(),
+    digest: case_digest(seed, gate, outcome),
+    failed,
+    failure_summary,
+  }
+}
+
+///|
+fn case_payload(seed : Int, point_id : String) -> Bytes {
+  Bytes::from_array([
+    (abs_int(seed) % 251).to_byte(),
+    (point_id.length() % 251).to_byte(),
+    b'L',
+    b'4',
+    b'A',
+  ])
+}
+
+///|
+fn case_digest(
+  seed : Int,
+  gate : BuggifyGate,
+  outcome : FaultOutcome,
+) -> @core.SimDigest {
+  let mut digest = @core.SimDigest::empty(seed~)
+  digest = mix_string(digest, gate.point_id)
+  digest = digest.mix(gate.fault_kind.code())
+  digest = digest.mix(if gate.should_trigger(seed) { 1 } else { 0 })
+  digest = digest.mix(if outcome.is_faulted() { 1 } else { 0 })
+  digest = digest.mix(if outcome.dropped { 1 } else { 0 })
+  digest = digest.mix(outcome.frames.length())
+  for frame in outcome.frames {
+    digest = mix_bytes(digest, frame)
+  }
+  digest
+}
+
+///|
+fn mix_case(
+  digest : @core.SimDigest,
+  case : FaultCampaignCase,
+) -> @core.SimDigest {
+  let mut out = digest
+  out = out.mix(case.seed)
+  out = mix_string(out, case.point_id)
+  out = mix_string(out, case.fault_kind_label)
+  out = out.mix(case.fault_kind_code)
+  out = out.mix(if case.triggered { 1 } else { 0 })
+  out = out.mix(case.fault_hit_count)
+  out = out.mix(if case.failed { 1 } else { 0 })
+  out = mix_string(out, case.failure_summary)
+  out = out.mix(case.digest.state_digest.to_int())
+  out.mix(case.digest.event_count)
+}
+
+///|
+fn mix_bytes(digest : @core.SimDigest, bytes : Bytes) -> @core.SimDigest {
+  let mut out = digest.mix(bytes.length())
+  for i in 0..<bytes.length() {
+    out = out.mix(bytes[i].to_int())
+  }
+  out
+}
+
+///|
+fn mix_string(digest : @core.SimDigest, value : String) -> @core.SimDigest {
+  let mut out = digest.mix(value.length())
+  for c in value {
+    out = out.mix(c.to_int())
+  }
+  out
+}
+
+///|
+fn gate_score(seed : Int, point_id : String) -> Int {
+  let mut score = abs_int(seed) * 131 + point_id.length()
+  for c in point_id {
+    score = (score * 33 + c.to_int()) % 1000
+  }
+  score % 1000
+}
+
+///|
+fn clamp_per_mille(value : Int) -> Int {
+  if value < 0 {
+    0
+  } else if value > 1000 {
+    1000
+  } else {
+    value
+  }
+}
+
+///|
+fn abs_int(value : Int) -> Int {
+  if value < 0 {
+    -value
+  } else {
+    value
+  }
+}
+
+///|
+fn count_triggered(cases : ArrayView[FaultCampaignCase]) -> Int {
+  count_cases(cases, fn(case) { case.triggered })
+}
+
+///|
+fn count_fault_hits(cases : ArrayView[FaultCampaignCase]) -> Int {
+  let mut count = 0
+  for case in cases {
+    count += case.fault_hit_count
+  }
+  count
+}
+
+///|
+fn count_failures(cases : ArrayView[FaultCampaignCase]) -> Int {
+  count_cases(cases, fn(case) { case.failed })
+}
+
+///|
+fn count_cases(
+  cases : ArrayView[FaultCampaignCase],
+  pred : (FaultCampaignCase) -> Bool,
+) -> Int {
+  let mut count = 0
+  for case in cases {
+    if pred(case) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn find_first_failure(
+  cases : ArrayView[FaultCampaignCase],
+) -> FaultCampaignCase? {
+  for case in cases {
+    if case.failed {
+      return Some(case)
+    }
+  }
+  None
+}
+
+///|
+fn first_failure_seed(case : FaultCampaignCase?) -> Int? {
+  match case {
+    Some(value) => Some(value.seed)
+    None => None
+  }
+}
+
+///|
+fn first_failure_point(case : FaultCampaignCase?) -> String {
+  match case {
+    Some(value) => value.point_id
+    None => ""
+  }
+}
+
+///|
+fn first_failure_summary(case : FaultCampaignCase?) -> String {
+  match case {
+    Some(value) => value.failure_summary
+    None => ""
+  }
+}
+
+///|
+fn FaultCampaignCase::to_text_line(self : FaultCampaignCase) -> String {
+  "seed=" +
+  self.seed.to_string() +
+  "|point=" +
+  self.point_id +
+  "|kind=" +
+  self.fault_kind_label +
+  "|triggered=" +
+  bool_text(self.triggered) +
+  "|fault_hit_count=" +
+  self.fault_hit_count.to_string() +
+  "|digest=" +
+  self.digest.state_digest.to_string() +
+  "|failed=" +
+  bool_text(self.failed) +
+  "|failure=" +
+  self.failure_summary
+}
+
+///|
+fn int_option_text(value : Int?) -> String {
+  match value {
+    Some(v) => v.to_string()
+    None => "<none>"
+  }
+}
+
+///|
+fn bool_text(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
+  }
 }
