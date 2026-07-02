@@ -156,6 +156,14 @@ test "native driver stub report exported through facade" {
   let frame_pool = @lockwire.native_frame_pool_smoke()
   assert_true(frame_pool.passes_no_live_boundary())
   assert_true(!frame_pool.zero_copy_live_evidence)
+  let session_report = @lockwire.native_link_session_catalog_report()
+  assert_true(session_report.passes())
+  assert_eq(@lockwire.native_link_session_catalog().length(), 3)
+  let npcap_config = @lockwire.native_link_session_config(
+    @native.NativeSessionNpcap,
+  )
+  assert_true(!npcap_config.allow_live_open)
+  assert_eq(npcap_config.interface_name, "")
 }
 
 ///|

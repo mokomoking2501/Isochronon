@@ -1,4 +1,70 @@
 ///|
+test "native link session catalog covers npcap raw socket and udp" {
+  let report = native_link_session_catalog_report()
+  assert_true(report.passes())
+  assert_eq(native_link_session_catalog().length(), 3)
+  for descriptor in native_link_session_catalog() {
+    assert_true(descriptor.passes())
+    assert_true(descriptor.supports_open)
+    assert_true(descriptor.supports_send)
+    assert_true(descriptor.supports_receive)
+    assert_true(descriptor.supports_close)
+    assert_true(descriptor.supports_frame_pool_route)
+    assert_true(descriptor.fallback_mirror_available)
+  }
+}
+
+///|
+test "native link session catalog records manual live gates" {
+  let catalog = native_link_session_catalog()
+  let npcap = catalog[0]
+  let raw = catalog[1]
+  let udp = catalog[2]
+  assert_true(npcap.kind == NativeSessionNpcap)
+  assert_true(npcap.manual_interface_required)
+  assert_true(!npcap.default_live_open_allowed)
+  assert_true(npcap.supports_filter)
+  assert_true(raw.kind == NativeSessionRawSocket)
+  assert_true(raw.manual_interface_required)
+  assert_true(!raw.default_live_open_allowed)
+  assert_true(!raw.supports_filter)
+  assert_true(udp.kind == NativeSessionUdp)
+  assert_true(!udp.manual_interface_required)
+  assert_true(udp.default_live_open_allowed)
+  assert_true(udp.local_loopback_supported)
+}
+
+///|
+test "npcap link session refuses live open by default" {
+  let mut config = native_link_session_config(NativeSessionNpcap)
+  config = { ..config, interface_name: "\\Device\\NPF_{manual}" }
+  let result : Result[NativeNpcapLinkSession, Error] = Result::Ok(
+    NativeNpcapLinkSession::open(config),
+  ) catch {
+    err => Result::Err(err)
+  }
+  guard result
+    is Err(NativeLinkError::SystemError("npcap_link_session_open", -90, _)) else {
+    fail("expected npcap link session manual live open gate")
+  }
+}
+
+///|
+test "raw socket link session refuses live open by default" {
+  let mut config = native_link_session_config(NativeSessionRawSocket)
+  config = { ..config, interface_name: "eth0" }
+  let result : Result[NativeRawSocketLinkSession, Error] = Result::Ok(
+    NativeRawSocketLinkSession::open(config),
+  ) catch {
+    err => Result::Err(err)
+  }
+  guard result
+    is Err(NativeLinkError::SystemError("raw_socket_link_session_open", -90, _)) else {
+    fail("expected raw socket link session manual live open gate")
+  }
+}
+
+///|
 test "native link stub report keeps live adapters locked" {
   let report = native_link_stub_report()
   assert_true(report.passes_local_smoke_boundary())

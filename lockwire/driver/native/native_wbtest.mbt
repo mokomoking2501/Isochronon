@@ -1,4 +1,22 @@
 ///|
+test "native udp link session loopback smoke does not open live nic" {
+  let smoke = native_udp_link_session_loopback_smoke()
+  assert_true(smoke.passes())
+  assert_eq(smoke.sent_len, 7)
+  assert_eq(smoke.received_len, 7)
+  assert_true(!smoke.live_nic_evidence)
+}
+
+///|
+test "native link session frame pool smoke stages local frames" {
+  let smoke = native_link_session_frame_pool_smoke()
+  assert_true(smoke.passes())
+  assert_eq(smoke.staged_len, 7)
+  assert_eq(smoke.read_len, 7)
+  assert_true(!smoke.zero_copy_live_evidence)
+}
+
+///|
 test "native pcap writer smoke does not require live nic" {
   let report = native_link_stub_report()
   assert_true(report.native_backend_present)
