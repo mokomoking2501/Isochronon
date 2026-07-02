@@ -96,3 +96,33 @@ test "profinet rawnet deletion gaps stay explicit" {
     }),
   )
 }
+
+///|
+test "profinet dcp live command handoffs stay provider owned" {
+  let handoffs = profinet_dcp_live_command_handoffs()
+  assert_eq(handoffs.length(), 7)
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command == "scan" &&
+      handoff.cli_surface.contains("scan --iface") &&
+      handoff.legacy_surface.contains("@lib.scan_dcp_devices_text")
+    }),
+  )
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command == "validate-device" &&
+      handoff.legacy_surface.contains("@lib.validate_")
+    }),
+  )
+  assert_true(
+    handoffs.all(fn(handoff) {
+      handoff.protocol_stage == "DCP" &&
+      handoff.required_binding_id.contains("profinet.rawnet.") &&
+      handoff.provider_harness_entry.contains(
+        "profinet_dcp_live_command_handoffs",
+      ) &&
+      !handoff.live_open_default_allowed &&
+      !handoff.lockwire_dependency_in_profinet
+    }),
+  )
+}

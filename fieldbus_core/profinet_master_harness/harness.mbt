@@ -78,6 +78,50 @@ pub(all) struct ProfinetLockwireIoBindingReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct ProfinetLiveCommandHandoff {
+  command : String
+  cli_surface : String
+  protocol_stage : String
+  legacy_surface : String
+  required_binding_id : String
+  provider_harness_entry : String
+  live_open_default_allowed : Bool
+  lockwire_dependency_in_profinet : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn profinet_dcp_live_command_handoffs() -> Array[ProfinetLiveCommandHandoff] {
+  [
+    dcp_handoff(
+      "scan", "scan --iface <name> [timeout-ms]", "@lib.scan_dcp_devices_text -> @rawnet.RawSocket",
+    ),
+    dcp_handoff(
+      "get", "get --iface <name> <destination-mac> [selectors] [timeout-ms] [xid]",
+      "@lib.live_get_dcp_response -> @rawnet.RawSocket",
+    ),
+    dcp_handoff(
+      "set-name", "set-name --iface <name> <destination-mac> <station-name> [timeout-ms] [xid]",
+      "@lib.live_set_station_name -> @rawnet.RawSocket",
+    ),
+    dcp_handoff(
+      "set-ip", "set-ip --iface <name> <destination-mac> <ip> <mask> <gateway> [timeout-ms] [xid]",
+      "@lib.live_set_ip_parameters -> @rawnet.RawSocket",
+    ),
+    dcp_handoff(
+      "observe-set-name", "observe-set-name --iface <name> <destination-mac> <station-name> [timeout-ms] [observe-window-ms] [xid]",
+      "@lib.observe_live_set_station_name -> @rawnet.RawSocket",
+    ),
+    dcp_handoff(
+      "observe-set-ip", "observe-set-ip --iface <name> <destination-mac> <ip> <mask> <gateway> [timeout-ms] [observe-window-ms] [xid]",
+      "@lib.observe_live_set_ip_parameters -> @rawnet.RawSocket",
+    ),
+    dcp_handoff(
+      "validate-device", "validate-device --iface/--set-name/--set-ip ...", "@lib.validate_*live* / @lib.validate_scanned_devices_* -> @rawnet.RawSocket",
+    ),
+  ]
+}
+
+///|
 pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
   [
     {
@@ -228,6 +272,24 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       gap_note: "",
     },
   ]
+}
+
+///|
+fn dcp_handoff(
+  command : String,
+  cli_surface : String,
+  legacy_surface : String,
+) -> ProfinetLiveCommandHandoff {
+  {
+    command,
+    cli_surface,
+    protocol_stage: "DCP",
+    legacy_surface,
+    required_binding_id: "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session",
+    provider_harness_entry: "fieldbus_core/profinet_master_harness/profinet_dcp_live_command_handoffs",
+    live_open_default_allowed: false,
+    lockwire_dependency_in_profinet: false,
+  }
 }
 
 ///|
