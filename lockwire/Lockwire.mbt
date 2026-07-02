@@ -224,6 +224,14 @@ pub using @reactor {
 
 ///|
 pub using @sim {
+  type ArbitratedBusErrorState,
+  type ArbitratedBusEventKind,
+  type ArbitratedBusFrame,
+  type ArbitratedBusFrameSlot,
+  type ArbitratedBusMedium,
+  type ArbitratedBusOfflineReport,
+  type ArbitratedBusOfflineRun,
+  type ArbitratedBusProfile,
   type BenchmarkSample,
   type FabricCapabilities,
   type FabricBackgroundFlow,
@@ -257,10 +265,12 @@ pub using @sim {
   type SwitchedFabricQosIrtRun,
   type SwitchedFabricQueueDiscipline,
   type SwitchedFabricTrafficFlow,
+  arbitrated_bus_offline_report,
   p2p_benchmark_report,
   profinet_rt_load_profile,
   profinet_rt_load_profile_report,
   profinet_rt_load_trace_fixture,
+  run_arbitrated_bus_offline,
   run_fabric_partition_heal,
   run_p2p_demo,
   run_switched_fabric_qos_irt_offline,
