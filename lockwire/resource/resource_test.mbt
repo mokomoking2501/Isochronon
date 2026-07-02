@@ -76,3 +76,122 @@ test "store is bounded fifo" {
   assert_eq(second, 20)
   assert_true(store.get() is None)
 }
+
+///|
+test "preemptive resource records interrupt cancel and trace" {
+  let resource = @resource.PreemptiveResource::new(name="rt-cpu", capacity=1)
+  let low = @resource.PriorityResourceRequest::make(
+    owner_id="low-cycle",
+    priority=5,
+    deadline=@core.VTime::from_ns(100L),
+  )
+  let low_lease = resource.request(low, at=@core.VTime::from_ns(0L))
+  assert_true(low_lease is Some(_))
+  assert_eq(resource.in_use(), 1)
+
+  let high = @resource.PriorityResourceRequest::make(
+    owner_id="high-cycle",
+    priority=-10,
+    deadline=@core.VTime::from_ns(40L),
+  )
+  let high_lease = resource.request(high, at=@core.VTime::from_ns(10L))
+  assert_true(high_lease is Some(_))
+  assert_eq(resource.in_use(), 1)
+
+  let report = resource.report(scenario="unit.preempt", seed=744)
+  assert_eq(report.preemption_count, 1)
+  assert_eq(report.interrupt_count, 1)
+  assert_eq(report.cancel_count, 1)
+  let text = report.to_text()
+  assert_true(text.contains("label=resource.rt-cpu.interrupt.low-cycle"))
+  assert_true(text.contains("label=resource.rt-cpu.cancel.low-cycle"))
+  assert_true(text.contains("label=resource.rt-cpu.preempt.high-cycle"))
+}
+
+///|
+test "preemptive resource fixture reports deadline and exhaustion" {
+  let report = @resource.preemptive_resource_contention_fixture(seed=744)
+  assert_true(report.passes())
+  assert_eq(report.deadline_overrun_count, 1)
+  assert_eq(report.resource_exhaustion_count, 1)
+  assert_eq(report.max_queue_length, 1)
+  assert_false(report.real_os_scheduler)
+  let text = report.to_text()
+  assert_true(text.contains("schema=lockwire.preemptive-resource-report.v1"))
+  assert_true(text.contains("deadline_overrun_count=1"))
+  assert_true(text.contains("resource_exhaustion_count=1"))
+}
+
+///|
+test "preemptive resource fixture digest is stable for same seed" {
+  let first = @resource.preemptive_resource_contention_fixture(seed=744)
+  let second = @resource.preemptive_resource_contention_fixture(seed=744)
+  assert_eq(first.digest.state_digest, second.digest.state_digest)
+  assert_eq(first.digest.event_count, second.digest.event_count)
+  assert_eq(first.to_text(), second.to_text())
+}
+
+///|
+test "priority resource queues without preempting active lease" {
+  let resource = @resource.PriorityResource::new(
+    name="priority-cpu",
+    capacity=1,
+  )
+  ignore(
+    resource.request(
+      @resource.PriorityResourceRequest::make(owner_id="low-cycle", priority=5),
+      at=@core.VTime::from_ns(0L),
+    ),
+  )
+  let high = resource.request(
+    @resource.PriorityResourceRequest::make(owner_id="high-cycle", priority=-10),
+    at=@core.VTime::from_ns(5L),
+  )
+  assert_true(high is None)
+  let queued = resource.report(scenario="unit.priority", seed=745)
+  assert_eq(queued.queue_count, 1)
+  assert_eq(queued.preemption_count, 0)
+  assert_eq(queued.interrupt_count, 0)
+}
+
+///|
+test "preemptive resource avoids partial victim cancellation" {
+  let resource = @resource.PreemptiveResource::new(
+    name="dma-window",
+    capacity=4,
+  )
+  ignore(
+    resource.request(
+      @resource.PriorityResourceRequest::make(
+        owner_id="low-a",
+        priority=5,
+        amount=1,
+      ),
+      at=@core.VTime::from_ns(0L),
+    ),
+  )
+  ignore(
+    resource.request(
+      @resource.PriorityResourceRequest::make(
+        owner_id="low-b",
+        priority=6,
+        amount=1,
+      ),
+      at=@core.VTime::from_ns(1L),
+    ),
+  )
+  let high = resource.request(
+    @resource.PriorityResourceRequest::make(
+      owner_id="high-wide",
+      priority=-10,
+      amount=4,
+    ),
+    at=@core.VTime::from_ns(2L),
+  )
+  assert_true(high is None)
+  assert_eq(resource.in_use(), 2)
+  let report = resource.report(scenario="unit.partial-preempt", seed=746)
+  assert_eq(report.queue_count, 1)
+  assert_eq(report.preemption_count, 0)
+  assert_eq(report.cancel_count, 0)
+}

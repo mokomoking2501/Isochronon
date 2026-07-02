@@ -346,10 +346,18 @@ pub using @fault {
 ///|
 pub using @resource {
   type Container,
+  type PreemptiveResource,
+  type PreemptiveResourceEvent,
+  type PreemptiveResourceEventKind,
+  type PreemptiveResourceReport,
+  type PriorityResource,
+  type PriorityResourceLease,
+  type PriorityResourceRequest,
   type Resource,
   type ResourceLease,
   type ResourceSnapshot,
   type Store,
+  preemptive_resource_contention_fixture,
 }
 
 ///|

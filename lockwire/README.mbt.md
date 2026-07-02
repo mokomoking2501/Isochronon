@@ -17,7 +17,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, benchmark reports, golden text, and pcapng artifact bridge |
 | `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder, topology-level partition/heal labels, and offline buggify/swarm seed-pool reports |
-| `resource` | Resource modeling | Resource/Container/Store capacity model |
+| `resource` | Resource modeling | Resource/Container/Store capacity model plus offline priority/preemptive resource contention reports |
 | `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
 | `wasm` | Wasm/diff runner | Portable trace digest and benchmark comparison for native/wasm |
 | `cmd/main` | CLI | Smoke entry point |
@@ -224,6 +224,10 @@ test "fault resource smoke" {
   assert_eq(resource.in_use(), 1)
   resource.release(env, lease)
   assert_eq(resource.in_use(), 0)
+
+  let preemptive = preemptive_resource_contention_fixture(seed=744)
+  assert_true(preemptive.passes())
+  assert_true(preemptive.to_text().contains("interrupt_count=1"))
 }
 ```
 
