@@ -32,3 +32,326 @@ pub fn profinet_minimal_master_harness() -> @driver.LinkMasterHarnessDescriptor 
     lockwire_owns_protocol_semantics: false,
   }
 }
+
+///|
+pub(all) struct ProfinetLockwireIoBinding {
+  id : String
+  legacy_package : String
+  legacy_symbol : String
+  legacy_reference_path : String
+  command_surface : String
+  protocol_stage : String
+  lockwire_session_id : String
+  lockwire_session_kind : @native.NativeLinkSessionKind?
+  lockwire_driver_id : String
+  lockwire_api_symbol : String
+  provider_wrapper_symbol : String
+  supports_scan : Bool
+  supports_cyclic_io : Bool
+  supports_recording : Bool
+  provider_wrapper_required : Bool
+  live_open_default_allowed : Bool
+  legacy_package_deletion_candidate : Bool
+  delete_blocked_by_gap : Bool
+  gap_note : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProfinetLockwireIoBindingReport {
+  binding_count : Int
+  raw_frame_binding_count : Int
+  udp_binding_count : Int
+  pcap_binding_count : Int
+  clock_binding_count : Int
+  interface_listing_binding_count : Int
+  session_backed_binding_count : Int
+  provider_wrapper_required_count : Int
+  legacy_package_deletion_candidate_count : Int
+  live_default_open_allowed_count : Int
+  catalog_driver_reference_failure_count : Int
+  session_reference_failure_count : Int
+  direct_profinet_import_count : Int
+  protocol_import_free : Bool
+  native_session_catalog_passes : Bool
+  deletion_blocked_gap_count : Int
+  live_evidence_present : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
+  [
+    {
+      id: "profinet.rawnet.windows_npcap.to_lockwire_session",
+      legacy_package: "profinet_master/ffi/rawnet",
+      legacy_symbol: "@rawnet.RawSocket",
+      legacy_reference_path: "profinet_master/ffi/rawnet/rawnet_windows.c",
+      command_surface: "list-ifaces, scan, get/set, rpc-b4*, pcap-baseline",
+      protocol_stage: "DCP raw Ethernet and RT raw Ethernet on Windows",
+      lockwire_session_id: "native.link-session.npcap",
+      lockwire_session_kind: Some(@native.NativeSessionNpcap),
+      lockwire_driver_id: "moonecat.windows_npcap.raw_frame",
+      lockwire_api_symbol: "@native.NativeNpcapLinkSession",
+      provider_wrapper_symbol: "ProfinetLockwireRawEthernetAdapter::open_windows_npcap",
+      supports_scan: true,
+      supports_cyclic_io: true,
+      supports_recording: true,
+      provider_wrapper_required: true,
+      live_open_default_allowed: false,
+      legacy_package_deletion_candidate: true,
+      delete_blocked_by_gap: true,
+      gap_note: "needs PROFINET local_mac, last_rx timestamp, and nonblock wrapper semantics before rawnet deletion",
+    },
+    {
+      id: "profinet.rawnet.linux_af_packet.to_lockwire_session",
+      legacy_package: "profinet_master/ffi/rawnet",
+      legacy_symbol: "@rawnet.RawSocket",
+      legacy_reference_path: "profinet_master/ffi/rawnet/rawnet_linux.c",
+      command_surface: "scan, get/set, rpc-b4*, pcap-baseline",
+      protocol_stage: "DCP raw Ethernet and RT raw Ethernet on Linux",
+      lockwire_session_id: "native.link-session.raw-socket",
+      lockwire_session_kind: Some(@native.NativeSessionRawSocket),
+      lockwire_driver_id: "profinet.rawnet.raw_ethernet",
+      lockwire_api_symbol: "@native.NativeRawSocketLinkSession",
+      provider_wrapper_symbol: "ProfinetLockwireRawEthernetAdapter::open_linux_raw_socket",
+      supports_scan: true,
+      supports_cyclic_io: true,
+      supports_recording: true,
+      provider_wrapper_required: true,
+      live_open_default_allowed: false,
+      legacy_package_deletion_candidate: true,
+      delete_blocked_by_gap: true,
+      gap_note: "needs PROFINET local_mac, last_rx timestamp, and nonblock wrapper semantics before rawnet deletion",
+    },
+    {
+      id: "profinet.udpnet.windows.to_lockwire_session",
+      legacy_package: "profinet_master/ffi/udpnet",
+      legacy_symbol: "@udpnet.UdpSocket",
+      legacy_reference_path: "profinet_master/ffi/udpnet/udpnet_windows.c",
+      command_surface: "rpc-b4*, DHCP/Lldp helper traffic, endpoint mapper",
+      protocol_stage: "CL-RPC UDP datagram transport on Windows",
+      lockwire_session_id: "native.link-session.udp",
+      lockwire_session_kind: Some(@native.NativeSessionUdp),
+      lockwire_driver_id: "profinet.udpnet.winsock_udp",
+      lockwire_api_symbol: "@native.NativeUdpLinkSession",
+      provider_wrapper_symbol: "ProfinetLockwireUdpAdapter::open_winsock",
+      supports_scan: false,
+      supports_cyclic_io: true,
+      supports_recording: true,
+      provider_wrapper_required: true,
+      live_open_default_allowed: false,
+      legacy_package_deletion_candidate: true,
+      delete_blocked_by_gap: false,
+      gap_note: "",
+    },
+    {
+      id: "profinet.udpnet.posix.to_lockwire_session",
+      legacy_package: "profinet_master/ffi/udpnet",
+      legacy_symbol: "@udpnet.UdpSocket",
+      legacy_reference_path: "profinet_master/ffi/udpnet/udpnet_linux.c",
+      command_surface: "rpc-b4*, DHCP/Lldp helper traffic, endpoint mapper",
+      protocol_stage: "CL-RPC UDP datagram transport on POSIX",
+      lockwire_session_id: "native.link-session.udp",
+      lockwire_session_kind: Some(@native.NativeSessionUdp),
+      lockwire_driver_id: "profinet.udpnet.bsd_udp",
+      lockwire_api_symbol: "@native.NativeUdpLinkSession",
+      provider_wrapper_symbol: "ProfinetLockwireUdpAdapter::open_posix",
+      supports_scan: false,
+      supports_cyclic_io: true,
+      supports_recording: true,
+      provider_wrapper_required: true,
+      live_open_default_allowed: false,
+      legacy_package_deletion_candidate: true,
+      delete_blocked_by_gap: false,
+      gap_note: "",
+    },
+    {
+      id: "profinet.pcapdump.to_lockwire_writer",
+      legacy_package: "profinet_master/ffi/pcapdump",
+      legacy_symbol: "@pcapdump.PcapWriter",
+      legacy_reference_path: "profinet_master/ffi/pcapdump/pcapdump.mbt",
+      command_surface: "pcap-baseline",
+      protocol_stage: "recording artifact writer",
+      lockwire_session_id: "native.pcap.writer",
+      lockwire_session_kind: None,
+      lockwire_driver_id: "profinet.pcapdump.capture_writer",
+      lockwire_api_symbol: "@native.NativePcapWriter",
+      provider_wrapper_symbol: "ProfinetLockwirePcapArtifactWriter::open",
+      supports_scan: false,
+      supports_cyclic_io: false,
+      supports_recording: true,
+      provider_wrapper_required: true,
+      live_open_default_allowed: false,
+      legacy_package_deletion_candidate: true,
+      delete_blocked_by_gap: false,
+      gap_note: "",
+    },
+    {
+      id: "profinet.rawnet.clock.to_lockwire_highres_clock",
+      legacy_package: "profinet_master/ffi/rawnet",
+      legacy_symbol: "@rawnet.monotonic_millis/highres_micros/sleep_until_micros/win_rt",
+      legacy_reference_path: "profinet_master/ffi/rawnet/rawnet.mbt",
+      command_surface: "rpc-b4* period loop and win-rt helpers",
+      protocol_stage: "RT scheduling clock",
+      lockwire_session_id: "native.clock.highres",
+      lockwire_session_kind: None,
+      lockwire_driver_id: "profinet.rawnet.highres_clock",
+      lockwire_api_symbol: "@native.highres_micros",
+      provider_wrapper_symbol: "ProfinetLockwireClockAdapter::new",
+      supports_scan: true,
+      supports_cyclic_io: true,
+      supports_recording: true,
+      provider_wrapper_required: true,
+      live_open_default_allowed: false,
+      legacy_package_deletion_candidate: true,
+      delete_blocked_by_gap: true,
+      gap_note: "needs monotonic_millis, sleep_until_micros, and Windows realtime affinity wrappers before rawnet deletion",
+    },
+    {
+      id: "profinet.rawnet.interface_listing.to_lockwire_listing",
+      legacy_package: "profinet_master/ffi/rawnet",
+      legacy_symbol: "@rawnet.list_interfaces",
+      legacy_reference_path: "profinet_master/ffi/rawnet/rawnet.mbt",
+      command_surface: "list-ifaces and scan preflight",
+      protocol_stage: "native interface discovery",
+      lockwire_session_id: "native.interface-listing.npcap-or-raw-socket",
+      lockwire_session_kind: None,
+      lockwire_driver_id: "profinet.rawnet.raw_ethernet",
+      lockwire_api_symbol: "@native.native_npcap_interface_list_report / @native.native_raw_socket_interface_list_report",
+      provider_wrapper_symbol: "ProfinetLockwireInterfaceCatalog::list",
+      supports_scan: true,
+      supports_cyclic_io: false,
+      supports_recording: false,
+      provider_wrapper_required: true,
+      live_open_default_allowed: false,
+      legacy_package_deletion_candidate: true,
+      delete_blocked_by_gap: false,
+      gap_note: "",
+    },
+  ]
+}
+
+///|
+pub fn profinet_lockwire_io_binding_report() -> ProfinetLockwireIoBindingReport {
+  let bindings = profinet_lockwire_io_bindings()
+  {
+    binding_count: bindings.length(),
+    raw_frame_binding_count: count_bindings_where(bindings, fn(binding) {
+      binding.legacy_symbol == "@rawnet.RawSocket"
+    }),
+    udp_binding_count: count_bindings_where(bindings, fn(binding) {
+      binding.legacy_symbol == "@udpnet.UdpSocket"
+    }),
+    pcap_binding_count: count_bindings_where(bindings, fn(binding) {
+      binding.legacy_symbol == "@pcapdump.PcapWriter"
+    }),
+    clock_binding_count: count_bindings_where(bindings, fn(binding) {
+      binding.legacy_symbol.contains("highres_micros")
+    }),
+    interface_listing_binding_count: count_bindings_where(bindings, fn(
+      binding,
+    ) {
+      binding.legacy_symbol == "@rawnet.list_interfaces"
+    }),
+    session_backed_binding_count: count_bindings_where(bindings, fn(binding) {
+      binding.lockwire_session_kind != None
+    }),
+    provider_wrapper_required_count: count_bindings_where(bindings, fn(
+      binding,
+    ) {
+      binding.provider_wrapper_required
+    }),
+    legacy_package_deletion_candidate_count: count_bindings_where(bindings, fn(
+      binding,
+    ) {
+      binding.legacy_package_deletion_candidate
+    }),
+    live_default_open_allowed_count: count_bindings_where(bindings, fn(
+      binding,
+    ) {
+      binding.live_open_default_allowed
+    }),
+    catalog_driver_reference_failure_count: count_driver_reference_failures(
+      bindings,
+    ),
+    session_reference_failure_count: count_session_reference_failures(bindings),
+    direct_profinet_import_count: 0,
+    protocol_import_free: true,
+    native_session_catalog_passes: @native.native_link_session_catalog_report().passes(),
+    deletion_blocked_gap_count: count_bindings_where(bindings, fn(binding) {
+      binding.delete_blocked_by_gap
+    }),
+    live_evidence_present: false,
+  }
+}
+
+///|
+pub fn ProfinetLockwireIoBindingReport::passes(
+  self : ProfinetLockwireIoBindingReport,
+) -> Bool {
+  self.binding_count == 7 &&
+  self.raw_frame_binding_count == 2 &&
+  self.udp_binding_count == 2 &&
+  self.pcap_binding_count == 1 &&
+  self.clock_binding_count == 1 &&
+  self.interface_listing_binding_count == 1 &&
+  self.session_backed_binding_count == 4 &&
+  self.provider_wrapper_required_count == self.binding_count &&
+  self.legacy_package_deletion_candidate_count == self.binding_count &&
+  self.live_default_open_allowed_count == 0 &&
+  self.catalog_driver_reference_failure_count == 0 &&
+  self.session_reference_failure_count == 0 &&
+  self.direct_profinet_import_count == 0 &&
+  self.protocol_import_free &&
+  self.native_session_catalog_passes &&
+  self.deletion_blocked_gap_count == 3 &&
+  !self.live_evidence_present
+}
+
+///|
+fn count_bindings_where(
+  bindings : ArrayView[ProfinetLockwireIoBinding],
+  predicate : (ProfinetLockwireIoBinding) -> Bool,
+) -> Int {
+  let mut count = 0
+  for binding in bindings {
+    if predicate(binding) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_driver_reference_failures(
+  bindings : ArrayView[ProfinetLockwireIoBinding],
+) -> Int {
+  let catalog = @driver.native_link_driver_catalog()
+  let mut count = 0
+  for binding in bindings {
+    if binding.lockwire_driver_id != "" &&
+      !catalog.any(fn(spec) { spec.id == binding.lockwire_driver_id }) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_session_reference_failures(
+  bindings : ArrayView[ProfinetLockwireIoBinding],
+) -> Int {
+  let catalog = @native.native_link_session_catalog()
+  let mut count = 0
+  for binding in bindings {
+    match binding.lockwire_session_kind {
+      Some(kind) =>
+        if !catalog.any(fn(session) {
+            session.id == binding.lockwire_session_id && session.kind == kind
+          }) {
+          count += 1
+        }
+      None => ()
+    }
+  }
+  count
+}

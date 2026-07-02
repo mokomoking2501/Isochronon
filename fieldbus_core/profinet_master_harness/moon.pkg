@@ -1,3 +1,4 @@
 import {
   "afate/lockwire/driver",
+  "afate/lockwire/driver/native",
 }

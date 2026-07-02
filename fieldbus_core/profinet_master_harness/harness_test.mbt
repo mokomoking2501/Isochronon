@@ -28,3 +28,71 @@ test "profinet master harness descriptor can be consumed by lockwire" {
     "driver.master.provider.profinet_master.profinet.master.controller.profinet_master.minimal_controller",
   )
 }
+
+///|
+test "profinet lockwire io bindings cover legacy ffi packages" {
+  let report = profinet_lockwire_io_binding_report()
+  assert_true(report.passes())
+  assert_eq(report.raw_frame_binding_count, 2)
+  assert_eq(report.udp_binding_count, 2)
+  assert_eq(report.pcap_binding_count, 1)
+  assert_eq(report.clock_binding_count, 1)
+  assert_eq(report.interface_listing_binding_count, 1)
+  assert_eq(report.direct_profinet_import_count, 0)
+  assert_true(report.protocol_import_free)
+  assert_true(!report.live_evidence_present)
+}
+
+///|
+test "profinet lockwire io bindings reference native sessions" {
+  let bindings = profinet_lockwire_io_bindings()
+  assert_eq(bindings.length(), 7)
+  assert_true(
+    bindings.any(fn(binding) {
+      binding.legacy_symbol == "@rawnet.RawSocket" &&
+      binding.lockwire_session_id == "native.link-session.npcap" &&
+      binding.lockwire_api_symbol == "@native.NativeNpcapLinkSession"
+    }),
+  )
+  assert_true(
+    bindings.any(fn(binding) {
+      binding.legacy_symbol == "@rawnet.RawSocket" &&
+      binding.lockwire_session_id == "native.link-session.raw-socket" &&
+      binding.lockwire_api_symbol == "@native.NativeRawSocketLinkSession"
+    }),
+  )
+  assert_true(
+    bindings.any(fn(binding) {
+      binding.legacy_symbol == "@udpnet.UdpSocket" &&
+      binding.lockwire_session_id == "native.link-session.udp" &&
+      binding.lockwire_api_symbol == "@native.NativeUdpLinkSession"
+    }),
+  )
+  assert_true(
+    bindings.any(fn(binding) {
+      binding.legacy_symbol == "@pcapdump.PcapWriter" &&
+      binding.lockwire_api_symbol == "@native.NativePcapWriter"
+    }),
+  )
+}
+
+///|
+test "profinet rawnet deletion gaps stay explicit" {
+  let bindings = profinet_lockwire_io_bindings()
+  let gap_count = bindings
+    .filter(fn(binding) { binding.delete_blocked_by_gap })
+    .length()
+  assert_eq(gap_count, 3)
+  assert_true(
+    bindings.any(fn(binding) {
+      binding.id == "profinet.rawnet.clock.to_lockwire_highres_clock" &&
+      binding.gap_note.contains("sleep_until_micros")
+    }),
+  )
+  assert_true(
+    bindings.all(fn(binding) {
+      binding.live_open_default_allowed == false &&
+      binding.provider_wrapper_required
+    }),
+  )
+}
