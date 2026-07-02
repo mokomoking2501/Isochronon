@@ -1,0 +1,5 @@
+import {
+  "afate/isoproject" @project,
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}

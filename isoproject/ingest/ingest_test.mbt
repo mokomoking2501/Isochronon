@@ -1,0 +1,269 @@
+///|
+fn axis_project_json_fixture() -> String {
+  let text =
+    #|{
+    #|  "id": "iso.demo.axis",
+    #|  "name": "Isochronon demo axis project",
+    #|  "device_tree": {
+    #|    "root_id": "cell-0",
+    #|    "devices": [
+    #|      {
+    #|        "id": "cell-0",
+    #|        "label": "Demo cell",
+    #|        "family": "workcell",
+    #|        "provider_slot": "sim-provider",
+    #|        "runtime_target": "sim-wasm"
+    #|      },
+    #|      {
+    #|        "id": "axis-1",
+    #|        "label": "Axis 1",
+    #|        "family": "cia402-axis",
+    #|        "provider_slot": "moonecat-provider",
+    #|        "runtime_target": "sim-wasm",
+    #|        "parent_id": "cell-0"
+    #|      }
+    #|    ]
+    #|  },
+    #|  "applications": [
+    #|    {
+    #|      "id": "axis-control",
+    #|      "label": "Axis control",
+    #|      "device_id": "axis-1",
+    #|      "task_ids": ["fast-cycle"],
+    #|      "object_set_assets": ["axis-object-contracts"],
+    #|      "protocol_session_assets": ["cia402-enable-fault-reset"],
+    #|      "library_assets": [
+    #|        "fieldbus-core-cia402",
+    #|        "lockwire-runtime-substrate"
+    #|      ]
+    #|    }
+    #|  ],
+    #|  "tasks": [
+    #|    {
+    #|      "id": "fast-cycle",
+    #|      "runtime_profile_id": "sim-wasm",
+    #|      "period_ns": 1000000,
+    #|      "priority": 5,
+    #|      "deadline_ns": 1000000,
+    #|      "clock_domain": "sim"
+    #|    }
+    #|  ],
+    #|  "libraries": {
+    #|    "assets": [
+    #|      {
+    #|        "id": "lockwire-runtime-substrate",
+    #|        "kind": "lockwire-backend",
+    #|        "package_id": "afate/lockwire",
+    #|        "symbol": "BackendProfile",
+    #|        "source_path": "lockwire/Lockwire.mbt"
+    #|      },
+    #|      {
+    #|        "id": "axis-object-contracts",
+    #|        "kind": "object-contract-set",
+    #|        "package_id": "afate/isocontract",
+    #|        "symbol": "axis_authority_contracts",
+    #|        "source_path": "isocontract/contract.mbt"
+    #|      },
+    #|      {
+    #|        "id": "cia402-enable-fault-reset",
+    #|        "kind": "protocol-contract",
+    #|        "package_id": "afate/concord",
+    #|        "symbol": "axis_authority_protocol",
+    #|        "source_path": "concord/Concord.mbt"
+    #|      },
+    #|      {
+    #|        "id": "fieldbus-core-cia402",
+    #|        "kind": "fieldbus-profile",
+    #|        "package_id": "afate/fieldbus_core",
+    #|        "symbol": "cia402_object_contracts",
+    #|        "source_path": "fieldbus_core/FieldbusCore.mbt"
+    #|      },
+    #|      {
+    #|        "id": "moonecat-master-harness",
+    #|        "kind": "provider-harness",
+    #|        "package_id": "afate/fieldbus_core",
+    #|        "symbol": "moonecat_minimal_master_harness",
+    #|        "source_path": "fieldbus_core/moonecat_master_harness/harness.mbt",
+    #|        "provider_slot": "moonecat-provider"
+    #|      }
+    #|    ],
+    #|    "provider_slots": [
+    #|      {
+    #|        "id": "sim-provider",
+    #|        "provider_id": "lockwire-sim",
+    #|        "package_id": "afate/lockwire",
+    #|        "descriptor_path": "lockwire/sim",
+    #|        "live_default_allowed": false
+    #|      },
+    #|      {
+    #|        "id": "moonecat-provider",
+    #|        "provider_id": "moonecat",
+    #|        "package_id": "afate/fieldbus_core",
+    #|        "descriptor_path": "fieldbus_core/moonecat_master_harness",
+    #|        "live_default_allowed": false
+    #|      }
+    #|    ]
+    #|  },
+    #|  "runtime_profiles": [
+    #|    {
+    #|      "id": "sim-wasm",
+    #|      "kind": "sim-wasm",
+    #|      "lockwire_backend": "wasm-sim",
+    #|      "trace_route": "trace.timeline",
+    #|      "evidence_policy": "offline-only",
+    #|      "live_io_required": false
+    #|    },
+    #|    {
+    #|      "id": "sim-native",
+    #|      "kind": "sim-native",
+    #|      "lockwire_backend": "native-sim",
+    #|      "trace_route": "trace.digest",
+    #|      "evidence_policy": "offline-only",
+    #|      "live_io_required": false
+    #|    }
+    #|  ]
+    #|}
+  text
+}
+
+///|
+fn axis_project_yaml_fixture() -> String {
+  let text =
+    #|project: iso.demo.axis
+    #|name: Isochronon demo axis project
+    #|root_id: cell-0
+    #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+    #|provider: moonecat-provider, moonecat, afate/fieldbus_core, fieldbus_core/moonecat_master_harness, false
+    #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
+    #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
+    #|asset: fieldbus-core-cia402, fieldbus-profile, afate/fieldbus_core, cia402_object_contracts, fieldbus_core/FieldbusCore.mbt
+    #|asset: moonecat-master-harness, provider-harness, afate/fieldbus_core, moonecat_minimal_master_harness, fieldbus_core/moonecat_master_harness/harness.mbt, moonecat-provider
+    #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
+    #|runtime: sim-native, sim-native, native-sim, trace.digest, offline-only, false
+    #|device: cell-0, Demo cell, workcell, sim-provider, sim-wasm
+    #|device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0
+    #|task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim
+    #|application: axis-control, Axis control, axis-1, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, fieldbus-core-cia402|lockwire-runtime-substrate
+  text
+}
+
+///|
+fn lint_has_code(report : @project.ProjectLintReport, code : String) -> Bool {
+  report.issues.any(fn(issue) { issue.code == code })
+}
+
+///|
+test "isoproject ingest loads JSON fixture equivalent to typed builder" {
+  let loaded = parse_iso_project_json(axis_project_json_fixture())
+  assert_true(loaded == @project.iso_project_fixture())
+  assert_true(lint_ingested_project(loaded).passes())
+}
+
+///|
+test "isoproject ingest loads YAML fixture equivalent to typed builder" {
+  let loaded = parse_iso_project_yaml(axis_project_yaml_fixture())
+  assert_true(loaded == @project.iso_project_fixture())
+  assert_true(lint_ingested_project(loaded).passes())
+}
+
+///|
+test "isoproject ingest text auto-detects JSON and YAML fixtures" {
+  assert_true(
+    parse_iso_project_text(axis_project_json_fixture()) ==
+    @project.iso_project_fixture(),
+  )
+  assert_true(
+    parse_iso_project_text(axis_project_yaml_fixture()) ==
+    @project.iso_project_fixture(),
+  )
+}
+
+///|
+test "isoproject ingest lint reports duplicate id" {
+  let text = axis_project_yaml_fixture() +
+    "\ndevice: axis-1, Duplicate axis, cia402-axis, moonecat-provider, sim-wasm, cell-0\n"
+  let report = lint_ingested_project(parse_iso_project_yaml(text))
+  assert_false(report.passes())
+  assert_true(lint_has_code(report, "duplicate-device-id"))
+}
+
+///|
+test "isoproject ingest lint reports missing task" {
+  let text =
+    #|project: bad.missing.task
+    #|name: Bad missing task
+    #|root_id: cell
+    #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+    #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
+    #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
+    #|device: cell, Cell, workcell, sim-provider, sim-wasm
+    #|application: app, App, cell, missing-task, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+  let report = lint_ingested_project(parse_iso_project_yaml(text))
+  assert_false(report.passes())
+  assert_true(lint_has_code(report, "missing-task"))
+  assert_true(lint_has_code(report, "unknown-task-binding"))
+}
+
+///|
+test "isoproject ingest lint reports missing runtime profile" {
+  let text =
+    #|project: bad.missing.runtime
+    #|name: Bad missing runtime
+    #|root_id: cell
+    #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+    #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
+    #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|device: cell, Cell, workcell, sim-provider, sim-wasm
+    #|task: fast-cycle, missing-runtime, 1000000, 5, 1000000, sim
+    #|application: app, App, cell, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+  let report = lint_ingested_project(parse_iso_project_yaml(text))
+  assert_false(report.passes())
+  assert_true(lint_has_code(report, "missing-runtime-profile"))
+  assert_true(lint_has_code(report, "unknown-runtime-profile"))
+}
+
+///|
+test "isoproject ingest lint reports unknown library and provider" {
+  let text =
+    #|project: bad.unknown.refs
+    #|name: Bad unknown refs
+    #|root_id: cell
+    #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+    #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
+    #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
+    #|device: cell, Cell, workcell, missing-provider, sim-wasm
+    #|task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim
+    #|application: app, App, cell, fast-cycle, missing-object, cia402-enable-fault-reset, missing-library
+  let report = lint_ingested_project(parse_iso_project_yaml(text))
+  assert_false(report.passes())
+  assert_true(lint_has_code(report, "unknown-provider-slot"))
+  assert_true(lint_has_code(report, "unknown-object-set-asset"))
+  assert_true(lint_has_code(report, "unknown-library-asset"))
+}
+
+///|
+test "isoproject ingest lint reports illegal binding fields" {
+  let text =
+    #|project: bad.binding
+    #|name: Bad binding
+    #|root_id: cell
+    #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+    #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
+    #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
+    #|device: cell, Cell, workcell, sim-provider, sim-wasm
+    #|task: fast-cycle, sim-wasm, -1, -1, 0, sim
+    #|application: app, App, cell, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+  let report = lint_ingested_project(parse_iso_project_yaml(text))
+  assert_false(report.passes())
+  assert_true(lint_has_code(report, "invalid-task-period"))
+  assert_true(lint_has_code(report, "invalid-task-priority"))
+  assert_true(lint_has_code(report, "invalid-task-deadline"))
+}

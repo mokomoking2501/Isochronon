@@ -9,6 +9,11 @@ interfaces, parse fieldbus packets, or replace MoonBit `moon.work` /
 `moon.mod`. Later packages can turn this model into run plans and commissioning
 reports.
 
+`afate/isoproject/ingest` contains the narrow fixture ingest layer for this
+model. It accepts a stable JSON object subset and a YAML-like repeated key/value
+subset, then returns the same typed `IsoProject` model and lint report; it is
+not a general project-file format or live import path.
+
 ```mbt check
 ///|
 test "isoproject fixture is lint clean" {
