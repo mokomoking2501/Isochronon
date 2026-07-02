@@ -122,6 +122,34 @@ pub fn profinet_dcp_live_command_handoffs() -> Array[ProfinetLiveCommandHandoff]
 }
 
 ///|
+pub fn profinet_helper_live_command_handoffs() -> Array[
+  ProfinetLiveCommandHandoff,
+] {
+  [
+    helper_handoff(
+      "rpc-probe", "rpc-probe <device-ip> [port] [timeout-ms]", "Endpoint Mapper helper",
+      "@udpnet.UdpSocket::open", "profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session",
+    ),
+    helper_handoff(
+      "snmp-get", "snmp-get <device-ip> [community] [timeout-ms]", "SNMP helper",
+      "@udpnet.UdpSocket::open", "profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session",
+    ),
+    helper_handoff(
+      "lldp-capture", "lldp-capture --iface <name> [timeout-ms] [source-mac]", "LLDP raw Ethernet helper",
+      "@rawnet.RawSocket::open", "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session",
+    ),
+    helper_handoff(
+      "dhcp-discover-live", "dhcp-discover-live --iface <name> [timeout-ms] [hostname] [xid] [bind-ip]",
+      "DHCP helper", "@rawnet.RawSocket::open + @udpnet.UdpSocket::open", "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session",
+    ),
+    helper_handoff(
+      "alarm-listen", "alarm-listen --iface <name> [timeout-ms] [source-mac] [--ack]",
+      "alarm path helper", "@rawnet.RawSocket::open", "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session",
+    ),
+  ]
+}
+
+///|
 pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
   [
     {
@@ -287,6 +315,26 @@ fn dcp_handoff(
     legacy_surface,
     required_binding_id: "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session",
     provider_harness_entry: "fieldbus_core/profinet_master_harness/profinet_dcp_live_command_handoffs",
+    live_open_default_allowed: false,
+    lockwire_dependency_in_profinet: false,
+  }
+}
+
+///|
+fn helper_handoff(
+  command : String,
+  cli_surface : String,
+  protocol_stage : String,
+  legacy_surface : String,
+  required_binding_id : String,
+) -> ProfinetLiveCommandHandoff {
+  {
+    command,
+    cli_surface,
+    protocol_stage,
+    legacy_surface,
+    required_binding_id,
+    provider_harness_entry: "fieldbus_core/profinet_master_harness/profinet_helper_live_command_handoffs",
     live_open_default_allowed: false,
     lockwire_dependency_in_profinet: false,
   }

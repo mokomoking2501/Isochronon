@@ -126,3 +126,37 @@ test "profinet dcp live command handoffs stay provider owned" {
     }),
   )
 }
+
+///|
+test "profinet helper live command handoffs stay provider owned" {
+  let handoffs = profinet_helper_live_command_handoffs()
+  assert_eq(handoffs.length(), 5)
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command == "snmp-get" &&
+      handoff.legacy_surface.contains("@udpnet.UdpSocket")
+    }),
+  )
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command == "dhcp-discover-live" &&
+      handoff.required_binding_id.contains("profinet.rawnet.") &&
+      handoff.required_binding_id.contains("profinet.udpnet.")
+    }),
+  )
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command == "alarm-listen" &&
+      handoff.protocol_stage == "alarm path helper"
+    }),
+  )
+  assert_true(
+    handoffs.all(fn(handoff) {
+      handoff.provider_harness_entry.contains(
+        "profinet_helper_live_command_handoffs",
+      ) &&
+      !handoff.live_open_default_allowed &&
+      !handoff.lockwire_dependency_in_profinet
+    }),
+  )
+}
