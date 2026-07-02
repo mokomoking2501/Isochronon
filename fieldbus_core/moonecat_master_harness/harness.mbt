@@ -70,6 +70,35 @@ pub(all) struct MoonEcatLockwireSessionBindingReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct MoonEcatLiveCommandHandoff {
+  command : String
+  cli_surface : String
+  runtime_entry : String
+  capability : String
+  required_binding_id : String
+  provider_harness_entry : String
+  manual_evidence_slot : String
+  live_open_default_allowed : Bool
+  lockwire_dependency_in_moonecat : Bool
+  protocol_runtime_import_free : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct MoonEcatLiveCommandOwnershipReport {
+  handoff_count : Int
+  list_interface_count : Int
+  scan_capability_count : Int
+  cyclic_capability_count : Int
+  recording_capability_count : Int
+  evidence_slot_count : Int
+  live_default_open_allowed_count : Int
+  lockwire_dependency_in_moonecat_count : Int
+  protocol_runtime_import_free_count : Int
+  provider_harness_entry_documented : Bool
+  live_evidence_present : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn moonecat_lockwire_session_bindings() -> Array[
   MoonEcatLockwireSessionBinding,
 ] {
@@ -146,6 +175,123 @@ pub fn moonecat_lockwire_session_bindings() -> Array[
 }
 
 ///|
+pub fn moonecat_live_command_handoffs() -> Array[MoonEcatLiveCommandHandoff] {
+  [
+    moonecat_handoff(
+      "list-if", "list-if --backend native[-windows-npcap|-linux-raw] [--json]",
+      "cmd/main list-if native backend handoff", "interface-listing", "moonecat.nic.windows_npcap.to_lockwire_session|moonecat.nic.linux_raw_socket.to_lockwire_session",
+      "manual-list-if-manifest",
+    ),
+    moonecat_handoff(
+      "scan", "scan --backend native[-windows-npcap|-linux-raw] --if <interface> [--json]",
+      "@runtime.scan", "ethercat-scan", "moonecat.nic.windows_npcap.to_lockwire_session|moonecat.nic.linux_raw_socket.to_lockwire_session",
+      "manual-scan-report",
+    ),
+    moonecat_handoff(
+      "validate", "validate --backend native --if <interface> [--eni-json <path>] [--json]",
+      "@runtime.validate_configuration", "ethercat-scan-validate", "moonecat.nic.windows_npcap.to_lockwire_session|moonecat.nic.linux_raw_socket.to_lockwire_session",
+      "manual-validate-report",
+    ),
+    moonecat_handoff(
+      "run", "run --backend native --if <interface> [--cycles <n>|--until-fault] [--record <path>]",
+      "@runtime.run", "ethercat-cyclic-io", "moonecat.nic.windows_npcap.to_lockwire_session|moonecat.nic.linux_raw_socket.to_lockwire_session|moonecat.clock.highres.to_lockwire_clock",
+      "manual-run-summary-and-recording",
+    ),
+    moonecat_handoff(
+      "run-zc", "run-zc --backend native --if <interface> [--pool-capacity <n>]",
+      "cmd/main run-zc zero-copy runner", "ethercat-zero-copy-cyclic-io", "moonecat.zero_copy.frame_pool.to_lockwire_frame_pool|moonecat.nic.windows_npcap.to_lockwire_session|moonecat.nic.linux_raw_socket.to_lockwire_session",
+      "manual-zero-copy-run-summary",
+    ),
+    moonecat_handoff(
+      "read-sii", "read-sii --backend native --if <interface> --position <n> [--json]",
+      "cmd/main read-sii runner", "ethercat-sii-read", "moonecat.nic.windows_npcap.to_lockwire_session|moonecat.nic.linux_raw_socket.to_lockwire_session",
+      "manual-sii-read-report",
+    ),
+    moonecat_handoff(
+      "state", "state --backend native --if <interface> --state <state> [--station <addr>] [--path]",
+      "cmd/main state runner", "ethercat-state-transition", "moonecat.nic.windows_npcap.to_lockwire_session|moonecat.nic.linux_raw_socket.to_lockwire_session",
+      "manual-state-transition-report",
+    ),
+    moonecat_handoff(
+      "diagnosis", "diagnosis --backend native --if <interface> --station <addr> [--json]",
+      "cmd/main diagnosis runner", "ethercat-diagnosis", "moonecat.nic.windows_npcap.to_lockwire_session|moonecat.nic.linux_raw_socket.to_lockwire_session",
+      "manual-diagnosis-report",
+    ),
+    moonecat_handoff(
+      "od", "od --backend native --if <interface> --station <addr> [--index <n>] [--json]",
+      "cmd/main OD runner", "ethercat-object-dictionary", "moonecat.nic.windows_npcap.to_lockwire_session|moonecat.nic.linux_raw_socket.to_lockwire_session",
+      "manual-od-report",
+    ),
+    moonecat_handoff(
+      "startup-trace", "startup-trace --backend native --if <interface> --station <addr> [--esi-json <path>] [--json]",
+      "cmd/main startup-trace runner", "ethercat-startup-trace", "moonecat.nic.windows_npcap.to_lockwire_session|moonecat.nic.linux_raw_socket.to_lockwire_session|moonecat.clock.highres.to_lockwire_clock",
+      "manual-startup-trace-report",
+    ),
+  ]
+}
+
+///|
+pub fn moonecat_live_command_ownership_report() -> MoonEcatLiveCommandOwnershipReport {
+  let handoffs = moonecat_live_command_handoffs()
+  {
+    handoff_count: handoffs.length(),
+    list_interface_count: count_handoffs_where(handoffs, fn(handoff) {
+      handoff.capability == "interface-listing"
+    }),
+    scan_capability_count: count_handoffs_where(handoffs, fn(handoff) {
+      handoff.capability.contains("scan")
+    }),
+    cyclic_capability_count: count_handoffs_where(handoffs, fn(handoff) {
+      handoff.capability.contains("cyclic")
+    }),
+    recording_capability_count: count_handoffs_where(handoffs, fn(handoff) {
+      handoff.capability.contains("recording") ||
+      handoff.manual_evidence_slot.contains("recording")
+    }),
+    evidence_slot_count: count_handoffs_where(handoffs, fn(handoff) {
+      handoff.manual_evidence_slot != ""
+    }),
+    live_default_open_allowed_count: count_handoffs_where(handoffs, fn(
+      handoff,
+    ) {
+      handoff.live_open_default_allowed
+    }),
+    lockwire_dependency_in_moonecat_count: count_handoffs_where(handoffs, fn(
+      handoff,
+    ) {
+      handoff.lockwire_dependency_in_moonecat
+    }),
+    protocol_runtime_import_free_count: count_handoffs_where(handoffs, fn(
+      handoff,
+    ) {
+      handoff.protocol_runtime_import_free
+    }),
+    provider_harness_entry_documented: handoffs.all(fn(handoff) {
+      handoff.provider_harness_entry ==
+      "fieldbus_core/moonecat_master_harness/moonecat_live_command_handoffs"
+    }),
+    live_evidence_present: false,
+  }
+}
+
+///|
+pub fn MoonEcatLiveCommandOwnershipReport::passes(
+  self : MoonEcatLiveCommandOwnershipReport,
+) -> Bool {
+  self.handoff_count == 10 &&
+  self.list_interface_count == 1 &&
+  self.scan_capability_count >= 2 &&
+  self.cyclic_capability_count == 2 &&
+  self.recording_capability_count >= 1 &&
+  self.evidence_slot_count == self.handoff_count &&
+  self.live_default_open_allowed_count == 0 &&
+  self.lockwire_dependency_in_moonecat_count == 0 &&
+  self.protocol_runtime_import_free_count == self.handoff_count &&
+  self.provider_harness_entry_documented &&
+  !self.live_evidence_present
+}
+
+///|
 pub fn moonecat_lockwire_session_binding_report() -> MoonEcatLockwireSessionBindingReport {
   let bindings = moonecat_lockwire_session_bindings()
   {
@@ -203,6 +349,29 @@ pub fn MoonEcatLockwireSessionBindingReport::passes(
 }
 
 ///|
+fn moonecat_handoff(
+  command : String,
+  cli_surface : String,
+  runtime_entry : String,
+  capability : String,
+  required_binding_id : String,
+  manual_evidence_slot : String,
+) -> MoonEcatLiveCommandHandoff {
+  {
+    command,
+    cli_surface,
+    runtime_entry,
+    capability,
+    required_binding_id,
+    provider_harness_entry: "fieldbus_core/moonecat_master_harness/moonecat_live_command_handoffs",
+    manual_evidence_slot,
+    live_open_default_allowed: false,
+    lockwire_dependency_in_moonecat: false,
+    protocol_runtime_import_free: true,
+  }
+}
+
+///|
 fn count_bindings_where(
   bindings : ArrayView[MoonEcatLockwireSessionBinding],
   predicate : (MoonEcatLockwireSessionBinding) -> Bool,
@@ -210,6 +379,20 @@ fn count_bindings_where(
   let mut count = 0
   for binding in bindings {
     if predicate(binding) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_handoffs_where(
+  handoffs : ArrayView[MoonEcatLiveCommandHandoff],
+  predicate : (MoonEcatLiveCommandHandoff) -> Bool,
+) -> Int {
+  let mut count = 0
+  for handoff in handoffs {
+    if predicate(handoff) {
       count += 1
     }
   }

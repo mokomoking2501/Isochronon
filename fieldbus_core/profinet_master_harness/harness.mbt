@@ -83,8 +83,10 @@ pub(all) struct ProfinetLiveCommandHandoff {
   cli_surface : String
   protocol_stage : String
   legacy_surface : String
+  capability : String
   required_binding_id : String
   provider_harness_entry : String
+  manual_evidence_slot : String
   live_open_default_allowed : Bool
   lockwire_dependency_in_profinet : Bool
 } derive(Eq, Debug)
@@ -412,8 +414,10 @@ fn dcp_handoff(
     cli_surface,
     protocol_stage: "DCP",
     legacy_surface,
+    capability: "profinet-dcp-live",
     required_binding_id: "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session",
     provider_harness_entry: "fieldbus_core/profinet_master_harness/profinet_dcp_live_command_handoffs",
+    manual_evidence_slot: "manual-dcp-" + command + "-report",
     live_open_default_allowed: false,
     lockwire_dependency_in_profinet: false,
   }
@@ -432,8 +436,10 @@ fn helper_handoff(
     cli_surface,
     protocol_stage,
     legacy_surface,
+    capability: "profinet-helper-live",
     required_binding_id,
     provider_harness_entry: "fieldbus_core/profinet_master_harness/profinet_helper_live_command_handoffs",
+    manual_evidence_slot: "manual-helper-" + command + "-report",
     live_open_default_allowed: false,
     lockwire_dependency_in_profinet: false,
   }
@@ -452,8 +458,10 @@ fn rt_pcap_handoff(
     cli_surface,
     protocol_stage,
     legacy_surface,
+    capability: "profinet-rt-pcap-live",
     required_binding_id,
     provider_harness_entry: "fieldbus_core/profinet_master_harness/profinet_rt_pcap_live_command_handoffs",
+    manual_evidence_slot: "manual-rt-pcap-" + command + "-report",
     live_open_default_allowed: false,
     lockwire_dependency_in_profinet: false,
   }
@@ -470,8 +478,10 @@ fn root_facade_handoff(
     cli_surface,
     protocol_stage: "DCP root facade",
     legacy_surface,
+    capability: "profinet-root-facade-live",
     required_binding_id: "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session",
     provider_harness_entry: "fieldbus_core/profinet_master_harness/profinet_root_facade_native_handoffs",
+    manual_evidence_slot: "manual-root-facade-" + command + "-report",
     live_open_default_allowed: false,
     lockwire_dependency_in_profinet: false,
   }

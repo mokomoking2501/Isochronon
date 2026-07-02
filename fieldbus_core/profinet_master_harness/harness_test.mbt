@@ -118,6 +118,8 @@ test "profinet dcp live command handoffs stay provider owned" {
     handoffs.all(fn(handoff) {
       handoff.protocol_stage == "DCP" &&
       handoff.required_binding_id.contains("profinet.rawnet.") &&
+      handoff.capability == "profinet-dcp-live" &&
+      handoff.manual_evidence_slot.contains("manual-dcp-") &&
       handoff.provider_harness_entry.contains(
         "profinet_dcp_live_command_handoffs",
       ) &&
@@ -155,6 +157,8 @@ test "profinet helper live command handoffs stay provider owned" {
       handoff.provider_harness_entry.contains(
         "profinet_helper_live_command_handoffs",
       ) &&
+      handoff.capability == "profinet-helper-live" &&
+      handoff.manual_evidence_slot.contains("manual-helper-") &&
       !handoff.live_open_default_allowed &&
       !handoff.lockwire_dependency_in_profinet
     }),
@@ -188,6 +192,8 @@ test "profinet rt pcap live command handoffs stay provider owned" {
       handoff.provider_harness_entry.contains(
         "profinet_rt_pcap_live_command_handoffs",
       ) &&
+      handoff.capability == "profinet-rt-pcap-live" &&
+      handoff.manual_evidence_slot.contains("manual-rt-pcap-") &&
       !handoff.live_open_default_allowed &&
       !handoff.lockwire_dependency_in_profinet
     }),
@@ -219,6 +225,8 @@ test "profinet root facade native handoffs stay provider owned" {
         "profinet_root_facade_native_handoffs",
       ) &&
       handoff.required_binding_id.contains("profinet.rawnet.") &&
+      handoff.capability == "profinet-root-facade-live" &&
+      handoff.manual_evidence_slot.contains("manual-root-facade-") &&
       !handoff.live_open_default_allowed &&
       !handoff.lockwire_dependency_in_profinet
     }),

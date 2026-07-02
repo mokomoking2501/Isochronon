@@ -71,3 +71,57 @@ test "moonecat session bindings reference lockwire native sessions" {
     }),
   )
 }
+
+///|
+test "moonecat live command handoffs stay provider owned" {
+  let handoffs = moonecat_live_command_handoffs()
+  assert_eq(handoffs.length(), 10)
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command == "list-if" &&
+      handoff.capability == "interface-listing" &&
+      handoff.required_binding_id.contains(
+        "moonecat.nic.windows_npcap.to_lockwire_session",
+      )
+    }),
+  )
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command == "scan" &&
+      handoff.runtime_entry == "@runtime.scan" &&
+      handoff.manual_evidence_slot == "manual-scan-report"
+    }),
+  )
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command == "run-zc" &&
+      handoff.required_binding_id.contains(
+        "moonecat.zero_copy.frame_pool.to_lockwire_frame_pool",
+      )
+    }),
+  )
+  assert_true(
+    handoffs.all(fn(handoff) {
+      handoff.provider_harness_entry ==
+      "fieldbus_core/moonecat_master_harness/moonecat_live_command_handoffs" &&
+      handoff.manual_evidence_slot != "" &&
+      !handoff.live_open_default_allowed &&
+      !handoff.lockwire_dependency_in_moonecat &&
+      handoff.protocol_runtime_import_free
+    }),
+  )
+}
+
+///|
+test "moonecat live command ownership report covers native cli surface" {
+  let report = moonecat_live_command_ownership_report()
+  assert_true(report.passes())
+  assert_eq(report.handoff_count, 10)
+  assert_eq(report.list_interface_count, 1)
+  assert_true(report.scan_capability_count >= 2)
+  assert_eq(report.cyclic_capability_count, 2)
+  assert_eq(report.live_default_open_allowed_count, 0)
+  assert_eq(report.lockwire_dependency_in_moonecat_count, 0)
+  assert_true(report.provider_harness_entry_documented)
+  assert_true(!report.live_evidence_present)
+}
