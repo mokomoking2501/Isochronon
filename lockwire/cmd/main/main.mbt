@@ -31,6 +31,12 @@ fn main {
     )
     return
   }
+  if args.length() >= 2 && args[1] == "d57-link-readiness" {
+    println(
+      @lib.link_readiness_matrix_report(seed=parse_seed(args, default=757)).to_text(),
+    )
+    return
+  }
   if args.length() >= 2 && args[1] == "npcap-live-smoke" {
     let iface = parse_text_option(args, "--iface", default="")
     let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
@@ -228,6 +234,7 @@ fn main {
   println("  - m6-segment --seed N")
   println("  - k1-partition-heal --seed N")
   println("  - l3f-switched-fabric --seed N")
+  println("  - d57-link-readiness --seed N")
   println("  - cl7-pcapng-hex --seed N")
   println("  - npcap-list-ifaces")
   println("  - raw-socket-list-ifaces")

@@ -222,6 +222,152 @@ pub(all) struct LinkMasterHarnessValidationReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) enum LinkReadinessTargetKind {
+  LinkTargetWindowsNpcap
+  LinkTargetLinuxRaw
+  LinkTargetStm32Threadx
+} derive(Eq, Debug)
+
+///|
+pub fn LinkReadinessTargetKind::label(self : LinkReadinessTargetKind) -> String {
+  match self {
+    LinkTargetWindowsNpcap => "windows-npcap"
+    LinkTargetLinuxRaw => "linux-raw"
+    LinkTargetStm32Threadx => "stm32-threadx"
+  }
+}
+
+///|
+pub(all) struct LinkReadinessTarget {
+  id : String
+  kind : LinkReadinessTargetKind
+  profile : @os.CapabilityProfile
+  reactor_id : String
+  os_capability_ids : Array[String]
+  hal_capability_ids : Array[String]
+  driver_ids : Array[String]
+  host_os : String
+  board_family : String
+  supports_raw_frame : Bool
+  supports_udp : Bool
+  supports_pcap_artifact : Bool
+  supports_frame_pool : Bool
+  requires_threadx : Bool
+  requires_bsp : Bool
+  requires_hardware : Bool
+  live_validation_locked : Bool
+  no_live_plan_ready : Bool
+  live_evidence_present : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn LinkReadinessTarget::driver_count(self : LinkReadinessTarget) -> Int {
+  self.driver_ids.length()
+}
+
+///|
+pub fn LinkReadinessTarget::hal_count(self : LinkReadinessTarget) -> Int {
+  self.hal_capability_ids.length()
+}
+
+///|
+pub fn LinkReadinessTarget::is_embedded(self : LinkReadinessTarget) -> Bool {
+  self.profile == @os.ProfileRealEmbedded || self.requires_threadx
+}
+
+///|
+pub fn LinkReadinessTarget::references_drivers(
+  self : LinkReadinessTarget,
+  catalog : ArrayView[LinkDriverSpec],
+) -> Bool {
+  self.driver_ids.all(fn(driver_id) { catalog_has_driver(catalog, driver_id) })
+}
+
+///|
+pub fn LinkReadinessTarget::references_hal(
+  self : LinkReadinessTarget,
+  catalog : ArrayView[@hal.HalCapabilityDescriptor],
+) -> Bool {
+  self.hal_capability_ids.all(fn(hal_id) { catalog_has_hal(catalog, hal_id) })
+}
+
+///|
+pub fn LinkReadinessTarget::references_os(
+  self : LinkReadinessTarget,
+  catalog : ArrayView[@os.OsCapabilityDescriptor],
+) -> Bool {
+  self.os_capability_ids.all(fn(os_id) { catalog_has_os(catalog, os_id) })
+}
+
+///|
+pub fn LinkReadinessTarget::references_reactor(
+  self : LinkReadinessTarget,
+  catalog : ArrayView[@reactor.ReactorBackendDescriptor],
+) -> Bool {
+  catalog.any(fn(reactor) { reactor.id == self.reactor_id })
+}
+
+///|
+pub(all) struct LinkReadinessMatrixReport {
+  target_count : Int
+  windows_target_count : Int
+  linux_target_count : Int
+  stm32_threadx_target_count : Int
+  host_native_target_count : Int
+  embedded_target_count : Int
+  raw_frame_target_count : Int
+  udp_target_count : Int
+  pcap_artifact_target_count : Int
+  frame_pool_target_count : Int
+  live_locked_count : Int
+  no_live_plan_ready_count : Int
+  embedded_driver_gap_count : Int
+  driver_reference_failure_count : Int
+  hal_reference_failure_count : Int
+  os_reference_failure_count : Int
+  reactor_reference_failure_count : Int
+  live_evidence_present : Bool
+  trace_event_count : Int
+  replay_count : Int
+  same_seed_stable : Bool
+  digest : @core.SimDigest
+} derive(Eq, Debug)
+
+///|
+pub fn LinkReadinessMatrixReport::passes(
+  self : LinkReadinessMatrixReport,
+) -> Bool {
+  self.target_count == 3 &&
+  self.windows_target_count == 1 &&
+  self.linux_target_count == 1 &&
+  self.stm32_threadx_target_count == 1 &&
+  self.host_native_target_count == 2 &&
+  self.embedded_target_count == 1 &&
+  self.raw_frame_target_count >= 3 &&
+  self.udp_target_count >= 2 &&
+  self.pcap_artifact_target_count >= 2 &&
+  self.frame_pool_target_count >= 2 &&
+  self.live_locked_count == self.target_count &&
+  self.no_live_plan_ready_count >= 2 &&
+  self.embedded_driver_gap_count == 1 &&
+  self.driver_reference_failure_count == 0 &&
+  self.hal_reference_failure_count == 0 &&
+  self.os_reference_failure_count == 0 &&
+  self.reactor_reference_failure_count == 0 &&
+  !self.live_evidence_present &&
+  self.trace_event_count == self.target_count &&
+  self.replay_count == self.trace_event_count &&
+  self.same_seed_stable
+}
+
+///|
+pub fn LinkReadinessMatrixReport::to_text(
+  self : LinkReadinessMatrixReport,
+) -> String {
+  "link_readiness.targets=\{self.target_count}|windows=\{self.windows_target_count}|linux=\{self.linux_target_count}|stm32_threadx=\{self.stm32_threadx_target_count}|embedded_driver_gap=\{self.embedded_driver_gap_count}|live_locked=\{self.live_locked_count}|no_live_plan_ready=\{self.no_live_plan_ready_count}|live_evidence_present=\{self.live_evidence_present}|digest=\{self.digest.state_digest}"
+}
+
+///|
 pub fn LinkMasterHarnessValidationReport::passes(
   self : LinkMasterHarnessValidationReport,
 ) -> Bool {
@@ -232,6 +378,187 @@ pub fn LinkMasterHarnessValidationReport::passes(
   self.trace_event_count == self.descriptor_count &&
   self.replay_count == self.trace_event_count &&
   self.same_seed_stable
+}
+
+///|
+pub fn link_readiness_targets() -> Array[LinkReadinessTarget] {
+  [
+    {
+      id: "target.windows.npcap.full_link",
+      kind: LinkTargetWindowsNpcap,
+      profile: @os.ProfileNativeReal,
+      reactor_id: "reactor.iocp",
+      os_capability_ids: [
+        "os.clock.native_highres", "os.native_stub.loader", "os.event_loop.iocp",
+        "os.socket.udp", "os.raw_nic.windows_npcap", "os.capture.pcap_file",
+      ],
+      hal_capability_ids: ["hal.frame_pool.native"],
+      driver_ids: [
+        "moonecat.windows_npcap.raw_frame", "profinet.udpnet.winsock_udp", "profinet.pcapdump.capture_writer",
+        "moonecat.native.zero_copy_frame_pool",
+      ],
+      host_os: "windows",
+      board_family: "",
+      supports_raw_frame: true,
+      supports_udp: true,
+      supports_pcap_artifact: true,
+      supports_frame_pool: true,
+      requires_threadx: false,
+      requires_bsp: false,
+      requires_hardware: true,
+      live_validation_locked: true,
+      no_live_plan_ready: true,
+      live_evidence_present: false,
+    },
+    {
+      id: "target.linux.raw_udp_pcap",
+      kind: LinkTargetLinuxRaw,
+      profile: @os.ProfileRealLinux,
+      reactor_id: "reactor.epoll",
+      os_capability_ids: [
+        "os.clock.native_highres", "os.native_stub.loader", "os.event_loop.epoll_fd",
+        "os.socket.udp", "os.raw_nic.linux_af_packet", "os.capture.pcap_file",
+      ],
+      hal_capability_ids: ["hal.frame_pool.native"],
+      driver_ids: [
+        "moonecat.linux_raw_socket.raw_frame", "profinet.rawnet.raw_ethernet", "profinet.rawnet.highres_clock",
+        "profinet.udpnet.bsd_udp", "profinet.pcapdump.capture_writer", "moonecat.native.zero_copy_frame_pool",
+      ],
+      host_os: "linux",
+      board_family: "",
+      supports_raw_frame: true,
+      supports_udp: true,
+      supports_pcap_artifact: true,
+      supports_frame_pool: true,
+      requires_threadx: false,
+      requires_bsp: false,
+      requires_hardware: true,
+      live_validation_locked: true,
+      no_live_plan_ready: true,
+      live_evidence_present: false,
+    },
+    {
+      id: "target.stm32.threadx.mac_can_uart",
+      kind: LinkTargetStm32Threadx,
+      profile: @os.ProfileRealEmbedded,
+      reactor_id: "reactor.threadx",
+      os_capability_ids: [],
+      hal_capability_ids: [
+        "hal.clock.embedded", "hal.irq.embedded", "hal.dma.embedded", "hal.mac.link_port.embedded",
+        "hal.canfd.link_port.embedded", "hal.uart.link_port.embedded",
+      ],
+      driver_ids: [],
+      host_os: "embedded",
+      board_family: "stm32-threadx",
+      supports_raw_frame: true,
+      supports_udp: false,
+      supports_pcap_artifact: false,
+      supports_frame_pool: false,
+      requires_threadx: true,
+      requires_bsp: true,
+      requires_hardware: true,
+      live_validation_locked: true,
+      no_live_plan_ready: false,
+      live_evidence_present: false,
+    },
+  ]
+}
+
+///|
+pub fn link_readiness_matrix_trace_fixture(
+  seed? : Int = 757,
+) -> @trace.TraceLog {
+  let log = @trace.TraceLog::new()
+  for i, target in link_readiness_targets() {
+    log.append(
+      @trace.TraceEvent::make(
+        event_id=i + 1,
+        parent_id=None,
+        vtime=@core.VTime::from_ns(Int64::from_int(i + 1) * 2_000L),
+        clock_domain="driver-readiness",
+        raw_ns=Int64::from_int(i + 1) * 2_000L,
+        node_id="lockwire-driver",
+        medium_id="multi-target-link-readiness",
+        channel_id=Some(@core.ChannelId(i + 1)),
+        direction=@trace.Meta,
+        payload_digest=Some(target.digest_code()),
+        rng_step=i + 1,
+        seed~,
+        backend=@core.Replay,
+        label="driver.readiness." + target.kind.label() + "." + target.id,
+      ),
+    )
+  }
+  log
+}
+
+///|
+pub fn link_readiness_matrix_report(
+  seed? : Int = 757,
+) -> LinkReadinessMatrixReport {
+  let targets = link_readiness_targets()
+  let driver_catalog = native_link_driver_catalog()
+  let hal_catalog = @hal.hal_capability_catalog()
+  let os_catalog = @os.os_capability_catalog()
+  let reactor_catalog = @reactor.reactor_backend_catalog()
+  let trace = link_readiness_matrix_trace_fixture(seed~)
+  let digest = trace.portable_digest(seed~)
+  {
+    target_count: targets.length(),
+    windows_target_count: count_target_kind(targets, LinkTargetWindowsNpcap),
+    linux_target_count: count_target_kind(targets, LinkTargetLinuxRaw),
+    stm32_threadx_target_count: count_target_kind(
+      targets,
+      LinkTargetStm32Threadx,
+    ),
+    host_native_target_count: count_targets_where(targets, fn(target) {
+      !target.is_embedded()
+    }),
+    embedded_target_count: count_targets_where(targets, fn(target) {
+      target.is_embedded()
+    }),
+    raw_frame_target_count: count_targets_where(targets, fn(target) {
+      target.supports_raw_frame
+    }),
+    udp_target_count: count_targets_where(targets, fn(target) {
+      target.supports_udp
+    }),
+    pcap_artifact_target_count: count_targets_where(targets, fn(target) {
+      target.supports_pcap_artifact
+    }),
+    frame_pool_target_count: count_targets_where(targets, fn(target) {
+      target.supports_frame_pool
+    }),
+    live_locked_count: count_targets_where(targets, fn(target) {
+      target.live_validation_locked
+    }),
+    no_live_plan_ready_count: count_targets_where(targets, fn(target) {
+      target.no_live_plan_ready
+    }),
+    embedded_driver_gap_count: count_targets_where(targets, fn(target) {
+      target.is_embedded() && target.driver_count() == 0 && target.requires_bsp
+    }),
+    driver_reference_failure_count: count_targets_where(targets, fn(target) {
+      !target.references_drivers(driver_catalog)
+    }),
+    hal_reference_failure_count: count_targets_where(targets, fn(target) {
+      !target.references_hal(hal_catalog)
+    }),
+    os_reference_failure_count: count_targets_where(targets, fn(target) {
+      !target.references_os(os_catalog)
+    }),
+    reactor_reference_failure_count: count_targets_where(targets, fn(target) {
+      !target.references_reactor(reactor_catalog)
+    }),
+    live_evidence_present: targets.any(fn(target) {
+      target.live_evidence_present
+    }),
+    trace_event_count: trace.len(),
+    replay_count: replay_count(trace),
+    same_seed_stable: digest ==
+    link_readiness_matrix_trace_fixture(seed~).portable_digest(seed~),
+    digest,
+  }
 }
 
 ///|
@@ -519,11 +846,55 @@ fn count_provider_owned_harnesses(
 }
 
 ///|
+fn count_target_kind(
+  targets : ArrayView[LinkReadinessTarget],
+  kind : LinkReadinessTargetKind,
+) -> Int {
+  let mut count = 0
+  for target in targets {
+    if target.kind == kind {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_targets_where(
+  targets : ArrayView[LinkReadinessTarget],
+  predicate : (LinkReadinessTarget) -> Bool,
+) -> Int {
+  let mut count = 0
+  for target in targets {
+    if predicate(target) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
 fn catalog_has_driver(
   catalog : ArrayView[LinkDriverSpec],
   driver_id : String,
 ) -> Bool {
   catalog.any(fn(spec) { spec.id == driver_id })
+}
+
+///|
+fn catalog_has_hal(
+  catalog : ArrayView[@hal.HalCapabilityDescriptor],
+  hal_id : String,
+) -> Bool {
+  catalog.any(fn(spec) { spec.id == hal_id })
+}
+
+///|
+fn catalog_has_os(
+  catalog : ArrayView[@os.OsCapabilityDescriptor],
+  os_id : String,
+) -> Bool {
+  catalog.any(fn(spec) { spec.id == os_id })
 }
 
 ///|
@@ -581,12 +952,29 @@ fn LinkMasterHarnessDescriptor::digest_code(
 }
 
 ///|
+fn LinkReadinessTarget::digest_code(self : LinkReadinessTarget) -> Int {
+  string_digest(self.id) +
+  self.kind.code() * 1_000 +
+  self.driver_count() * 10_000 +
+  self.hal_count() * 100_000
+}
+
+///|
 fn string_digest(value : String) -> Int {
   let mut digest = 17
   for c in value {
     digest = digest * 31 + c.to_int()
   }
   digest
+}
+
+///|
+fn LinkReadinessTargetKind::code(self : LinkReadinessTargetKind) -> Int {
+  match self {
+    LinkTargetWindowsNpcap => 1
+    LinkTargetLinuxRaw => 2
+    LinkTargetStm32Threadx => 3
+  }
 }
 
 ///|

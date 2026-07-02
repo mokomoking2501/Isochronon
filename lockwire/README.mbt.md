@@ -35,6 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 4
 moon run lockwire/cmd/main -- m6-segment --seed 42
 moon run lockwire/cmd/main -- k1-partition-heal --seed 42
 moon run lockwire/cmd/main -- l3f-switched-fabric --seed 704
+moon run lockwire/cmd/main -- d57-link-readiness --seed 757
 moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
 moon run --target native lockwire/cmd/main -- udp-loopback-smoke --timeout-ms 100
 moon run --target native lockwire/cmd/main -- npcap-list-ifaces
@@ -220,6 +221,8 @@ test "fault resource smoke" {
 K1 adds a minimal partitionable fabric runner for architecture-level scenario completeness: delay/drop/reorder plus partition/heal trace vocabulary. It does not implement background traffic, netload, PROFINET ART behavior, real I/O, or a complete switched-fabric queueing model.
 
 L3F adds an offline switched-fabric FIFO model on top of that boundary. `run_switched_fabric_offline` models per-port queue capacity, deterministic serialization delay, background flows, jitter, queue drop, reordering, netload octet accounting, replay exhaustion, and stable digest/report output. This is still `sim` evidence only: it does not prove strict-priority scheduling or IRT red/green phase behavior, does not open a NIC, does not parse pcap/tshark, does not claim PROFINET ART/PI certification, and does not replace the locked live validation rows.
+
+D57 adds a multi-target link readiness matrix for the real backend plan. `link_readiness_matrix_report` ties Windows/Npcap, Linux raw/UDP/pcap, and STM32/ThreadX HAL targets to the existing OS, reactor, HAL, and driver catalogs. The Windows and Linux entries reference existing native driver IDs and no-live handoff readiness; the STM32/ThreadX entry deliberately records an embedded driver/BSP gap while validating `reactor_threadx` and embedded HAL gates. This is static/readiness evidence only: it does not open a NIC, does not run Linux raw sockets with privileges, does not compile a STM32/ThreadX BSP, and does not provide pcap/tshark or board evidence.
 
 The native driver package now includes UDP loopback and FramePool smoke paths. UDP validates local OS socket ABI, send/receive, timeout, and report plumbing. FramePool validates Lockwire-owned preallocated frame slots, borrowed `FixedArray[Byte]` write/read, copy, lifecycle marks, reuse, and free-count plumbing. Neither path claims raw NIC, Npcap/libpcap raw frame I/O, DMA/AF_XDP, pcap/tshark, or hardware evidence.
 

@@ -1,4 +1,7 @@
 import {
   "afate/lockwire/core",
+  "afate/lockwire/hal",
+  "afate/lockwire/os",
+  "afate/lockwire/reactor",
   "afate/lockwire/trace",
 }
