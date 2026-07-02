@@ -28,3 +28,46 @@ test "moonecat master harness descriptor can be consumed by lockwire" {
     "driver.master.provider.moonecat.ethercat.master.runtime.moonecat.minimal_ethercat_master",
   )
 }
+
+///|
+test "moonecat session bindings cover HAL traits without importing MoonECAT" {
+  let report = moonecat_lockwire_session_binding_report()
+  assert_true(report.passes())
+  assert_eq(report.nic_binding_count, 2)
+  assert_eq(report.zero_copy_binding_count, 1)
+  assert_eq(report.clock_binding_count, 1)
+  assert_eq(report.direct_moonecat_import_count, 0)
+  assert_true(!report.live_evidence_present)
+}
+
+///|
+test "moonecat session bindings reference lockwire native sessions" {
+  let bindings = moonecat_lockwire_session_bindings()
+  assert_eq(bindings.length(), 4)
+  assert_true(
+    bindings.any(fn(binding) {
+      binding.hal_trait == "@hal.Nic" &&
+      binding.lockwire_session_id == "native.link-session.npcap" &&
+      binding.lockwire_api_symbol == "@native.NativeNpcapLinkSession"
+    }),
+  )
+  assert_true(
+    bindings.any(fn(binding) {
+      binding.hal_trait == "@hal.Nic" &&
+      binding.lockwire_session_id == "native.link-session.raw-socket" &&
+      binding.lockwire_api_symbol == "@native.NativeRawSocketLinkSession"
+    }),
+  )
+  assert_true(
+    bindings.any(fn(binding) {
+      binding.hal_trait == "@hal.ZeroCopyNic" &&
+      binding.lockwire_api_symbol.contains("NativeFramePool")
+    }),
+  )
+  assert_true(
+    bindings.any(fn(binding) {
+      binding.hal_trait == "@hal.Clock" &&
+      binding.provider_wrapper_symbol == "MoonEcatLockwireClockAdapter::new"
+    }),
+  )
+}
