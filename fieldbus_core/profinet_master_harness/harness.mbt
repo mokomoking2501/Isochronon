@@ -210,6 +210,45 @@ pub fn profinet_rt_pcap_live_command_handoffs() -> Array[
 }
 
 ///|
+pub fn profinet_root_facade_native_handoffs() -> Array[
+  ProfinetLiveCommandHandoff,
+] {
+  [
+    root_facade_handoff(
+      "scan_dcp_devices", "Afate2023/profinet_master::scan_dcp_devices(...)", "@rawnet.RawSocket::open + @rawnet.local_mac + @rawnet.send/receive",
+    ),
+    root_facade_handoff(
+      "scan_dcp_devices_text", "Afate2023/profinet_master::scan_dcp_devices_text(...)",
+      "@rawnet.RawSocket::open + @rawnet.local_mac + @rawnet.send/receive",
+    ),
+    root_facade_handoff(
+      "live_get_dcp_response", "Afate2023/profinet_master::live_get_dcp_response(...)",
+      "@rawnet.RawSocket::open + DCP Get",
+    ),
+    root_facade_handoff(
+      "live_set_station_name", "Afate2023/profinet_master::live_set_station_name(...)",
+      "@rawnet.RawSocket::open + DCP SetName",
+    ),
+    root_facade_handoff(
+      "live_set_ip_parameters", "Afate2023/profinet_master::live_set_ip_parameters(...)",
+      "@rawnet.RawSocket::open + DCP SetIP",
+    ),
+    root_facade_handoff(
+      "validate_scanned_devices_against_gsd_file_with_timings", "Afate2023/profinet_master::validate_scanned_devices_against_gsd_file_with_timings(...)",
+      "@rawnet.RawSocket::open + DCP Identify + GSD validation",
+    ),
+    root_facade_handoff(
+      "validate_live_set_name_against_gsd_file", "Afate2023/profinet_master::validate_live_set_name_against_gsd_file(...)",
+      "@rawnet.RawSocket::open + DCP SetName + GSD validation",
+    ),
+    root_facade_handoff(
+      "validate_live_set_ip_against_gsd_file", "Afate2023/profinet_master::validate_live_set_ip_against_gsd_file(...)",
+      "@rawnet.RawSocket::open + DCP SetIP + GSD validation",
+    ),
+  ]
+}
+
+///|
 pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
   [
     {
@@ -415,6 +454,24 @@ fn rt_pcap_handoff(
     legacy_surface,
     required_binding_id,
     provider_harness_entry: "fieldbus_core/profinet_master_harness/profinet_rt_pcap_live_command_handoffs",
+    live_open_default_allowed: false,
+    lockwire_dependency_in_profinet: false,
+  }
+}
+
+///|
+fn root_facade_handoff(
+  command : String,
+  cli_surface : String,
+  legacy_surface : String,
+) -> ProfinetLiveCommandHandoff {
+  {
+    command,
+    cli_surface,
+    protocol_stage: "DCP root facade",
+    legacy_surface,
+    required_binding_id: "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session",
+    provider_harness_entry: "fieldbus_core/profinet_master_harness/profinet_root_facade_native_handoffs",
     live_open_default_allowed: false,
     lockwire_dependency_in_profinet: false,
   }

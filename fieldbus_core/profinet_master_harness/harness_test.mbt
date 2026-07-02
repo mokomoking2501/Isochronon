@@ -193,3 +193,34 @@ test "profinet rt pcap live command handoffs stay provider owned" {
     }),
   )
 }
+
+///|
+test "profinet root facade native handoffs stay provider owned" {
+  let handoffs = profinet_root_facade_native_handoffs()
+  assert_eq(handoffs.length(), 8)
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command == "scan_dcp_devices_text" &&
+      handoff.cli_surface.contains("Afate2023/profinet_master") &&
+      handoff.legacy_surface.contains("@rawnet.RawSocket")
+    }),
+  )
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command ==
+      "validate_scanned_devices_against_gsd_file_with_timings" &&
+      handoff.legacy_surface.contains("GSD validation")
+    }),
+  )
+  assert_true(
+    handoffs.all(fn(handoff) {
+      handoff.protocol_stage == "DCP root facade" &&
+      handoff.provider_harness_entry.contains(
+        "profinet_root_facade_native_handoffs",
+      ) &&
+      handoff.required_binding_id.contains("profinet.rawnet.") &&
+      !handoff.live_open_default_allowed &&
+      !handoff.lockwire_dependency_in_profinet
+    }),
+  )
+}
