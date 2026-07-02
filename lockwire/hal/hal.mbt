@@ -214,6 +214,18 @@ pub fn hal_capability_catalog() -> Array[HalCapabilityDescriptor] {
       live_io: true,
       reference_path: "docs/lockwire-plan.md#uart-hal",
     },
+    {
+      id: "hal.frame_pool.embedded",
+      kind: HalFramePool,
+      profiles: [@os.ProfileRealEmbedded],
+      requires_irq: false,
+      requires_dma: true,
+      requires_link_port: true,
+      requires_c_ffi: false,
+      deterministic: false,
+      live_io: true,
+      reference_path: "docs/lockwire-plan.md#embedded-native",
+    },
   ]
 }
 

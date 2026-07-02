@@ -187,8 +187,15 @@ pub using @hal {
   type HalCapabilityDescriptor,
   type HalCapabilityKind,
   type HalCapabilityReport,
+  type ThreadxHalHookDescriptor,
+  type ThreadxHalHookKind,
+  type ThreadxHalSkeletonDescriptor,
+  type ThreadxHalSkeletonReport,
   hal_capability_catalog,
   hal_capability_report,
+  threadx_hal_hook_catalog,
+  threadx_hal_skeleton_descriptor,
+  threadx_hal_skeleton_report,
 }
 
 ///|

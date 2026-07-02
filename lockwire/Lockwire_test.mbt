@@ -182,6 +182,13 @@ test "os hal capability gates exported through facade" {
   let hal_report = @lockwire.hal_capability_report()
   assert_true(hal_report.passes())
   assert_eq(hal_report.wasm_violation_count, 0)
+  let threadx_report = @lockwire.threadx_hal_skeleton_report()
+  assert_true(threadx_report.passes())
+  assert_false(threadx_report.board_evidence_present)
+  assert_false(threadx_report.threadx_build_evidence_present)
+  let descriptor = @lockwire.threadx_hal_skeleton_descriptor()
+  assert_true(descriptor.has_hook_kind(@hal.ThreadxHookFramePool))
+  assert_true(descriptor.excludes_package("lockwire/wasm"))
 }
 
 ///|

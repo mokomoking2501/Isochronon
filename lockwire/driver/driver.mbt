@@ -445,7 +445,7 @@ pub fn link_readiness_targets() -> Array[LinkReadinessTarget] {
       os_capability_ids: [],
       hal_capability_ids: [
         "hal.clock.embedded", "hal.irq.embedded", "hal.dma.embedded", "hal.mac.link_port.embedded",
-        "hal.canfd.link_port.embedded", "hal.uart.link_port.embedded",
+        "hal.canfd.link_port.embedded", "hal.uart.link_port.embedded", "hal.frame_pool.embedded",
       ],
       driver_ids: [],
       host_os: "embedded",
@@ -453,7 +453,7 @@ pub fn link_readiness_targets() -> Array[LinkReadinessTarget] {
       supports_raw_frame: true,
       supports_udp: false,
       supports_pcap_artifact: false,
-      supports_frame_pool: false,
+      supports_frame_pool: true,
       requires_threadx: true,
       requires_bsp: true,
       requires_hardware: true,
