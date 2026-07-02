@@ -6,6 +6,8 @@
 
 `profinet_master_harness/` is the matching provider-owned delivery descriptor for `profinet_master`. It records how the former `ffi/rawnet`, `ffi/udpnet`, and `ffi/pcapdump` surfaces bind to Lockwire native link sessions, UDP, pcap writer, and highres clock substrate. DCP/helper/RT/pcap/root-facade live CLI handoffs carry capability labels and manual evidence slots, while the protocol stack stays free of `lockwire` imports.
 
+The migration cost is intentionally concentrated in those live CLI handoffs: protocol/runtime packages stay sans-I/O and `lockwire`-free, while `fieldbus_core/*_harness` owns the provider delivery shape that can later connect driver, stack, trace, replay, and manual evidence.
+
 ```mbt check
 ///|
 test "cia402 profile binding smoke" {

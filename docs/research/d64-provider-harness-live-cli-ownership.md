@@ -5,6 +5,12 @@
 - 运行阶段：`fieldbus_core/*_harness` provider delivery seam；本轮只登记 no-live handoff、capability 与 manual evidence slot。
 - 证据类别：本地代码与本地参考协议栈；不包含真实 NIC、pcap/tshark、设备互操作、认证或 PROFINET AR 会话 evidence。
 
+## 设计裁决
+- 迁移面保持窄：MoonECAT 的 protocol/runtime 只依赖 `pub(open)` trait，profinet_master 的 DCP/RPC/frame 等协议包已经是 sans-I/O；两边只有 `cmd/main` 与少量 root facade 曾触碰自有 FFI。
+- D1 的 `protocol_import_free` 边界保持对称：`lockwire` 不认识具体协议栈，协议栈也不依赖 `lockwire`，组合只发生在 `fieldbus_core/*_harness` provider seam。
+- MoonECAT 保持独立模块身份与 LGPL 发布边界；不把 `lockwire` 作为协议栈依赖，便于后续独立发布和替换 provider delivery。
+- 成本集中在 live CLI ownership：MoonECAT 的 `list-if`/`scan`/`run`/diagnostic 命令与 profinet_master 的 `rpc-b4*`/`pcap-baseline` 等入口需要从各栈 `cmd/main` 迁到 `fieldbus_core` provider harness 交付件；协议包本身不为这次迁移付依赖成本。
+
 ## 现有实现综述
 | 来源 | 位置 | 具体现有行为 | 采纳/拒绝 | 原因 |
 | --- | --- | --- | --- | --- |
