@@ -185,7 +185,7 @@ pub fn NativeStubCapabilityLedgerReport::passes(
   self.missing_from_ledger_count == 0 &&
   self.extra_in_ledger_count == 0 &&
   self.helper_only_count == 8 &&
-  self.fallback_mirror_count == 3 &&
+  self.fallback_mirror_count == 4 &&
   self.public_symbol_count == self.ffi_wrapper_count &&
   self.wrapper_mismatch_count == 0
 }
@@ -193,17 +193,17 @@ pub fn NativeStubCapabilityLedgerReport::passes(
 ///|
 pub fn native_stub_declared_c_files() -> Array[String] {
   [
-    "stub_common_status.c", "stub_common_handle.c", "stub_common_bytes.c", "stub_clock.c",
-    "stub_pcap_common.c", "stub_pcap_writer.c", "stub_npcap_windows_loader.c", "stub_npcap_windows_listing.c",
-    "stub_npcap_windows_common.c", "stub_npcap_windows_live.c", "stub_npcap_windows_live_send.c",
-    "stub_npcap_windows_live_filter.c", "stub_npcap_windows_live_capture.c", "stub_npcap_unsupported.c",
-    "stub_raw_socket_linux_common.c", "stub_raw_socket_linux_adapter.c", "stub_raw_socket_linux_send.c",
-    "stub_raw_socket_linux_capture.c", "stub_raw_socket_linux_list.c", "stub_raw_socket_unsupported.c",
-    "stub_frame_pool_common.c", "stub_frame_pool_lifecycle.c", "stub_frame_pool_state.c",
-    "stub_frame_pool_io.c", "stub_udp_windows_common.c", "stub_udp_windows_adapter.c",
-    "stub_udp_windows_send.c", "stub_udp_windows_recv.c", "stub_udp_posix_common.c",
-    "stub_udp_posix_adapter.c", "stub_udp_posix_send.c", "stub_udp_posix_recv.c",
-    "stub_udp_unsupported.c",
+    "stub_common_status.c", "stub_common_handle.c", "stub_common_bytes.c", "stub_clock_windows.c",
+    "stub_clock_posix.c", "stub_clock_unsupported.c", "stub_pcap_common.c", "stub_pcap_writer.c",
+    "stub_npcap_windows_loader.c", "stub_npcap_windows_listing.c", "stub_npcap_windows_common.c",
+    "stub_npcap_windows_live.c", "stub_npcap_windows_live_send.c", "stub_npcap_windows_live_filter.c",
+    "stub_npcap_windows_live_capture.c", "stub_npcap_unsupported.c", "stub_raw_socket_linux_common.c",
+    "stub_raw_socket_linux_adapter.c", "stub_raw_socket_linux_send.c", "stub_raw_socket_linux_capture.c",
+    "stub_raw_socket_linux_list.c", "stub_raw_socket_unsupported.c", "stub_frame_pool_common.c",
+    "stub_frame_pool_lifecycle.c", "stub_frame_pool_state.c", "stub_frame_pool_io.c",
+    "stub_udp_windows_common.c", "stub_udp_windows_adapter.c", "stub_udp_windows_send.c",
+    "stub_udp_windows_recv.c", "stub_udp_posix_common.c", "stub_udp_posix_adapter.c",
+    "stub_udp_posix_send.c", "stub_udp_posix_recv.c", "stub_udp_unsupported.c",
   ]
 }
 
@@ -274,11 +274,11 @@ pub fn native_stub_capability_ledger() -> Array[NativeStubCapabilityLedgerEntry]
       fallback_mirror_exports: false,
     },
     {
-      c_file: "stub_clock.c",
+      c_file: "stub_clock_windows.c",
       module_id: "native.stub.clock",
-      capability_family: "clock",
+      capability_family: "clock-windows",
       phase: "phase1-platform",
-      target_gate: StubTargetNativeAll,
+      target_gate: StubTargetWindowsOnly,
       live_boundary: StubNoLiveIo,
       native_ffi_file: "ffi_clock_native.mbt",
       fallback_ffi_file: "ffi_clock_fallback.mbt",
@@ -286,6 +286,34 @@ pub fn native_stub_capability_ledger() -> Array[NativeStubCapabilityLedgerEntry]
       ffi_wrappers: ["ffi_highres_micros"],
       helper_only: false,
       fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_clock_posix.c",
+      module_id: "native.stub.clock",
+      capability_family: "clock-posix",
+      phase: "phase1-platform",
+      target_gate: StubTargetPosixLike,
+      live_boundary: StubNoLiveIo,
+      native_ffi_file: "ffi_clock_native.mbt",
+      fallback_ffi_file: "ffi_clock_fallback.mbt",
+      public_symbols: ["lockwire_native_highres_micros"],
+      ffi_wrappers: ["ffi_highres_micros"],
+      helper_only: false,
+      fallback_mirror_exports: false,
+    },
+    {
+      c_file: "stub_clock_unsupported.c",
+      module_id: "native.stub.clock",
+      capability_family: "clock-unsupported",
+      phase: "phase1-platform",
+      target_gate: StubTargetNativeAll,
+      live_boundary: StubUnsupportedOnly,
+      native_ffi_file: "ffi_clock_native.mbt",
+      fallback_ffi_file: "ffi_clock_fallback.mbt",
+      public_symbols: ["lockwire_native_highres_micros"],
+      ffi_wrappers: ["ffi_highres_micros"],
+      helper_only: false,
+      fallback_mirror_exports: true,
     },
     {
       c_file: "stub_pcap_common.c",
@@ -784,7 +812,9 @@ pub fn native_stub_module_catalog() -> Array[NativeStubModuleDescriptor] {
     },
     {
       id: "native.stub.clock",
-      c_files: ["stub_clock.c"],
+      c_files: [
+        "stub_clock_windows.c", "stub_clock_posix.c", "stub_clock_unsupported.c",
+      ],
       support_files: ["stub_common.h"],
       native_ffi_files: ["ffi_clock_native.mbt"],
       fallback_ffi_files: ["ffi_clock_fallback.mbt"],

@@ -838,7 +838,9 @@ $requiredCapabilityFamilies = @(
   'frame-pool-state',
   'frame-pool-io',
   'fallback',
-  'clock'
+  'clock-windows',
+  'clock-posix',
+  'clock-unsupported'
 )
 
 foreach ($family in $requiredCapabilityFamilies) {
@@ -885,11 +887,13 @@ foreach ($entry in $capabilityLedgerEntries) {
 
   if ($entry.fallback_mirror_exports) {
     $fallbackMirrorCount += 1
-    if ($entry.capability_family -ne 'fallback') {
+    $isClockUnsupportedMirror = $entry.capability_family -eq 'clock-unsupported'
+    if ($entry.capability_family -ne 'fallback' -and -not $isClockUnsupportedMirror) {
       Fail "fallback mirror capability must use fallback family: $($entry.c_file)"
     }
-    if ($entry.target_gate -ne 'StubTargetNonWindowsUnsupported') {
-      Fail "fallback mirror capability must be target gated as non-Windows unsupported: $($entry.c_file)"
+    $expectedFallbackTargetGate = $(if ($isClockUnsupportedMirror) { 'StubTargetNativeAll' } else { 'StubTargetNonWindowsUnsupported' })
+    if ($entry.target_gate -ne $expectedFallbackTargetGate) {
+      Fail "fallback mirror capability has unexpected target gate: $($entry.c_file)"
     }
     if ($entry.live_boundary -ne 'StubUnsupportedOnly') {
       Fail "fallback mirror capability must declare unsupported-only live boundary: $($entry.c_file)"
@@ -915,15 +919,17 @@ foreach ($entry in $capabilityLedgerEntries) {
 if ($helperOnlyCount -ne 8) {
   Fail "native_stub_capability_ledger helper-only count expected 8, got $helperOnlyCount"
 }
-if ($fallbackMirrorCount -ne 3) {
-  Fail "native_stub_capability_ledger fallback mirror count expected 3, got $fallbackMirrorCount"
+if ($fallbackMirrorCount -ne 4) {
+  Fail "native_stub_capability_ledger fallback mirror count expected 4, got $fallbackMirrorCount"
 }
 
 $commonStatusFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_common_status.c'
 $commonHandleFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_common_handle.c'
 $commonBytesFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_common_bytes.c'
 $commonHeaderFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_common.h'
-$clockFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_clock.c'
+$clockWindowsFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_clock_windows.c'
+$clockPosixFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_clock_posix.c'
+$clockUnsupportedFile = Join-Path $RepoRoot 'lockwire\driver\native\stub_clock_unsupported.c'
 
 $commonRoster = @(
   'lockwire_native_stub_version',
@@ -950,7 +956,9 @@ $expectedCommonByteOrderHelperSymbols = @(
 CompareExactSet 'common status public ABI set' $commonRoster (ExtractNativeExports $commonStatusFile)
 CompareExactSet 'common handle public ABI set' @() (ExtractNativeExports $commonHandleFile)
 CompareExactSet 'common byte-order public ABI set' @() (ExtractNativeExports $commonBytesFile)
-CompareExactSet 'clock public ABI set' @('lockwire_native_highres_micros') (ExtractNativeExports $clockFile)
+CompareExactSet 'clock Windows public ABI set' @('lockwire_native_highres_micros') (ExtractNativeExports $clockWindowsFile)
+CompareExactSet 'clock POSIX public ABI set' @('lockwire_native_highres_micros') (ExtractNativeExports $clockPosixFile)
+CompareExactSet 'clock unsupported public ABI set' @('lockwire_native_highres_micros') (ExtractNativeExports $clockUnsupportedFile)
 
 $commonHeaderIncludes = ExtractIncludedHeaders $commonHeaderFile
 if ($commonHeaderIncludes.Count -ne 0) {
@@ -979,20 +987,27 @@ foreach ($entry in @(
   @{ file = 'stub_common_status.c'; path = $commonStatusFile; label = 'common status owner' },
   @{ file = 'stub_common_handle.c'; path = $commonHandleFile; label = 'common handle helper' },
   @{ file = 'stub_common_bytes.c'; path = $commonBytesFile; label = 'common byte-order helper' },
-  @{ file = 'stub_clock.c'; path = $clockFile; label = 'clock public ABI owner' }
+  @{ file = 'stub_clock_windows.c'; path = $clockWindowsFile; label = 'clock Windows owner' },
+  @{ file = 'stub_clock_posix.c'; path = $clockPosixFile; label = 'clock POSIX owner' },
+  @{ file = 'stub_clock_unsupported.c'; path = $clockUnsupportedFile; label = 'clock unsupported owner' }
 )) {
   $includes = ExtractIncludedHeaders $entry.path
-  EnsureIncludeLattice $entry.label $entry.file $includes $(if ($entry.file -eq 'stub_clock.c') { 'clock' } else { 'common_root' })
+  EnsureIncludeLattice $entry.label $entry.file $includes $(if ($entry.file.StartsWith('stub_clock_')) { 'clock' } else { 'common_root' })
 }
 
 $commonStatusText = Get-Content -Raw -LiteralPath $commonStatusFile
 EnsureTextContains 'common status owner' 'stub_common_status.c' $commonStatusText '#include <string.h>'
-$clockText = Get-Content -Raw -LiteralPath $clockFile
-EnsureTextContains 'clock platform gate' 'stub_clock.c' $clockText '#if defined(_WIN32)'
-EnsureTextContains 'clock platform gate' 'stub_clock.c' $clockText '#elif defined(CLOCK_MONOTONIC_RAW)'
-EnsureTextContains 'clock platform gate' 'stub_clock.c' $clockText '#elif defined(CLOCK_MONOTONIC)'
-EnsureTextContains 'clock Windows clock source' 'stub_clock.c' $clockText 'QueryPerformanceCounter'
-EnsureTextContains 'clock POSIX clock source' 'stub_clock.c' $clockText 'clock_gettime'
+$clockWindowsText = Get-Content -Raw -LiteralPath $clockWindowsFile
+$clockPosixText = Get-Content -Raw -LiteralPath $clockPosixFile
+$clockUnsupportedText = Get-Content -Raw -LiteralPath $clockUnsupportedFile
+EnsureTextContains 'clock Windows platform gate' 'stub_clock_windows.c' $clockWindowsText '#if defined(_WIN32)'
+EnsureTextContains 'clock Windows clock source' 'stub_clock_windows.c' $clockWindowsText 'QueryPerformanceCounter'
+EnsureTextContains 'clock POSIX platform gate' 'stub_clock_posix.c' $clockPosixText '#if defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)'
+EnsureTextContains 'clock POSIX raw source' 'stub_clock_posix.c' $clockPosixText '#if defined(CLOCK_MONOTONIC_RAW)'
+EnsureTextContains 'clock POSIX fallback source' 'stub_clock_posix.c' $clockPosixText '#elif defined(CLOCK_MONOTONIC)'
+EnsureTextContains 'clock POSIX clock source' 'stub_clock_posix.c' $clockPosixText 'clock_gettime'
+EnsureTextContains 'clock unsupported platform gate' 'stub_clock_unsupported.c' $clockUnsupportedText '#if !defined(_WIN32) && !defined(__linux__) && !defined(__APPLE__) && !defined(__FreeBSD__)'
+EnsureTextContains 'clock unsupported error' 'stub_clock_unsupported.c' $clockUnsupportedText 'high resolution clock unavailable'
 
 $pcapRoster = @(
   'lockwire_native_pcap_open',
@@ -1934,4 +1949,4 @@ CompareExactSet 'UDP POSIX shared header helper declarations' $expectedUdpPosixH
 $udpPosixCommonSymbols = ExtractUdpFunctionSymbols (Join-Path $RepoRoot 'lockwire\driver\native\stub_udp_posix_common.c')
 CompareExactSet 'UDP POSIX common helper definitions' $expectedUdpPosixHelperSymbols $udpPosixCommonSymbols
 
-Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), capability ledger entries ($($capabilityLedgerEntries.Count) files, $helperOnlyCount helper-only, $fallbackMirrorCount fallback mirrors) align with C exports/native+fallback wrappers, and common status/handle/bytes, clock gate, pcap helper/writer, FramePool helper/lifecycle/state/io, Npcap phase boundaries/native shim targets/fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."
+Write-Output "PASS native stub catalog matches moon.pkg native-stub files ($($pkgFiles.Count) C files, $($pkgNativeFfiFiles.Count) native FFI files, $($pkgFallbackFfiFiles.Count) fallback FFI files), capability ledger entries ($($capabilityLedgerEntries.Count) files, $helperOnlyCount helper-only, $fallbackMirrorCount fallback mirrors) align with C exports/native+fallback wrappers, and common status/handle/bytes, split clock Windows/POSIX/unsupported gates, pcap helper/writer, FramePool helper/lifecycle/state/io, Npcap phase boundaries/native shim targets/fallback wrappers, raw socket, plus UDP ABI symbol mirrors/responsibility matrices/platform gates/header guards/fallback lockdowns are aligned."

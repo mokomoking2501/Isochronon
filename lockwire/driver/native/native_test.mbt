@@ -590,8 +590,8 @@ test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())
   assert_eq(report.module_count, 22)
-  assert_eq(report.catalog_c_file_count, 33)
-  assert_eq(report.moon_pkg_native_stub_file_count, 33)
+  assert_eq(report.catalog_c_file_count, 35)
+  assert_eq(report.moon_pkg_native_stub_file_count, 35)
   assert_eq(report.catalog_native_ffi_file_count, 7)
   assert_eq(report.moon_pkg_native_ffi_file_count, 7)
   assert_eq(report.catalog_fallback_ffi_file_count, 7)
@@ -766,7 +766,7 @@ test "native stub capability ledger covers every declared C file" {
   assert_eq(report.entry_count, native_stub_declared_c_files().length())
   assert_eq(report.entry_count, native_stub_catalog_c_files().length())
   assert_eq(report.helper_only_count, 8)
-  assert_eq(report.fallback_mirror_count, 3)
+  assert_eq(report.fallback_mirror_count, 4)
   for file in native_stub_declared_c_files() {
     assert_true(contains_ledger_file(file))
   }
@@ -791,8 +791,8 @@ test "native stub capability ledger classifies async-style families" {
   let required = [
     "common-status", "common-handle", "common-bytes", "common", "loader", "listing",
     "adapter", "session", "send", "receive", "capture", "filter", "pcap-common",
-    "pcap", "fallback", "clock", "frame-pool-common", "frame-pool-lifecycle", "frame-pool-state",
-    "frame-pool-io",
+    "pcap", "fallback", "clock-windows", "clock-posix", "clock-unsupported", "frame-pool-common",
+    "frame-pool-lifecycle", "frame-pool-state", "frame-pool-io",
   ]
   for family in required {
     assert_true(contains_capability_family(family))
@@ -825,6 +825,23 @@ test "native stub capability ledger classifies async-style families" {
     if entry.capability_family == "common" {
       assert_true(entry.helper_only)
       assert_eq(entry.public_symbols.length(), 0)
+    }
+    if entry.capability_family == "clock-windows" {
+      assert_eq(entry.c_file, "stub_clock_windows.c")
+      assert_true(entry.target_gate == StubTargetWindowsOnly)
+      assert_true(entry.live_boundary == StubNoLiveIo)
+      assert_true(!entry.fallback_mirror_exports)
+    }
+    if entry.capability_family == "clock-posix" {
+      assert_eq(entry.c_file, "stub_clock_posix.c")
+      assert_true(entry.target_gate == StubTargetPosixLike)
+      assert_true(entry.live_boundary == StubNoLiveIo)
+      assert_true(!entry.fallback_mirror_exports)
+    }
+    if entry.capability_family == "clock-unsupported" {
+      assert_eq(entry.c_file, "stub_clock_unsupported.c")
+      assert_true(entry.live_boundary == StubUnsupportedOnly)
+      assert_true(entry.fallback_mirror_exports)
     }
     if entry.capability_family == "pcap-common" {
       assert_eq(entry.c_file, "stub_pcap_common.c")
@@ -864,6 +881,18 @@ test "native stub capability ledger classifies async-style families" {
 ///|
 test "native stub capability ledger subsumes split responsibility matrices" {
   for responsibility in common_split_responsibilities() {
+    let entry = find_ledger_entry(responsibility.file)
+    assert_eq(entry.phase, responsibility.phase)
+    assert_eq(entry.helper_only, responsibility.helper_only)
+    assert_eq(
+      entry.fallback_mirror_exports,
+      responsibility.fallback_mirror_exports,
+    )
+    assert_true(
+      same_symbol_set(entry.public_symbols, responsibility.expected_symbols),
+    )
+  }
+  for responsibility in clock_split_responsibilities() {
     let entry = find_ledger_entry(responsibility.file)
     assert_eq(entry.phase, responsibility.phase)
     assert_eq(entry.helper_only, responsibility.helper_only)
@@ -991,6 +1020,46 @@ test "common split keeps root helpers private and status ABI explicit" {
   assert_eq(handle_owner_count, 1)
   assert_eq(byte_owner_count, 1)
   assert_eq(public_owner_count, roster.length())
+}
+
+///|
+test "clock split keeps platform owners mutually exclusive" {
+  let clock = find_module("native.stub.clock")
+  let responsibilities = clock_split_responsibilities()
+  let mut windows_owner_count = 0
+  let mut posix_owner_count = 0
+  let mut fallback_mirror_count = 0
+  assert_eq(clock.c_files.length(), responsibilities.length())
+  assert_true(contains_file(clock.c_files, "stub_clock_windows.c"))
+  assert_true(contains_file(clock.c_files, "stub_clock_posix.c"))
+  assert_true(contains_file(clock.c_files, "stub_clock_unsupported.c"))
+  for responsibility in responsibilities {
+    assert_true(contains_file(clock.c_files, responsibility.file))
+    assert_true(!responsibility.helper_only)
+    assert_true(
+      same_symbol_set(responsibility.expected_symbols, [
+        "lockwire_native_highres_micros",
+      ]),
+    )
+    if responsibility.windows_exports {
+      assert_true(!responsibility.posix_exports)
+      assert_true(!responsibility.fallback_mirror_exports)
+      windows_owner_count += responsibility.expected_symbols.length()
+    }
+    if responsibility.posix_exports {
+      assert_true(!responsibility.windows_exports)
+      assert_true(!responsibility.fallback_mirror_exports)
+      posix_owner_count += responsibility.expected_symbols.length()
+    }
+    if responsibility.fallback_mirror_exports {
+      assert_true(!responsibility.windows_exports)
+      assert_true(!responsibility.posix_exports)
+      fallback_mirror_count += 1
+    }
+  }
+  assert_eq(windows_owner_count, 1)
+  assert_eq(posix_owner_count, 1)
+  assert_eq(fallback_mirror_count, 1)
 }
 
 ///|
@@ -1524,6 +1593,17 @@ struct CommonSplitResponsibility {
 }
 
 ///|
+struct ClockSplitResponsibility {
+  file : String
+  phase : String
+  windows_exports : Bool
+  posix_exports : Bool
+  fallback_mirror_exports : Bool
+  helper_only : Bool
+  expected_symbols : Array[String]
+}
+
+///|
 struct NpcapSplitResponsibility {
   file : String
   phase : String
@@ -1840,6 +1920,39 @@ fn common_split_responsibilities() -> Array[CommonSplitResponsibility] {
       fallback_mirror_exports: false,
       helper_only: true,
       expected_symbols: [],
+    },
+  ]
+}
+
+///|
+fn clock_split_responsibilities() -> Array[ClockSplitResponsibility] {
+  [
+    {
+      file: "stub_clock_windows.c",
+      phase: "phase1-platform",
+      windows_exports: true,
+      posix_exports: false,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_highres_micros"],
+    },
+    {
+      file: "stub_clock_posix.c",
+      phase: "phase1-platform",
+      windows_exports: false,
+      posix_exports: true,
+      fallback_mirror_exports: false,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_highres_micros"],
+    },
+    {
+      file: "stub_clock_unsupported.c",
+      phase: "phase1-platform",
+      windows_exports: false,
+      posix_exports: false,
+      fallback_mirror_exports: true,
+      helper_only: false,
+      expected_symbols: ["lockwire_native_highres_micros"],
     },
   ]
 }
