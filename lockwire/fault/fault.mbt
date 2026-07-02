@@ -295,6 +295,57 @@ pub(all) struct FaultCampaignReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct FaultPointCoverage {
+  point_id : String
+  case_count : Int
+  triggered_count : Int
+  covered : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BranchLabelCoverage {
+  label : String
+  hit_count : Int
+  covered : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct SeedFailureHistogramBucket {
+  seed : Int
+  case_count : Int
+  failure_count : Int
+  first_failure_point_id : String
+  first_failure_digest : @core.SimDigest
+} derive(Eq, Debug)
+
+///|
+pub(all) struct FaultCampaignCoverageReport {
+  campaign_id : String
+  seed_pool_id : String
+  coverage_source : String
+  scenario_count : Int
+  case_count : Int
+  seed_count : Int
+  fault_point_count : Int
+  covered_fault_point_count : Int
+  fault_point_coverage_per_mille : Int
+  branch_label_count : Int
+  covered_branch_label_count : Int
+  branch_label_coverage_per_mille : Int
+  failing_seed_count : Int
+  first_failure_seed : Int?
+  first_failure_point_id : String
+  first_failure_digest : @core.SimDigest
+  digest : @core.SimDigest
+  fault_points : Array[FaultPointCoverage]
+  branch_labels : Array[BranchLabelCoverage]
+  seed_failure_histogram : Array[SeedFailureHistogramBucket]
+  compiler_coverage_evidence : Bool
+  external_fuzzing_evidence : Bool
+  real_hot_path : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn FaultCampaignReport::passes(self : FaultCampaignReport) -> Bool {
   self.seed_count > 0 &&
   self.gate_count > 0 &&
@@ -347,6 +398,110 @@ pub fn FaultCampaignReport::to_text(self : FaultCampaignReport) -> String {
 }
 
 ///|
+pub fn FaultCampaignCoverageReport::passes(
+  self : FaultCampaignCoverageReport,
+) -> Bool {
+  self.coverage_source == "fault-campaign-case-labels" &&
+  self.scenario_count == self.case_count &&
+  self.case_count > 0 &&
+  self.seed_count > 0 &&
+  self.seed_failure_histogram.length() == self.seed_count &&
+  self.fault_points.length() == self.fault_point_count &&
+  self.branch_labels.length() == self.branch_label_count &&
+  self.covered_fault_point_count > 0 &&
+  self.covered_fault_point_count <= self.fault_point_count &&
+  self.covered_branch_label_count > 0 &&
+  self.covered_branch_label_count <= self.branch_label_count &&
+  self.failing_seed_count > 0 &&
+  self.first_failure_point_id != "" &&
+  self.first_failure_digest.event_count > 0 &&
+  self.digest.event_count > 0 &&
+  !self.compiler_coverage_evidence &&
+  !self.external_fuzzing_evidence &&
+  !self.real_hot_path
+}
+
+///|
+pub fn FaultCampaignCoverageReport::to_text(
+  self : FaultCampaignCoverageReport,
+) -> String {
+  let buf = StringBuilder::new()
+  buf.write_string("schema=lockwire.fault-campaign-coverage-report.v1\n")
+  buf.write_string("campaign_id=" + self.campaign_id + "\n")
+  buf.write_string("seed_pool_id=" + self.seed_pool_id + "\n")
+  buf.write_string("coverage_source=" + self.coverage_source + "\n")
+  buf.write_string("scenario_count=" + self.scenario_count.to_string() + "\n")
+  buf.write_string("case_count=" + self.case_count.to_string() + "\n")
+  buf.write_string("seed_count=" + self.seed_count.to_string() + "\n")
+  buf.write_string(
+    "fault_point_count=" + self.fault_point_count.to_string() + "\n",
+  )
+  buf.write_string(
+    "covered_fault_point_count=" +
+    self.covered_fault_point_count.to_string() +
+    "\n",
+  )
+  buf.write_string(
+    "fault_point_coverage_per_mille=" +
+    self.fault_point_coverage_per_mille.to_string() +
+    "\n",
+  )
+  buf.write_string(
+    "branch_label_count=" + self.branch_label_count.to_string() + "\n",
+  )
+  buf.write_string(
+    "covered_branch_label_count=" +
+    self.covered_branch_label_count.to_string() +
+    "\n",
+  )
+  buf.write_string(
+    "branch_label_coverage_per_mille=" +
+    self.branch_label_coverage_per_mille.to_string() +
+    "\n",
+  )
+  buf.write_string("failing_seed_count=" + self.failing_seed_count.to_string())
+  buf.write_char('\n')
+  buf.write_string(
+    "first_failure_seed=" + int_option_text(self.first_failure_seed) + "\n",
+  )
+  buf.write_string(
+    "first_failure_point_id=" + self.first_failure_point_id + "\n",
+  )
+  buf.write_string(
+    "first_failure_digest_state=" +
+    self.first_failure_digest.state_digest.to_string() +
+    "\n",
+  )
+  buf.write_string(
+    "digest_state=" + self.digest.state_digest.to_string() + "\n",
+  )
+  buf.write_string(
+    "digest_events=" + self.digest.event_count.to_string() + "\n",
+  )
+  buf.write_string(
+    "compiler_coverage_evidence=" +
+    bool_text(self.compiler_coverage_evidence) +
+    "\n",
+  )
+  buf.write_string(
+    "external_fuzzing_evidence=" +
+    bool_text(self.external_fuzzing_evidence) +
+    "\n",
+  )
+  buf.write_string("real_hot_path=" + bool_text(self.real_hot_path) + "\n")
+  for point in self.fault_points {
+    buf.write_string("fault_point=" + point.to_text_line() + "\n")
+  }
+  for branch in self.branch_labels {
+    buf.write_string("branch_label=" + branch.to_text_line() + "\n")
+  }
+  for bucket in self.seed_failure_histogram {
+    buf.write_string("seed_failure=" + bucket.to_text_line() + "\n")
+  }
+  buf.to_string()
+}
+
+///|
 pub fn run_buggify_swarm_seed_pool(
   seed_pool : SwarmSeedPool,
   gates : Array[BuggifyGate],
@@ -388,6 +543,59 @@ pub fn buggify_swarm_seed_pool_fixture() -> FaultCampaignReport {
     default_swarm_seed_pool(),
     default_buggify_gates(),
   )
+}
+
+///|
+pub fn fault_campaign_coverage_report(
+  report : FaultCampaignReport,
+) -> FaultCampaignCoverageReport {
+  let fault_points = fault_point_coverage(report.cases)
+  let branch_labels = branch_label_coverage(report.cases)
+  let seed_failure_histogram = seed_failure_histogram(report.cases)
+  let covered_fault_point_count = count_covered_fault_points(fault_points)
+  let covered_branch_label_count = count_covered_branch_labels(branch_labels)
+  let first_failure = find_first_failure(report.cases)
+  let first_failure_digest = first_failure_digest(first_failure)
+  let failing_seed_count = count_failing_seeds(seed_failure_histogram)
+  let digest = coverage_digest(
+    report, fault_points, branch_labels, seed_failure_histogram, first_failure_digest,
+  )
+  {
+    campaign_id: report.campaign_id,
+    seed_pool_id: report.seed_pool_id,
+    coverage_source: "fault-campaign-case-labels",
+    scenario_count: report.cases.length(),
+    case_count: report.cases.length(),
+    seed_count: report.seed_count,
+    fault_point_count: fault_points.length(),
+    covered_fault_point_count,
+    fault_point_coverage_per_mille: per_mille(
+      covered_fault_point_count,
+      fault_points.length(),
+    ),
+    branch_label_count: branch_labels.length(),
+    covered_branch_label_count,
+    branch_label_coverage_per_mille: per_mille(
+      covered_branch_label_count,
+      branch_labels.length(),
+    ),
+    failing_seed_count,
+    first_failure_seed: first_failure_seed(first_failure),
+    first_failure_point_id: first_failure_point(first_failure),
+    first_failure_digest,
+    digest,
+    fault_points,
+    branch_labels,
+    seed_failure_histogram,
+    compiler_coverage_evidence: false,
+    external_fuzzing_evidence: false,
+    real_hot_path: report.real_hot_path,
+  }
+}
+
+///|
+pub fn buggify_swarm_coverage_report_fixture() -> FaultCampaignCoverageReport {
+  fault_campaign_coverage_report(buggify_swarm_seed_pool_fixture())
 }
 
 ///|
@@ -720,6 +928,39 @@ fn count_failures(cases : ArrayView[FaultCampaignCase]) -> Int {
 }
 
 ///|
+fn count_covered_fault_points(points : ArrayView[FaultPointCoverage]) -> Int {
+  let mut count = 0
+  for point in points {
+    if point.covered {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_covered_branch_labels(labels : ArrayView[BranchLabelCoverage]) -> Int {
+  let mut count = 0
+  for label in labels {
+    if label.covered {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_failing_seeds(buckets : ArrayView[SeedFailureHistogramBucket]) -> Int {
+  let mut count = 0
+  for bucket in buckets {
+    if bucket.failure_count > 0 {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
 fn count_cases(
   cases : ArrayView[FaultCampaignCase],
   pred : (FaultCampaignCase) -> Bool,
@@ -743,6 +984,124 @@ fn find_first_failure(
     }
   }
   None
+}
+
+///|
+fn fault_point_coverage(
+  cases : ArrayView[FaultCampaignCase],
+) -> Array[FaultPointCoverage] {
+  let point_ids : Array[String] = []
+  for case in cases {
+    push_unique_string(point_ids, case.point_id)
+  }
+  let points : Array[FaultPointCoverage] = []
+  for point_id in point_ids {
+    let mut case_count = 0
+    let mut triggered_count = 0
+    for case in cases {
+      if case.point_id == point_id {
+        case_count += 1
+        if case.triggered {
+          triggered_count += 1
+        }
+      }
+    }
+    points.push({
+      point_id,
+      case_count,
+      triggered_count,
+      covered: triggered_count > 0,
+    })
+  }
+  points
+}
+
+///|
+fn branch_label_coverage(
+  cases : ArrayView[FaultCampaignCase],
+) -> Array[BranchLabelCoverage] {
+  let required = required_branch_labels(cases)
+  let observed = observed_branch_labels(cases)
+  let out : Array[BranchLabelCoverage] = []
+  for label in required {
+    let hit_count = count_string(observed, label)
+    out.push({ label, hit_count, covered: hit_count > 0 })
+  }
+  out
+}
+
+///|
+fn required_branch_labels(
+  cases : ArrayView[FaultCampaignCase],
+) -> Array[String] {
+  let labels : Array[String] = [
+    "scenario.case", "gate.evaluate", "case.triggered", "case.not-triggered", "fault-hit.present",
+    "fault-hit.absent", "outcome.failed", "outcome.survived",
+  ]
+  for case in cases {
+    push_unique_string(labels, "fault-kind." + case.fault_kind_label)
+  }
+  labels
+}
+
+///|
+fn observed_branch_labels(
+  cases : ArrayView[FaultCampaignCase],
+) -> Array[String] {
+  let labels : Array[String] = []
+  for case in cases {
+    labels.push("scenario.case")
+    labels.push("gate.evaluate")
+    labels.push("fault-kind." + case.fault_kind_label)
+    if case.triggered {
+      labels.push("case.triggered")
+      labels.push("fault-hit.present")
+    } else {
+      labels.push("case.not-triggered")
+      labels.push("fault-hit.absent")
+    }
+    if case.failed {
+      labels.push("outcome.failed")
+    } else {
+      labels.push("outcome.survived")
+    }
+  }
+  labels
+}
+
+///|
+fn seed_failure_histogram(
+  cases : ArrayView[FaultCampaignCase],
+) -> Array[SeedFailureHistogramBucket] {
+  let seeds : Array[Int] = []
+  for case in cases {
+    push_unique_int(seeds, case.seed)
+  }
+  let buckets : Array[SeedFailureHistogramBucket] = []
+  for seed in seeds {
+    let mut case_count = 0
+    let mut failure_count = 0
+    let mut first_failure : FaultCampaignCase? = None
+    for case in cases {
+      if case.seed == seed {
+        case_count += 1
+        if case.failed {
+          failure_count += 1
+          if first_failure is None {
+            first_failure = Some(case)
+          }
+        }
+      }
+    }
+    buckets.push({
+      seed,
+      case_count,
+      failure_count,
+      first_failure_point_id: first_failure_point(first_failure),
+      first_failure_digest: first_failure_digest(first_failure),
+    })
+  }
+  buckets
 }
 
 ///|
@@ -770,6 +1129,14 @@ fn first_failure_summary(case : FaultCampaignCase?) -> String {
 }
 
 ///|
+fn first_failure_digest(case : FaultCampaignCase?) -> @core.SimDigest {
+  match case {
+    Some(value) => value.digest
+    None => @core.SimDigest::empty(seed=0)
+  }
+}
+
+///|
 fn FaultCampaignCase::to_text_line(self : FaultCampaignCase) -> String {
   "seed=" +
   self.seed.to_string() +
@@ -787,6 +1154,131 @@ fn FaultCampaignCase::to_text_line(self : FaultCampaignCase) -> String {
   bool_text(self.failed) +
   "|failure=" +
   self.failure_summary
+}
+
+///|
+fn FaultPointCoverage::to_text_line(self : FaultPointCoverage) -> String {
+  "point=" +
+  self.point_id +
+  "|case_count=" +
+  self.case_count.to_string() +
+  "|triggered_count=" +
+  self.triggered_count.to_string() +
+  "|covered=" +
+  bool_text(self.covered)
+}
+
+///|
+fn BranchLabelCoverage::to_text_line(self : BranchLabelCoverage) -> String {
+  "label=" +
+  self.label +
+  "|hit_count=" +
+  self.hit_count.to_string() +
+  "|covered=" +
+  bool_text(self.covered)
+}
+
+///|
+fn SeedFailureHistogramBucket::to_text_line(
+  self : SeedFailureHistogramBucket,
+) -> String {
+  "seed=" +
+  self.seed.to_string() +
+  "|case_count=" +
+  self.case_count.to_string() +
+  "|failure_count=" +
+  self.failure_count.to_string() +
+  "|first_failure_point_id=" +
+  self.first_failure_point_id +
+  "|first_failure_digest=" +
+  self.first_failure_digest.state_digest.to_string()
+}
+
+///|
+fn coverage_digest(
+  report : FaultCampaignReport,
+  points : ArrayView[FaultPointCoverage],
+  branches : ArrayView[BranchLabelCoverage],
+  histogram : ArrayView[SeedFailureHistogramBucket],
+  first_failure_digest : @core.SimDigest,
+) -> @core.SimDigest {
+  let mut digest = @core.SimDigest::empty(seed=report.seed_count)
+  digest = mix_string(digest, report.campaign_id)
+  digest = mix_string(digest, report.seed_pool_id)
+  digest = digest.mix(report.cases.length())
+  for point in points {
+    digest = mix_string(digest, point.point_id)
+    digest = digest.mix(point.case_count)
+    digest = digest.mix(point.triggered_count)
+    digest = digest.mix(if point.covered { 1 } else { 0 })
+  }
+  for branch in branches {
+    digest = mix_string(digest, branch.label)
+    digest = digest.mix(branch.hit_count)
+    digest = digest.mix(if branch.covered { 1 } else { 0 })
+  }
+  for bucket in histogram {
+    digest = digest.mix(bucket.seed)
+    digest = digest.mix(bucket.case_count)
+    digest = digest.mix(bucket.failure_count)
+    digest = mix_string(digest, bucket.first_failure_point_id)
+    digest = digest.mix(bucket.first_failure_digest.state_digest.to_int())
+  }
+  digest.mix(first_failure_digest.state_digest.to_int())
+}
+
+///|
+fn per_mille(part : Int, total : Int) -> Int {
+  if total <= 0 {
+    0
+  } else {
+    part * 1000 / total
+  }
+}
+
+///|
+fn push_unique_string(values : Array[String], value : String) -> Unit {
+  if !contains_string(values, value) {
+    values.push(value)
+  }
+}
+
+///|
+fn push_unique_int(values : Array[Int], value : Int) -> Unit {
+  if !contains_int(values, value) {
+    values.push(value)
+  }
+}
+
+///|
+fn count_string(values : ArrayView[String], value : String) -> Int {
+  let mut count = 0
+  for item in values {
+    if item == value {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn contains_string(values : ArrayView[String], value : String) -> Bool {
+  for item in values {
+    if item == value {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn contains_int(values : ArrayView[Int], value : Int) -> Bool {
+  for item in values {
+    if item == value {
+      return true
+    }
+  }
+  false
 }
 
 ///|

@@ -200,3 +200,55 @@ test "buggify swarm trace fixture records triggered fault events" {
   assert_true(text.contains("buggify."))
   assert_true(text.contains("fault"))
 }
+
+///|
+test "buggify coverage report exposes explicit coverage metrics" {
+  let campaign = @fault.buggify_swarm_seed_pool_fixture()
+  let coverage = @fault.fault_campaign_coverage_report(campaign)
+  assert_true(coverage.passes())
+  assert_eq(coverage.scenario_count, campaign.cases.length())
+  assert_eq(coverage.case_count, 15)
+  assert_eq(coverage.seed_count, 5)
+  assert_eq(coverage.fault_point_count, 3)
+  assert_true(coverage.covered_fault_point_count > 0)
+  assert_true(coverage.branch_label_count >= 11)
+  assert_eq(coverage.branch_label_coverage_per_mille, 1000)
+  assert_true(coverage.failing_seed_count > 0)
+  assert_false(coverage.compiler_coverage_evidence)
+  assert_false(coverage.external_fuzzing_evidence)
+  assert_false(coverage.real_hot_path)
+  assert_true(coverage.first_failure_digest.event_count > 0)
+}
+
+///|
+test "buggify coverage text lists points branches histogram and digest" {
+  let coverage = @fault.buggify_swarm_coverage_report_fixture()
+  let text = coverage.to_text()
+  assert_true(
+    text.contains("schema=lockwire.fault-campaign-coverage-report.v1"),
+  )
+  assert_true(text.contains("coverage_source=fault-campaign-case-labels"))
+  assert_true(text.contains("fault_point=point=rx.drop.boundary"))
+  assert_true(text.contains("branch_label=label=case.triggered"))
+  assert_true(text.contains("branch_label=label=outcome.failed"))
+  assert_true(text.contains("seed_failure=seed="))
+  assert_true(text.contains("first_failure_digest_state="))
+  assert_true(text.contains("compiler_coverage_evidence=false"))
+  assert_true(text.contains("external_fuzzing_evidence=false"))
+}
+
+///|
+test "coverage report changes when seed pool changes" {
+  let small = @fault.run_buggify_swarm_seed_pool(
+    @fault.SwarmSeedPool::make(id="small", seeds=[11]),
+    @fault.default_buggify_gates(),
+  )
+  let full = @fault.buggify_swarm_seed_pool_fixture()
+  let small_coverage = @fault.fault_campaign_coverage_report(small)
+  let full_coverage = @fault.fault_campaign_coverage_report(full)
+  assert_true(small_coverage.passes())
+  assert_true(full_coverage.passes())
+  assert_eq(small_coverage.scenario_count, 3)
+  assert_eq(full_coverage.scenario_count, 15)
+  assert_true(small_coverage.digest != full_coverage.digest)
+}

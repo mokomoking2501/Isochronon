@@ -16,7 +16,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `sim` | Simulation | Deterministic P2P, segment toy, minimal fabric partition/heal runners, offline switched-fabric queue/load/QoS/IRT reports, offline arbitrated-bus medium reports, and local benchmark reports |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, benchmark reports, golden text, and pcapng artifact bridge |
-| `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder, topology-level partition/heal labels, and offline buggify/swarm seed-pool reports |
+| `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder, topology-level partition/heal labels, offline buggify/swarm seed-pool reports, and explicit campaign coverage reports |
 | `resource` | Resource modeling | Resource/Container/Store capacity model plus offline priority/preemptive resource contention reports |
 | `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
 | `wasm` | Wasm/diff runner | Portable trace digest and benchmark comparison for native/wasm |
@@ -217,6 +217,11 @@ test "fault resource smoke" {
   let campaign = buggify_swarm_seed_pool_fixture()
   assert_true(campaign.passes())
   assert_true(campaign.to_text().contains("lockwire.fault-campaign-report.v1"))
+  let coverage = fault_campaign_coverage_report(campaign)
+  assert_true(coverage.passes())
+  assert_true(
+    coverage.to_text().contains("lockwire.fault-campaign-coverage-report.v1"),
+  )
 
   let env = SimEnv::new(seed=8)
   let resource = Resource::new(name="rt-cpu", capacity=1)
@@ -238,6 +243,8 @@ K1 adds a minimal partitionable fabric runner for architecture-level scenario co
 L3F adds an offline switched-fabric FIFO model on top of that boundary. `run_switched_fabric_offline` models per-port queue capacity, deterministic serialization delay, background flows, jitter, queue drop, reordering, netload octet accounting, replay exhaustion, and stable digest/report output. L3G adds `run_switched_fabric_qos_irt_offline`, a strict-priority and IRT phase-table fixture that proves high-priority same-slot scheduling, red-phase hold/drop, green-phase release, replay exhaustion, and stable digest/report output. These are still `sim` evidence only: they do not open a NIC, do not parse pcap/tshark, do not claim real switch QoS, PROFINET ART/PI certification, or device interoperability, and do not replace the locked live validation rows.
 
 L5A adds an offline `ArbitratedBusMedium` family model for CAN-like shared buses without importing CANopen semantics. `run_arbitrated_bus_offline` proves deterministic priority arbitration by arbitration id, frame-slot duration estimation, error-frame plus auto-retransmit vocabulary, TEC-driven error-passive/bus-off/recovery state transitions, replay exhaustion, same-seed digest stability, and explicit rejection of reorder faults. This is still protocol-neutral `sim` evidence only: it does not implement SocketCAN/vcan, bit-level CAN timing, CiA 301/402 SDO/PDO/NMT, CANopen object dictionaries, real controller registers, pcap/tshark, or device interoperability.
+
+L4C adds `FaultCampaignCoverageReport` on top of the existing buggify/swarm case matrix. `fault_campaign_coverage_report` derives scenario count, fault-point coverage, branch-label coverage, seed failure histogram, first-failure digest, and a stable coverage digest from explicit case/point/branch labels. This is report-level evidence only: it does not run `moon coverage`, does not claim compiler-level code coverage, and does not use external fuzzing or live backends.
 
 D57 adds a multi-target link readiness matrix for the real backend plan. `link_readiness_matrix_report` ties Windows/Npcap, Linux raw/UDP/pcap, and STM32/ThreadX HAL targets to the existing OS, reactor, HAL, and driver catalogs. The Windows and Linux entries reference existing native driver IDs and no-live handoff readiness; the STM32/ThreadX entry deliberately records an embedded driver/BSP gap while validating `reactor_threadx` and embedded HAL gates. This is static/readiness evidence only: it does not open a NIC, does not run Linux raw sockets with privileges, does not compile a STM32/ThreadX BSP, and does not provide pcap/tshark or board evidence.
 
