@@ -217,6 +217,13 @@ pub using @sim {
   type SegmentNode,
   type SegmentRun,
   type SimRun,
+  type SwitchedFabricFrameRecord,
+  type SwitchedFabricOfflineProfile,
+  type SwitchedFabricOfflineReport,
+  type SwitchedFabricOfflineRun,
+  type SwitchedFabricPort,
+  type SwitchedFabricQueueDiscipline,
+  type SwitchedFabricTrafficFlow,
   p2p_benchmark_report,
   profinet_rt_load_profile,
   profinet_rt_load_profile_report,
@@ -224,8 +231,11 @@ pub using @sim {
   run_fabric_partition_heal,
   run_p2p_demo,
   run_profinet_rt_load_profile,
+  run_switched_fabric_offline,
   run_segment_toy,
   same_seed_digest_stable,
+  switched_fabric_offline_profile,
+  switched_fabric_offline_report,
 }
 
 ///|

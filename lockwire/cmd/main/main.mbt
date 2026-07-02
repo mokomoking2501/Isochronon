@@ -25,6 +25,12 @@ fn main {
     )
     return
   }
+  if args.length() >= 2 && args[1] == "l3f-switched-fabric" {
+    println(
+      @sim.run_switched_fabric_offline(seed=parse_seed(args, default=704)).timeline_text(),
+    )
+    return
+  }
   if args.length() >= 2 && args[1] == "npcap-live-smoke" {
     let iface = parse_text_option(args, "--iface", default="")
     let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
@@ -221,6 +227,7 @@ fn main {
   println("  - m5-digest --seed N")
   println("  - m6-segment --seed N")
   println("  - k1-partition-heal --seed N")
+  println("  - l3f-switched-fabric --seed N")
   println("  - cl7-pcapng-hex --seed N")
   println("  - npcap-list-ifaces")
   println("  - raw-socket-list-ifaces")

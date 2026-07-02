@@ -13,7 +13,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `os` | OS capability gates | Profile-gated OS descriptors for virtual clocks/timers, native stubs, UDP sockets, raw NIC, pcap writer, and event-loop boundaries |
 | `hal` | HAL capability gates | Profile-gated HAL descriptors for virtual link ports, native FramePool, embedded clock/IRQ/DMA/MAC/CAN-FD/UART boundaries |
 | `reactor` | Reactor backend gates | Descriptor-only backend profiles for `reactor_sim`, `reactor_epoll`, `reactor_iocp`, and `reactor_threadx` |
-| `sim` | Simulation | Deterministic P2P, segment toy, minimal fabric partition/heal runners, and local benchmark reports |
+| `sim` | Simulation | Deterministic P2P, segment toy, minimal fabric partition/heal runners, offline switched-fabric queue/load reports, and local benchmark reports |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, benchmark reports, golden text, and pcapng artifact bridge |
 | `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder and topology-level partition/heal labels |
@@ -34,6 +34,7 @@ powershell -ExecutionPolicy Bypass -File scripts/check-package-boundaries.ps1
 powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 42
 moon run lockwire/cmd/main -- m6-segment --seed 42
 moon run lockwire/cmd/main -- k1-partition-heal --seed 42
+moon run lockwire/cmd/main -- l3f-switched-fabric --seed 704
 moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
 moon run --target native lockwire/cmd/main -- udp-loopback-smoke --timeout-ms 100
 moon run --target native lockwire/cmd/main -- npcap-list-ifaces
@@ -217,6 +218,8 @@ test "fault resource smoke" {
 ## Current Boundary
 
 K1 adds a minimal partitionable fabric runner for architecture-level scenario completeness: delay/drop/reorder plus partition/heal trace vocabulary. It does not implement background traffic, netload, PROFINET ART behavior, real I/O, or a complete switched-fabric queueing model.
+
+L3F adds an offline switched-fabric FIFO model on top of that boundary. `run_switched_fabric_offline` models per-port queue capacity, deterministic serialization delay, background flows, jitter, queue drop, reordering, netload octet accounting, replay exhaustion, and stable digest/report output. This is still `sim` evidence only: it does not prove strict-priority scheduling or IRT red/green phase behavior, does not open a NIC, does not parse pcap/tshark, does not claim PROFINET ART/PI certification, and does not replace the locked live validation rows.
 
 The native driver package now includes UDP loopback and FramePool smoke paths. UDP validates local OS socket ABI, send/receive, timeout, and report plumbing. FramePool validates Lockwire-owned preallocated frame slots, borrowed `FixedArray[Byte]` write/read, copy, lifecycle marks, reuse, and free-count plumbing. Neither path claims raw NIC, Npcap/libpcap raw frame I/O, DMA/AF_XDP, pcap/tshark, or hardware evidence.
 
