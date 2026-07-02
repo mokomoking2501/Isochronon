@@ -86,3 +86,60 @@ test "threadx hal skeleton report keeps board evidence blocked" {
   assert_false(report.board_evidence_present)
   assert_false(report.threadx_build_evidence_present)
 }
+
+///|
+test "threadx evidence plan keeps board validation explicit and blocked" {
+  let requirements = @hal.threadx_evidence_requirements()
+  let report = @hal.threadx_evidence_plan_report()
+  assert_eq(requirements.length(), 10)
+  assert_true(report.passes_static_plan())
+  assert_eq(report.blocked_count, report.requirement_count)
+  assert_eq(report.live_evidence_present_count, 0)
+  assert_eq(report.missing_hook_reference_count, 0)
+  for item in requirements {
+    assert_true(item.requires_board)
+    assert_true(item.is_blocked())
+    assert_false(item.live_evidence_present)
+    assert_true(item.artifact_slot != "")
+    assert_true(item.checker_id != "")
+    assert_true(item.blocked_reason != "")
+  }
+}
+
+///|
+test "threadx evidence plan names the required embedded smoke families" {
+  let requirements = @hal.threadx_evidence_requirements()
+  assert_true(
+    requirements.any(fn(item) {
+      item.kind == @hal.ThreadxEvidenceMacSmoke &&
+      item.hook_id == "threadx.hook.mac" &&
+      item.requires_external_oracle
+    }),
+  )
+  assert_true(
+    requirements.any(fn(item) {
+      item.kind == @hal.ThreadxEvidenceCanFdSmoke &&
+      item.hook_id == "threadx.hook.canfd" &&
+      item.requires_external_oracle
+    }),
+  )
+  assert_true(
+    requirements.any(fn(item) {
+      item.kind == @hal.ThreadxEvidenceUartSmoke &&
+      item.hook_id == "threadx.hook.uart" &&
+      item.requires_external_oracle
+    }),
+  )
+  assert_true(
+    requirements.any(fn(item) {
+      item.kind == @hal.ThreadxEvidenceEmbeddedTrace &&
+      item.artifact_slot.contains("isotrace")
+    }),
+  )
+  assert_true(
+    requirements.any(fn(item) {
+      item.kind == @hal.ThreadxEvidenceBoardOracle &&
+      item.checker_id == "check-threadx-board-evidence-summary"
+    }),
+  )
+}
