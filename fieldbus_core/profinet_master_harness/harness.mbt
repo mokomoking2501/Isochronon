@@ -150,6 +150,66 @@ pub fn profinet_helper_live_command_handoffs() -> Array[
 }
 
 ///|
+pub fn profinet_rt_pcap_live_command_handoffs() -> Array[
+  ProfinetLiveCommandHandoff,
+] {
+  [
+    rt_pcap_handoff(
+      "rpc-connect", "rpc-connect --iface <name> <device-ip> ...", "Connect", "@rawnet.RawSocket::open + @udpnet.UdpSocket::open",
+      "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session",
+    ),
+    rt_pcap_handoff(
+      "rpc-release", "rpc-release --iface <name> <device-ip> ...", "release", "@rawnet.RawSocket::open + @udpnet.UdpSocket::open",
+      "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session",
+    ),
+    rt_pcap_handoff(
+      "rpc-read-iam0", "rpc-read-iam0 --iface <name> <device-ip> ...", "record read I&M0",
+      "@rawnet.RawSocket::open + @udpnet.UdpSocket::open", "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session",
+    ),
+    rt_pcap_handoff(
+      "rpc-read-record", "rpc-read-record --iface <name> <device-ip> ...", "record read",
+      "@rawnet.RawSocket::open + @udpnet.UdpSocket::open", "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session",
+    ),
+    rt_pcap_handoff(
+      "rpc-write-iam1", "rpc-write-iam1 --iface <name> <device-ip> ...", "record write I&M1",
+      "@rawnet.RawSocket::open + @udpnet.UdpSocket::open", "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session",
+    ),
+    rt_pcap_handoff(
+      "modify-iam1", "modify-iam1 --iface <name> <device-ip> ...", "record write I&M1 convenience",
+      "@rawnet.RawSocket::open + @udpnet.UdpSocket::open", "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session",
+    ),
+    rt_pcap_handoff(
+      "rpc-b4", "rpc-b4 --iface <name> <device-ip> ...", "RT exchange", "@rawnet.RawSocket::open + @udpnet.UdpSocket::open + @rawnet.highres_micros/sleep_until_micros",
+      "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session|profinet.rawnet.clock.to_lockwire_highres_clock",
+    ),
+    rt_pcap_handoff(
+      "rpc-b4-update-io", "rpc-b4-update-io --iface <name> <device-ip> ...", "RT exchange",
+      "@rawnet.RawSocket::open + @udpnet.UdpSocket::open + @rawnet.highres_micros/sleep_until_micros",
+      "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session|profinet.rawnet.clock.to_lockwire_highres_clock",
+    ),
+    rt_pcap_handoff(
+      "rpc-b4-io-write", "rpc-b4-io-write --iface <name> <device-ip> ...", "RT exchange",
+      "@rawnet.RawSocket::open + @udpnet.UdpSocket::open + @rawnet.highres_micros/sleep_until_micros",
+      "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session|profinet.rawnet.clock.to_lockwire_highres_clock",
+    ),
+    rt_pcap_handoff(
+      "rpc-b4-read-io", "rpc-b4-read-io --iface <name> <device-ip> ...", "RT exchange",
+      "@rawnet.RawSocket::open + @udpnet.UdpSocket::open + @rawnet.highres_micros/sleep_until_micros",
+      "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session|profinet.rawnet.clock.to_lockwire_highres_clock",
+    ),
+    rt_pcap_handoff(
+      "rpc-b4-alarm", "rpc-b4-alarm --iface <name> <device-ip> ...", "RT exchange and alarm path",
+      "@rawnet.RawSocket::open + @udpnet.UdpSocket::open + @rawnet.highres_micros/sleep_until_micros",
+      "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.udpnet.windows.to_lockwire_session|profinet.udpnet.posix.to_lockwire_session|profinet.rawnet.clock.to_lockwire_highres_clock",
+    ),
+    rt_pcap_handoff(
+      "pcap-baseline", "pcap-baseline --iface <name> <scenario> <out.pcap> ...",
+      "recording artifact", "@rawnet.RawSocket::open + @pcapdump.PcapWriter", "profinet.rawnet.windows_npcap.to_lockwire_session|profinet.rawnet.linux_af_packet.to_lockwire_session|profinet.pcapdump.to_lockwire_writer|profinet.rawnet.clock.to_lockwire_highres_clock",
+    ),
+  ]
+}
+
+///|
 pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
   [
     {
@@ -335,6 +395,26 @@ fn helper_handoff(
     legacy_surface,
     required_binding_id,
     provider_harness_entry: "fieldbus_core/profinet_master_harness/profinet_helper_live_command_handoffs",
+    live_open_default_allowed: false,
+    lockwire_dependency_in_profinet: false,
+  }
+}
+
+///|
+fn rt_pcap_handoff(
+  command : String,
+  cli_surface : String,
+  protocol_stage : String,
+  legacy_surface : String,
+  required_binding_id : String,
+) -> ProfinetLiveCommandHandoff {
+  {
+    command,
+    cli_surface,
+    protocol_stage,
+    legacy_surface,
+    required_binding_id,
+    provider_harness_entry: "fieldbus_core/profinet_master_harness/profinet_rt_pcap_live_command_handoffs",
     live_open_default_allowed: false,
     lockwire_dependency_in_profinet: false,
   }

@@ -160,3 +160,36 @@ test "profinet helper live command handoffs stay provider owned" {
     }),
   )
 }
+
+///|
+test "profinet rt pcap live command handoffs stay provider owned" {
+  let handoffs = profinet_rt_pcap_live_command_handoffs()
+  assert_eq(handoffs.length(), 12)
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command == "rpc-b4" &&
+      handoff.protocol_stage == "RT exchange" &&
+      handoff.required_binding_id.contains(
+        "profinet.rawnet.clock.to_lockwire_highres_clock",
+      )
+    }),
+  )
+  assert_true(
+    handoffs.any(fn(handoff) {
+      handoff.command == "pcap-baseline" &&
+      handoff.protocol_stage == "recording artifact" &&
+      handoff.required_binding_id.contains(
+        "profinet.pcapdump.to_lockwire_writer",
+      )
+    }),
+  )
+  assert_true(
+    handoffs.all(fn(handoff) {
+      handoff.provider_harness_entry.contains(
+        "profinet_rt_pcap_live_command_handoffs",
+      ) &&
+      !handoff.live_open_default_allowed &&
+      !handoff.lockwire_dependency_in_profinet
+    }),
+  )
+}
