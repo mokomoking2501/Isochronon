@@ -8,6 +8,16 @@
 
 The migration cost is intentionally concentrated in those live CLI handoffs: protocol/runtime packages stay sans-I/O and `lockwire`-free, while `fieldbus_core/*_harness` owns the provider delivery shape that can later connect driver, stack, trace, replay, and manual evidence.
 
+`cmd/main` provides the no-live provider harness command entry:
+
+```text
+moon run fieldbus_core/cmd/main -- harness-handoffs --provider all
+moon run fieldbus_core/cmd/main -- harness-handoffs --provider moonecat
+moon run fieldbus_core/cmd/main -- harness-handoffs --provider profinet
+```
+
+These commands only print the handoff inventory, required binding ids, harness entry names, and manual evidence slots. They do not open a NIC or execute provider live I/O.
+
 ```mbt check
 ///|
 test "cia402 profile binding smoke" {
