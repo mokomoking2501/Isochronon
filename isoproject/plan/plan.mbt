@@ -1,0 +1,574 @@
+///|
+/// Deterministic run/test plan artifacts for IsoProject.
+
+///|
+pub fn package_id() -> String {
+  "isoproject/plan"
+}
+
+///|
+pub(all) enum RunPlanArtifactKind {
+  TraceDigest
+  ObserverReport
+  RunReport
+  WasmTimelineEventStream
+  WasmTimelineViewer
+} derive(Eq, Debug)
+
+///|
+pub fn RunPlanArtifactKind::label(self : RunPlanArtifactKind) -> String {
+  match self {
+    TraceDigest => "trace-digest"
+    ObserverReport => "observer-report"
+    RunReport => "run-report"
+    WasmTimelineEventStream => "wasm-timeline-event-stream"
+    WasmTimelineViewer => "wasm-timeline-viewer"
+  }
+}
+
+///|
+pub(all) struct RunPlanArtifact {
+  id : String
+  kind : RunPlanArtifactKind
+  route : String
+  schema : String
+  consumer : String
+  offline_only : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn RunPlanArtifact::make(
+  id~ : String,
+  kind~ : RunPlanArtifactKind,
+  route~ : String,
+  schema~ : String,
+  consumer~ : String,
+  offline_only? : Bool = true,
+) -> RunPlanArtifact {
+  { id, kind, route, schema, consumer, offline_only }
+}
+
+///|
+pub(all) struct RunProfilePlan {
+  id : String
+  runtime_profile_id : String
+  runtime_kind : @project.RuntimeProfileKind
+  lockwire_backend : String
+  trace_route : String
+  observer_route : String
+  report_route : String
+  provider_slots : Array[String]
+  task_ids : Array[String]
+  application_ids : Array[String]
+  artifact_refs : Array[RunPlanArtifact]
+  live_io_required : Bool
+  may_execute_live_io : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn RunProfilePlan::has_artifact(
+  self : RunProfilePlan,
+  kind : RunPlanArtifactKind,
+) -> Bool {
+  self.artifact_refs.any(fn(artifact) { artifact.kind == kind })
+}
+
+///|
+pub(all) struct RunTestPlan {
+  project_id : String
+  plan_id : String
+  seed : Int
+  profile_plans : Array[RunProfilePlan]
+  digest : @core.SimDigest
+  no_live_io : Bool
+  live_profile_count : Int
+  wasm_timeline_artifact_count : Int
+} derive(Eq, Debug)
+
+///|
+pub fn RunTestPlan::passes_offline_boundary(self : RunTestPlan) -> Bool {
+  self.no_live_io &&
+  self.profile_plans.all(fn(profile) { !profile.may_execute_live_io }) &&
+  self.profile_plans.all(fn(profile) {
+    profile.artifact_refs.all(fn(artifact) { artifact.offline_only })
+  })
+}
+
+///|
+pub fn RunTestPlan::profile_count(self : RunTestPlan) -> Int {
+  self.profile_plans.length()
+}
+
+///|
+pub fn RunTestPlan::profile_for(
+  self : RunTestPlan,
+  runtime_profile_id : String,
+) -> RunProfilePlan? {
+  let mut found : RunProfilePlan? = None
+  for profile in self.profile_plans {
+    if profile.runtime_profile_id == runtime_profile_id {
+      found = Some(profile)
+    }
+  }
+  found
+}
+
+///|
+pub fn RunTestPlan::to_text(self : RunTestPlan) -> String {
+  let buf = StringBuilder::new()
+  buf.write_string("schema=isoproject.run-test-plan.v1\n")
+  buf.write_string("project_id=" + self.project_id + "\n")
+  buf.write_string("plan_id=" + self.plan_id + "\n")
+  buf.write_string("seed=" + self.seed.to_string() + "\n")
+  buf.write_string("profile_count=" + self.profile_count().to_string() + "\n")
+  buf.write_string(
+    "digest_state=" + self.digest.state_digest.to_string() + "\n",
+  )
+  buf.write_string(
+    "digest_events=" + self.digest.event_count.to_string() + "\n",
+  )
+  buf.write_string("no_live_io=" + bool_text(self.no_live_io) + "\n")
+  buf.write_string(
+    "wasm_timeline_artifact_count=" +
+    self.wasm_timeline_artifact_count.to_string() +
+    "\n",
+  )
+  for profile in self.profile_plans {
+    buf.write_string("profile=" + profile.to_text_line() + "\n")
+    for artifact in profile.artifact_refs {
+      buf.write_string("artifact=" + artifact.to_text_line(profile.id) + "\n")
+    }
+  }
+  buf.to_string()
+}
+
+///|
+pub fn iso_project_run_test_plan(
+  project : @project.IsoProject,
+  seed? : Int = 901,
+) -> RunTestPlan {
+  let profile_plans : Array[RunProfilePlan] = []
+  for profile in project.runtime_profiles {
+    profile_plans.push(run_profile_plan(project, profile))
+  }
+  let mut digest = @core.SimDigest::empty(seed~)
+  digest = mix_string(digest, project.id)
+  digest = mix_string(digest, project.name)
+  for profile in profile_plans {
+    digest = mix_profile_plan(digest, profile)
+  }
+  {
+    project_id: project.id,
+    plan_id: project.id + ".run-test-plan",
+    seed,
+    profile_plans,
+    digest,
+    no_live_io: true,
+    live_profile_count: profile_plans
+    .filter(fn(profile) { profile.live_io_required })
+    .length(),
+    wasm_timeline_artifact_count: count_artifacts(
+      profile_plans,
+      WasmTimelineEventStream,
+    ) +
+    count_artifacts(profile_plans, WasmTimelineViewer),
+  }
+}
+
+///|
+pub fn iso_project_run_plan_fixture(seed? : Int = 901) -> RunTestPlan {
+  iso_project_run_test_plan(iso_project_four_profile_fixture(), seed~)
+}
+
+///|
+pub fn iso_project_four_profile_fixture() -> @project.IsoProject {
+  @project.IsoProject::make(
+    id="iso.demo.axis.plan",
+    name="Isochronon demo axis plan project",
+    device_tree=@project.DeviceTree::make(root_id="cell-0", devices=[
+      @project.DeviceNode::make(
+        id="cell-0",
+        label="Demo cell",
+        family="workcell",
+        provider_slot="sim-provider",
+        runtime_target="sim-wasm",
+      ),
+      @project.DeviceNode::make(
+        id="axis-1",
+        label="Axis 1",
+        family="cia402-axis",
+        provider_slot="moonecat-provider",
+        runtime_target="sim-wasm",
+        parent_id="cell-0",
+      ),
+    ]),
+    applications=[
+      @project.Application::make(
+        id="axis-control",
+        label="Axis control",
+        device_id="axis-1",
+        task_ids=[
+          "fast-cycle-native", "fast-cycle-wasm", "fast-cycle-replay", "fast-cycle-fault",
+        ],
+        object_set_assets=["axis-object-contracts"],
+        protocol_session_assets=["cia402-enable-fault-reset"],
+        library_assets=["fieldbus-core-cia402", "lockwire-runtime-substrate"],
+      ),
+    ],
+    tasks=[
+      @project.TaskConfig::make(
+        id="fast-cycle-native",
+        runtime_profile_id="sim-native",
+        period_ns=1_000_000L,
+        priority=5,
+        deadline_ns=1_000_000L,
+        clock_domain="sim",
+      ),
+      @project.TaskConfig::make(
+        id="fast-cycle-wasm",
+        runtime_profile_id="sim-wasm",
+        period_ns=1_000_000L,
+        priority=5,
+        deadline_ns=1_000_000L,
+        clock_domain="sim",
+      ),
+      @project.TaskConfig::make(
+        id="fast-cycle-replay",
+        runtime_profile_id="replay",
+        period_ns=1_000_000L,
+        priority=6,
+        deadline_ns=1_000_000L,
+        clock_domain="sim",
+      ),
+      @project.TaskConfig::make(
+        id="fast-cycle-fault",
+        runtime_profile_id="fault-campaign",
+        period_ns=1_000_000L,
+        priority=7,
+        deadline_ns=1_000_000L,
+        clock_domain="sim",
+      ),
+    ],
+    libraries=@project.iso_project_library_registry_fixture(),
+    runtime_profiles=[
+      @project.RuntimeProfile::make(
+        id="sim-native",
+        kind=SimNative,
+        lockwire_backend="native-sim",
+        trace_route="trace.digest",
+        evidence_policy="offline-only",
+      ),
+      @project.RuntimeProfile::make(
+        id="sim-wasm",
+        kind=SimWasm,
+        lockwire_backend="wasm-sim",
+        trace_route="trace.timeline",
+        evidence_policy="offline-only",
+      ),
+      @project.RuntimeProfile::make(
+        id="replay",
+        kind=Replay,
+        lockwire_backend="replay-sim",
+        trace_route="trace.replay",
+        evidence_policy="offline-replay",
+      ),
+      @project.RuntimeProfile::make(
+        id="fault-campaign",
+        kind=FaultCampaign,
+        lockwire_backend="fault-sim",
+        trace_route="trace.fault-campaign",
+        evidence_policy="offline-fault",
+      ),
+    ],
+  )
+}
+
+///|
+fn run_profile_plan(
+  project : @project.IsoProject,
+  profile : @project.RuntimeProfile,
+) -> RunProfilePlan {
+  let task_ids = task_ids_for_profile(project, profile.id)
+  let application_ids = application_ids_for_tasks(project, task_ids)
+  let provider_slots = provider_slots_for_applications(project, application_ids)
+  let profile_id = project.id + "." + profile.id
+  let artifact_refs = base_artifacts(profile, profile_id)
+  if profile.kind == SimWasm {
+    artifact_refs.push(wasm_timeline_event_stream(profile, profile_id))
+    artifact_refs.push(wasm_timeline_viewer(profile, profile_id))
+  }
+  {
+    id: profile_id,
+    runtime_profile_id: profile.id,
+    runtime_kind: profile.kind,
+    lockwire_backend: profile.lockwire_backend,
+    trace_route: profile.trace_route,
+    observer_route: "observer." + profile.id,
+    report_route: "report." + profile.id,
+    provider_slots,
+    task_ids,
+    application_ids,
+    artifact_refs,
+    live_io_required: profile.live_io_required,
+    may_execute_live_io: false,
+  }
+}
+
+///|
+fn base_artifacts(
+  profile : @project.RuntimeProfile,
+  profile_plan_id : String,
+) -> Array[RunPlanArtifact] {
+  [
+    RunPlanArtifact::make(
+      id=profile_plan_id + ".trace-digest",
+      kind=TraceDigest,
+      route=profile.trace_route,
+      schema="lockwire.trace.digest.v1",
+      consumer="lockwire/trace",
+    ),
+    RunPlanArtifact::make(
+      id=profile_plan_id + ".observer-report",
+      kind=ObserverReport,
+      route="observer." + profile.id,
+      schema="isoproject.observer-report.v1",
+      consumer="lockwire/observe",
+    ),
+    RunPlanArtifact::make(
+      id=profile_plan_id + ".run-report",
+      kind=RunReport,
+      route="report." + profile.id,
+      schema="isoproject.run-report.v1",
+      consumer="isoproject/commissioning",
+    ),
+  ]
+}
+
+///|
+fn wasm_timeline_event_stream(
+  profile : @project.RuntimeProfile,
+  profile_plan_id : String,
+) -> RunPlanArtifact {
+  RunPlanArtifact::make(
+    id=profile_plan_id + ".wasm-timeline-event-stream",
+    kind=WasmTimelineEventStream,
+    route=profile.trace_route + ".events.ndjson",
+    schema="lockwire.wasm.timeline-event-stream.v1",
+    consumer=@wasm.package_id(),
+  )
+}
+
+///|
+fn wasm_timeline_viewer(
+  _profile : @project.RuntimeProfile,
+  profile_plan_id : String,
+) -> RunPlanArtifact {
+  RunPlanArtifact::make(
+    id=profile_plan_id + ".wasm-timeline-viewer",
+    kind=WasmTimelineViewer,
+    route="artifacts/" + profile_plan_id + "/timeline-viewer.html",
+    schema="lockwire.wasm.timeline-viewer.v1",
+    consumer=@wasm.package_id(),
+  )
+}
+
+///|
+fn task_ids_for_profile(
+  project : @project.IsoProject,
+  runtime_profile_id : String,
+) -> Array[String] {
+  let ids : Array[String] = []
+  for task in project.tasks {
+    if task.runtime_profile_id == runtime_profile_id {
+      push_unique(ids, task.id)
+    }
+  }
+  ids
+}
+
+///|
+fn application_ids_for_tasks(
+  project : @project.IsoProject,
+  task_ids : Array[String],
+) -> Array[String] {
+  let ids : Array[String] = []
+  for app in project.applications {
+    if app.task_ids.any(fn(task_id) { contains_string(task_ids, task_id) }) {
+      push_unique(ids, app.id)
+    }
+  }
+  ids
+}
+
+///|
+fn provider_slots_for_applications(
+  project : @project.IsoProject,
+  application_ids : Array[String],
+) -> Array[String] {
+  let slots : Array[String] = []
+  for app in project.applications {
+    if contains_string(application_ids, app.id) {
+      for device in project.device_tree.devices {
+        if device.id == app.device_id && device.provider_slot != "" {
+          push_unique(slots, device.provider_slot)
+        }
+      }
+    }
+  }
+  slots
+}
+
+///|
+fn count_artifacts(
+  profiles : Array[RunProfilePlan],
+  kind : RunPlanArtifactKind,
+) -> Int {
+  let mut count = 0
+  for profile in profiles {
+    for artifact in profile.artifact_refs {
+      if artifact.kind == kind {
+        count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn mix_profile_plan(
+  digest : @core.SimDigest,
+  profile : RunProfilePlan,
+) -> @core.SimDigest {
+  let mut out = digest
+  out = mix_string(out, profile.id)
+  out = mix_string(out, profile.runtime_profile_id)
+  out = mix_string(out, profile.runtime_kind.label())
+  out = mix_string(out, profile.lockwire_backend)
+  out = mix_string(out, profile.trace_route)
+  out = mix_string(out, profile.observer_route)
+  out = mix_string(out, profile.report_route)
+  out = mix_string_array(out, profile.provider_slots)
+  out = mix_string_array(out, profile.task_ids)
+  out = mix_string_array(out, profile.application_ids)
+  out = out.mix(if profile.live_io_required { 1 } else { 0 })
+  out = out.mix(if profile.may_execute_live_io { 1 } else { 0 })
+  for artifact in profile.artifact_refs {
+    out = mix_artifact(out, artifact)
+  }
+  out
+}
+
+///|
+fn mix_artifact(
+  digest : @core.SimDigest,
+  artifact : RunPlanArtifact,
+) -> @core.SimDigest {
+  let mut out = digest
+  out = mix_string(out, artifact.id)
+  out = mix_string(out, artifact.kind.label())
+  out = mix_string(out, artifact.route)
+  out = mix_string(out, artifact.schema)
+  out = mix_string(out, artifact.consumer)
+  out.mix(if artifact.offline_only { 1 } else { 0 })
+}
+
+///|
+fn mix_string_array(
+  digest : @core.SimDigest,
+  values : Array[String],
+) -> @core.SimDigest {
+  let mut out = digest.mix(values.length())
+  for value in values {
+    out = mix_string(out, value)
+  }
+  out
+}
+
+///|
+fn mix_string(digest : @core.SimDigest, value : String) -> @core.SimDigest {
+  let mut out = digest.mix(value.length())
+  for c in value {
+    out = out.mix(c.to_int())
+  }
+  out
+}
+
+///|
+fn RunProfilePlan::to_text_line(self : RunProfilePlan) -> String {
+  self.id +
+  "|runtime=" +
+  self.runtime_profile_id +
+  "|kind=" +
+  self.runtime_kind.label() +
+  "|backend=" +
+  self.lockwire_backend +
+  "|trace=" +
+  self.trace_route +
+  "|observer=" +
+  self.observer_route +
+  "|report=" +
+  self.report_route +
+  "|providers=" +
+  join_strings(self.provider_slots, "|") +
+  "|tasks=" +
+  join_strings(self.task_ids, "|") +
+  "|applications=" +
+  join_strings(self.application_ids, "|") +
+  "|live_io_required=" +
+  bool_text(self.live_io_required) +
+  "|may_execute_live_io=" +
+  bool_text(self.may_execute_live_io)
+}
+
+///|
+fn RunPlanArtifact::to_text_line(
+  self : RunPlanArtifact,
+  profile_plan_id : String,
+) -> String {
+  profile_plan_id +
+  "|" +
+  self.id +
+  "|kind=" +
+  self.kind.label() +
+  "|route=" +
+  self.route +
+  "|schema=" +
+  self.schema +
+  "|consumer=" +
+  self.consumer +
+  "|offline_only=" +
+  bool_text(self.offline_only)
+}
+
+///|
+fn push_unique(values : Array[String], value : String) -> Unit {
+  if !contains_string(values, value) {
+    values.push(value)
+  }
+}
+
+///|
+fn contains_string(values : ArrayView[String], value : String) -> Bool {
+  values.any(fn(item) { item == value })
+}
+
+///|
+fn join_strings(values : ArrayView[String], separator : String) -> String {
+  let buf = StringBuilder::new()
+  for i in 0..<values.length() {
+    if i > 0 {
+      buf.write_string(separator)
+    }
+    buf.write_string(values[i])
+  }
+  buf.to_string()
+}
+
+///|
+fn bool_text(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
+  }
+}

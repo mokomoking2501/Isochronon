@@ -1,0 +1,5 @@
+import {
+  "afate/isoproject" @project,
+  "afate/lockwire/core",
+  "afate/lockwire/wasm",
+}

@@ -14,6 +14,12 @@ model. It accepts a stable JSON object subset and a YAML-like repeated key/value
 subset, then returns the same typed `IsoProject` model and lint report; it is
 not a general project-file format or live import path.
 
+`afate/isoproject/plan` turns a typed project into an offline run/test plan
+artifact. It records runtime profiles, Lockwire backend references,
+trace/observer/report routes, provider slots, a stable digest, and the
+`sim-wasm` timeline event stream/viewer artifact description without executing
+live I/O.
+
 ```mbt check
 ///|
 test "isoproject fixture is lint clean" {
