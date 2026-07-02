@@ -13,7 +13,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `os` | OS capability gates | Profile-gated OS descriptors for virtual clocks/timers, native stubs, UDP sockets, raw NIC, pcap writer, and event-loop boundaries |
 | `hal` | HAL capability gates | Profile-gated HAL descriptors for virtual link ports, native/embedded FramePool, embedded clock/IRQ/DMA/MAC/CAN-FD/UART boundaries, and ThreadX BSP hook skeletons |
 | `reactor` | Reactor backend gates | Descriptor-only backend profiles for `reactor_sim`, `reactor_epoll`, `reactor_iocp`, and `reactor_threadx` |
-| `sim` | Simulation | Deterministic P2P, segment toy, minimal fabric partition/heal runners, offline switched-fabric queue/load reports, and local benchmark reports |
+| `sim` | Simulation | Deterministic P2P, segment toy, minimal fabric partition/heal runners, offline switched-fabric queue/load/QoS/IRT reports, and local benchmark reports |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
 | `trace` | Trace/replay | Recording/Replay/TraceLog digest, benchmark reports, golden text, and pcapng artifact bridge |
 | `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder and topology-level partition/heal labels |
@@ -35,6 +35,7 @@ powershell -ExecutionPolicy Bypass -File scripts/m5-native-wasm-diff.ps1 -Seed 4
 moon run lockwire/cmd/main -- m6-segment --seed 42
 moon run lockwire/cmd/main -- k1-partition-heal --seed 42
 moon run lockwire/cmd/main -- l3f-switched-fabric --seed 704
+moon run lockwire/cmd/main -- l3g-switched-fabric-qos-irt --seed 734
 moon run lockwire/cmd/main -- d57-link-readiness --seed 757
 moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
 moon run --target native lockwire/cmd/main -- udp-loopback-smoke --timeout-ms 100
@@ -226,7 +227,7 @@ test "fault resource smoke" {
 
 K1 adds a minimal partitionable fabric runner for architecture-level scenario completeness: delay/drop/reorder plus partition/heal trace vocabulary. It does not implement background traffic, netload, PROFINET ART behavior, real I/O, or a complete switched-fabric queueing model.
 
-L3F adds an offline switched-fabric FIFO model on top of that boundary. `run_switched_fabric_offline` models per-port queue capacity, deterministic serialization delay, background flows, jitter, queue drop, reordering, netload octet accounting, replay exhaustion, and stable digest/report output. This is still `sim` evidence only: it does not prove strict-priority scheduling or IRT red/green phase behavior, does not open a NIC, does not parse pcap/tshark, does not claim PROFINET ART/PI certification, and does not replace the locked live validation rows.
+L3F adds an offline switched-fabric FIFO model on top of that boundary. `run_switched_fabric_offline` models per-port queue capacity, deterministic serialization delay, background flows, jitter, queue drop, reordering, netload octet accounting, replay exhaustion, and stable digest/report output. L3G adds `run_switched_fabric_qos_irt_offline`, a strict-priority and IRT phase-table fixture that proves high-priority same-slot scheduling, red-phase hold/drop, green-phase release, replay exhaustion, and stable digest/report output. These are still `sim` evidence only: they do not open a NIC, do not parse pcap/tshark, do not claim real switch QoS, PROFINET ART/PI certification, or device interoperability, and do not replace the locked live validation rows.
 
 D57 adds a multi-target link readiness matrix for the real backend plan. `link_readiness_matrix_report` ties Windows/Npcap, Linux raw/UDP/pcap, and STM32/ThreadX HAL targets to the existing OS, reactor, HAL, and driver catalogs. The Windows and Linux entries reference existing native driver IDs and no-live handoff readiness; the STM32/ThreadX entry deliberately records an embedded driver/BSP gap while validating `reactor_threadx` and embedded HAL gates. This is static/readiness evidence only: it does not open a NIC, does not run Linux raw sockets with privileges, does not compile a STM32/ThreadX BSP, and does not provide pcap/tshark or board evidence.
 

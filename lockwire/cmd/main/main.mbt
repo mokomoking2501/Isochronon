@@ -31,6 +31,14 @@ fn main {
     )
     return
   }
+  if args.length() >= 2 && args[1] == "l3g-switched-fabric-qos-irt" {
+    println(
+      @sim.run_switched_fabric_qos_irt_offline(
+        seed=parse_seed(args, default=734),
+      ).timeline_text(),
+    )
+    return
+  }
   if args.length() >= 2 && args[1] == "d57-link-readiness" {
     println(
       @lib.link_readiness_matrix_report(seed=parse_seed(args, default=757)).to_text(),
@@ -234,6 +242,7 @@ fn main {
   println("  - m6-segment --seed N")
   println("  - k1-partition-heal --seed N")
   println("  - l3f-switched-fabric --seed N")
+  println("  - l3g-switched-fabric-qos-irt --seed N")
   println("  - d57-link-readiness --seed N")
   println("  - cl7-pcapng-hex --seed N")
   println("  - npcap-list-ifaces")
