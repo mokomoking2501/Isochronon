@@ -1,0 +1,310 @@
+///|
+/// MoonBit policy tests for workspace package import boundaries.
+///
+/// This package owns the architecture rules that used to live inside
+/// `check-package-boundaries.ps1`: reverse dependencies, deterministic package
+/// purity, wasm/runtime separation, provider harness descriptor-only rules, and
+/// native-stub placement. It does not discover tracked files, read `moon.pkg`
+/// text, invoke git, or prove live I/O.
+
+///|
+pub(all) struct PackageBoundaryDescriptor {
+  path : String
+  imports : Array[String]
+  declares_native_stub : Bool
+  declares_native_ffi_target : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct PackageBoundaryPolicyReport {
+  package_count : Int
+  lockwire_reverse_dependency_count : Int
+  deterministic_runtime_dependency_count : Int
+  wasm_live_runtime_dependency_count : Int
+  wasm_zenoh_runtime_dependency_count : Int
+  fieldbus_protocol_runtime_dependency_count : Int
+  provider_harness_descriptor_dependency_count : Int
+  lockwire_core_dependency_count : Int
+  native_stub_placement_count : Int
+  native_ffi_target_placement_count : Int
+  replaces_git_discovery : Bool
+  replaces_moon_pkg_parsing : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn package_boundary_policy_report(
+  packages : Array[PackageBoundaryDescriptor],
+) -> PackageBoundaryPolicyReport {
+  {
+    package_count: packages.length(),
+    lockwire_reverse_dependency_count: count_lockwire_reverse_dependencies(
+      packages,
+    ),
+    deterministic_runtime_dependency_count: count_deterministic_runtime_deps(
+      packages,
+    ),
+    wasm_live_runtime_dependency_count: count_wasm_live_runtime_deps(packages),
+    wasm_zenoh_runtime_dependency_count: count_wasm_zenoh_runtime_deps(packages),
+    fieldbus_protocol_runtime_dependency_count: count_fieldbus_protocol_runtime_deps(
+      packages,
+    ),
+    provider_harness_descriptor_dependency_count: count_provider_harness_descriptor_deps(
+      packages,
+    ),
+    lockwire_core_dependency_count: count_lockwire_core_deps(packages),
+    native_stub_placement_count: count_native_stub_placement(packages),
+    native_ffi_target_placement_count: count_native_ffi_target_placement(
+      packages,
+    ),
+    replaces_git_discovery: false,
+    replaces_moon_pkg_parsing: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+pub fn PackageBoundaryPolicyReport::passes(
+  self : PackageBoundaryPolicyReport,
+) -> Bool {
+  self.package_count > 0 &&
+  self.lockwire_reverse_dependency_count == 0 &&
+  self.deterministic_runtime_dependency_count == 0 &&
+  self.wasm_live_runtime_dependency_count == 0 &&
+  self.wasm_zenoh_runtime_dependency_count == 0 &&
+  self.fieldbus_protocol_runtime_dependency_count == 0 &&
+  self.provider_harness_descriptor_dependency_count == 0 &&
+  self.lockwire_core_dependency_count == 0 &&
+  self.native_stub_placement_count == 0 &&
+  self.native_ffi_target_placement_count == 0 &&
+  !self.replaces_git_discovery &&
+  !self.replaces_moon_pkg_parsing &&
+  !self.replaces_shell_execution &&
+  !self.live_io_evidence
+}
+
+///|
+fn count_lockwire_reverse_dependencies(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_import_violations(
+    packages,
+    fn(pkg) { starts_with(pkg.path, "lockwire/") },
+    provider_prefixes(),
+  )
+}
+
+///|
+fn count_deterministic_runtime_deps(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_import_violations(
+    packages,
+    fn(pkg) { is_deterministic_lockwire_package(pkg.path) },
+    deterministic_forbidden_prefixes(),
+  )
+}
+
+///|
+fn count_wasm_live_runtime_deps(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_import_violations(
+    packages,
+    fn(pkg) { pkg.path == "lockwire/wasm/moon.pkg" },
+    deterministic_forbidden_prefixes(),
+  )
+}
+
+///|
+fn count_wasm_zenoh_runtime_deps(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_matching_imports(
+    packages,
+    fn(pkg) { pkg.path == "lockwire/wasm/moon.pkg" },
+    fn(import_id) { contains_ascii_case_insensitive(import_id, "zenoh") },
+  )
+}
+
+///|
+fn count_fieldbus_protocol_runtime_deps(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_import_violations(
+    packages,
+    fn(pkg) {
+      starts_with(pkg.path, "fieldbus_core/") &&
+      !is_fieldbus_harness_package(pkg.path)
+    },
+    fieldbus_protocol_forbidden_prefixes(),
+  )
+}
+
+///|
+fn count_provider_harness_descriptor_deps(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_import_violations(
+    packages,
+    fn(pkg) { is_fieldbus_harness_package(pkg.path) },
+    provider_harness_forbidden_prefixes(),
+  )
+}
+
+///|
+fn count_lockwire_core_deps(packages : Array[PackageBoundaryDescriptor]) -> Int {
+  let mut count = 0
+  for pkg in packages {
+    if pkg.path == "lockwire/core/moon.pkg" {
+      count += pkg.imports.length()
+    }
+  }
+  count
+}
+
+///|
+fn count_native_stub_placement(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  let mut count = 0
+  for pkg in packages {
+    if pkg.declares_native_stub && pkg.path != "lockwire/driver/native/moon.pkg" {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_native_ffi_target_placement(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  let mut count = 0
+  for pkg in packages {
+    if pkg.declares_native_ffi_target &&
+      pkg.path != "lockwire/driver/native/moon.pkg" {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_import_violations(
+  packages : Array[PackageBoundaryDescriptor],
+  package_filter : (PackageBoundaryDescriptor) -> Bool,
+  forbidden_prefixes : Array[String],
+) -> Int {
+  count_matching_imports(packages, package_filter, fn(import_id) {
+    starts_with_any(import_id, forbidden_prefixes)
+  })
+}
+
+///|
+fn count_matching_imports(
+  packages : Array[PackageBoundaryDescriptor],
+  package_filter : (PackageBoundaryDescriptor) -> Bool,
+  import_filter : (String) -> Bool,
+) -> Int {
+  let mut count = 0
+  for pkg in packages {
+    if package_filter(pkg) {
+      for import_id in pkg.imports {
+        if import_filter(import_id) {
+          count += 1
+        }
+      }
+    }
+  }
+  count
+}
+
+///|
+fn deterministic_forbidden_prefixes() -> Array[String] {
+  let prefixes = Array::new()
+  append_all(prefixes, real_only_lockwire_prefixes())
+  prefixes.push("afate/lockwire/driver")
+  append_all(prefixes, provider_prefixes())
+  prefixes
+}
+
+///|
+fn fieldbus_protocol_forbidden_prefixes() -> Array[String] {
+  let prefixes = Array::new()
+  append_all(prefixes, real_only_lockwire_prefixes())
+  prefixes.push("afate/lockwire/driver")
+  prefixes
+}
+
+///|
+fn provider_harness_forbidden_prefixes() -> Array[String] {
+  let prefixes = Array::new()
+  append_all(prefixes, real_only_lockwire_prefixes())
+  append_all(prefixes, provider_prefixes())
+  prefixes
+}
+
+///|
+fn real_only_lockwire_prefixes() -> Array[String] {
+  [
+    "afate/lockwire/driver/native", "afate/lockwire/os", "afate/lockwire/hal", "afate/lockwire/reactor",
+  ]
+}
+
+///|
+fn provider_prefixes() -> Array[String] {
+  [
+    "afate/fieldbus_core", "Afate2023/profinet_master", "mokomoking2501/MoonECAT",
+    "afate/concord", "afate/isocontract",
+  ]
+}
+
+///|
+fn is_deterministic_lockwire_package(path : String) -> Bool {
+  path == "lockwire/fault/moon.pkg" ||
+  path == "lockwire/observe/moon.pkg" ||
+  path == "lockwire/resource/moon.pkg" ||
+  path == "lockwire/scenario/moon.pkg" ||
+  path == "lockwire/sim/moon.pkg" ||
+  path == "lockwire/trace/moon.pkg"
+}
+
+///|
+fn is_fieldbus_harness_package(path : String) -> Bool {
+  starts_with(path, "fieldbus_core/") && contains(path, "_harness/moon.pkg")
+}
+
+///|
+fn starts_with_any(value : String, prefixes : Array[String]) -> Bool {
+  for prefix in prefixes {
+    if starts_with(value, prefix) {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn starts_with(value : String, prefix : String) -> Bool {
+  value.length() >= prefix.length() && value[:prefix.length()] == prefix
+}
+
+///|
+fn contains(value : String, needle : String) -> Bool {
+  value.contains(needle)
+}
+
+///|
+fn contains_ascii_case_insensitive(value : String, needle : String) -> Bool {
+  value.to_lower().contains(needle.to_lower())
+}
+
+///|
+fn append_all(items : Array[String], additions : Array[String]) -> Unit {
+  for item in additions {
+    items.push(item)
+  }
+}
