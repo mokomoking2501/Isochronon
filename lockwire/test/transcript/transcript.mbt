@@ -1,11 +1,12 @@
 ///|
 /// MoonBit policy tests for bottom-layer live evidence transcripts.
 ///
-/// This package owns JSON/policy and stdout-marker correctness that used to
-/// live inside `check-bottom-layer-live-evidence-transcript.ps1`. It parses
-/// JSON text and explicit stdout text facts only; scripts still own file
-/// existence, stdout/stderr SHA256, request digest recomputation, operator
-/// execution, TShark, and real device evidence.
+/// This package owns JSON/policy, stdout-marker, and digest-fact correctness
+/// that used to live inside `check-bottom-layer-live-evidence-transcript.ps1`.
+/// It parses JSON text, explicit stdout text facts, and explicit cross-file
+/// request facts only; scripts still own file existence, stdout/stderr SHA256,
+/// transcript digest SHA256, operator execution, TShark, and real device
+/// evidence.
 
 ///|
 pub fn bottom_layer_live_transcript_policy_schema() -> String {
@@ -82,6 +83,29 @@ pub(all) struct BottomLayerLiveTranscriptStdoutMarkerPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BottomLayerLiveTranscriptDigestFacts {
+  request_sha256 : String
+  request_digest : String
+  request_commands_text_sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveTranscriptDigestFactPolicyReport {
+  schema : String
+  transcript_schema : String
+  digest_source_line_count : Int
+  digest_source_shape_failure_count : Int
+  digest_source_mismatch_count : Int
+  cross_file_digest_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_transcript_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn bottom_layer_live_transcript_default_requirement() -> BottomLayerLiveTranscriptPolicyRequirement {
   {
     require_no_live_execution: true,
@@ -114,6 +138,11 @@ pub fn bottom_layer_live_transcript_complete_requirement() -> BottomLayerLiveTra
 ///|
 pub fn bottom_layer_live_transcript_stdout_marker_policy_schema() -> String {
   "isochronon.bottom-layer-live-evidence-transcript-stdout-marker-policy.v1"
+}
+
+///|
+pub fn bottom_layer_live_transcript_digest_fact_policy_schema() -> String {
+  "isochronon.bottom-layer-live-evidence-transcript-digest-fact-policy.v1"
 }
 
 ///|
@@ -154,6 +183,18 @@ pub fn bottom_layer_live_transcript_policy_report_from_json(
     text, requirement,
   ) catch {
     _ => bottom_layer_live_transcript_policy_error_report()
+  }
+}
+
+///|
+pub fn bottom_layer_live_transcript_digest_fact_policy_report_from_json(
+  text : String,
+  facts : BottomLayerLiveTranscriptDigestFacts,
+) -> BottomLayerLiveTranscriptDigestFactPolicyReport {
+  bottom_layer_live_transcript_digest_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => bottom_layer_live_transcript_digest_fact_policy_error_report()
   }
 }
 
@@ -216,6 +257,43 @@ fn bottom_layer_live_transcript_policy_report_from_json_unchecked(
 }
 
 ///|
+fn bottom_layer_live_transcript_digest_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : BottomLayerLiveTranscriptDigestFacts,
+) -> BottomLayerLiveTranscriptDigestFactPolicyReport raise BottomLayerLiveTranscriptPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise BottomLayerLiveTranscriptPolicyError::ParseFailed(err.to_string())
+  }
+  let request = json_required_object(parsed, "request")
+  let slots = json_required_array(parsed, "command_slots")
+  let source = json_required_string(parsed, "digest_source")
+  {
+    schema: bottom_layer_live_transcript_digest_fact_policy_schema(),
+    transcript_schema: json_required_string(parsed, "schema"),
+    digest_source_line_count: count_digest_source_lines(source),
+    digest_source_shape_failure_count: count_digest_source_shape_failures(
+      parsed, slots, source,
+    ),
+    digest_source_mismatch_count: bool_count(
+      source !=
+      bottom_layer_live_transcript_expected_digest_source(
+        parsed, request, slots,
+      ),
+    ),
+    cross_file_digest_mismatch_count: count_cross_file_digest_mismatches(
+      request, facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_transcript_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn bottom_layer_live_transcript_policy_error_report() -> BottomLayerLiveTranscriptPolicyReport {
   {
     schema: "",
@@ -246,6 +324,24 @@ pub fn bottom_layer_live_transcript_policy_error_report() -> BottomLayerLiveTran
 }
 
 ///|
+pub fn bottom_layer_live_transcript_digest_fact_policy_error_report() -> BottomLayerLiveTranscriptDigestFactPolicyReport {
+  {
+    schema: bottom_layer_live_transcript_digest_fact_policy_schema(),
+    transcript_schema: "",
+    digest_source_line_count: 0,
+    digest_source_shape_failure_count: 0,
+    digest_source_mismatch_count: 0,
+    cross_file_digest_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_transcript_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn BottomLayerLiveTranscriptStdoutMarkerPolicyReport::passes(
   self : BottomLayerLiveTranscriptStdoutMarkerPolicyReport,
 ) -> Bool {
@@ -255,6 +351,24 @@ pub fn BottomLayerLiveTranscriptStdoutMarkerPolicyReport::passes(
   !self.replaces_stdout_file_read &&
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn BottomLayerLiveTranscriptDigestFactPolicyReport::passes(
+  self : BottomLayerLiveTranscriptDigestFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == bottom_layer_live_transcript_digest_fact_policy_schema() &&
+  self.transcript_schema == bottom_layer_live_transcript_policy_schema() &&
+  self.digest_source_line_count == 17 &&
+  self.digest_source_shape_failure_count == 0 &&
+  self.digest_source_mismatch_count == 0 &&
+  self.cross_file_digest_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_transcript_digest_sha256 &&
+  !self.replaces_shell_execution &&
   !self.live_io_evidence
 }
 
@@ -373,6 +487,120 @@ fn count_stdout_records_with_label(
     }
   }
   count
+}
+
+///|
+fn bottom_layer_live_transcript_expected_digest_source(
+  transcript : Json,
+  request : Json,
+  slots : ArrayView[Json],
+) -> String {
+  let schema = json_string_or_empty(transcript, "schema")
+  let status = json_string_or_empty(transcript, "status")
+  let request_sha256 = json_string_or_empty(request, "sha256")
+  let request_digest = json_string_or_empty(request, "digest")
+  let operator = json_string_or_empty(transcript, "operator")
+  let lab_id = json_string_or_empty(transcript, "lab_id")
+  let command_slots = slot_digest_lines_joined(slots)
+  let commands_text_sha256 = json_string_or_empty(
+    transcript, "commands_text_sha256",
+  )
+  [
+    "schema=\{schema}",
+    "status=\{status}",
+    "request_sha256=\{request_sha256}",
+    "request_digest=\{request_digest}",
+    "operator=\{operator}",
+    "lab_id=\{lab_id}",
+    "command_slots=\{command_slots}",
+    "commands_text_sha256=\{commands_text_sha256}",
+  ].join("\n")
+}
+
+///|
+fn count_digest_source_shape_failures(
+  transcript : Json,
+  slots : ArrayView[Json],
+  source : String,
+) -> Int {
+  let mut count = 0
+  if json_string_or_empty(transcript, "schema") !=
+    bottom_layer_live_transcript_policy_schema() {
+    count += 1
+  }
+  if json_string_or_empty(transcript, "transcript_digest") == "" {
+    count += 1
+  }
+  if source == "" {
+    count += 1
+  }
+  if count_digest_source_lines(source) != 7 + slots.length() {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_digest_source_lines(source : String) -> Int {
+  if source == "" {
+    0
+  } else {
+    source.split("\n").to_array().length()
+  }
+}
+
+///|
+fn count_cross_file_digest_mismatches(
+  request : Json,
+  facts : BottomLayerLiveTranscriptDigestFacts,
+) -> Int {
+  let mut count = 0
+  if facts.request_sha256 == "" ||
+    facts.request_sha256 != json_string_or_empty(request, "sha256") {
+    count += 1
+  }
+  if facts.request_digest == "" ||
+    facts.request_digest != json_string_or_empty(request, "digest") {
+    count += 1
+  }
+  if facts.request_commands_text_sha256 == "" ||
+    facts.request_commands_text_sha256 !=
+    json_string_or_empty(request, "commands_text_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn slot_digest_lines_joined(slots : ArrayView[Json]) -> String {
+  let lines : Array[String] = []
+  for slot in slots {
+    let index = json_int_or_default(slot, "index", -1)
+    let target = json_string_or_empty(slot, "target")
+    let phase = json_string_or_empty(slot, "phase")
+    let name = json_string_or_empty(slot, "name")
+    let may_open = ps_bool_text(
+      json_bool_or_default(slot, "expected_may_open_device_when_run", false),
+    )
+    let executed = ps_bool_text(json_bool_or_default(slot, "executed", false))
+    let exit_code = json_int_or_default(slot, "exit_code", -1)
+    let command_text = json_string_or_empty(slot, "command_text")
+    let stdout_sha256 = json_string_or_empty(slot, "stdout_sha256")
+    let stderr_sha256 = json_string_or_empty(slot, "stderr_sha256")
+    lines.push(
+      "\{index}|\{target}|\{phase}|\{name}|\{may_open}|\{executed}|\{exit_code}|\{command_text}|\{stdout_sha256}|\{stderr_sha256}",
+    )
+  }
+  lines.join("\n")
+}
+
+///|
+fn ps_bool_text(value : Bool) -> String {
+  if value {
+    "True"
+  } else {
+    "False"
+  }
 }
 
 ///|
@@ -888,6 +1116,8 @@ fn json_optional_string(
     ("commands_text_sha256", { "commands_text_sha256": value, .. }) =>
       Some(decode_json_string(value, field))
     ("transcript_digest", { "transcript_digest": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("digest_source", { "digest_source": value, .. }) =>
       Some(decode_json_string(value, field))
     ("path", { "path": value, .. }) => Some(decode_json_string(value, field))
     ("sha256", { "sha256": value, .. }) =>
