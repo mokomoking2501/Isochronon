@@ -39,6 +39,34 @@ pub(all) struct ProviderHandoffEvidenceReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct MultitargetBottomLayerEvidenceReport {
+  schema : String
+  status : String
+  target_count : Int
+  windows_target_count : Int
+  linux_target_count : Int
+  stm32_threadx_target_count : Int
+  host_no_live_plan_ready_count : Int
+  embedded_blocked_target_count : Int
+  live_locked_count : Int
+  live_evidence_present_count : Int
+  driver_reference_failure_count : Int
+  hal_reference_failure_count : Int
+  os_reference_failure_count : Int
+  reactor_reference_failure_count : Int
+  threadx_requirement_count : Int
+  threadx_blocked_requirement_count : Int
+  threadx_live_evidence_present_count : Int
+  threadx_missing_hook_reference_count : Int
+  expected_shell_command_log_count : Int
+  canonical_line_count : Int
+  policy_digest : Int
+  replaces_shell_execution : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn provider_handoff_evidence_report() -> ProviderHandoffEvidenceReport {
   let moonecat_report = @moonecat.moonecat_live_command_ownership_report()
   let profinet_report = @profinet.profinet_lockwire_io_binding_report()
@@ -188,6 +216,56 @@ pub fn provider_handoff_evidence_report() -> ProviderHandoffEvidenceReport {
 }
 
 ///|
+pub fn multitarget_bottom_layer_evidence_report(
+  seed? : Int = 757,
+) -> MultitargetBottomLayerEvidenceReport {
+  let readiness = @driver.link_readiness_matrix_report(seed~)
+  let targets = @driver.link_readiness_targets()
+  let threadx = @hal.threadx_evidence_plan_report()
+  let canonical = multitarget_bottom_layer_evidence_lines(seed~)
+  {
+    schema: "lockwire.multitarget-link-evidence-policy.v1",
+    status: "handoff-suite-ready",
+    target_count: readiness.target_count,
+    windows_target_count: readiness.windows_target_count,
+    linux_target_count: readiness.linux_target_count,
+    stm32_threadx_target_count: readiness.stm32_threadx_target_count,
+    host_no_live_plan_ready_count: count_readiness_targets_where(targets, fn(
+      target,
+    ) {
+      !target.is_embedded() && target.no_live_plan_ready
+    }),
+    embedded_blocked_target_count: count_readiness_targets_where(targets, fn(
+      target,
+    ) {
+      target.is_embedded() &&
+      target.requires_threadx &&
+      target.requires_bsp &&
+      target.requires_hardware &&
+      target.live_validation_locked &&
+      !target.no_live_plan_ready &&
+      !target.live_evidence_present
+    }),
+    live_locked_count: readiness.live_locked_count,
+    live_evidence_present_count: bool_count(readiness.live_evidence_present),
+    driver_reference_failure_count: readiness.driver_reference_failure_count,
+    hal_reference_failure_count: readiness.hal_reference_failure_count,
+    os_reference_failure_count: readiness.os_reference_failure_count,
+    reactor_reference_failure_count: readiness.reactor_reference_failure_count,
+    threadx_requirement_count: threadx.requirement_count,
+    threadx_blocked_requirement_count: threadx.blocked_count,
+    threadx_live_evidence_present_count: threadx.live_evidence_present_count,
+    threadx_missing_hook_reference_count: threadx.missing_hook_reference_count,
+    expected_shell_command_log_count: 8,
+    canonical_line_count: canonical.length(),
+    policy_digest: stable_lines_digest(canonical),
+    replaces_shell_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn ProviderHandoffEvidenceReport::passes(
   self : ProviderHandoffEvidenceReport,
 ) -> Bool {
@@ -213,10 +291,58 @@ pub fn ProviderHandoffEvidenceReport::passes(
 }
 
 ///|
+pub fn MultitargetBottomLayerEvidenceReport::passes(
+  self : MultitargetBottomLayerEvidenceReport,
+) -> Bool {
+  self.schema == "lockwire.multitarget-link-evidence-policy.v1" &&
+  self.status == "handoff-suite-ready" &&
+  self.target_count == 3 &&
+  self.windows_target_count == 1 &&
+  self.linux_target_count == 1 &&
+  self.stm32_threadx_target_count == 1 &&
+  self.host_no_live_plan_ready_count == 2 &&
+  self.embedded_blocked_target_count == 1 &&
+  self.live_locked_count == self.target_count &&
+  self.live_evidence_present_count == 0 &&
+  self.driver_reference_failure_count == 0 &&
+  self.hal_reference_failure_count == 0 &&
+  self.os_reference_failure_count == 0 &&
+  self.reactor_reference_failure_count == 0 &&
+  self.threadx_requirement_count == 10 &&
+  self.threadx_blocked_requirement_count == self.threadx_requirement_count &&
+  self.threadx_live_evidence_present_count == 0 &&
+  self.threadx_missing_hook_reference_count == 0 &&
+  self.expected_shell_command_log_count == 8 &&
+  self.canonical_line_count == self.target_count + 1 &&
+  self.policy_digest > 0 &&
+  !self.replaces_shell_execution &&
+  !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
 pub fn provider_handoff_evidence_lines() -> Array[String] {
   let lines : Array[String] = []
   append_moonecat_lines(lines)
   append_profinet_lines(lines)
+  lines
+}
+
+///|
+pub fn multitarget_bottom_layer_evidence_lines(
+  seed? : Int = 757,
+) -> Array[String] {
+  let lines : Array[String] = []
+  let readiness = @driver.link_readiness_matrix_report(seed~)
+  for target in @driver.link_readiness_targets() {
+    lines.push(
+      "target=\{target.kind.label()} id=\{target.id} host_os=\{target.host_os} raw=\{bool_text(target.supports_raw_frame)} udp=\{bool_text(target.supports_udp)} pcap=\{bool_text(target.supports_pcap_artifact)} frame_pool=\{bool_text(target.supports_frame_pool)} live_locked=\{bool_text(target.live_validation_locked)} no_live_plan_ready=\{bool_text(target.no_live_plan_ready)} live_evidence_present=\{bool_text(target.live_evidence_present)}",
+    )
+  }
+  let threadx = @hal.threadx_evidence_plan_report()
+  lines.push(
+    "threadx requirements=\{threadx.requirement_count} blocked=\{threadx.blocked_count} live_evidence_present=\{threadx.live_evidence_present_count} missing_hook_reference=\{threadx.missing_hook_reference_count} readiness_digest=\{readiness.digest.state_digest}",
+  )
   lines
 }
 
@@ -232,6 +358,20 @@ pub fn stable_lines_digest(lines : ArrayView[String]) -> Int {
     digest = (digest * 31 + 10) % modulus
   }
   digest
+}
+
+///|
+fn count_readiness_targets_where(
+  targets : ArrayView[@driver.LinkReadinessTarget],
+  predicate : (@driver.LinkReadinessTarget) -> Bool,
+) -> Int {
+  let mut count = 0
+  for target in targets {
+    if predicate(target) {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|
