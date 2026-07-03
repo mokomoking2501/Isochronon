@@ -198,7 +198,8 @@ $digestSource = [ordered]@{
   provider_lines = @($providerEntries | ForEach-Object { $_.summary_line })
   handoff_lines = @($handoffEntries | ForEach-Object { $_.line })
 }
-$manifestDigest = Get-ProviderHarnessStringHash ($digestSource | ConvertTo-Json -Depth 8 -Compress)
+$digestSourceJson = $digestSource | ConvertTo-Json -Depth 8 -Compress
+$manifestDigest = Get-ProviderHarnessStringHash $digestSourceJson
 
 $manifest = [ordered]@{
   schema = 'fieldbus_core.provider-harness-handoff-manifest.v1'
@@ -219,6 +220,7 @@ $manifest = [ordered]@{
   providers = $providerEntries
   handoffs = $handoffEntries
   artifacts = $artifacts
+  digest_source = $digestSource
   manifest_digest = $manifestDigest
 }
 

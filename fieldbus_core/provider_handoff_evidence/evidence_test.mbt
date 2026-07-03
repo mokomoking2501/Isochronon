@@ -100,6 +100,71 @@ test "provider handoff manifest json policy rejects protocol owned entry" {
 }
 
 ///|
+test "provider handoff manifest digest fact policy accepts matching source and facts" {
+  let report = provider_handoff_manifest_digest_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    provider_manifest_digest_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    provider_handoff_manifest_digest_fact_policy_schema(),
+  )
+  assert_eq(report.manifest_schema, provider_handoff_manifest_schema())
+  assert_eq(report.provider_filter, "all")
+  assert_eq(report.target, "wasm-gc")
+  assert_eq(report.provider_count, 2)
+  assert_eq(report.handoff_count, 2)
+  assert_eq(report.evidence_slot_count, 2)
+  assert_eq(report.digest_source_field_count, 10)
+  assert_eq(report.digest_source_shape_failure_count, 0)
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_manifest_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "provider handoff manifest digest fact policy rejects commands text hash mismatch" {
+  let report = provider_handoff_manifest_digest_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    { stdout_sha256: "sha-stdout", commands_text_sha256: "stale-sha" },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_fact_mismatch_count, 1)
+}
+
+///|
+test "provider handoff manifest digest fact policy rejects stdout hash mismatch" {
+  let report = provider_handoff_manifest_digest_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    { stdout_sha256: "stale-sha", commands_text_sha256: "sha-commands" },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_fact_mismatch_count, 1)
+}
+
+///|
+test "provider handoff manifest digest fact policy rejects stale digest source text" {
+  let report = provider_handoff_manifest_digest_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json().replace(
+      old="\"stdout_sha256\":\"sha-stdout\",\"commands_text_sha256\":\"sha-commands\",\"provider_lines\"",
+      new="\"stdout_sha256\":\"sha-stdout\",\"commands_text_sha256\":\"stale-sha\",\"provider_lines\"",
+    ),
+    provider_manifest_digest_facts(),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_field_count, 10)
+  assert_eq(report.digest_source_mismatch_count, 1)
+  assert_eq(report.cross_file_fact_mismatch_count, 0)
+}
+
+///|
 test "multitarget bottom layer evidence policy covers windows linux and threadx" {
   let report = multitarget_bottom_layer_evidence_report(seed=757)
   assert_true(report.passes())
@@ -152,20 +217,47 @@ fn valid_provider_handoff_manifest_json() -> String {
   "{" +
   "\"schema\":\"fieldbus_core.provider-harness-handoff-manifest.v1\"," +
   "\"status\":\"handoff-manifest-ready\"," +
+  "\"provider_filter\":\"all\"," +
+  "\"target\":\"wasm-gc\"," +
   "\"executes_live_io\":false," +
   "\"may_open_device_now\":false," +
   "\"protocol_stack_dependency\":\"none\"," +
   "\"provider_harness_boundary\":\"fieldbus_core/*_harness\"," +
+  "\"command\":{\"stdout_sha256\":\"sha-stdout\"}," +
+  "\"commands_text_sha256\":\"sha-commands\"," +
   "\"provider_count\":2," +
   "\"handoff_count\":2," +
   "\"evidence_slot_count\":2," +
   "\"providers\":[" +
-  "{\"provider\":\"moonecat\",\"live_default_open_allowed_count\":0,\"lockwire_dependency_count\":0,\"live_evidence_present\":\"false\"}," +
-  "{\"provider\":\"profinet\",\"live_default_open_allowed_count\":0,\"lockwire_dependency_count\":0,\"live_evidence_present\":\"false\"}" +
+  "{\"provider\":\"moonecat\",\"summary_line\":\"provider=moonecat handoffs=1\",\"live_default_open_allowed_count\":0,\"lockwire_dependency_count\":0,\"live_evidence_present\":\"false\"}," +
+  "{\"provider\":\"profinet\",\"summary_line\":\"provider=profinet handoffs=1\",\"live_default_open_allowed_count\":0,\"lockwire_dependency_count\":0,\"live_evidence_present\":\"false\"}" +
   "]," +
   "\"handoffs\":[" +
-  "{\"provider\":\"moonecat\",\"command\":\"list-if\",\"capability\":\"ethercat-interface-list\",\"required_binding_id\":\"windows-npcap\",\"manual_evidence_slot\":\"moonecat-list-if.stdout\",\"provider_harness_entry\":\"fieldbus_core/moonecat_master_harness\"}," +
-  "{\"provider\":\"profinet\",\"command\":\"dcp-scan\",\"capability\":\"profinet-dcp-scan\",\"required_binding_id\":\"windows-npcap\",\"manual_evidence_slot\":\"profinet-dcp-scan.stdout\",\"provider_harness_entry\":\"fieldbus_core/profinet_master_harness\"}" +
-  "]" +
+  "{\"provider\":\"moonecat\",\"command\":\"list-if\",\"line\":\"handoff provider=moonecat command=list-if\",\"capability\":\"ethercat-interface-list\",\"required_binding_id\":\"windows-npcap\",\"manual_evidence_slot\":\"moonecat-list-if.stdout\",\"provider_harness_entry\":\"fieldbus_core/moonecat_master_harness\"}," +
+  "{\"provider\":\"profinet\",\"command\":\"dcp-scan\",\"line\":\"handoff provider=profinet command=dcp-scan\",\"capability\":\"profinet-dcp-scan\",\"required_binding_id\":\"windows-npcap\",\"manual_evidence_slot\":\"profinet-dcp-scan.stdout\",\"provider_harness_entry\":\"fieldbus_core/profinet_master_harness\"}" +
+  "]," +
+  "\"digest_source\":\{provider_manifest_digest_source_json()}," +
+  "\"manifest_digest\":\"digest-manifest\"" +
+  "}"
+}
+
+///|
+fn provider_manifest_digest_facts() -> ProviderHandoffManifestDigestFacts {
+  { stdout_sha256: "sha-stdout", commands_text_sha256: "sha-commands" }
+}
+
+///|
+fn provider_manifest_digest_source_json() -> String {
+  "{" +
+  "\"schema\":\"fieldbus_core.provider-harness-handoff-manifest.v1\"," +
+  "\"provider_filter\":\"all\"," +
+  "\"target\":\"wasm-gc\"," +
+  "\"provider_count\":2," +
+  "\"handoff_count\":2," +
+  "\"evidence_slot_count\":2," +
+  "\"stdout_sha256\":\"sha-stdout\"," +
+  "\"commands_text_sha256\":\"sha-commands\"," +
+  "\"provider_lines\":[\"provider=moonecat handoffs=1\",\"provider=profinet handoffs=1\"]," +
+  "\"handoff_lines\":[\"handoff provider=moonecat command=list-if\",\"handoff provider=profinet command=dcp-scan\"]" +
   "}"
 }
