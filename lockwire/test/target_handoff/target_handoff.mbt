@@ -3,8 +3,8 @@
 ///
 /// This package owns JSON/policy correctness that used to live inside
 /// `check-link-readiness-handoff-target-plan.ps1`. It parses JSON text only;
-/// scripts still own file existence, commands text SHA256, plan_digest,
-/// checker PASS tokens, and real target evidence.
+/// scripts still own file existence, file SHA256, plan digest SHA256, checker
+/// PASS tokens, and real target evidence.
 
 ///|
 pub fn target_handoff_policy_schema() -> String {
@@ -60,6 +60,28 @@ pub(all) struct TargetHandoffPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct TargetHandoffDigestFacts {
+  commands_text_sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct TargetHandoffDigestFactPolicyReport {
+  schema : String
+  plan_schema : String
+  target : String
+  digest_source_line_count : Int
+  digest_source_shape_failure_count : Int
+  digest_source_mismatch_count : Int
+  commands_text_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_plan_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn target_handoff_default_requirement() -> TargetHandoffPolicyRequirement {
   {
     expected_target: "",
@@ -70,12 +92,27 @@ pub fn target_handoff_default_requirement() -> TargetHandoffPolicyRequirement {
 }
 
 ///|
+pub fn target_handoff_digest_fact_policy_schema() -> String {
+  "lockwire.link-readiness-handoff-target-digest-fact-policy.v1"
+}
+
+///|
 pub fn target_handoff_policy_report_from_json(
   text : String,
   requirement? : TargetHandoffPolicyRequirement = target_handoff_default_requirement(),
 ) -> TargetHandoffPolicyReport {
   target_handoff_policy_report_from_json_unchecked(text, requirement) catch {
     _ => target_handoff_policy_error_report()
+  }
+}
+
+///|
+pub fn target_handoff_digest_fact_policy_report_from_json(
+  text : String,
+  facts : TargetHandoffDigestFacts,
+) -> TargetHandoffDigestFactPolicyReport {
+  target_handoff_digest_fact_policy_report_from_json_unchecked(text, facts) catch {
+    _ => target_handoff_digest_fact_policy_error_report()
   }
 }
 
@@ -147,6 +184,41 @@ fn target_handoff_policy_report_from_json_unchecked(
 }
 
 ///|
+fn target_handoff_digest_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : TargetHandoffDigestFacts,
+) -> TargetHandoffDigestFactPolicyReport raise TargetHandoffPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise TargetHandoffPolicyError::ParseFailed(err.to_string())
+  }
+  let blocked_reasons = json_required_string_array(parsed, "blocked_reasons")
+  let source = json_required_string(parsed, "digest_source")
+  {
+    schema: target_handoff_digest_fact_policy_schema(),
+    plan_schema: json_required_string(parsed, "schema"),
+    target: json_required_string(parsed, "target"),
+    digest_source_line_count: count_digest_source_lines(source),
+    digest_source_shape_failure_count: count_digest_source_shape_failures(
+      parsed, source,
+    ),
+    digest_source_mismatch_count: bool_count(
+      source != target_handoff_expected_digest_source(parsed, blocked_reasons),
+    ),
+    commands_text_fact_mismatch_count: bool_count(
+      facts.commands_text_sha256 == "" ||
+      facts.commands_text_sha256 !=
+      json_string_or_empty(parsed, "commands_text_sha256"),
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_plan_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn target_handoff_policy_error_report() -> TargetHandoffPolicyReport {
   {
     schema: "",
@@ -182,6 +254,25 @@ pub fn target_handoff_policy_error_report() -> TargetHandoffPolicyReport {
 }
 
 ///|
+pub fn target_handoff_digest_fact_policy_error_report() -> TargetHandoffDigestFactPolicyReport {
+  {
+    schema: target_handoff_digest_fact_policy_schema(),
+    plan_schema: "",
+    target: "",
+    digest_source_line_count: 0,
+    digest_source_shape_failure_count: 0,
+    digest_source_mismatch_count: 0,
+    commands_text_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_plan_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn TargetHandoffPolicyReport::passes(
   self : TargetHandoffPolicyReport,
 ) -> Bool {
@@ -201,6 +292,25 @@ pub fn TargetHandoffPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_cross_file_digest &&
   !self.replaces_stdout_pass_tokens &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn TargetHandoffDigestFactPolicyReport::passes(
+  self : TargetHandoffDigestFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == target_handoff_digest_fact_policy_schema() &&
+  self.plan_schema == target_handoff_policy_schema() &&
+  is_valid_target(self.target) &&
+  self.digest_source_line_count == 8 &&
+  self.digest_source_shape_failure_count == 0 &&
+  self.digest_source_mismatch_count == 0 &&
+  self.commands_text_fact_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_plan_digest_sha256 &&
+  !self.replaces_shell_execution &&
   !self.live_io_evidence
 }
 
@@ -230,6 +340,56 @@ fn count_schema_errors(plan : Json) -> Int {
     count += 1
   }
   count
+}
+
+///|
+fn target_handoff_expected_digest_source(
+  plan : Json,
+  blocked_reasons : ArrayView[String],
+) -> String {
+  [
+    "schema=lockwire.link-readiness-handoff-target.v1",
+    "target=\{json_string_or_empty(plan, "target")}",
+    "target_id=\{json_string_or_empty(plan, "target_id")}",
+    "status=\{json_string_or_empty(plan, "status")}",
+    "adapter=\{json_string_or_empty(plan, "adapter")}",
+    "selected=\{json_string_or_empty(plan, "selected_interface")}",
+    "commands_sha256=\{json_string_or_empty(plan, "commands_text_sha256")}",
+    "blocked=\{join_string_array(blocked_reasons, "|")}",
+  ].join("\n")
+}
+
+///|
+fn count_digest_source_shape_failures(plan : Json, source : String) -> Int {
+  let mut count = 0
+  if json_string_or_empty(plan, "schema") != target_handoff_policy_schema() {
+    count += 1
+  }
+  if !is_valid_target(json_string_or_empty(plan, "target")) {
+    count += 1
+  }
+  if json_string_or_empty(plan, "commands_text_sha256") == "" {
+    count += 1
+  }
+  if json_string_or_empty(plan, "plan_digest") == "" {
+    count += 1
+  }
+  if source == "" {
+    count += 1
+  }
+  if count_digest_source_lines(source) != 8 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_digest_source_lines(source : String) -> Int {
+  if source == "" {
+    0
+  } else {
+    source.split("\n").to_array().length()
+  }
 }
 
 ///|
@@ -558,6 +718,30 @@ fn count_string(values : ArrayView[String], value : String) -> Int {
 }
 
 ///|
+fn join_string_array(values : ArrayView[String], delimiter : String) -> String {
+  let mut text = ""
+  let mut first = true
+  for value in values {
+    if first {
+      first = false
+    } else {
+      text = text + delimiter
+    }
+    text = text + value
+  }
+  text
+}
+
+///|
+fn bool_count(value : Bool) -> Int {
+  if value {
+    1
+  } else {
+    0
+  }
+}
+
+///|
 fn array_text_contains(values : ArrayView[String], text : String) -> Bool {
   for item in values {
     if item.contains(text) {
@@ -633,6 +817,8 @@ fn json_optional_string(
     ("commands_text_sha256", { "commands_text_sha256": value, .. }) =>
       Some(decode_json_string(value, field))
     ("plan_digest", { "plan_digest": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("digest_source", { "digest_source": value, .. }) =>
       Some(decode_json_string(value, field))
     ("name", { "name": value, .. }) => Some(decode_json_string(value, field))
     ("command_line", { "command_line": value, .. }) =>

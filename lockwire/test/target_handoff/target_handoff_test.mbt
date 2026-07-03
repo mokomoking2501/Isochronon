@@ -183,6 +183,64 @@ test "target handoff policy rejects policy runner drift" {
 }
 
 ///|
+test "target handoff digest fact policy accepts host plan" {
+  let report = target_handoff_digest_fact_policy_report_from_json(
+    host_target_json("windows-npcap"),
+    digest_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, target_handoff_digest_fact_policy_schema())
+  assert_eq(report.plan_schema, target_handoff_policy_schema())
+  assert_eq(report.target, "windows-npcap")
+  assert_eq(report.digest_source_line_count, 8)
+  assert_eq(report.digest_source_shape_failure_count, 0)
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.commands_text_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_plan_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "target handoff digest fact policy accepts embedded blocked plan" {
+  let report = target_handoff_digest_fact_policy_report_from_json(
+    embedded_target_json(),
+    digest_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.target, "stm32-threadx")
+  assert_eq(report.digest_source_line_count, 8)
+}
+
+///|
+test "target handoff digest fact policy rejects commands text hash mismatch" {
+  let report = target_handoff_digest_fact_policy_report_from_json(
+    host_target_json("linux-raw"),
+    { commands_text_sha256: "stale-sha" },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.commands_text_fact_mismatch_count, 1)
+}
+
+///|
+test "target handoff digest fact policy rejects stale digest source text" {
+  let report = target_handoff_digest_fact_policy_report_from_json(
+    host_target_json("windows-npcap").replace(
+      old="commands_sha256=sha",
+      new="commands_sha256=stale-sha",
+    ),
+    digest_facts(),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_line_count, 8)
+  assert_eq(report.digest_source_mismatch_count, 1)
+  assert_eq(report.commands_text_fact_mismatch_count, 0)
+}
+
+///|
 fn host_target_json(target : String) -> String {
   let adapter = if target == "windows-npcap" { "npcap" } else { "raw-socket" }
   let target_id = if target == "windows-npcap" {
@@ -267,6 +325,9 @@ fn target_json(
   blocked_reasons~ : Array[String],
   exact_confirmation~ : Bool,
 ) -> String {
+  let digest_source = target_digest_source_json(
+    target, target_id, status, adapter, selected_interface, blocked_reasons,
+  )
   "{" +
   "\"schema\":\"lockwire.link-readiness-handoff-target.v1\"," +
   "\"target\":\"\{target}\"," +
@@ -295,8 +356,34 @@ fn target_json(
   "\"existing_script_refs\":[\{string_array_json(existing_script_refs)}]," +
   "\"commands\":[\{commands.join(",")}]," +
   "\"blocked_reasons\":[\{string_array_json(blocked_reasons)}]," +
-  "\"digest_source\":\"source\"" +
+  "\"digest_source\":\"\{digest_source}\"" +
   "}"
+}
+
+///|
+fn digest_facts() -> TargetHandoffDigestFacts {
+  { commands_text_sha256: "sha" }
+}
+
+///|
+fn target_digest_source_json(
+  target : String,
+  target_id : String,
+  status : String,
+  adapter : String,
+  selected_interface : String,
+  blocked_reasons : ArrayView[String],
+) -> String {
+  [
+    "schema=lockwire.link-readiness-handoff-target.v1",
+    "target=\{target}",
+    "target_id=\{target_id}",
+    "status=\{status}",
+    "adapter=\{adapter}",
+    "selected=\{selected_interface}",
+    "commands_sha256=sha",
+    "blocked=\{join_values(blocked_reasons, "|")}",
+  ].join("\\u000a")
 }
 
 ///|
@@ -324,6 +411,21 @@ fn string_array_json(values : ArrayView[String]) -> String {
       text = text + ","
     }
     text = text + "\"\{json_escape(value)}\""
+  }
+  text
+}
+
+///|
+fn join_values(values : ArrayView[String], delimiter : String) -> String {
+  let mut text = ""
+  let mut first = true
+  for value in values {
+    if first {
+      first = false
+    } else {
+      text = text + delimiter
+    }
+    text = text + value
   }
   text
 }
