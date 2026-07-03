@@ -2,10 +2,11 @@
 /// MoonBit policy tests for STM32/ThreadX board evidence handoff plans.
 ///
 /// This package owns JSON/policy correctness that used to live inside
-/// `check-threadx-board-evidence-handoff-plan.ps1`. It parses JSON text only;
-/// scripts still own file existence, stdout/stderr SHA256, artifact SHA256,
-/// `plan_digest` recomputation, summary checker execution, BSP builds,
-/// flashing, and board I/O.
+/// `check-threadx-board-evidence-handoff-plan.ps1`. It parses JSON text,
+/// explicit digest facts, explicit file/hash facts, and explicit checker stdout
+/// facts only; scripts still own file existence, file reading, stdout/stderr
+/// SHA256, artifact SHA256, `plan_digest` recomputation, summary checker
+/// execution, BSP builds, flashing, and board I/O.
 
 ///|
 pub fn threadx_board_evidence_handoff_policy_schema() -> String {
@@ -89,6 +90,73 @@ pub(all) struct ThreadxBoardEvidenceHandoffDigestFactPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct ThreadxBoardEvidenceHandoffFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ThreadxBoardEvidenceHandoffSourceSummaryFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+  digest : String
+  schema : String
+  target : String
+  live_evidence_present : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ThreadxBoardEvidenceHandoffCheckStreamFact {
+  check_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+  text : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ThreadxBoardEvidenceHandoffFileFacts {
+  commands_text_fact : ThreadxBoardEvidenceHandoffFileFact
+  source_summary_fact : ThreadxBoardEvidenceHandoffSourceSummaryFact
+  check_stream_facts : Array[ThreadxBoardEvidenceHandoffCheckStreamFact]
+  artifact_facts : Array[ThreadxBoardEvidenceHandoffFileFact]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ThreadxBoardEvidenceHandoffFileFactPolicyReport {
+  schema : String
+  handoff_schema : String
+  target : String
+  status : String
+  check_count : Int
+  artifact_count : Int
+  expected_check_stream_fact_count : Int
+  check_stream_fact_count : Int
+  artifact_fact_count : Int
+  source_summary_file_fact_mismatch_count : Int
+  commands_text_file_fact_mismatch_count : Int
+  check_stream_fact_mismatch_count : Int
+  checker_stdout_marker_failure_count : Int
+  artifact_file_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_plan_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  compiles_threadx_bsp : Bool
+  flashes_board : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn threadx_board_evidence_handoff_default_requirement() -> ThreadxBoardEvidenceHandoffPolicyRequirement {
   { require_blocked_template: true, require_no_live_execution: true }
 }
@@ -96,6 +164,11 @@ pub fn threadx_board_evidence_handoff_default_requirement() -> ThreadxBoardEvide
 ///|
 pub fn threadx_board_evidence_handoff_digest_fact_policy_schema() -> String {
   "lockwire.threadx-board-evidence-handoff-digest-fact-policy.v1"
+}
+
+///|
+pub fn threadx_board_evidence_handoff_file_fact_policy_schema() -> String {
+  "lockwire.threadx-board-evidence-handoff-file-fact-policy.v1"
 }
 
 ///|
@@ -119,6 +192,18 @@ pub fn threadx_board_evidence_handoff_digest_fact_policy_report_from_json(
     text, facts,
   ) catch {
     _ => threadx_board_evidence_handoff_digest_fact_policy_error_report()
+  }
+}
+
+///|
+pub fn threadx_board_evidence_handoff_file_fact_policy_report_from_json(
+  text : String,
+  facts : ThreadxBoardEvidenceHandoffFileFacts,
+) -> ThreadxBoardEvidenceHandoffFileFactPolicyReport {
+  threadx_board_evidence_handoff_file_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => threadx_board_evidence_handoff_file_fact_policy_error_report()
   }
 }
 
@@ -228,6 +313,57 @@ fn threadx_board_evidence_handoff_digest_fact_policy_report_from_json_unchecked(
 }
 
 ///|
+fn threadx_board_evidence_handoff_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : ThreadxBoardEvidenceHandoffFileFacts,
+) -> ThreadxBoardEvidenceHandoffFileFactPolicyReport raise ThreadxBoardEvidenceHandoffPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise ParseFailed(err.to_string())
+  }
+  let checks = json_required_array(parsed, "checks")
+  let artifacts = json_required_array(parsed, "artifacts")
+  {
+    schema: threadx_board_evidence_handoff_file_fact_policy_schema(),
+    handoff_schema: json_required_string(parsed, "schema"),
+    target: json_required_string(parsed, "target"),
+    status: json_required_string(parsed, "status"),
+    check_count: checks.length(),
+    artifact_count: artifacts.length(),
+    expected_check_stream_fact_count: checks.length() * 2,
+    check_stream_fact_count: facts.check_stream_facts.length(),
+    artifact_fact_count: facts.artifact_facts.length(),
+    source_summary_file_fact_mismatch_count: count_source_summary_file_fact_mismatches(
+      parsed,
+      facts.source_summary_fact,
+    ),
+    commands_text_file_fact_mismatch_count: count_commands_text_file_fact_mismatches(
+      parsed,
+      facts.commands_text_fact,
+    ),
+    check_stream_fact_mismatch_count: count_check_stream_fact_mismatches(
+      checks,
+      facts.check_stream_facts,
+    ),
+    checker_stdout_marker_failure_count: count_checker_stdout_marker_failures(
+      checks,
+      facts.check_stream_facts,
+    ),
+    artifact_file_fact_mismatch_count: count_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_plan_digest_sha256: false,
+    replaces_shell_execution: false,
+    compiles_threadx_bsp: false,
+    flashes_board: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn threadx_board_evidence_handoff_policy_error_report() -> ThreadxBoardEvidenceHandoffPolicyReport {
   {
     schema: "",
@@ -286,6 +422,34 @@ pub fn threadx_board_evidence_handoff_digest_fact_policy_error_report() -> Threa
 }
 
 ///|
+pub fn threadx_board_evidence_handoff_file_fact_policy_error_report() -> ThreadxBoardEvidenceHandoffFileFactPolicyReport {
+  {
+    schema: threadx_board_evidence_handoff_file_fact_policy_schema(),
+    handoff_schema: "",
+    target: "",
+    status: "",
+    check_count: 0,
+    artifact_count: 0,
+    expected_check_stream_fact_count: 0,
+    check_stream_fact_count: 0,
+    artifact_fact_count: 0,
+    source_summary_file_fact_mismatch_count: 0,
+    commands_text_file_fact_mismatch_count: 0,
+    check_stream_fact_mismatch_count: 0,
+    checker_stdout_marker_failure_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_plan_digest_sha256: false,
+    replaces_shell_execution: false,
+    compiles_threadx_bsp: false,
+    flashes_board: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn ThreadxBoardEvidenceHandoffPolicyReport::passes(
   self : ThreadxBoardEvidenceHandoffPolicyReport,
 ) -> Bool {
@@ -323,6 +487,33 @@ pub fn ThreadxBoardEvidenceHandoffDigestFactPolicyReport::passes(
   self.digest_source_shape_failure_count == 0 &&
   self.digest_source_mismatch_count == 0 &&
   self.cross_file_fact_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_plan_digest_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.compiles_threadx_bsp &&
+  !self.flashes_board &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn ThreadxBoardEvidenceHandoffFileFactPolicyReport::passes(
+  self : ThreadxBoardEvidenceHandoffFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == threadx_board_evidence_handoff_file_fact_policy_schema() &&
+  self.handoff_schema == threadx_board_evidence_handoff_policy_schema() &&
+  self.target == "stm32-threadx" &&
+  is_valid_handoff_status(self.status) &&
+  self.check_count == 2 &&
+  self.artifact_count == expected_artifact_labels().length() &&
+  self.check_stream_fact_count == self.expected_check_stream_fact_count &&
+  self.artifact_fact_count == expected_artifact_labels().length() &&
+  self.source_summary_file_fact_mismatch_count == 0 &&
+  self.commands_text_file_fact_mismatch_count == 0 &&
+  self.check_stream_fact_mismatch_count == 0 &&
+  self.checker_stdout_marker_failure_count == 0 &&
+  self.artifact_file_fact_mismatch_count == 0 &&
   !self.replaces_file_reading &&
   !self.replaces_file_sha256 &&
   !self.replaces_plan_digest_sha256 &&
@@ -448,6 +639,214 @@ fn count_cross_file_fact_mismatches(
     facts.blocked_check_stdout_sha256 == "" ||
     facts.blocked_check_stdout_sha256 != check_stdout_sha256(checks, 1),
   )
+  count
+}
+
+///|
+fn count_source_summary_file_fact_mismatches(
+  plan : Json,
+  fact : ThreadxBoardEvidenceHandoffSourceSummaryFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "threadx board evidence summary" {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(plan, "source_summary_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(plan, "source_summary_sha256") {
+    count += 1
+  }
+  if fact.digest == "" ||
+    fact.digest != json_string_or_empty(plan, "source_summary_digest") {
+    count += 1
+  }
+  if fact.schema != "lockwire.threadx-board-evidence-summary.v1" ||
+    fact.target != "stm32-threadx" ||
+    fact.live_evidence_present {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_commands_text_file_fact_mismatches(
+  plan : Json,
+  fact : ThreadxBoardEvidenceHandoffFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "threadx handoff commands text" {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(plan, "commands_text_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(plan, "commands_text_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_check_stream_fact_mismatches(
+  checks : ArrayView[Json],
+  facts : ArrayView[ThreadxBoardEvidenceHandoffCheckStreamFact],
+) -> Int {
+  let mut count = 0
+  for check in checks {
+    count += count_one_check_stream_fact_mismatches(check, facts, "stdout")
+    count += count_one_check_stream_fact_mismatches(check, facts, "stderr")
+  }
+  count
+}
+
+///|
+fn count_one_check_stream_fact_mismatches(
+  check : Json,
+  facts : ArrayView[ThreadxBoardEvidenceHandoffCheckStreamFact],
+  stream : String,
+) -> Int {
+  let check_name = json_string_or_empty(check, "name")
+  let matches = find_check_stream_facts(facts, check_name, stream)
+  if matches.length() != 1 {
+    return 1
+  }
+  let fact = matches[0]
+  let path_field = "\{stream}_path"
+  let bytes_field = "\{stream}_bytes"
+  let sha_field = "\{stream}_sha256"
+  let mut count = 0
+  if fact.path == "" || fact.path != json_string_or_empty(check, path_field) {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes != json_int_or_default(check, bytes_field, -1) {
+    count += 1
+  }
+  if fact.sha256 == "" || fact.sha256 != json_string_or_empty(check, sha_field) {
+    count += 1
+  }
+  if stream == "stdout" && fact.text == "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_checker_stdout_marker_failures(
+  checks : ArrayView[Json],
+  facts : ArrayView[ThreadxBoardEvidenceHandoffCheckStreamFact],
+) -> Int {
+  let mut count = 0
+  let expected_name = "threadx blocked board evidence summary checker"
+  if count_check_name(checks, expected_name) != 1 {
+    count += 1
+  }
+  let matches = find_check_stream_facts(facts, expected_name, "stdout")
+  if matches.length() != 1 {
+    return count + 1
+  }
+  if !matches[0].text.contains("threadx_board_evidence_summary_check=PASS") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[ThreadxBoardEvidenceHandoffFileFact],
+) -> Int {
+  let mut count = 0
+  for artifact in artifacts {
+    count += count_one_artifact_file_fact_mismatches(artifact, facts)
+  }
+  count
+}
+
+///|
+fn count_one_artifact_file_fact_mismatches(
+  artifact : Json,
+  facts : ArrayView[ThreadxBoardEvidenceHandoffFileFact],
+) -> Int {
+  let label = json_string_or_empty(artifact, "label")
+  let matches = find_artifact_file_facts(facts, label)
+  if matches.length() != 1 {
+    return 1
+  }
+  let fact = matches[0]
+  let mut count = 0
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if !fact.present || !json_bool_or_default(artifact, "present", false) {
+    count += 1
+  }
+  if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(artifact, "sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn find_check_stream_facts(
+  facts : ArrayView[ThreadxBoardEvidenceHandoffCheckStreamFact],
+  check_name : String,
+  stream : String,
+) -> Array[ThreadxBoardEvidenceHandoffCheckStreamFact] {
+  let matches = []
+  for fact in facts {
+    if fact.check_name == check_name && fact.stream == stream {
+      matches.push(fact)
+    }
+  }
+  matches
+}
+
+///|
+fn find_artifact_file_facts(
+  facts : ArrayView[ThreadxBoardEvidenceHandoffFileFact],
+  label : String,
+) -> Array[ThreadxBoardEvidenceHandoffFileFact] {
+  let matches = []
+  for fact in facts {
+    if fact.label == label {
+      matches.push(fact)
+    }
+  }
+  matches
+}
+
+///|
+fn count_check_name(checks : ArrayView[Json], name : String) -> Int {
+  let mut count = 0
+  for check in checks {
+    if json_string_or_empty(check, "name") == name {
+      count += 1
+    }
+  }
   count
 }
 
@@ -892,6 +1291,11 @@ fn json_optional_int(
       Some(decode_json_int(value, field))
     ("exit_code", { "exit_code": value, .. }) =>
       Some(decode_json_int(value, field))
+    ("stdout_bytes", { "stdout_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stderr_bytes", { "stderr_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("bytes", { "bytes": value, .. }) => Some(decode_json_int(value, field))
     _ => None
   }
 }

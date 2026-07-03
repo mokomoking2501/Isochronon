@@ -226,6 +226,102 @@ test "threadx board evidence handoff digest fact policy rejects stale digest sou
 }
 
 ///|
+test "threadx board evidence handoff file fact policy accepts blocked facts" {
+  let report = threadx_board_evidence_handoff_file_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    file_facts(),
+  )
+  assert_eq(
+    report.schema,
+    threadx_board_evidence_handoff_file_fact_policy_schema(),
+  )
+  assert_eq(
+    report.handoff_schema,
+    threadx_board_evidence_handoff_policy_schema(),
+  )
+  assert_eq(report.target, "stm32-threadx")
+  assert_eq(report.status, "blocked-template-ready")
+  assert_eq(report.check_count, 2)
+  assert_eq(report.artifact_count, 6)
+  assert_eq(report.expected_check_stream_fact_count, 4)
+  assert_eq(report.check_stream_fact_count, 4)
+  assert_eq(report.artifact_fact_count, 6)
+  assert_eq(report.source_summary_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.check_stream_fact_mismatch_count, 0)
+  assert_eq(report.checker_stdout_marker_failure_count, 0)
+  assert_eq(report.artifact_file_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_plan_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.compiles_threadx_bsp)
+  assert_true(!report.flashes_board)
+  assert_true(!report.live_io_evidence)
+  assert_true(report.passes())
+}
+
+///|
+test "threadx board evidence handoff file fact policy rejects source summary drift" {
+  let report = threadx_board_evidence_handoff_file_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    file_facts(source_summary_digest="stale-digest"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_summary_file_fact_mismatch_count > 0)
+}
+
+///|
+test "threadx board evidence handoff file fact policy rejects commands text hash drift" {
+  let report = threadx_board_evidence_handoff_file_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    file_facts(commands_text_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "threadx board evidence handoff file fact policy rejects check stream drift" {
+  let report = threadx_board_evidence_handoff_file_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    file_facts(template_stdout_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.check_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "threadx board evidence handoff file fact policy rejects missing blocked checker pass marker" {
+  let report = threadx_board_evidence_handoff_file_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    file_facts(blocked_check_stdout="threadx_board_evidence_summary_check=FAIL"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.checker_stdout_marker_failure_count > 0)
+}
+
+///|
+test "threadx board evidence handoff file fact policy rejects artifact hash drift" {
+  let report = threadx_board_evidence_handoff_file_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    file_facts(artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
+test "threadx board evidence handoff file fact policy rejects source live evidence drift" {
+  let report = threadx_board_evidence_handoff_file_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    file_facts(source_summary_live_evidence_present=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_summary_file_fact_mismatch_count > 0)
+}
+
+///|
 fn threadx_handoff_json(status~ : String) -> String {
   let requirement_count = @hal.threadx_evidence_requirements().length()
   let digest_source = digest_source_json(status)
@@ -323,6 +419,120 @@ fn digest_facts() -> ThreadxBoardEvidenceHandoffDigestFacts {
     template_stdout_sha256: "sha-_build/template.stdout.txt",
     blocked_check_stdout_sha256: "sha-_build/check.stdout.txt",
   }
+}
+
+///|
+fn file_facts(
+  source_summary_digest? : String = "digest-summary",
+  source_summary_live_evidence_present? : Bool = false,
+  commands_text_sha256? : String = "sha-commands",
+  template_stdout_sha256? : String = "sha-_build/template.stdout.txt",
+  blocked_check_stdout? : String = "threadx_board_evidence_summary_check=PASS",
+  artifact_sha256? : String = "",
+) -> ThreadxBoardEvidenceHandoffFileFacts {
+  {
+    commands_text_fact: file_fact(
+      "threadx handoff commands text", "_build/threadx-handoff/commands.txt", true,
+      1, commands_text_sha256,
+    ),
+    source_summary_fact: source_summary_fact(
+      source_summary_digest~,
+      source_summary_live_evidence_present~,
+    ),
+    check_stream_facts: [
+      check_stream_fact(
+        "threadx board evidence summary template", "stdout", "_build/template.stdout.txt",
+        1, template_stdout_sha256, "template_ok",
+      ),
+      check_stream_fact(
+        "threadx board evidence summary template", "stderr", "_build/template.stderr.txt",
+        0, "sha-_build/template.stderr.txt", "",
+      ),
+      check_stream_fact(
+        "threadx blocked board evidence summary checker", "stdout", "_build/check.stdout.txt",
+        1, "sha-_build/check.stdout.txt", blocked_check_stdout,
+      ),
+      check_stream_fact(
+        "threadx blocked board evidence summary checker", "stderr", "_build/check.stderr.txt",
+        0, "sha-_build/check.stderr.txt", "",
+      ),
+    ],
+    artifact_facts: artifact_facts(artifact_sha256),
+  }
+}
+
+///|
+fn source_summary_fact(
+  source_summary_digest~ : String,
+  source_summary_live_evidence_present~ : Bool,
+) -> ThreadxBoardEvidenceHandoffSourceSummaryFact {
+  {
+    label: "threadx board evidence summary",
+    path: "_build/threadx-handoff/board.evidence-summary.json",
+    present: true,
+    bytes: 1,
+    sha256: "sha-summary",
+    digest: source_summary_digest,
+    schema: "lockwire.threadx-board-evidence-summary.v1",
+    target: "stm32-threadx",
+    live_evidence_present: source_summary_live_evidence_present,
+  }
+}
+
+///|
+fn file_fact(
+  label : String,
+  path : String,
+  present : Bool,
+  bytes : Int,
+  sha256 : String,
+) -> ThreadxBoardEvidenceHandoffFileFact {
+  { label, path, present, bytes, sha256 }
+}
+
+///|
+fn check_stream_fact(
+  check_name : String,
+  stream : String,
+  path : String,
+  bytes : Int,
+  sha256 : String,
+  text : String,
+) -> ThreadxBoardEvidenceHandoffCheckStreamFact {
+  { check_name, stream, path, present: true, bytes, sha256, text }
+}
+
+///|
+fn artifact_facts(
+  artifact_sha256 : String,
+) -> Array[ThreadxBoardEvidenceHandoffFileFact] {
+  let summary_sha = if artifact_sha256 == "" {
+    "sha-threadx board evidence summary"
+  } else {
+    artifact_sha256
+  }
+  [
+    file_fact(
+      "threadx board evidence summary", "_build/threadx board evidence summary",
+      true, 1, summary_sha,
+    ),
+    file_fact(
+      "threadx handoff commands text", "_build/threadx handoff commands text", true,
+      1, "sha-threadx handoff commands text",
+    ),
+    file_fact(
+      "template stdout", "_build/template stdout", true, 1, "sha-template stdout",
+    ),
+    file_fact(
+      "template stderr", "_build/template stderr", true, 1, "sha-template stderr",
+    ),
+    file_fact(
+      "blocked checker stdout", "_build/blocked checker stdout", true, 1, "sha-blocked checker stdout",
+    ),
+    file_fact(
+      "blocked checker stderr", "_build/blocked checker stderr", true, 1, "sha-blocked checker stderr",
+    ),
+  ]
 }
 
 ///|
