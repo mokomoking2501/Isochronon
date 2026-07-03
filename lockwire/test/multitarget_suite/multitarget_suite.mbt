@@ -1,10 +1,11 @@
 ///|
 /// MoonBit policy tests for multitarget link evidence handoff suite summaries.
 ///
-/// This package owns JSON/policy correctness that used to live inside
-/// `check-multitarget-link-evidence-handoff-suite.ps1`. It parses JSON text
-/// only; scripts still own file existence, stdout/stderr SHA256, checker PASS
-/// tokens, file SHA256, plan digest SHA256, and real device evidence.
+/// This package owns JSON/policy, digest-fact, and file-fact correctness that
+/// used to live inside `check-multitarget-link-evidence-handoff-suite.ps1`.
+/// It parses JSON text and explicit runner-supplied facts only; scripts still
+/// own file existence, file reading, stdout/stderr SHA256, artifact SHA256,
+/// plan digest SHA256, and real device evidence.
 
 ///|
 pub fn multitarget_suite_policy_schema() -> String {
@@ -85,6 +86,86 @@ pub(all) struct MultitargetSuiteDigestFactPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct MultitargetSuiteFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct MultitargetSuiteTargetPlanFact {
+  target : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+  digest : String
+  executes_live_io : Bool
+  may_open_device_now : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct MultitargetSuiteThreadxHandoffFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+  digest : String
+  status : String
+  executes_live_io : Bool
+  may_open_device_now : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct MultitargetSuiteCommandStreamFact {
+  command_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+  pass_marker_present : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct MultitargetSuiteFileFacts {
+  commands_text_fact : MultitargetSuiteFileFact
+  target_plan_facts : Array[MultitargetSuiteTargetPlanFact]
+  threadx_handoff_fact : MultitargetSuiteThreadxHandoffFact
+  command_stream_facts : Array[MultitargetSuiteCommandStreamFact]
+  artifact_facts : Array[MultitargetSuiteFileFact]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct MultitargetSuiteFileFactPolicyReport {
+  schema : String
+  suite_schema : String
+  status : String
+  target_count : Int
+  command_count : Int
+  artifact_count : Int
+  target_plan_fact_count : Int
+  expected_command_stream_fact_count : Int
+  command_stream_fact_count : Int
+  artifact_fact_count : Int
+  commands_text_file_fact_mismatch_count : Int
+  target_plan_file_fact_mismatch_count : Int
+  threadx_handoff_file_fact_mismatch_count : Int
+  command_stream_fact_mismatch_count : Int
+  artifact_file_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_plan_digest_sha256 : Bool
+  replaces_stdout_pass_tokens : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn multitarget_suite_default_requirement() -> MultitargetSuitePolicyRequirement {
   {
     allow_failed: false,
@@ -99,6 +180,11 @@ pub fn multitarget_suite_default_requirement() -> MultitargetSuitePolicyRequirem
 ///|
 pub fn multitarget_suite_digest_fact_policy_schema() -> String {
   "lockwire.multitarget-link-evidence-handoff-suite-digest-fact-policy.v1"
+}
+
+///|
+pub fn multitarget_suite_file_fact_policy_schema() -> String {
+  "lockwire.multitarget-link-evidence-handoff-suite-file-fact-policy.v1"
 }
 
 ///|
@@ -118,6 +204,16 @@ pub fn multitarget_suite_digest_fact_policy_report_from_json(
 ) -> MultitargetSuiteDigestFactPolicyReport {
   multitarget_suite_digest_fact_policy_report_from_json_unchecked(text, facts) catch {
     _ => multitarget_suite_digest_fact_policy_error_report()
+  }
+}
+
+///|
+pub fn multitarget_suite_file_fact_policy_report_from_json(
+  text : String,
+  facts : MultitargetSuiteFileFacts,
+) -> MultitargetSuiteFileFactPolicyReport {
+  multitarget_suite_file_fact_policy_report_from_json_unchecked(text, facts) catch {
+    _ => multitarget_suite_file_fact_policy_error_report()
   }
 }
 
@@ -207,6 +303,59 @@ fn multitarget_suite_digest_fact_policy_report_from_json_unchecked(
 }
 
 ///|
+fn multitarget_suite_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : MultitargetSuiteFileFacts,
+) -> MultitargetSuiteFileFactPolicyReport raise MultitargetSuitePolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise MultitargetSuitePolicyError::ParseFailed(err.to_string())
+  }
+  let targets = json_required_array(parsed, "targets")
+  let threadx = json_required_object(parsed, "threadx_board_evidence_handoff")
+  let commands = json_required_array(parsed, "commands")
+  let artifacts = json_required_array(parsed, "artifacts")
+  {
+    schema: multitarget_suite_file_fact_policy_schema(),
+    suite_schema: json_required_string(parsed, "schema"),
+    status: json_required_string(parsed, "status"),
+    target_count: json_required_int(parsed, "target_count"),
+    command_count: commands.length(),
+    artifact_count: artifacts.length(),
+    target_plan_fact_count: facts.target_plan_facts.length(),
+    expected_command_stream_fact_count: commands.length() * 2,
+    command_stream_fact_count: facts.command_stream_facts.length(),
+    artifact_fact_count: facts.artifact_facts.length(),
+    commands_text_file_fact_mismatch_count: count_suite_commands_text_file_fact_mismatches(
+      parsed,
+      facts.commands_text_fact,
+    ),
+    target_plan_file_fact_mismatch_count: count_suite_target_plan_file_fact_mismatches(
+      targets,
+      facts.target_plan_facts,
+    ),
+    threadx_handoff_file_fact_mismatch_count: count_suite_threadx_handoff_file_fact_mismatches(
+      threadx,
+      facts.threadx_handoff_fact,
+    ),
+    command_stream_fact_mismatch_count: count_suite_command_stream_fact_mismatches(
+      commands,
+      facts.command_stream_facts,
+    ),
+    artifact_file_fact_mismatch_count: count_suite_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_plan_digest_sha256: false,
+    replaces_stdout_pass_tokens: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn multitarget_suite_policy_error_report() -> MultitargetSuitePolicyReport {
   {
     schema: "",
@@ -254,6 +403,34 @@ pub fn multitarget_suite_digest_fact_policy_error_report() -> MultitargetSuiteDi
 }
 
 ///|
+pub fn multitarget_suite_file_fact_policy_error_report() -> MultitargetSuiteFileFactPolicyReport {
+  {
+    schema: multitarget_suite_file_fact_policy_schema(),
+    suite_schema: "",
+    status: "",
+    target_count: 0,
+    command_count: 0,
+    artifact_count: 0,
+    target_plan_fact_count: 0,
+    expected_command_stream_fact_count: 0,
+    command_stream_fact_count: 0,
+    artifact_fact_count: 0,
+    commands_text_file_fact_mismatch_count: 0,
+    target_plan_file_fact_mismatch_count: 0,
+    threadx_handoff_file_fact_mismatch_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_plan_digest_sha256: false,
+    replaces_stdout_pass_tokens: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn MultitargetSuitePolicyReport::passes(
   self : MultitargetSuitePolicyReport,
 ) -> Bool {
@@ -290,6 +467,287 @@ pub fn MultitargetSuiteDigestFactPolicyReport::passes(
   !self.replaces_plan_digest_sha256 &&
   !self.replaces_shell_execution &&
   !self.live_io_evidence
+}
+
+///|
+pub fn MultitargetSuiteFileFactPolicyReport::passes(
+  self : MultitargetSuiteFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == multitarget_suite_file_fact_policy_schema() &&
+  self.suite_schema == multitarget_suite_policy_schema() &&
+  is_valid_suite_status(self.status) &&
+  self.target_count == 3 &&
+  self.command_count == 8 &&
+  self.artifact_count == 5 &&
+  self.target_plan_fact_count == 3 &&
+  self.expected_command_stream_fact_count == 16 &&
+  self.command_stream_fact_count == self.expected_command_stream_fact_count &&
+  self.artifact_fact_count == 5 &&
+  self.commands_text_file_fact_mismatch_count == 0 &&
+  self.target_plan_file_fact_mismatch_count == 0 &&
+  self.threadx_handoff_file_fact_mismatch_count == 0 &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.artifact_file_fact_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_plan_digest_sha256 &&
+  !self.replaces_stdout_pass_tokens &&
+  !self.replaces_shell_execution &&
+  !self.live_io_evidence
+}
+
+///|
+fn count_suite_commands_text_file_fact_mismatches(
+  suite : Json,
+  fact : MultitargetSuiteFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "multitarget suite commands text" {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(suite, "commands_text_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(suite, "commands_text_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_suite_target_plan_file_fact_mismatches(
+  targets : ArrayView[Json],
+  facts : ArrayView[MultitargetSuiteTargetPlanFact],
+) -> Int {
+  let mut count = 0
+  for target_id in required_target_ids() {
+    if count_target_id(targets, target_id) != 1 ||
+      count_suite_target_plan_fact(facts, target_id) != 1 {
+      count += 1
+    } else {
+      match
+        (
+          suite_target_by_id(targets, target_id),
+          suite_target_plan_fact_by_id(facts, target_id),
+        ) {
+        (Some(target), Some(fact)) =>
+          count += count_suite_target_plan_file_fact_mismatch(target, fact)
+        _ => count += 1
+      }
+    }
+  }
+  for fact in facts {
+    if !suite_target_fact_has_known_target(fact, targets) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_suite_target_plan_file_fact_mismatch(
+  target : Json,
+  fact : MultitargetSuiteTargetPlanFact,
+) -> Int {
+  let mut count = 0
+  if fact.path == "" || fact.path != json_string_or_empty(target, "plan_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(target, "plan_sha256") {
+    count += 1
+  }
+  if fact.digest == "" ||
+    fact.digest != json_string_or_empty(target, "plan_digest") {
+    count += 1
+  }
+  if fact.executes_live_io || fact.may_open_device_now {
+    count += 1
+  }
+  if json_int_or_default(target, "plan_command_exit_code", -1) != 0 ||
+    json_int_or_default(target, "check_command_exit_code", -1) != 0 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_suite_threadx_handoff_file_fact_mismatches(
+  threadx : Json,
+  fact : MultitargetSuiteThreadxHandoffFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "threadx board evidence handoff plan" {
+    count += 1
+  }
+  if fact.path == "" || fact.path != json_string_or_empty(threadx, "plan_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(threadx, "plan_sha256") {
+    count += 1
+  }
+  if fact.digest == "" ||
+    fact.digest != json_string_or_empty(threadx, "plan_digest") {
+    count += 1
+  }
+  if fact.status != "blocked-template-ready" ||
+    fact.status != json_string_or_empty(threadx, "status") {
+    count += 1
+  }
+  if fact.executes_live_io || fact.may_open_device_now {
+    count += 1
+  }
+  if json_int_or_default(threadx, "plan_command_exit_code", -1) != 0 ||
+    json_int_or_default(threadx, "check_command_exit_code", -1) != 0 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_suite_command_stream_fact_mismatches(
+  commands : ArrayView[Json],
+  facts : ArrayView[MultitargetSuiteCommandStreamFact],
+) -> Int {
+  let mut count = 0
+  for command in commands {
+    count += count_suite_command_stream_fact_mismatch(command, facts, "stdout")
+    count += count_suite_command_stream_fact_mismatch(command, facts, "stderr")
+  }
+  for fact in facts {
+    if !suite_command_stream_fact_has_known_command(fact, commands) ||
+      suite_command_stream_fact_has_impossible_marker(fact) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_suite_command_stream_fact_mismatch(
+  command : Json,
+  facts : ArrayView[MultitargetSuiteCommandStreamFact],
+  stream : String,
+) -> Int {
+  let name = json_string_or_empty(command, "name")
+  if count_suite_command_stream_fact(facts, name, stream) != 1 {
+    return 1
+  }
+  match suite_command_stream_fact_by_name(facts, name, stream) {
+    Some(fact) => {
+      let path_field = if stream == "stdout" {
+        "stdout_path"
+      } else {
+        "stderr_path"
+      }
+      let bytes_field = if stream == "stdout" {
+        "stdout_bytes"
+      } else {
+        "stderr_bytes"
+      }
+      let sha_field = if stream == "stdout" {
+        "stdout_sha256"
+      } else {
+        "stderr_sha256"
+      }
+      let mut count = 0
+      if fact.path == "" ||
+        fact.path != json_string_or_empty(command, path_field) {
+        count += 1
+      }
+      if !fact.present {
+        count += 1
+      }
+      if fact.bytes != json_int_or_default(command, bytes_field, -1) {
+        count += 1
+      }
+      if fact.sha256 == "" ||
+        fact.sha256 != json_string_or_empty(command, sha_field) {
+        count += 1
+      }
+      if command_name_is_suite_checker(command) &&
+        stream == "stdout" &&
+        !fact.pass_marker_present {
+        count += 1
+      }
+      count
+    }
+    None => 1
+  }
+}
+
+///|
+fn count_suite_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[MultitargetSuiteFileFact],
+) -> Int {
+  let mut count = 0
+  for label in required_artifact_labels() {
+    if count_artifact_label(artifacts, label) != 1 ||
+      count_suite_artifact_fact(facts, label) != 1 {
+      count += 1
+    } else {
+      match
+        (
+          suite_artifact_by_label(artifacts, label),
+          suite_artifact_fact_by_label(facts, label),
+        ) {
+        (Some(artifact), Some(fact)) =>
+          count += count_suite_artifact_file_fact_mismatch(artifact, fact)
+        _ => count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_suite_artifact_file_fact_mismatch(
+  artifact : Json,
+  fact : MultitargetSuiteFileFact,
+) -> Int {
+  let present = json_bool_or_default(artifact, "present", false)
+  let mut count = 0
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if fact.present != present {
+    count += 1
+  }
+  if present {
+    if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(artifact, "sha256") {
+      count += 1
+    }
+  } else if fact.bytes != 0 || fact.sha256 != "" {
+    count += 1
+  }
+  count
 }
 
 ///|
@@ -655,6 +1113,154 @@ fn count_artifact_label(artifacts : ArrayView[Json], label : String) -> Int {
 }
 
 ///|
+fn count_suite_target_plan_fact(
+  facts : ArrayView[MultitargetSuiteTargetPlanFact],
+  target_id : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.target == target_id {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_suite_command_stream_fact(
+  facts : ArrayView[MultitargetSuiteCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_suite_artifact_fact(
+  facts : ArrayView[MultitargetSuiteFileFact],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn suite_target_by_id(targets : ArrayView[Json], target_id : String) -> Json? {
+  for target in targets {
+    if json_string_or_empty(target, "target") == target_id {
+      return Some(target)
+    }
+  }
+  None
+}
+
+///|
+fn suite_target_plan_fact_by_id(
+  facts : ArrayView[MultitargetSuiteTargetPlanFact],
+  target_id : String,
+) -> MultitargetSuiteTargetPlanFact? {
+  for fact in facts {
+    if fact.target == target_id {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn suite_target_fact_has_known_target(
+  fact : MultitargetSuiteTargetPlanFact,
+  targets : ArrayView[Json],
+) -> Bool {
+  for target in targets {
+    if fact.target == json_string_or_empty(target, "target") {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn suite_artifact_by_label(
+  artifacts : ArrayView[Json],
+  label : String,
+) -> Json? {
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == label {
+      return Some(artifact)
+    }
+  }
+  None
+}
+
+///|
+fn suite_artifact_fact_by_label(
+  facts : ArrayView[MultitargetSuiteFileFact],
+  label : String,
+) -> MultitargetSuiteFileFact? {
+  for fact in facts {
+    if fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn suite_command_stream_fact_by_name(
+  facts : ArrayView[MultitargetSuiteCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> MultitargetSuiteCommandStreamFact? {
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn suite_command_stream_fact_has_known_command(
+  fact : MultitargetSuiteCommandStreamFact,
+  commands : ArrayView[Json],
+) -> Bool {
+  if !(fact.stream == "stdout" || fact.stream == "stderr") {
+    return false
+  }
+  for command in commands {
+    if fact.command_name == json_string_or_empty(command, "name") {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn suite_command_stream_fact_has_impossible_marker(
+  fact : MultitargetSuiteCommandStreamFact,
+) -> Bool {
+  fact.pass_marker_present &&
+  !(fact.stream == "stdout" && fact.command_name.contains("checker"))
+}
+
+///|
+fn command_name_is_suite_checker(command : Json) -> Bool {
+  json_string_or_empty(command, "name").contains("checker")
+}
+
+///|
 fn is_valid_suite_status(status : String) -> Bool {
   status == "handoff-suite-ready" || status == "failed"
 }
@@ -770,6 +1376,11 @@ fn json_optional_int(
     ("check_command_exit_code", { "check_command_exit_code": value, .. }) =>
       Some(decode_json_int(value, field))
     ("exit_code", { "exit_code": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("bytes", { "bytes": value, .. }) => Some(decode_json_int(value, field))
+    ("stdout_bytes", { "stdout_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stderr_bytes", { "stderr_bytes": value, .. }) =>
       Some(decode_json_int(value, field))
     _ => None
   }

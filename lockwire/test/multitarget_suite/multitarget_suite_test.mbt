@@ -215,6 +215,106 @@ test "multitarget suite digest fact policy rejects stale digest source text" {
 }
 
 ///|
+test "multitarget suite file fact policy accepts ready facts" {
+  let report = multitarget_suite_file_fact_policy_report_from_json(
+    ready_suite_json(),
+    suite_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, multitarget_suite_file_fact_policy_schema())
+  assert_eq(report.suite_schema, multitarget_suite_policy_schema())
+  assert_eq(report.status, "handoff-suite-ready")
+  assert_eq(report.target_count, 3)
+  assert_eq(report.command_count, 8)
+  assert_eq(report.artifact_count, 5)
+  assert_eq(report.target_plan_fact_count, 3)
+  assert_eq(report.expected_command_stream_fact_count, 16)
+  assert_eq(report.command_stream_fact_count, 16)
+  assert_eq(report.artifact_fact_count, 5)
+  assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.target_plan_file_fact_mismatch_count, 0)
+  assert_eq(report.threadx_handoff_file_fact_mismatch_count, 0)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.artifact_file_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_plan_digest_sha256)
+  assert_true(!report.replaces_stdout_pass_tokens)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "multitarget suite file fact policy rejects commands text hash drift" {
+  let report = multitarget_suite_file_fact_policy_report_from_json(
+    ready_suite_json(),
+    suite_file_facts(commands_text_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "multitarget suite file fact policy rejects target plan digest drift" {
+  let report = multitarget_suite_file_fact_policy_report_from_json(
+    ready_suite_json(),
+    suite_file_facts(linux_raw_digest="stale-digest"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.target_plan_file_fact_mismatch_count > 0)
+}
+
+///|
+test "multitarget suite file fact policy rejects target live flag drift" {
+  let report = multitarget_suite_file_fact_policy_report_from_json(
+    ready_suite_json(),
+    suite_file_facts(windows_executes_live_io=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.target_plan_file_fact_mismatch_count > 0)
+}
+
+///|
+test "multitarget suite file fact policy rejects threadx status drift" {
+  let report = multitarget_suite_file_fact_policy_report_from_json(
+    ready_suite_json(),
+    suite_file_facts(threadx_status="complete"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.threadx_handoff_file_fact_mismatch_count > 0)
+}
+
+///|
+test "multitarget suite file fact policy rejects command stream drift" {
+  let report = multitarget_suite_file_fact_policy_report_from_json(
+    ready_suite_json(),
+    suite_file_facts(command_stdout_bytes=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "multitarget suite file fact policy rejects missing checker pass marker" {
+  let report = multitarget_suite_file_fact_policy_report_from_json(
+    ready_suite_json(),
+    suite_file_facts(checker_pass_marker=false),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "multitarget suite file fact policy rejects artifact hash drift" {
+  let report = multitarget_suite_file_fact_policy_report_from_json(
+    ready_suite_json(),
+    suite_file_facts(artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
 fn ready_suite_json() -> String {
   suite_json(status="handoff-suite-ready")
 }
@@ -359,4 +459,155 @@ fn artifact_json(label : String) -> String {
   "\"present\":true," +
   "\"bytes\":1," +
   "\"sha256\":\"sha\"}"
+}
+
+///|
+fn suite_file_facts(
+  commands_text_sha256? : String = "sha",
+  windows_sha256? : String = "sha",
+  windows_digest? : String = "windows-npcap-digest",
+  windows_executes_live_io? : Bool = false,
+  linux_raw_sha256? : String = "sha",
+  linux_raw_digest? : String = "linux-raw-digest",
+  stm32_sha256? : String = "sha",
+  stm32_digest? : String = "stm32-threadx-digest",
+  threadx_sha256? : String = "sha",
+  threadx_digest? : String = "threadx-digest",
+  threadx_status? : String = "blocked-template-ready",
+  command_stdout_bytes? : Int = 1,
+  checker_pass_marker? : Bool = true,
+  artifact_sha256? : String = "sha",
+) -> MultitargetSuiteFileFacts {
+  {
+    commands_text_fact: suite_file_fact(
+      "multitarget suite commands text", "_build/suite/commands.txt", true, 1, commands_text_sha256,
+    ),
+    target_plan_facts: [
+      target_plan_fact(
+        "windows-npcap", "_build/windows-npcap.json", windows_sha256, windows_digest,
+        windows_executes_live_io,
+      ),
+      target_plan_fact(
+        "linux-raw", "_build/linux-raw.json", linux_raw_sha256, linux_raw_digest,
+        false,
+      ),
+      target_plan_fact(
+        "stm32-threadx", "_build/stm32-threadx.json", stm32_sha256, stm32_digest,
+        false,
+      ),
+    ],
+    threadx_handoff_fact: {
+      label: "threadx board evidence handoff plan",
+      path: "_build/threadx.json",
+      present: true,
+      bytes: 1,
+      sha256: threadx_sha256,
+      digest: threadx_digest,
+      status: threadx_status,
+      executes_live_io: false,
+      may_open_device_now: false,
+    },
+    command_stream_facts: suite_command_stream_facts(
+      command_stdout_bytes, checker_pass_marker,
+    ),
+    artifact_facts: [
+      suite_file_fact(
+        "multitarget suite commands text", "_build/suite/multitarget suite commands text",
+        true, 1, artifact_sha256,
+      ),
+      suite_file_fact(
+        "windows-npcap target handoff plan", "_build/suite/windows-npcap target handoff plan",
+        true, 1, artifact_sha256,
+      ),
+      suite_file_fact(
+        "linux-raw target handoff plan", "_build/suite/linux-raw target handoff plan",
+        true, 1, artifact_sha256,
+      ),
+      suite_file_fact(
+        "stm32-threadx target handoff plan", "_build/suite/stm32-threadx target handoff plan",
+        true, 1, artifact_sha256,
+      ),
+      suite_file_fact(
+        "threadx board evidence handoff plan", "_build/suite/threadx board evidence handoff plan",
+        true, 1, artifact_sha256,
+      ),
+    ],
+  }
+}
+
+///|
+fn suite_file_fact(
+  label : String,
+  path : String,
+  present : Bool,
+  bytes : Int,
+  sha256 : String,
+) -> MultitargetSuiteFileFact {
+  { label, path, present, bytes, sha256 }
+}
+
+///|
+fn target_plan_fact(
+  target : String,
+  path : String,
+  sha256 : String,
+  digest : String,
+  executes_live_io : Bool,
+) -> MultitargetSuiteTargetPlanFact {
+  {
+    target,
+    path,
+    present: true,
+    bytes: 1,
+    sha256,
+    digest,
+    executes_live_io,
+    may_open_device_now: false,
+  }
+}
+
+///|
+fn suite_command_stream_facts(
+  stdout_bytes : Int,
+  checker_pass_marker : Bool,
+) -> Array[MultitargetSuiteCommandStreamFact] {
+  let facts : Array[MultitargetSuiteCommandStreamFact] = []
+  for
+    name in [
+      "target windows-npcap handoff plan", "target windows-npcap handoff checker",
+      "target linux-raw handoff plan", "target linux-raw handoff checker", "target stm32-threadx handoff plan",
+      "target stm32-threadx handoff checker", "threadx board evidence handoff plan",
+      "threadx board evidence handoff checker",
+    ] {
+    facts.push(
+      suite_command_stream_fact(
+        name,
+        "stdout",
+        stdout_bytes,
+        "sha",
+        name.contains("checker") && checker_pass_marker,
+      ),
+    )
+    facts.push(suite_command_stream_fact(name, "stderr", 0, "sha", false))
+  }
+  facts
+}
+
+///|
+fn suite_command_stream_fact(
+  command_name : String,
+  stream : String,
+  bytes : Int,
+  sha256 : String,
+  pass_marker_present : Bool,
+) -> MultitargetSuiteCommandStreamFact {
+  {
+    command_name,
+    stream,
+    path: "_build/suite/\{command_name}.\{stream}.txt",
+    present: true,
+    bytes,
+    sha256,
+    pass_marker_present,
+  }
 }
