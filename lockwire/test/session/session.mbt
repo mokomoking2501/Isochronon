@@ -1,9 +1,9 @@
 ///|
 /// MoonBit policy tests for native live evidence session facts.
 ///
-/// This package owns JSON/policy and stdout-marker correctness that used to
-/// live inside `check-native-live-evidence-session.ps1`. It does not read
-/// referenced files, hash stdout/stderr, run TShark, or execute live I/O.
+/// This package owns JSON/policy, stdout-marker, and file-fact correctness that
+/// used to live inside `check-native-live-evidence-session.ps1`. It does not
+/// read referenced files, hash stdout/stderr, run TShark, or execute live I/O.
 
 ///|
 pub fn native_session_policy_schema() -> String {
@@ -81,6 +81,69 @@ pub(all) struct NativeSessionStdoutMarkerPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeSessionArtifactFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeSessionCommandStreamFact {
+  command_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeSessionFileFacts {
+  artifact_facts : Array[NativeSessionArtifactFileFact]
+  command_stream_facts : Array[NativeSessionCommandStreamFact]
+  bundle_schema : String
+  bundle_status : String
+  bundle_pipeline_status : String
+  bundle_executes_live_io : Bool
+  bundle_adapter : String
+  bundle_ready_to_execute_live_plan : Bool
+  bundle_selected_interface_known : Bool
+  bundle_candidate_interface_count : Int
+  guarded_schema : String
+  guarded_status : String
+  guarded_mode : String
+  guarded_executes_live_io : Bool
+  guarded_planned_command_count : Int
+  bundle_check_stdout_contains_pass : Bool
+  guarded_check_stdout_contains_pass : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeSessionFileFactPolicyReport {
+  schema : String
+  session_schema : String
+  status : String
+  pipeline_status : String
+  command_count : Int
+  artifact_count : Int
+  artifact_fact_count : Int
+  command_stream_fact_count : Int
+  artifact_file_fact_mismatch_count : Int
+  command_stream_fact_mismatch_count : Int
+  bundle_fact_mismatch_count : Int
+  guarded_fact_mismatch_count : Int
+  downstream_stdout_marker_failure_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_shell_execution : Bool
+  opens_live_nic : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_session_default_no_live_requirement() -> NativeSessionPolicyRequirement {
   {
     allow_failed_pipeline: false,
@@ -95,6 +158,11 @@ pub fn native_session_default_no_live_requirement() -> NativeSessionPolicyRequir
 ///|
 pub fn native_session_stdout_marker_policy_schema() -> String {
   "lockwire.native-live-evidence-session-stdout-marker-policy.v1"
+}
+
+///|
+pub fn native_session_file_fact_policy_schema() -> String {
+  "lockwire.native-live-evidence-session-file-fact-policy.v1"
 }
 
 ///|
@@ -130,6 +198,16 @@ pub fn native_session_stdout_marker_policy_report(
     replaces_shell_execution: false,
     replaces_file_sha256: false,
     live_io_evidence: false,
+  }
+}
+
+///|
+pub fn native_session_file_fact_policy_report_from_json(
+  text : String,
+  facts : NativeSessionFileFacts,
+) -> NativeSessionFileFactPolicyReport {
+  native_session_file_fact_policy_report_from_json_unchecked(text, facts) catch {
+    _ => native_session_file_fact_policy_error_report()
   }
 }
 
@@ -217,6 +295,54 @@ fn native_session_policy_report_from_json_unchecked(
 }
 
 ///|
+fn native_session_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : NativeSessionFileFacts,
+) -> NativeSessionFileFactPolicyReport raise NativeSessionPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise NativeSessionPolicyError::ParseFailed(err.to_string())
+  }
+  let commands = json_required_array(parsed, "commands")
+  let artifacts = json_required_array(parsed, "artifacts")
+  let bundle = json_required_object(parsed, "bundle")
+  let guarded_run = json_required_object(parsed, "guarded_run")
+  {
+    schema: native_session_file_fact_policy_schema(),
+    session_schema: json_required_string(parsed, "schema"),
+    status: json_required_string(parsed, "status"),
+    pipeline_status: json_required_string(parsed, "pipeline_status"),
+    command_count: commands.length(),
+    artifact_count: artifacts.length(),
+    artifact_fact_count: facts.artifact_facts.length(),
+    command_stream_fact_count: facts.command_stream_facts.length(),
+    artifact_file_fact_mismatch_count: count_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    command_stream_fact_mismatch_count: count_command_stream_fact_mismatches(
+      commands,
+      facts.command_stream_facts,
+    ),
+    bundle_fact_mismatch_count: count_bundle_fact_mismatches(
+      parsed, bundle, facts,
+    ),
+    guarded_fact_mismatch_count: count_guarded_fact_mismatches(
+      guarded_run, facts,
+    ),
+    downstream_stdout_marker_failure_count: bool_count(
+      !facts.bundle_check_stdout_contains_pass,
+    ) +
+    bool_count(!facts.guarded_check_stdout_contains_pass),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn native_session_policy_error_report() -> NativeSessionPolicyReport {
   {
     schema: "",
@@ -248,6 +374,31 @@ pub fn native_session_policy_error_report() -> NativeSessionPolicyReport {
 }
 
 ///|
+pub fn native_session_file_fact_policy_error_report() -> NativeSessionFileFactPolicyReport {
+  {
+    schema: native_session_file_fact_policy_schema(),
+    session_schema: "",
+    status: "",
+    pipeline_status: "",
+    command_count: 0,
+    artifact_count: 0,
+    artifact_fact_count: 0,
+    command_stream_fact_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    bundle_fact_mismatch_count: 0,
+    guarded_fact_mismatch_count: 0,
+    downstream_stdout_marker_failure_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn NativeSessionStdoutMarkerPolicyReport::passes(
   self : NativeSessionStdoutMarkerPolicyReport,
 ) -> Bool {
@@ -257,6 +408,31 @@ pub fn NativeSessionStdoutMarkerPolicyReport::passes(
   !self.replaces_stdout_file_read &&
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn NativeSessionFileFactPolicyReport::passes(
+  self : NativeSessionFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == native_session_file_fact_policy_schema() &&
+  self.session_schema == native_session_policy_schema() &&
+  self.pipeline_status == "passed" &&
+  is_valid_session_status(self.status) &&
+  self.command_count == 4 &&
+  self.artifact_count == 10 &&
+  self.artifact_fact_count == 10 &&
+  self.command_stream_fact_count == 8 &&
+  self.artifact_file_fact_mismatch_count == 0 &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.bundle_fact_mismatch_count == 0 &&
+  self.guarded_fact_mismatch_count == 0 &&
+  self.downstream_stdout_marker_failure_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.opens_live_nic &&
   !self.live_io_evidence
 }
 
@@ -594,6 +770,174 @@ fn count_artifact_shape_failures(artifacts : ArrayView[Json]) -> Int {
 }
 
 ///|
+fn count_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[NativeSessionArtifactFileFact],
+) -> Int {
+  let mut count = 0
+  for label in required_artifact_labels() {
+    if count_artifact_label(artifacts, label) != 1 ||
+      count_artifact_file_fact_label(facts, label) != 1 {
+      count += 1
+    } else {
+      match
+        (
+          artifact_json_by_label(artifacts, label),
+          artifact_file_fact_by_label(facts, label),
+        ) {
+        (Some(artifact), Some(fact)) =>
+          count += count_artifact_file_fact_mismatch(artifact, fact)
+        _ => count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_artifact_file_fact_mismatch(
+  artifact : Json,
+  fact : NativeSessionArtifactFileFact,
+) -> Int {
+  let mut count = 0
+  let present = json_bool_or_default(artifact, "present", false)
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if fact.present != present {
+    count += 1
+  }
+  if present {
+    if !fact.present {
+      count += 1
+    }
+    if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(artifact, "sha256") {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_command_stream_fact_mismatches(
+  commands : ArrayView[Json],
+  facts : ArrayView[NativeSessionCommandStreamFact],
+) -> Int {
+  let mut count = 0
+  for command in commands {
+    let name = json_string_or_empty(command, "name")
+    count += count_command_stream_fact_mismatch(command, facts, name, "stdout")
+    count += count_command_stream_fact_mismatch(command, facts, name, "stderr")
+  }
+  count
+}
+
+///|
+fn count_command_stream_fact_mismatch(
+  command : Json,
+  facts : ArrayView[NativeSessionCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  if count_command_stream_fact(facts, command_name, stream) != 1 {
+    return 1
+  }
+  match command_stream_fact_by_name(facts, command_name, stream) {
+    Some(fact) => {
+      let path_field = if stream == "stdout" {
+        "stdout_path"
+      } else {
+        "stderr_path"
+      }
+      let bytes_field = if stream == "stdout" {
+        "stdout_bytes"
+      } else {
+        "stderr_bytes"
+      }
+      let sha_field = if stream == "stdout" {
+        "stdout_sha256"
+      } else {
+        "stderr_sha256"
+      }
+      let mut count = 0
+      if fact.path == "" ||
+        fact.path != json_string_or_empty(command, path_field) {
+        count += 1
+      }
+      if !fact.present {
+        count += 1
+      }
+      if fact.bytes != json_int_or_default(command, bytes_field, -1) {
+        count += 1
+      }
+      if fact.sha256 == "" ||
+        fact.sha256 != json_string_or_empty(command, sha_field) {
+        count += 1
+      }
+      count
+    }
+    None => 1
+  }
+}
+
+///|
+fn count_bundle_fact_mismatches(
+  session : Json,
+  bundle : Json,
+  facts : NativeSessionFileFacts,
+) -> Int {
+  bool_count(facts.bundle_schema != "lockwire.native-live-evidence-bundle.v1") +
+  bool_count(facts.bundle_status != json_string_or_empty(bundle, "status")) +
+  bool_count(facts.bundle_status != json_string_or_empty(session, "status")) +
+  bool_count(
+    facts.bundle_pipeline_status !=
+    json_string_or_empty(bundle, "pipeline_status"),
+  ) +
+  bool_count(facts.bundle_pipeline_status != "passed") +
+  bool_count(facts.bundle_executes_live_io) +
+  bool_count(json_bool_or_default(bundle, "executes_live_io", false)) +
+  bool_count(facts.bundle_adapter != json_string_or_empty(session, "adapter")) +
+  bool_count(
+    facts.bundle_ready_to_execute_live_plan !=
+    json_bool_or_default(session, "ready_to_execute_live_plan", false),
+  ) +
+  bool_count(
+    facts.bundle_selected_interface_known !=
+    json_bool_or_default(session, "selected_interface_known", false),
+  ) +
+  bool_count(
+    facts.bundle_candidate_interface_count !=
+    json_int_or_default(session, "candidate_interface_count", -1),
+  )
+}
+
+///|
+fn count_guarded_fact_mismatches(
+  guarded_run : Json,
+  facts : NativeSessionFileFacts,
+) -> Int {
+  bool_count(
+    facts.guarded_schema != "lockwire.native-live-evidence-guarded-run.v1",
+  ) +
+  bool_count(
+    facts.guarded_status != json_string_or_empty(guarded_run, "status"),
+  ) +
+  bool_count(facts.guarded_status != "passed") +
+  bool_count(facts.guarded_mode != json_string_or_empty(guarded_run, "mode")) +
+  bool_count(facts.guarded_executes_live_io) +
+  bool_count(json_bool_or_default(guarded_run, "executes_live_io", false)) +
+  bool_count(facts.guarded_mode != "dry-run") +
+  bool_count(
+    facts.guarded_planned_command_count !=
+    json_int_or_default(guarded_run, "planned_command_count", -1),
+  )
+}
+
+///|
 fn count_artifact_label(artifacts : ArrayView[Json], label : String) -> Int {
   let mut count = 0
   for artifact in artifacts {
@@ -602,6 +946,72 @@ fn count_artifact_label(artifacts : ArrayView[Json], label : String) -> Int {
     }
   }
   count
+}
+
+///|
+fn count_artifact_file_fact_label(
+  facts : ArrayView[NativeSessionArtifactFileFact],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn artifact_json_by_label(artifacts : ArrayView[Json], label : String) -> Json? {
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == label {
+      return Some(artifact)
+    }
+  }
+  None
+}
+
+///|
+fn artifact_file_fact_by_label(
+  facts : ArrayView[NativeSessionArtifactFileFact],
+  label : String,
+) -> NativeSessionArtifactFileFact? {
+  for fact in facts {
+    if fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn count_command_stream_fact(
+  facts : ArrayView[NativeSessionCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn command_stream_fact_by_name(
+  facts : ArrayView[NativeSessionCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> NativeSessionCommandStreamFact? {
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      return Some(fact)
+    }
+  }
+  None
 }
 
 ///|
@@ -700,6 +1110,17 @@ fn json_optional_string(
       Some(decode_json_string(value, field))
     ("name", { "name": value, .. }) => Some(decode_json_string(value, field))
     ("label", { "label": value, .. }) => Some(decode_json_string(value, field))
+    ("path", { "path": value, .. }) => Some(decode_json_string(value, field))
+    ("sha256", { "sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stdout_path", { "stdout_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stdout_sha256", { "stdout_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_path", { "stderr_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_sha256", { "stderr_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
     _ => None
   }
 }
@@ -730,6 +1151,13 @@ fn json_optional_int(
       { "min_raw_socket_interface_count": value, .. },
     ) => Some(decode_json_int(value, field))
     ("exit_code", { "exit_code": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("planned_command_count", { "planned_command_count": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("bytes", { "bytes": value, .. }) => Some(decode_json_int(value, field))
+    ("stdout_bytes", { "stdout_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stderr_bytes", { "stderr_bytes": value, .. }) =>
       Some(decode_json_int(value, field))
     _ => None
   }
@@ -765,6 +1193,8 @@ fn json_optional_bool(
     ("require_pcap_tshark_checks", { "require_pcap_tshark_checks": value, .. }) =>
       Some(decode_json_bool(value, field))
     ("allow_unlisted_interface", { "allow_unlisted_interface": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    ("present", { "present": value, .. }) =>
       Some(decode_json_bool(value, field))
     _ => None
   }
@@ -853,5 +1283,14 @@ fn decode_json_bool(
 ) -> Bool raise NativeSessionPolicyError {
   @json.from_json(json) catch {
     _ => raise NativeSessionPolicyError::InvalidField(field, json.stringify())
+  }
+}
+
+///|
+fn bool_count(value : Bool) -> Int {
+  if value {
+    1
+  } else {
+    0
   }
 }

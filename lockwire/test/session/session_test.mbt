@@ -154,6 +154,86 @@ test "native session stdout marker policy rejects missing guarded stdout record"
 }
 
 ///|
+test "native session file fact policy accepts matching file and downstream facts" {
+  let report = native_session_file_fact_policy_report_from_json(
+    valid_session_json(),
+    session_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, native_session_file_fact_policy_schema())
+  assert_eq(report.session_schema, native_session_policy_schema())
+  assert_eq(report.status, "needs-interface")
+  assert_eq(report.pipeline_status, "passed")
+  assert_eq(report.command_count, 4)
+  assert_eq(report.artifact_count, 10)
+  assert_eq(report.artifact_fact_count, 10)
+  assert_eq(report.command_stream_fact_count, 8)
+  assert_eq(report.artifact_file_fact_mismatch_count, 0)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.bundle_fact_mismatch_count, 0)
+  assert_eq(report.guarded_fact_mismatch_count, 0)
+  assert_eq(report.downstream_stdout_marker_failure_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.opens_live_nic)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native session file fact policy rejects artifact hash drift" {
+  let report = native_session_file_fact_policy_report_from_json(
+    valid_session_json(),
+    session_file_facts(artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
+test "native session file fact policy rejects command stream fact drift" {
+  let report = native_session_file_fact_policy_report_from_json(
+    valid_session_json(),
+    session_file_facts(command_stdout_bytes=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "native session file fact policy rejects bundle status drift" {
+  let report = native_session_file_fact_policy_report_from_json(
+    valid_session_json(),
+    session_file_facts(bundle_status="ready"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_fact_mismatch_count > 0)
+}
+
+///|
+test "native session file fact policy rejects guarded live mode drift" {
+  let report = native_session_file_fact_policy_report_from_json(
+    valid_session_json(),
+    session_file_facts(guarded_mode="live-execution"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.guarded_fact_mismatch_count > 0)
+}
+
+///|
+test "native session file fact policy rejects missing downstream pass markers" {
+  let report = native_session_file_fact_policy_report_from_json(
+    valid_session_json(),
+    session_file_facts(
+      bundle_check_stdout_contains_pass=false,
+      guarded_check_stdout_contains_pass=false,
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.downstream_stdout_marker_failure_count, 2)
+}
+
+///|
 fn valid_session_json() -> String {
   session_json(status="needs-interface", ready=false, pcap=false, tshark=false)
 }
@@ -202,7 +282,7 @@ fn session_json(
   "}," +
   "\"guarded_run\":{" +
   "\"summary_path\":\"_build/session/guarded-run/guarded-live-run-summary.json\"," +
-  "\"status\":\"dry-run\"," +
+  "\"status\":\"passed\"," +
   "\"mode\":\"dry-run\"," +
   "\"executes_live_io\":false," +
   "\"planned_command_count\":2" +
@@ -265,17 +345,133 @@ fn command_json(name : String, file : String, extra : Array[String]) -> String {
   "{\"name\":\"\{name}\"," +
   "\"exit_code\":0," +
   "\"executes_live_io\":false," +
-  "\"args\":[\"-ExecutionPolicy\",\"Bypass\",\"-File\",\"\{escaped_file}\"\{extra_args_json(extra)}]}"
+  "\"args\":[\"-ExecutionPolicy\",\"Bypass\",\"-File\",\"\{escaped_file}\"\{extra_args_json(extra)}]," +
+  "\"stdout_path\":\"_build/session/\{name}.stdout.txt\"," +
+  "\"stdout_bytes\":1," +
+  "\"stdout_sha256\":\"sha\"," +
+  "\"stderr_path\":\"_build/session/\{name}.stderr.txt\"," +
+  "\"stderr_bytes\":0," +
+  "\"stderr_sha256\":\"sha\"}"
 }
 
 ///|
 fn artifact_json(label : String) -> String {
-  "{\"label\":\"\{label}\",\"path\":\"_build/session/\{label}\",\"present\":true}"
+  "{\"label\":\"\{label}\"," +
+  "\"path\":\"_build/session/\{label}\"," +
+  "\"present\":true," +
+  "\"bytes\":1," +
+  "\"sha256\":\"sha\"}"
 }
 
 ///|
 fn stdout_record(label : String, stdout : String) -> NativeSessionStdoutRecord {
   { label, stdout }
+}
+
+///|
+fn session_file_facts(
+  artifact_sha256? : String = "sha",
+  command_stdout_bytes? : Int = 1,
+  command_stdout_sha256? : String = "sha",
+  bundle_status? : String = "needs-interface",
+  guarded_status? : String = "passed",
+  guarded_mode? : String = "dry-run",
+  bundle_check_stdout_contains_pass? : Bool = true,
+  guarded_check_stdout_contains_pass? : Bool = true,
+) -> NativeSessionFileFacts {
+  {
+    artifact_facts: artifact_file_facts(artifact_sha256),
+    command_stream_facts: command_stream_facts(
+      command_stdout_bytes, command_stdout_sha256,
+    ),
+    bundle_schema: "lockwire.native-live-evidence-bundle.v1",
+    bundle_status,
+    bundle_pipeline_status: "passed",
+    bundle_executes_live_io: false,
+    bundle_adapter: "npcap",
+    bundle_ready_to_execute_live_plan: false,
+    bundle_selected_interface_known: false,
+    bundle_candidate_interface_count: 1,
+    guarded_schema: "lockwire.native-live-evidence-guarded-run.v1",
+    guarded_status,
+    guarded_mode,
+    guarded_executes_live_io: false,
+    guarded_planned_command_count: 2,
+    bundle_check_stdout_contains_pass,
+    guarded_check_stdout_contains_pass,
+  }
+}
+
+///|
+fn artifact_file_facts(sha256 : String) -> Array[NativeSessionArtifactFileFact] {
+  [
+    artifact_file_fact("bundle_summary", sha256),
+    artifact_file_fact("guarded_run_summary", sha256),
+    artifact_file_fact("session_bundle_stdout", sha256),
+    artifact_file_fact("session_bundle_stderr", sha256),
+    artifact_file_fact("session_bundle_check_stdout", sha256),
+    artifact_file_fact("session_bundle_check_stderr", sha256),
+    artifact_file_fact("session_guarded_run_stdout", sha256),
+    artifact_file_fact("session_guarded_run_stderr", sha256),
+    artifact_file_fact("session_guarded_check_stdout", sha256),
+    artifact_file_fact("session_guarded_check_stderr", sha256),
+  ]
+}
+
+///|
+fn artifact_file_fact(
+  label : String,
+  sha256 : String,
+) -> NativeSessionArtifactFileFact {
+  { label, path: "_build/session/\{label}", present: true, bytes: 1, sha256 }
+}
+
+///|
+fn command_stream_facts(
+  stdout_bytes : Int,
+  stdout_sha256 : String,
+) -> Array[NativeSessionCommandStreamFact] {
+  [
+    command_stream_fact(
+      "native live evidence bundle", "stdout", stdout_bytes, stdout_sha256,
+    ),
+    command_stream_fact("native live evidence bundle", "stderr", 0, "sha"),
+    command_stream_fact(
+      "native live evidence bundle checker", "stdout", stdout_bytes, stdout_sha256,
+    ),
+    command_stream_fact(
+      "native live evidence bundle checker", "stderr", 0, "sha",
+    ),
+    command_stream_fact(
+      "native guarded live evidence dry-run", "stdout", stdout_bytes, stdout_sha256,
+    ),
+    command_stream_fact(
+      "native guarded live evidence dry-run", "stderr", 0, "sha",
+    ),
+    command_stream_fact(
+      "native guarded live evidence checker", "stdout", stdout_bytes, stdout_sha256,
+    ),
+    command_stream_fact(
+      "native guarded live evidence checker", "stderr", 0, "sha",
+    ),
+  ]
+}
+
+///|
+fn command_stream_fact(
+  command_name : String,
+  stream : String,
+  bytes : Int,
+  sha256 : String,
+) -> NativeSessionCommandStreamFact {
+  {
+    command_name,
+    stream,
+    path: "_build/session/\{command_name}.\{stream}.txt",
+    present: true,
+    bytes,
+    sha256,
+  }
 }
 
 ///|
