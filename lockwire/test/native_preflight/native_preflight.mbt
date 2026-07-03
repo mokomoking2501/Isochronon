@@ -57,6 +57,41 @@ pub(all) struct NativePreflightManifestPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativePreflightStdoutPolicyRequirement {
+  require_udp_loopback_smoke : Bool
+  require_npcap_interface_discovery : Bool
+  min_npcap_interface_count : Int
+  require_npcap_no_live_dry_runs : Bool
+  require_raw_socket_interface_discovery : Bool
+  min_raw_socket_interface_count : Int
+  require_raw_socket_no_live_dry_runs : Bool
+  require_live_evidence_fields : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativePreflightStdoutRecord {
+  name : String
+  args : Array[String]
+  may_open_nic : Bool
+  stdout : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativePreflightStdoutTokenPolicyReport {
+  schema : String
+  record_count : Int
+  may_open_nic_record_count : Int
+  required_record_failure_count : Int
+  stdout_token_failure_count : Int
+  interface_count_policy_failure_count : Int
+  live_evidence_policy_failure_count : Int
+  replaces_stdout_file_read : Bool
+  replaces_shell_execution : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_preflight_default_no_live_requirement() -> NativePreflightPolicyRequirement {
   {
     require_no_live_attempt: true,
@@ -65,6 +100,25 @@ pub fn native_preflight_default_no_live_requirement() -> NativePreflightPolicyRe
     require_udp_loopback_smoke: true,
     require_npcap_no_live_dry_runs: true,
     require_raw_socket_no_live_dry_runs: true,
+  }
+}
+
+///|
+pub fn native_preflight_stdout_token_policy_schema() -> String {
+  "lockwire.native-preflight-stdout-token-policy.v1"
+}
+
+///|
+pub fn native_preflight_stdout_default_requirement() -> NativePreflightStdoutPolicyRequirement {
+  {
+    require_udp_loopback_smoke: true,
+    require_npcap_interface_discovery: true,
+    min_npcap_interface_count: 1,
+    require_npcap_no_live_dry_runs: true,
+    require_raw_socket_interface_discovery: true,
+    min_raw_socket_interface_count: 0,
+    require_raw_socket_no_live_dry_runs: true,
+    require_live_evidence_fields: false,
   }
 }
 
@@ -144,6 +198,37 @@ fn native_preflight_manifest_policy_report_from_json_unchecked(
 }
 
 ///|
+pub fn native_preflight_stdout_token_policy_report(
+  records : ArrayView[NativePreflightStdoutRecord],
+  requirement? : NativePreflightStdoutPolicyRequirement = native_preflight_stdout_default_requirement(),
+) -> NativePreflightStdoutTokenPolicyReport {
+  let may_open_count = count_stdout_records_where(records, fn(record) {
+    record.may_open_nic
+  })
+  {
+    schema: native_preflight_stdout_token_policy_schema(),
+    record_count: records.length(),
+    may_open_nic_record_count: may_open_count,
+    required_record_failure_count: count_stdout_required_record_failures(
+      records, requirement,
+    ),
+    stdout_token_failure_count: count_stdout_token_failures(
+      records, requirement,
+    ),
+    interface_count_policy_failure_count: count_stdout_interface_count_failures(
+      records, requirement,
+    ),
+    live_evidence_policy_failure_count: count_stdout_live_evidence_failures(
+      records, may_open_count, requirement,
+    ),
+    replaces_stdout_file_read: false,
+    replaces_shell_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn native_preflight_manifest_policy_error_report() -> NativePreflightManifestPolicyReport {
   {
     schema: "",
@@ -175,6 +260,21 @@ pub fn native_preflight_manifest_policy_error_report() -> NativePreflightManifes
 }
 
 ///|
+pub fn NativePreflightStdoutTokenPolicyReport::passes(
+  self : NativePreflightStdoutTokenPolicyReport,
+) -> Bool {
+  self.schema == native_preflight_stdout_token_policy_schema() &&
+  self.required_record_failure_count == 0 &&
+  self.stdout_token_failure_count == 0 &&
+  self.interface_count_policy_failure_count == 0 &&
+  self.live_evidence_policy_failure_count == 0 &&
+  !self.replaces_stdout_file_read &&
+  !self.replaces_shell_execution &&
+  !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
 pub fn NativePreflightManifestPolicyReport::passes(
   self : NativePreflightManifestPolicyReport,
 ) -> Bool {
@@ -196,6 +296,312 @@ pub fn NativePreflightManifestPolicyReport::passes(
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
   !self.live_io_evidence
+}
+
+///|
+fn count_stdout_required_record_failures(
+  records : ArrayView[NativePreflightStdoutRecord],
+  requirement : NativePreflightStdoutPolicyRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_udp_loopback_smoke &&
+    count_stdout_records_named(records, "udp loopback smoke") == 0 {
+    count += 1
+  }
+  if requirement.require_npcap_interface_discovery &&
+    count_stdout_records_named(records, "npcap interface discovery") == 0 {
+    count += 1
+  }
+  if requirement.require_raw_socket_interface_discovery &&
+    count_stdout_records_named(records, "raw socket interface discovery") == 0 {
+    count += 1
+  }
+  if requirement.require_npcap_no_live_dry_runs {
+    if count_stdout_records_named(
+        records, "npcap send dry-run without interface or allow flag",
+      ) ==
+      0 ||
+      count_stdout_records_named(
+        records, "npcap roundtrip dry-run without interface or allow flags",
+      ) ==
+      0 ||
+      count_stdout_records_named(
+        records, "npcap capture artifact dry-run without interface or allow flag",
+      ) ==
+      0 {
+      count += 1
+    }
+  }
+  if requirement.require_raw_socket_no_live_dry_runs &&
+    count_stdout_records_named(
+      records, "raw socket dry-run without interface or allow flags",
+    ) ==
+    0 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_stdout_token_failures(
+  records : ArrayView[NativePreflightStdoutRecord],
+  requirement : NativePreflightStdoutPolicyRequirement,
+) -> Int {
+  let mut count = 0
+  for record in records {
+    if requirement.require_udp_loopback_smoke &&
+      record.name == "udp loopback smoke" {
+      count += count_missing_tokens(record.stdout, udp_loopback_stdout_tokens())
+    }
+    if requirement.require_npcap_interface_discovery &&
+      record.name == "npcap interface discovery" {
+      count += count_missing_tokens(
+        record.stdout,
+        npcap_interface_discovery_stdout_tokens(),
+      )
+    }
+    if requirement.require_raw_socket_interface_discovery &&
+      record.name == "raw socket interface discovery" {
+      count += count_missing_tokens(
+        record.stdout,
+        raw_socket_interface_discovery_stdout_tokens(),
+      )
+    }
+    if requirement.require_npcap_no_live_dry_runs {
+      count += count_missing_tokens(
+        record.stdout,
+        npcap_no_live_dry_run_stdout_tokens(record.name),
+      )
+    }
+    if requirement.require_raw_socket_no_live_dry_runs &&
+      record.name == "raw socket dry-run without interface or allow flags" {
+      count += count_missing_tokens(
+        record.stdout,
+        raw_socket_no_live_dry_run_stdout_tokens(),
+      )
+    }
+  }
+  count
+}
+
+///|
+fn count_stdout_interface_count_failures(
+  records : ArrayView[NativePreflightStdoutRecord],
+  requirement : NativePreflightStdoutPolicyRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_npcap_interface_discovery {
+    for record in records {
+      if record.name == "npcap interface discovery" &&
+        parse_count_from_stdout(record.stdout, "npcap-list-ifaces") <
+        requirement.min_npcap_interface_count {
+        count += 1
+      }
+    }
+  }
+  if requirement.require_raw_socket_interface_discovery {
+    for record in records {
+      if record.name == "raw socket interface discovery" &&
+        parse_count_from_stdout(record.stdout, "raw-socket-list-ifaces") <
+        requirement.min_raw_socket_interface_count {
+        count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_stdout_live_evidence_failures(
+  records : ArrayView[NativePreflightStdoutRecord],
+  may_open_count : Int,
+  requirement : NativePreflightStdoutPolicyRequirement,
+) -> Int {
+  if !requirement.require_live_evidence_fields {
+    return 0
+  }
+  let mut count = bool_count(may_open_count == 0)
+  for record in records {
+    if record.may_open_nic {
+      let tokens = live_evidence_stdout_tokens(record)
+      if tokens.length() == 0 {
+        count += 1
+      } else {
+        count += count_missing_tokens(record.stdout, tokens)
+      }
+    }
+  }
+  count
+}
+
+///|
+fn udp_loopback_stdout_tokens() -> Array[String] {
+  [
+    "loopback_smoke_passed=true", "timeout_is_benign=true", "local_loopback_evidence=true",
+    "live_nic_evidence=false",
+  ]
+}
+
+///|
+fn npcap_interface_discovery_stdout_tokens() -> Array[String] {
+  [
+    "runtime_available=true", "listing_supported=true", "live_capture_evidence=false",
+    "label=native.npcap.interface-list",
+  ]
+}
+
+///|
+fn raw_socket_interface_discovery_stdout_tokens() -> Array[String] {
+  [
+    "surface_implemented=", "listing_supported=", "live_capture_evidence=false",
+    "label=native.raw-socket.interface-list",
+  ]
+}
+
+///|
+fn npcap_no_live_dry_run_stdout_tokens(name : String) -> Array[String] {
+  if name == "npcap send dry-run without interface or allow flag" {
+    [
+      "iface=<missing>", "allow_send=false", "attempted_open=false", "opened=false",
+      "send_attempted=false", "live_send_evidence=false", "label=native.npcap.manual-send-smoke",
+    ]
+  } else if name == "npcap roundtrip dry-run without interface or allow flags" {
+    [
+      "iface=<missing>", "allow_send=false", "allow_capture=false", "attempted_open=false",
+      "opened=false", "filter_attempted=false", "filter_configured=false", "send_attempted=false",
+      "capture_attempted=false", "matched=false", "live_send_evidence=false", "live_capture_evidence=false",
+      "live_roundtrip_evidence=false", "label=native.npcap.send-capture-roundtrip",
+    ]
+  } else if name ==
+    "npcap capture artifact dry-run without interface or allow flag" {
+    [
+      "iface=<missing>", "allow_capture=false", "attempted_open=false", "opened=false",
+      "filter_attempted=false", "filter_configured=false", "capture_attempted=false",
+      "pcap_write_attempted=false", "artifact_evidence=false", "live_capture_evidence=false",
+      "label=native.npcap.capture-pcap-artifact",
+    ]
+  } else {
+    []
+  }
+}
+
+///|
+fn raw_socket_no_live_dry_run_stdout_tokens() -> Array[String] {
+  [
+    "iface=<missing>", "allow_send=false", "allow_capture=false", "attempted_open=false",
+    "opened=false", "send_attempted=false", "capture_attempted=false", "matched=false",
+    "live_send_evidence=false", "live_capture_evidence=false", "live_roundtrip_evidence=false",
+    "label=native.raw-socket.manual-smoke",
+  ]
+}
+
+///|
+fn live_evidence_stdout_tokens(
+  record : NativePreflightStdoutRecord,
+) -> Array[String] {
+  if record.name == "npcap live capture smoke" {
+    ["live_capture_evidence=true"]
+  } else if record.name == "npcap capture pcap artifact" {
+    ["live_capture_evidence=true", "artifact_evidence=true"]
+  } else if record.name == "npcap capture frame pool" {
+    [
+      "live_capture_evidence=true", "frame_pool_evidence=true", "live_frame_pool_evidence=true",
+    ]
+  } else if record.name == "npcap send smoke" {
+    ["live_send_evidence=true"]
+  } else if record.name == "npcap send capture roundtrip smoke" {
+    [
+      "live_send_evidence=true", "live_capture_evidence=true", "live_roundtrip_evidence=true",
+    ]
+  } else if record.name == "npcap roundtrip pcap artifact" {
+    [
+      "live_roundtrip_evidence=true", "artifact_evidence=true", "live_roundtrip_pcap_evidence=true",
+    ]
+  } else if record.name == "raw socket manual smoke" {
+    raw_socket_manual_smoke_live_tokens(record.args)
+  } else if record.name == "raw socket roundtrip pcap artifact" {
+    [
+      "live_send_evidence=true", "live_capture_evidence=true", "live_roundtrip_evidence=true",
+      "artifact_evidence=true", "live_roundtrip_pcap_evidence=true",
+    ]
+  } else {
+    []
+  }
+}
+
+///|
+fn raw_socket_manual_smoke_live_tokens(
+  args : ArrayView[String],
+) -> Array[String] {
+  let tokens : Array[String] = []
+  let send_allowed = args_contains(args, "--allow-send")
+  let capture_allowed = args_contains(args, "--allow-capture")
+  if send_allowed {
+    tokens.push("live_send_evidence=true")
+  }
+  if capture_allowed {
+    tokens.push("live_capture_evidence=true")
+  }
+  if send_allowed && capture_allowed {
+    tokens.push("live_roundtrip_evidence=true")
+  }
+  tokens
+}
+
+///|
+fn count_missing_tokens(stdout : String, tokens : ArrayView[String]) -> Int {
+  let mut count = 0
+  for token in tokens {
+    if !stdout.contains(token) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn parse_count_from_stdout(stdout : String, command_prefix : String) -> Int {
+  for raw_line in stdout.split("\n") {
+    let line = raw_line.trim().to_owned()
+    let mut expect_count = false
+    for raw_part in line.split(" ") {
+      let part = raw_part.trim().to_owned()
+      if part != "" {
+        if expect_count {
+          if starts_with(part, "count=") {
+            return @string.parse_int(part[6:]) catch { _ => -1 }
+          }
+          expect_count = false
+        }
+        if part == command_prefix {
+          expect_count = true
+        }
+      }
+    }
+  }
+  -1
+}
+
+///|
+fn count_stdout_records_named(
+  records : ArrayView[NativePreflightStdoutRecord],
+  name : String,
+) -> Int {
+  count_stdout_records_where(records, fn(record) { record.name == name })
+}
+
+///|
+fn count_stdout_records_where(
+  records : ArrayView[NativePreflightStdoutRecord],
+  predicate : (NativePreflightStdoutRecord) -> Bool,
+) -> Int {
+  let mut count = 0
+  for record in records {
+    if predicate(record) {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|
@@ -429,6 +835,11 @@ fn count_commands_where(
 ///|
 fn args_contains(args : ArrayView[String], value : String) -> Bool {
   args.any(fn(arg) { arg == value })
+}
+
+///|
+fn starts_with(value : String, prefix : String) -> Bool {
+  value.length() >= prefix.length() && value[:prefix.length()] == prefix
 }
 
 ///|

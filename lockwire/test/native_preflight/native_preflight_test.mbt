@@ -87,6 +87,120 @@ test "native preflight manifest policy can require live attempt explicitly" {
 }
 
 ///|
+test "native preflight stdout policy accepts required no-live tokens" {
+  let report = native_preflight_stdout_token_policy_report(
+    valid_stdout_records(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, native_preflight_stdout_token_policy_schema())
+  assert_eq(report.record_count, 8)
+  assert_eq(report.may_open_nic_record_count, 1)
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.stdout_token_failure_count, 0)
+  assert_eq(report.interface_count_policy_failure_count, 0)
+  assert_eq(report.live_evidence_policy_failure_count, 0)
+  assert_true(!report.replaces_stdout_file_read)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native preflight stdout policy rejects missing udp loopback token" {
+  let records = valid_stdout_records()
+  records[0] = stdout_record(
+    "udp loopback smoke",
+    [],
+    false,
+    "loopback_smoke_passed=true timeout_is_benign=true local_loopback_evidence=true",
+  )
+  let report = native_preflight_stdout_token_policy_report(records)
+  assert_true(!report.passes())
+  assert_eq(report.stdout_token_failure_count, 1)
+}
+
+///|
+test "native preflight stdout policy rejects npcap interface count below minimum" {
+  let requirement = native_preflight_stdout_default_requirement()
+  let stricter : NativePreflightStdoutPolicyRequirement = {
+    require_udp_loopback_smoke: requirement.require_udp_loopback_smoke,
+    require_npcap_interface_discovery: requirement.require_npcap_interface_discovery,
+    min_npcap_interface_count: 3,
+    require_npcap_no_live_dry_runs: requirement.require_npcap_no_live_dry_runs,
+    require_raw_socket_interface_discovery: requirement.require_raw_socket_interface_discovery,
+    min_raw_socket_interface_count: requirement.min_raw_socket_interface_count,
+    require_raw_socket_no_live_dry_runs: requirement.require_raw_socket_no_live_dry_runs,
+    require_live_evidence_fields: requirement.require_live_evidence_fields,
+  }
+  let report = native_preflight_stdout_token_policy_report(
+    valid_stdout_records(),
+    requirement=stricter,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.interface_count_policy_failure_count, 1)
+}
+
+///|
+test "native preflight stdout policy requires interface count after command token" {
+  let records = valid_stdout_records()
+  records[1] = stdout_record(
+    "npcap interface discovery",
+    ["npcap-list-ifaces"],
+    false,
+    "npcap-list-ifaces runtime_available=true count=2 listing_supported=true live_capture_evidence=false label=native.npcap.interface-list",
+  )
+  let report = native_preflight_stdout_token_policy_report(records)
+  assert_true(!report.passes())
+  assert_eq(report.interface_count_policy_failure_count, 1)
+}
+
+///|
+test "native preflight stdout policy rejects missing live evidence token" {
+  let records = valid_stdout_records()
+  records[7] = stdout_record(
+    "npcap send smoke",
+    ["npcap-send-smoke", "--iface", "npf0", "--allow-send"],
+    true,
+    "live_send_evidence=false",
+  )
+  let requirement = stdout_requirement_with_live_fields()
+  let report = native_preflight_stdout_token_policy_report(
+    records,
+    requirement~,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.live_evidence_policy_failure_count, 1)
+}
+
+///|
+test "native preflight stdout policy derives raw socket live tokens from allow flags" {
+  let records = [
+    stdout_record(
+      "raw socket manual smoke",
+      ["raw-socket-smoke", "--iface", "eth0", "--allow-send", "--allow-capture"],
+      true,
+      "live_send_evidence=true live_capture_evidence=true live_roundtrip_evidence=true",
+    ),
+  ]
+  let requirement : NativePreflightStdoutPolicyRequirement = {
+    require_udp_loopback_smoke: false,
+    require_npcap_interface_discovery: false,
+    min_npcap_interface_count: 0,
+    require_npcap_no_live_dry_runs: false,
+    require_raw_socket_interface_discovery: false,
+    min_raw_socket_interface_count: 0,
+    require_raw_socket_no_live_dry_runs: false,
+    require_live_evidence_fields: true,
+  }
+  let report = native_preflight_stdout_token_policy_report(
+    records,
+    requirement~,
+  )
+  assert_true(report.passes())
+  assert_eq(report.live_evidence_policy_failure_count, 0)
+}
+
+///|
 fn valid_native_preflight_manifest_json() -> String {
   "{" +
   "\"schema\":\"lockwire.native-live-preflight.v1\"," +
@@ -232,5 +346,84 @@ fn bool_json(value : Bool) -> String {
     "true"
   } else {
     "false"
+  }
+}
+
+///|
+fn valid_stdout_records() -> Array[NativePreflightStdoutRecord] {
+  [
+    stdout_record(
+      "udp loopback smoke",
+      ["udp-loopback-smoke"],
+      false,
+      "loopback_smoke_passed=true timeout_is_benign=true local_loopback_evidence=true live_nic_evidence=false",
+    ),
+    stdout_record(
+      "npcap interface discovery",
+      ["npcap-list-ifaces"],
+      false,
+      "npcap-list-ifaces count=2 runtime_available=true listing_supported=true live_capture_evidence=false label=native.npcap.interface-list",
+    ),
+    stdout_record(
+      "raw socket interface discovery",
+      ["raw-socket-list-ifaces"],
+      false,
+      "raw-socket-list-ifaces count=0 surface_implemented=false listing_supported=false live_capture_evidence=false label=native.raw-socket.interface-list",
+    ),
+    stdout_record(
+      "npcap send dry-run without interface or allow flag",
+      ["npcap-send-smoke"],
+      false,
+      "iface=<missing> allow_send=false attempted_open=false opened=false send_attempted=false live_send_evidence=false label=native.npcap.manual-send-smoke",
+    ),
+    stdout_record(
+      "npcap roundtrip dry-run without interface or allow flags",
+      ["npcap-roundtrip-smoke"],
+      false,
+      "iface=<missing> allow_send=false allow_capture=false attempted_open=false opened=false filter_attempted=false filter_configured=false send_attempted=false capture_attempted=false matched=false live_send_evidence=false live_capture_evidence=false live_roundtrip_evidence=false label=native.npcap.send-capture-roundtrip",
+    ),
+    stdout_record(
+      "npcap capture artifact dry-run without interface or allow flag",
+      ["npcap-capture-pcap"],
+      false,
+      "iface=<missing> allow_capture=false attempted_open=false opened=false filter_attempted=false filter_configured=false capture_attempted=false pcap_write_attempted=false artifact_evidence=false live_capture_evidence=false label=native.npcap.capture-pcap-artifact",
+    ),
+    stdout_record(
+      "raw socket dry-run without interface or allow flags",
+      ["raw-socket-smoke"],
+      false,
+      "iface=<missing> allow_send=false allow_capture=false attempted_open=false opened=false send_attempted=false capture_attempted=false matched=false live_send_evidence=false live_capture_evidence=false live_roundtrip_evidence=false label=native.raw-socket.manual-smoke",
+    ),
+    stdout_record(
+      "npcap send smoke",
+      ["npcap-send-smoke", "--iface", "npf0", "--allow-send"],
+      true,
+      "live_send_evidence=true",
+    ),
+  ]
+}
+
+///|
+fn stdout_record(
+  name : String,
+  args : Array[String],
+  may_open_nic : Bool,
+  stdout : String,
+) -> NativePreflightStdoutRecord {
+  { name, args, may_open_nic, stdout }
+}
+
+///|
+fn stdout_requirement_with_live_fields() -> NativePreflightStdoutPolicyRequirement {
+  let base = native_preflight_stdout_default_requirement()
+  {
+    require_udp_loopback_smoke: base.require_udp_loopback_smoke,
+    require_npcap_interface_discovery: base.require_npcap_interface_discovery,
+    min_npcap_interface_count: base.min_npcap_interface_count,
+    require_npcap_no_live_dry_runs: base.require_npcap_no_live_dry_runs,
+    require_raw_socket_interface_discovery: base.require_raw_socket_interface_discovery,
+    min_raw_socket_interface_count: base.min_raw_socket_interface_count,
+    require_raw_socket_no_live_dry_runs: base.require_raw_socket_no_live_dry_runs,
+    require_live_evidence_fields: true,
   }
 }
