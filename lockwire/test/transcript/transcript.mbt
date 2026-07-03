@@ -1,12 +1,13 @@
 ///|
 /// MoonBit policy tests for bottom-layer live evidence transcripts.
 ///
-/// This package owns JSON/policy, stdout-marker, and digest-fact correctness
-/// that used to live inside `check-bottom-layer-live-evidence-transcript.ps1`.
-/// It parses JSON text, explicit stdout text facts, and explicit cross-file
-/// request facts only; scripts still own file existence, stdout/stderr SHA256,
-/// transcript digest SHA256, operator execution, TShark, and real device
-/// evidence.
+/// This package owns JSON/policy, stdout-marker, digest-fact, and file-fact
+/// correctness that used to live inside
+/// `check-bottom-layer-live-evidence-transcript.ps1`. It parses JSON text,
+/// explicit stdout text facts, explicit file/hash facts, and explicit
+/// cross-file request facts only; scripts still own file existence,
+/// stdout/stderr SHA256, transcript digest SHA256, operator execution, TShark,
+/// and real device evidence.
 
 ///|
 pub fn bottom_layer_live_transcript_policy_schema() -> String {
@@ -106,6 +107,75 @@ pub(all) struct BottomLayerLiveTranscriptDigestFactPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BottomLayerLiveTranscriptFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveTranscriptCommandStreamFact {
+  command_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveTranscriptProducedArtifactFact {
+  command_name : String
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveTranscriptFileFacts {
+  request_fact : BottomLayerLiveTranscriptFileFact
+  request_digest : String
+  request_commands_text_fact : BottomLayerLiveTranscriptFileFact
+  transcript_commands_text_fact : BottomLayerLiveTranscriptFileFact
+  command_stream_facts : Array[BottomLayerLiveTranscriptCommandStreamFact]
+  produced_artifact_facts : Array[BottomLayerLiveTranscriptProducedArtifactFact]
+  artifact_facts : Array[BottomLayerLiveTranscriptFileFact]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveTranscriptFileFactPolicyReport {
+  schema : String
+  transcript_schema : String
+  status : String
+  command_slot_count : Int
+  artifact_count : Int
+  request_present : Bool
+  executed_slot_count : Int
+  expected_command_stream_fact_count : Int
+  command_stream_fact_count : Int
+  expected_produced_artifact_fact_count : Int
+  produced_artifact_fact_count : Int
+  artifact_fact_count : Int
+  request_file_fact_mismatch_count : Int
+  request_commands_text_file_fact_mismatch_count : Int
+  transcript_commands_text_file_fact_mismatch_count : Int
+  command_stream_fact_mismatch_count : Int
+  produced_artifact_file_fact_mismatch_count : Int
+  artifact_file_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_transcript_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  replaces_tshark_oracle : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn bottom_layer_live_transcript_default_requirement() -> BottomLayerLiveTranscriptPolicyRequirement {
   {
     require_no_live_execution: true,
@@ -143,6 +213,11 @@ pub fn bottom_layer_live_transcript_stdout_marker_policy_schema() -> String {
 ///|
 pub fn bottom_layer_live_transcript_digest_fact_policy_schema() -> String {
   "isochronon.bottom-layer-live-evidence-transcript-digest-fact-policy.v1"
+}
+
+///|
+pub fn bottom_layer_live_transcript_file_fact_policy_schema() -> String {
+  "isochronon.bottom-layer-live-evidence-transcript-file-fact-policy.v1"
 }
 
 ///|
@@ -195,6 +270,18 @@ pub fn bottom_layer_live_transcript_digest_fact_policy_report_from_json(
     text, facts,
   ) catch {
     _ => bottom_layer_live_transcript_digest_fact_policy_error_report()
+  }
+}
+
+///|
+pub fn bottom_layer_live_transcript_file_fact_policy_report_from_json(
+  text : String,
+  facts : BottomLayerLiveTranscriptFileFacts,
+) -> BottomLayerLiveTranscriptFileFactPolicyReport {
+  bottom_layer_live_transcript_file_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => bottom_layer_live_transcript_file_fact_policy_error_report()
   }
 }
 
@@ -294,6 +381,69 @@ fn bottom_layer_live_transcript_digest_fact_policy_report_from_json_unchecked(
 }
 
 ///|
+fn bottom_layer_live_transcript_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : BottomLayerLiveTranscriptFileFacts,
+) -> BottomLayerLiveTranscriptFileFactPolicyReport raise BottomLayerLiveTranscriptPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise BottomLayerLiveTranscriptPolicyError::ParseFailed(err.to_string())
+  }
+  let request = json_required_object(parsed, "request")
+  let slots = json_required_array(parsed, "command_slots")
+  let artifacts = json_required_array(parsed, "artifacts")
+  let status = json_required_string(parsed, "status")
+  {
+    schema: bottom_layer_live_transcript_file_fact_policy_schema(),
+    transcript_schema: json_required_string(parsed, "schema"),
+    status,
+    command_slot_count: slots.length(),
+    artifact_count: artifacts.length(),
+    request_present: json_required_bool(request, "present"),
+    executed_slot_count: count_executed_slots(slots),
+    expected_command_stream_fact_count: count_executed_slots(slots) * 2,
+    command_stream_fact_count: facts.command_stream_facts.length(),
+    expected_produced_artifact_fact_count: count_expected_produced_artifact_facts(
+      slots,
+    ),
+    produced_artifact_fact_count: facts.produced_artifact_facts.length(),
+    artifact_fact_count: facts.artifact_facts.length(),
+    request_file_fact_mismatch_count: count_transcript_request_file_fact_mismatches(
+      request,
+      facts.request_fact,
+      facts.request_digest,
+    ),
+    request_commands_text_file_fact_mismatch_count: count_transcript_request_commands_text_file_fact_mismatches(
+      request,
+      facts.request_commands_text_fact,
+    ),
+    transcript_commands_text_file_fact_mismatch_count: count_transcript_commands_text_file_fact_mismatches(
+      parsed,
+      facts.transcript_commands_text_fact,
+    ),
+    command_stream_fact_mismatch_count: count_transcript_command_stream_fact_mismatches(
+      slots,
+      facts.command_stream_facts,
+    ),
+    produced_artifact_file_fact_mismatch_count: count_transcript_produced_artifact_file_fact_mismatches(
+      slots,
+      facts.produced_artifact_facts,
+    ),
+    artifact_file_fact_mismatch_count: count_transcript_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_transcript_digest_sha256: false,
+    replaces_shell_execution: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn bottom_layer_live_transcript_policy_error_report() -> BottomLayerLiveTranscriptPolicyReport {
   {
     schema: "",
@@ -342,6 +492,37 @@ pub fn bottom_layer_live_transcript_digest_fact_policy_error_report() -> BottomL
 }
 
 ///|
+pub fn bottom_layer_live_transcript_file_fact_policy_error_report() -> BottomLayerLiveTranscriptFileFactPolicyReport {
+  {
+    schema: bottom_layer_live_transcript_file_fact_policy_schema(),
+    transcript_schema: "",
+    status: "",
+    command_slot_count: 0,
+    artifact_count: 0,
+    request_present: false,
+    executed_slot_count: 0,
+    expected_command_stream_fact_count: 0,
+    command_stream_fact_count: 0,
+    expected_produced_artifact_fact_count: 0,
+    produced_artifact_fact_count: 0,
+    artifact_fact_count: 0,
+    request_file_fact_mismatch_count: 0,
+    request_commands_text_file_fact_mismatch_count: 0,
+    transcript_commands_text_file_fact_mismatch_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    produced_artifact_file_fact_mismatch_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_transcript_digest_sha256: false,
+    replaces_shell_execution: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn BottomLayerLiveTranscriptStdoutMarkerPolicyReport::passes(
   self : BottomLayerLiveTranscriptStdoutMarkerPolicyReport,
 ) -> Bool {
@@ -351,6 +532,34 @@ pub fn BottomLayerLiveTranscriptStdoutMarkerPolicyReport::passes(
   !self.replaces_stdout_file_read &&
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn BottomLayerLiveTranscriptFileFactPolicyReport::passes(
+  self : BottomLayerLiveTranscriptFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == bottom_layer_live_transcript_file_fact_policy_schema() &&
+  self.transcript_schema == bottom_layer_live_transcript_policy_schema() &&
+  is_valid_transcript_status(self.status) &&
+  self.command_slot_count == 10 &&
+  self.artifact_count == 2 &&
+  self.command_stream_fact_count == self.expected_command_stream_fact_count &&
+  self.produced_artifact_fact_count ==
+  self.expected_produced_artifact_fact_count &&
+  self.artifact_fact_count == 2 &&
+  self.request_file_fact_mismatch_count == 0 &&
+  self.request_commands_text_file_fact_mismatch_count == 0 &&
+  self.transcript_commands_text_file_fact_mismatch_count == 0 &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.produced_artifact_file_fact_mismatch_count == 0 &&
+  self.artifact_file_fact_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_transcript_digest_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.replaces_tshark_oracle &&
   !self.live_io_evidence
 }
 
@@ -393,6 +602,296 @@ pub fn BottomLayerLiveTranscriptPolicyReport::passes(
   !self.replaces_stdout_pass_tokens &&
   !self.replaces_tshark_oracle &&
   !self.live_io_evidence
+}
+
+///|
+fn count_transcript_request_file_fact_mismatches(
+  request : Json,
+  fact : BottomLayerLiveTranscriptFileFact,
+  digest : String,
+) -> Int {
+  let present = json_bool_or_default(request, "present", false)
+  let mut count = 0
+  if fact.label != "bottom-layer live evidence request" {
+    count += 1
+  }
+  if fact.path == "" || fact.path != json_string_or_empty(request, "path") {
+    count += 1
+  }
+  if present {
+    if !fact.present {
+      count += 1
+    }
+    if fact.bytes <= 0 {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(request, "sha256") {
+      count += 1
+    }
+    if digest == "" || digest != json_string_or_empty(request, "digest") {
+      count += 1
+    }
+  } else if fact.present || fact.bytes != 0 || fact.sha256 != "" || digest != "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_transcript_request_commands_text_file_fact_mismatches(
+  request : Json,
+  fact : BottomLayerLiveTranscriptFileFact,
+) -> Int {
+  let present = json_bool_or_default(request, "present", false)
+  let mut count = 0
+  if fact.label != "request commands text" {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(request, "commands_text_path") {
+    count += 1
+  }
+  if present {
+    if !fact.present {
+      count += 1
+    }
+    if fact.bytes <= 0 {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(request, "commands_text_sha256") {
+      count += 1
+    }
+  } else if fact.present || fact.bytes != 0 || fact.sha256 != "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_transcript_commands_text_file_fact_mismatches(
+  transcript : Json,
+  fact : BottomLayerLiveTranscriptFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "transcript commands text" {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(transcript, "commands_text_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(transcript, "commands_text_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_transcript_command_stream_fact_mismatches(
+  slots : ArrayView[Json],
+  facts : ArrayView[BottomLayerLiveTranscriptCommandStreamFact],
+) -> Int {
+  let mut count = 0
+  for slot in slots {
+    if json_bool_or_default(slot, "executed", false) {
+      count += count_transcript_command_stream_fact_mismatch(
+        slot, facts, "stdout",
+      )
+      count += count_transcript_command_stream_fact_mismatch(
+        slot, facts, "stderr",
+      )
+    }
+  }
+  for fact in facts {
+    if !transcript_command_stream_fact_has_known_executed_slot(fact, slots) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_transcript_command_stream_fact_mismatch(
+  slot : Json,
+  facts : ArrayView[BottomLayerLiveTranscriptCommandStreamFact],
+  stream : String,
+) -> Int {
+  let name = json_string_or_empty(slot, "name")
+  if count_transcript_command_stream_fact(facts, name, stream) != 1 {
+    return 1
+  }
+  match transcript_command_stream_fact_by_name(facts, name, stream) {
+    Some(fact) => {
+      let path_field = if stream == "stdout" {
+        "stdout_path"
+      } else {
+        "stderr_path"
+      }
+      let bytes_field = if stream == "stdout" {
+        "stdout_bytes"
+      } else {
+        "stderr_bytes"
+      }
+      let sha_field = if stream == "stdout" {
+        "stdout_sha256"
+      } else {
+        "stderr_sha256"
+      }
+      let mut count = 0
+      if fact.path == "" || fact.path != json_string_or_empty(slot, path_field) {
+        count += 1
+      }
+      if !fact.present {
+        count += 1
+      }
+      if fact.bytes != json_int_or_default(slot, bytes_field, -1) {
+        count += 1
+      }
+      if fact.sha256 == "" ||
+        fact.sha256 != json_string_or_empty(slot, sha_field) {
+        count += 1
+      }
+      count
+    }
+    None => 1
+  }
+}
+
+///|
+fn count_transcript_produced_artifact_file_fact_mismatches(
+  slots : ArrayView[Json],
+  facts : ArrayView[BottomLayerLiveTranscriptProducedArtifactFact],
+) -> Int {
+  let mut count = 0
+  for slot in slots {
+    if json_bool_or_default(slot, "executed", false) {
+      let name = json_string_or_empty(slot, "name")
+      for expected in json_array_or_empty(slot, "expected_artifacts") {
+        if json_bool_or_default(
+            expected, "required_for_complete_transcript", false,
+          ) {
+          let label = json_string_or_empty(expected, "label")
+          if count_transcript_produced_artifact_fact(facts, name, label) != 1 ||
+            count_artifact_label(
+              json_array_or_empty(slot, "produced_artifacts"),
+              label,
+            ) !=
+            1 {
+            count += 1
+          } else {
+            match
+              (
+                transcript_produced_artifact_by_label(
+                  json_array_or_empty(slot, "produced_artifacts"),
+                  label,
+                ),
+                transcript_produced_artifact_fact_by_name(facts, name, label),
+              ) {
+              (Some(artifact), Some(fact)) =>
+                count += count_transcript_produced_artifact_file_fact_mismatch(
+                  artifact, fact,
+                )
+              _ => count += 1
+            }
+          }
+        }
+      }
+    }
+  }
+  for fact in facts {
+    if !transcript_produced_artifact_fact_has_known_artifact(fact, slots) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_transcript_produced_artifact_file_fact_mismatch(
+  artifact : Json,
+  fact : BottomLayerLiveTranscriptProducedArtifactFact,
+) -> Int {
+  let present = json_bool_or_default(artifact, "present", false)
+  let mut count = 0
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if fact.present != present {
+    count += 1
+  }
+  if present {
+    if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(artifact, "sha256") {
+      count += 1
+    }
+  } else if fact.bytes != 0 || fact.sha256 != "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_transcript_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[BottomLayerLiveTranscriptFileFact],
+) -> Int {
+  let mut count = 0
+  for label in required_artifact_labels() {
+    if count_artifact_label(artifacts, label) != 1 ||
+      count_transcript_artifact_fact(facts, label) != 1 {
+      count += 1
+    } else {
+      match
+        (
+          transcript_artifact_by_label(artifacts, label),
+          transcript_artifact_fact_by_label(facts, label),
+        ) {
+        (Some(artifact), Some(fact)) =>
+          count += count_transcript_artifact_file_fact_mismatch(artifact, fact)
+        _ => count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_transcript_artifact_file_fact_mismatch(
+  artifact : Json,
+  fact : BottomLayerLiveTranscriptFileFact,
+) -> Int {
+  let present = json_bool_or_default(artifact, "present", false)
+  let mut count = 0
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if fact.present != present {
+    count += 1
+  }
+  if present {
+    if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(artifact, "sha256") {
+      count += 1
+    }
+  } else if fact.bytes != 0 || fact.sha256 != "" {
+    count += 1
+  }
+  count
 }
 
 ///|
@@ -934,6 +1433,170 @@ fn count_artifact_label(artifacts : ArrayView[Json], label : String) -> Int {
 }
 
 ///|
+fn count_expected_produced_artifact_facts(slots : ArrayView[Json]) -> Int {
+  let mut count = 0
+  for slot in slots {
+    if json_bool_or_default(slot, "executed", false) {
+      for artifact in json_array_or_empty(slot, "expected_artifacts") {
+        if json_bool_or_default(
+            artifact, "required_for_complete_transcript", false,
+          ) {
+          count += 1
+        }
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_transcript_command_stream_fact(
+  facts : ArrayView[BottomLayerLiveTranscriptCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_transcript_produced_artifact_fact(
+  facts : ArrayView[BottomLayerLiveTranscriptProducedArtifactFact],
+  command_name : String,
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name == command_name && fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_transcript_artifact_fact(
+  facts : ArrayView[BottomLayerLiveTranscriptFileFact],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn transcript_command_stream_fact_by_name(
+  facts : ArrayView[BottomLayerLiveTranscriptCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> BottomLayerLiveTranscriptCommandStreamFact? {
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn transcript_command_stream_fact_has_known_executed_slot(
+  fact : BottomLayerLiveTranscriptCommandStreamFact,
+  slots : ArrayView[Json],
+) -> Bool {
+  if !(fact.stream == "stdout" || fact.stream == "stderr") {
+    return false
+  }
+  for slot in slots {
+    if json_bool_or_default(slot, "executed", false) &&
+      fact.command_name == json_string_or_empty(slot, "name") {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn transcript_produced_artifact_by_label(
+  artifacts : ArrayView[Json],
+  label : String,
+) -> Json? {
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == label {
+      return Some(artifact)
+    }
+  }
+  None
+}
+
+///|
+fn transcript_produced_artifact_fact_by_name(
+  facts : ArrayView[BottomLayerLiveTranscriptProducedArtifactFact],
+  command_name : String,
+  label : String,
+) -> BottomLayerLiveTranscriptProducedArtifactFact? {
+  for fact in facts {
+    if fact.command_name == command_name && fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn transcript_produced_artifact_fact_has_known_artifact(
+  fact : BottomLayerLiveTranscriptProducedArtifactFact,
+  slots : ArrayView[Json],
+) -> Bool {
+  for slot in slots {
+    if json_bool_or_default(slot, "executed", false) &&
+      fact.command_name == json_string_or_empty(slot, "name") &&
+      count_artifact_label(
+        json_array_or_empty(slot, "produced_artifacts"),
+        fact.label,
+      ) ==
+      1 {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn transcript_artifact_by_label(
+  artifacts : ArrayView[Json],
+  label : String,
+) -> Json? {
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == label {
+      return Some(artifact)
+    }
+  }
+  None
+}
+
+///|
+fn transcript_artifact_fact_by_label(
+  facts : ArrayView[BottomLayerLiveTranscriptFileFact],
+  label : String,
+) -> BottomLayerLiveTranscriptFileFact? {
+  for fact in facts {
+    if fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
 priv struct ExpectedTranscriptSlot {
   name : String
   target : String
@@ -1154,6 +1817,11 @@ fn json_optional_int(
     ("index", { "index": value, .. }) => Some(decode_json_int(value, field))
     ("exit_code", { "exit_code": value, .. }) =>
       Some(decode_json_int(value, field))
+    ("stdout_bytes", { "stdout_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stderr_bytes", { "stderr_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("bytes", { "bytes": value, .. }) => Some(decode_json_int(value, field))
     _ => None
   }
 }
