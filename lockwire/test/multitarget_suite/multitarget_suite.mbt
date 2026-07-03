@@ -4,7 +4,7 @@
 /// This package owns JSON/policy correctness that used to live inside
 /// `check-multitarget-link-evidence-handoff-suite.ps1`. It parses JSON text
 /// only; scripts still own file existence, stdout/stderr SHA256, checker PASS
-/// tokens, target-plan cross-file digest checks, and real device evidence.
+/// tokens, file SHA256, plan digest SHA256, and real device evidence.
 
 ///|
 pub fn multitarget_suite_policy_schema() -> String {
@@ -56,6 +56,35 @@ pub(all) struct MultitargetSuitePolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct MultitargetSuiteDigestFacts {
+  windows_npcap_plan_sha256 : String
+  windows_npcap_plan_digest : String
+  linux_raw_plan_sha256 : String
+  linux_raw_plan_digest : String
+  stm32_threadx_plan_sha256 : String
+  stm32_threadx_plan_digest : String
+  threadx_handoff_plan_sha256 : String
+  threadx_handoff_plan_digest : String
+  commands_text_sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct MultitargetSuiteDigestFactPolicyReport {
+  schema : String
+  suite_schema : String
+  digest_source_line_count : Int
+  digest_source_shape_failure_count : Int
+  digest_source_mismatch_count : Int
+  cross_file_digest_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_plan_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn multitarget_suite_default_requirement() -> MultitargetSuitePolicyRequirement {
   {
     allow_failed: false,
@@ -68,12 +97,27 @@ pub fn multitarget_suite_default_requirement() -> MultitargetSuitePolicyRequirem
 }
 
 ///|
+pub fn multitarget_suite_digest_fact_policy_schema() -> String {
+  "lockwire.multitarget-link-evidence-handoff-suite-digest-fact-policy.v1"
+}
+
+///|
 pub fn multitarget_suite_policy_report_from_json(
   text : String,
   requirement? : MultitargetSuitePolicyRequirement = multitarget_suite_default_requirement(),
 ) -> MultitargetSuitePolicyReport {
   multitarget_suite_policy_report_from_json_unchecked(text, requirement) catch {
     _ => multitarget_suite_policy_error_report()
+  }
+}
+
+///|
+pub fn multitarget_suite_digest_fact_policy_report_from_json(
+  text : String,
+  facts : MultitargetSuiteDigestFacts,
+) -> MultitargetSuiteDigestFactPolicyReport {
+  multitarget_suite_digest_fact_policy_report_from_json_unchecked(text, facts) catch {
+    _ => multitarget_suite_digest_fact_policy_error_report()
   }
 }
 
@@ -129,6 +173,40 @@ fn multitarget_suite_policy_report_from_json_unchecked(
 }
 
 ///|
+fn multitarget_suite_digest_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : MultitargetSuiteDigestFacts,
+) -> MultitargetSuiteDigestFactPolicyReport raise MultitargetSuitePolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise MultitargetSuitePolicyError::ParseFailed(err.to_string())
+  }
+  let targets = json_required_array(parsed, "targets")
+  let threadx = json_required_object(parsed, "threadx_board_evidence_handoff")
+  let source = json_required_string(parsed, "digest_source")
+  {
+    schema: multitarget_suite_digest_fact_policy_schema(),
+    suite_schema: json_required_string(parsed, "schema"),
+    digest_source_line_count: count_digest_source_lines(source),
+    digest_source_shape_failure_count: count_digest_source_shape_failures(
+      parsed, targets, source,
+    ),
+    digest_source_mismatch_count: bool_count(
+      source !=
+      multitarget_suite_expected_digest_source(parsed, targets, threadx),
+    ),
+    cross_file_digest_mismatch_count: count_cross_file_digest_mismatches(
+      parsed, targets, threadx, facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_plan_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn multitarget_suite_policy_error_report() -> MultitargetSuitePolicyReport {
   {
     schema: "",
@@ -158,6 +236,24 @@ pub fn multitarget_suite_policy_error_report() -> MultitargetSuitePolicyReport {
 }
 
 ///|
+pub fn multitarget_suite_digest_fact_policy_error_report() -> MultitargetSuiteDigestFactPolicyReport {
+  {
+    schema: multitarget_suite_digest_fact_policy_schema(),
+    suite_schema: "",
+    digest_source_line_count: 0,
+    digest_source_shape_failure_count: 0,
+    digest_source_mismatch_count: 0,
+    cross_file_digest_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_plan_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn MultitargetSuitePolicyReport::passes(
   self : MultitargetSuitePolicyReport,
 ) -> Bool {
@@ -175,6 +271,24 @@ pub fn MultitargetSuitePolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_cross_file_digest &&
   !self.replaces_stdout_pass_tokens &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn MultitargetSuiteDigestFactPolicyReport::passes(
+  self : MultitargetSuiteDigestFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == multitarget_suite_digest_fact_policy_schema() &&
+  self.suite_schema == multitarget_suite_policy_schema() &&
+  self.digest_source_line_count == 9 &&
+  self.digest_source_shape_failure_count == 0 &&
+  self.digest_source_mismatch_count == 0 &&
+  self.cross_file_digest_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_plan_digest_sha256 &&
+  !self.replaces_shell_execution &&
   !self.live_io_evidence
 }
 
@@ -197,6 +311,144 @@ fn count_schema_errors(suite : Json) -> Int {
     count += 1
   }
   count
+}
+
+///|
+fn multitarget_suite_expected_digest_source(
+  suite : Json,
+  targets : ArrayView[Json],
+  threadx : Json,
+) -> String {
+  let schema = json_string_or_empty(suite, "schema")
+  let status = json_string_or_empty(suite, "status")
+  let board_id = json_string_or_empty(suite, "board_id")
+  let target_digest = target_digest_lines_joined(targets)
+  let threadx_sha256 = json_string_or_empty(threadx, "plan_sha256")
+  let threadx_digest = json_string_or_empty(threadx, "plan_digest")
+  let commands_sha256 = json_string_or_empty(suite, "commands_text_sha256")
+  [
+    "schema=\{schema}",
+    "status=\{status}",
+    "board_id=\{board_id}",
+    "target_digest=\{target_digest}",
+    "threadx_sha256=\{threadx_sha256}",
+    "threadx_digest=\{threadx_digest}",
+    "commands_sha256=\{commands_sha256}",
+  ].join("\n")
+}
+
+///|
+fn count_digest_source_shape_failures(
+  suite : Json,
+  targets : ArrayView[Json],
+  source : String,
+) -> Int {
+  let mut count = 0
+  if json_string_or_empty(suite, "schema") != multitarget_suite_policy_schema() {
+    count += 1
+  }
+  if json_string_or_empty(suite, "plan_digest") == "" {
+    count += 1
+  }
+  if source == "" {
+    count += 1
+  }
+  if count_digest_source_lines(source) != 6 + targets.length() {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_digest_source_lines(source : String) -> Int {
+  if source == "" {
+    0
+  } else {
+    source.split("\n").to_array().length()
+  }
+}
+
+///|
+fn count_cross_file_digest_mismatches(
+  suite : Json,
+  targets : ArrayView[Json],
+  threadx : Json,
+  facts : MultitargetSuiteDigestFacts,
+) -> Int {
+  let mut count = 0
+  count += bool_count(
+    facts.windows_npcap_plan_sha256 == "" ||
+    facts.windows_npcap_plan_sha256 != target_sha256(targets, "windows-npcap"),
+  )
+  count += bool_count(
+    facts.windows_npcap_plan_digest == "" ||
+    facts.windows_npcap_plan_digest != target_digest(targets, "windows-npcap"),
+  )
+  count += bool_count(
+    facts.linux_raw_plan_sha256 == "" ||
+    facts.linux_raw_plan_sha256 != target_sha256(targets, "linux-raw"),
+  )
+  count += bool_count(
+    facts.linux_raw_plan_digest == "" ||
+    facts.linux_raw_plan_digest != target_digest(targets, "linux-raw"),
+  )
+  count += bool_count(
+    facts.stm32_threadx_plan_sha256 == "" ||
+    facts.stm32_threadx_plan_sha256 != target_sha256(targets, "stm32-threadx"),
+  )
+  count += bool_count(
+    facts.stm32_threadx_plan_digest == "" ||
+    facts.stm32_threadx_plan_digest != target_digest(targets, "stm32-threadx"),
+  )
+  count += bool_count(
+    facts.threadx_handoff_plan_sha256 == "" ||
+    facts.threadx_handoff_plan_sha256 !=
+    json_string_or_empty(threadx, "plan_sha256"),
+  )
+  count += bool_count(
+    facts.threadx_handoff_plan_digest == "" ||
+    facts.threadx_handoff_plan_digest !=
+    json_string_or_empty(threadx, "plan_digest"),
+  )
+  count += bool_count(
+    facts.commands_text_sha256 == "" ||
+    facts.commands_text_sha256 !=
+    json_string_or_empty(suite, "commands_text_sha256"),
+  )
+  count
+}
+
+///|
+fn target_digest_lines_joined(targets : ArrayView[Json]) -> String {
+  let lines : Array[String] = []
+  for target in targets {
+    let target_id = json_string_or_empty(target, "target")
+    let status = json_string_or_empty(target, "status")
+    let sha256 = json_string_or_empty(target, "plan_sha256")
+    let digest = json_string_or_empty(target, "plan_digest")
+    lines.push("\{target_id}|\{status}|\{sha256}|\{digest}")
+  }
+  lines.join("\n")
+}
+
+///|
+fn target_sha256(targets : ArrayView[Json], target_id : String) -> String {
+  for target in targets {
+    if json_string_or_empty(target, "target") == target_id {
+      return json_string_or_empty(target, "plan_sha256")
+    }
+  }
+  ""
+}
+
+///|
+fn target_digest(targets : ArrayView[Json], target_id : String) -> String {
+  for target in targets {
+    if json_string_or_empty(target, "target") == target_id {
+      return json_string_or_empty(target, "plan_digest")
+    }
+  }
+  ""
 }
 
 ///|
@@ -468,6 +720,8 @@ fn json_optional_string(
     ("commands_text_sha256", { "commands_text_sha256": value, .. }) =>
       Some(decode_json_string(value, field))
     ("plan_digest", { "plan_digest": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("digest_source", { "digest_source": value, .. }) =>
       Some(decode_json_string(value, field))
     ("target", { "target": value, .. }) =>
       Some(decode_json_string(value, field))

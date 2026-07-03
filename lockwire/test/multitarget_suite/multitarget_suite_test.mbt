@@ -138,6 +138,83 @@ test "multitarget suite policy rejects missing artifact label" {
 }
 
 ///|
+test "multitarget suite digest fact policy accepts matching source and external facts" {
+  let report = multitarget_suite_digest_fact_policy_report_from_json(
+    ready_suite_json(),
+    digest_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, multitarget_suite_digest_fact_policy_schema())
+  assert_eq(report.suite_schema, multitarget_suite_policy_schema())
+  assert_eq(report.digest_source_line_count, 9)
+  assert_eq(report.digest_source_shape_failure_count, 0)
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_plan_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "multitarget suite digest fact policy rejects target digest mismatch" {
+  let report = multitarget_suite_digest_fact_policy_report_from_json(
+    ready_suite_json(),
+    {
+      windows_npcap_plan_sha256: "sha",
+      windows_npcap_plan_digest: "windows-npcap-digest",
+      linux_raw_plan_sha256: "sha",
+      linux_raw_plan_digest: "stale-digest",
+      stm32_threadx_plan_sha256: "sha",
+      stm32_threadx_plan_digest: "stm32-threadx-digest",
+      threadx_handoff_plan_sha256: "sha",
+      threadx_handoff_plan_digest: "threadx-digest",
+      commands_text_sha256: "sha",
+    },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 1)
+}
+
+///|
+test "multitarget suite digest fact policy rejects threadx hash mismatch" {
+  let report = multitarget_suite_digest_fact_policy_report_from_json(
+    ready_suite_json(),
+    {
+      windows_npcap_plan_sha256: "sha",
+      windows_npcap_plan_digest: "windows-npcap-digest",
+      linux_raw_plan_sha256: "sha",
+      linux_raw_plan_digest: "linux-raw-digest",
+      stm32_threadx_plan_sha256: "sha",
+      stm32_threadx_plan_digest: "stm32-threadx-digest",
+      threadx_handoff_plan_sha256: "stale-sha",
+      threadx_handoff_plan_digest: "threadx-digest",
+      commands_text_sha256: "sha",
+    },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 1)
+}
+
+///|
+test "multitarget suite digest fact policy rejects stale digest source text" {
+  let report = multitarget_suite_digest_fact_policy_report_from_json(
+    ready_suite_json().replace(
+      old="target_digest=windows-npcap|needs-interface|sha|windows-npcap-digest",
+      new="target_digest=windows-npcap|needs-interface|sha|stale-digest",
+    ),
+    digest_facts(),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_line_count, 9)
+  assert_eq(report.digest_source_mismatch_count, 1)
+  assert_eq(report.cross_file_digest_mismatch_count, 0)
+}
+
+///|
 fn ready_suite_json() -> String {
   suite_json(status="handoff-suite-ready")
 }
@@ -149,6 +226,7 @@ fn failed_suite_json() -> String {
 
 ///|
 fn suite_json(status~ : String) -> String {
+  let digest_source = suite_digest_source_json(status)
   "{" +
   "\"schema\":\"lockwire.multitarget-link-evidence-handoff-suite.v1\"," +
   "\"status\":\"\{status}\"," +
@@ -207,8 +285,46 @@ fn suite_json(status~ : String) -> String {
   artifact_json("threadx board evidence handoff plan") +
   "]," +
   "\"plan_digest\":\"suite-digest\"," +
-  "\"digest_source\":\"source\"" +
+  "\"digest_source\":\"\{digest_source}\"" +
   "}"
+}
+
+///|
+fn digest_facts() -> MultitargetSuiteDigestFacts {
+  {
+    windows_npcap_plan_sha256: "sha",
+    windows_npcap_plan_digest: "windows-npcap-digest",
+    linux_raw_plan_sha256: "sha",
+    linux_raw_plan_digest: "linux-raw-digest",
+    stm32_threadx_plan_sha256: "sha",
+    stm32_threadx_plan_digest: "stm32-threadx-digest",
+    threadx_handoff_plan_sha256: "sha",
+    threadx_handoff_plan_digest: "threadx-digest",
+    commands_text_sha256: "sha",
+  }
+}
+
+///|
+fn suite_digest_source_json(status : String) -> String {
+  let target_digest = [
+    target_digest_source_line("windows-npcap", "needs-interface"),
+    target_digest_source_line("linux-raw", "needs-interface"),
+    target_digest_source_line("stm32-threadx", "blocked"),
+  ].join("\\u000a")
+  [
+    "schema=lockwire.multitarget-link-evidence-handoff-suite.v1",
+    "status=\{status}",
+    "board_id=<STM32_THREADX_BOARD_ID>",
+    "target_digest=\{target_digest}",
+    "threadx_sha256=sha",
+    "threadx_digest=threadx-digest",
+    "commands_sha256=sha",
+  ].join("\\u000a")
+}
+
+///|
+fn target_digest_source_line(target : String, status : String) -> String {
+  "\{target}|\{status}|sha|\{target}-digest"
 }
 
 ///|
