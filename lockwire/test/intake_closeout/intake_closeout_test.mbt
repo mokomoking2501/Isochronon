@@ -1,0 +1,377 @@
+///|
+test "bottom-layer intake closeout policy accepts blocked no-live closeout" {
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    blocked_closeout_json(),
+    requirement=bottom_layer_live_intake_closeout_blocked_requirement(),
+  )
+  assert_eq(report.parse_error_count, 0)
+  assert_true(report.passes())
+  assert_eq(report.schema, bottom_layer_live_intake_closeout_policy_schema())
+  assert_eq(report.closeout_status, "blocked-missing-live-evidence")
+  assert_eq(report.command_count, 2)
+  assert_eq(report.artifact_count, 3)
+  assert_true(!report.executes_live_io)
+  assert_true(!report.may_open_device_now)
+  assert_true(report.live_execution_delegated_to_operator)
+  assert_true(!report.live_evidence_verified)
+  assert_true(report.transcript_present)
+  assert_eq(report.transcript_status, "pending-operator-evidence")
+  assert_true(report.completion_present)
+  assert_eq(report.completion_status, "blocked-missing-evidence")
+  assert_true(report.completion_summary_path_matches_request)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_cross_file_digest)
+  assert_true(!report.replaces_stdout_pass_tokens)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer intake closeout policy accepts complete closeout when required" {
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    complete_closeout_json(),
+    requirement=bottom_layer_live_intake_closeout_complete_requirement(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.closeout_status, "complete")
+  assert_true(report.live_evidence_verified)
+  assert_eq(report.transcript_status, "complete-transcript")
+  assert_eq(report.completion_status, "complete")
+}
+
+///|
+test "bottom-layer intake closeout policy rejects blocked when complete is required" {
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    blocked_closeout_json(),
+    requirement=bottom_layer_live_intake_closeout_complete_requirement(),
+  )
+  assert_true(!report.passes())
+  assert_true(report.status_policy_failure_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout policy rejects complete when blocked is required" {
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    complete_closeout_json(),
+    requirement=bottom_layer_live_intake_closeout_blocked_requirement(),
+  )
+  assert_true(!report.passes())
+  assert_true(report.status_policy_failure_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout policy rejects failed status by default" {
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    failed_closeout_json(),
+  )
+  assert_true(!report.passes())
+  assert_true(report.status_policy_failure_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout policy can allow failed status" {
+  let requirement : BottomLayerLiveIntakeCloseoutPolicyRequirement = {
+    allow_failed: true,
+    require_complete: false,
+    require_blocked: false,
+    require_no_live_execution: true,
+    require_transcript: true,
+    require_completion: true,
+    require_alignment: true,
+  }
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    failed_closeout_json(),
+    requirement~,
+  )
+  assert_true(report.passes())
+}
+
+///|
+test "bottom-layer intake closeout failed status keeps artifact-specific checker modes" {
+  let requirement : BottomLayerLiveIntakeCloseoutPolicyRequirement = {
+    allow_failed: true,
+    require_complete: false,
+    require_blocked: false,
+    require_no_live_execution: true,
+    require_transcript: true,
+    require_completion: true,
+    require_alignment: true,
+  }
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    complete_closeout_json()
+    .replace(
+      old="\"closeout_status\":\"complete\"",
+      new="\"closeout_status\":\"failed\"",
+    )
+    .replace(
+      old="\"live_evidence_verified\":true",
+      new="\"live_evidence_verified\":false",
+    ),
+    requirement~,
+  )
+  assert_true(report.passes())
+  assert_eq(report.command_shape_failure_count, 0)
+  assert_eq(report.transcript_status, "complete-transcript")
+  assert_eq(report.completion_status, "complete")
+}
+
+///|
+test "bottom-layer intake closeout policy rejects live execution flags" {
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    blocked_closeout_json().replace(
+      old="\"executes_live_io\":false",
+      new="\"executes_live_io\":true",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.no_live_policy_failure_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout policy rejects missing transcript when required" {
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    blocked_closeout_json().replace(
+      old="\"present\":true,\"sha256\":\"sha\",\"digest\":\"transcript-digest\"",
+      new="\"present\":false,\"sha256\":\"\",\"digest\":\"\"",
+    ),
+    requirement=bottom_layer_live_intake_closeout_blocked_requirement(),
+  )
+  assert_true(!report.passes())
+  assert_true(report.transcript_policy_failure_count > 0)
+  assert_true(report.artifact_shape_failure_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout policy rejects completion summary mismatch" {
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    blocked_closeout_json().replace(
+      old="\"completion_summary_path_matches_request\":true",
+      new="\"completion_summary_path_matches_request\":false",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.alignment_policy_failure_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout policy rejects command exit failure" {
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    blocked_closeout_json().replace(
+      old="\"exit_code\":0",
+      new="\"exit_code\":1",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_shape_failure_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout policy rejects missing checker mode arg" {
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    blocked_closeout_json().replace(
+      old="\"-RequirePendingTemplate\"",
+      new="\"-RequireCompleteTranscript\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_shape_failure_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout policy rejects missing artifact label" {
+  let report = bottom_layer_live_intake_closeout_policy_report_from_json(
+    blocked_closeout_json().replace(
+      old=artifact_json("intake closeout commands text", true),
+      new=artifact_json("intake commands typo", true),
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_shape_failure_count > 0)
+}
+
+///|
+fn blocked_closeout_json() -> String {
+  closeout_json(
+    status="blocked-missing-live-evidence",
+    transcript_status="pending-operator-evidence",
+    completion_status="blocked-missing-evidence",
+    live_verified=false,
+  )
+}
+
+///|
+fn complete_closeout_json() -> String {
+  closeout_json(
+    status="complete",
+    transcript_status="complete-transcript",
+    completion_status="complete",
+    live_verified=true,
+  )
+}
+
+///|
+fn failed_closeout_json() -> String {
+  closeout_json(
+    status="failed",
+    transcript_status="pending-operator-evidence",
+    completion_status="blocked-missing-evidence",
+    live_verified=false,
+  )
+}
+
+///|
+fn closeout_json(
+  status~ : String,
+  transcript_status~ : String,
+  completion_status~ : String,
+  live_verified~ : Bool,
+) -> String {
+  "{" +
+  "\"schema\":\"isochronon.bottom-layer-live-evidence-intake-closeout.v1\"," +
+  "\"closeout_status\":\"\{status}\"," +
+  "\"workspace_root\":\"C:/repo\"," +
+  "\"out_dir\":\"_build/intake-closeout\"," +
+  "\"summary_path\":\"_build/intake-closeout/bottom-layer-live-evidence-intake-closeout.json\"," +
+  "\"executes_live_io\":false," +
+  "\"may_open_device_now\":false," +
+  "\"live_execution_delegated_to_operator\":true," +
+  "\"live_evidence_verified\":\{bool_json(live_verified)}," +
+  "\"transcript\":{" +
+  "\"path\":\"_build/transcript/transcript.json\"," +
+  "\"present\":true," +
+  "\"sha256\":\"sha\"," +
+  "\"digest\":\"transcript-digest\"," +
+  "\"status\":\"\{transcript_status}\"," +
+  "\"check_command_name\":\"bottom-layer live evidence transcript checker\"," +
+  "\"check_exit_code\":0" +
+  "}," +
+  "\"completion\":{" +
+  "\"path\":\"_build/completion/completion.json\"," +
+  "\"present\":true," +
+  "\"sha256\":\"sha\"," +
+  "\"digest\":\"completion-digest\"," +
+  "\"status\":\"\{completion_status}\"," +
+  "\"check_command_name\":\"bottom-layer live evidence completion checker\"," +
+  "\"check_exit_code\":0" +
+  "}," +
+  "\"alignment\":{" +
+  "\"request_path\":\"_build/request/request.json\"," +
+  "\"request_digest\":\"request-digest\"," +
+  "\"expected_completion_summary_path\":\"_build/completion/completion.json\"," +
+  "\"expected_completion_summary_resolved_path\":\"C:/repo/_build/completion/completion.json\"," +
+  "\"completion_summary_path_matches_request\":true" +
+  "}," +
+  "\"commands\":[" +
+  transcript_command_json(status) +
+  "," +
+  completion_command_json(status) +
+  "]," +
+  "\"commands_text_path\":\"_build/intake-closeout/commands.txt\"," +
+  "\"commands_text_sha256\":\"sha\"," +
+  "\"artifacts\":[" +
+  artifact_json("bottom-layer live evidence transcript", true) +
+  "," +
+  artifact_json("bottom-layer live evidence completion summary", true) +
+  "," +
+  artifact_json("intake closeout commands text", true) +
+  "]," +
+  "\"closeout_digest\":\"digest\"," +
+  "\"digest_source\":\"source\"" +
+  "}"
+}
+
+///|
+fn transcript_command_json(status : String) -> String {
+  command_json(name="bottom-layer live evidence transcript checker", args=[
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    "scripts\\check-bottom-layer-live-evidence-transcript.ps1",
+    "-TranscriptPath",
+    "_build/transcript/transcript.json",
+    "-RequireNoLiveExecution",
+    transcript_mode_arg(status),
+    "-RequireRequest",
+  ])
+}
+
+///|
+fn completion_command_json(status : String) -> String {
+  command_json(name="bottom-layer live evidence completion checker", args=[
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    "scripts\\check-bottom-layer-live-evidence-completion.ps1",
+    "-SummaryPath",
+    "_build/completion/completion.json",
+    "-RequireNoLiveExecution",
+    "-RequireVerificationKit",
+    completion_mode_arg(status),
+  ])
+}
+
+///|
+fn transcript_mode_arg(status : String) -> String {
+  if status == "complete" {
+    "-RequireCompleteTranscript"
+  } else {
+    "-RequirePendingTemplate"
+  }
+}
+
+///|
+fn completion_mode_arg(status : String) -> String {
+  if status == "complete" {
+    "-RequireComplete"
+  } else {
+    "-RequireBlocked"
+  }
+}
+
+///|
+fn command_json(name~ : String, args~ : Array[String]) -> String {
+  "{\"name\":\"\{name}\"," +
+  "\"executable\":\"powershell\"," +
+  "\"args\":[\{args_json(args)}]," +
+  "\"command_text\":\"powershell \{name}\"," +
+  "\"exit_code\":0," +
+  "\"stdout_path\":\"_build/intake-closeout/\{name}.stdout.txt\"," +
+  "\"stdout_bytes\":1," +
+  "\"stdout_sha256\":\"sha\"," +
+  "\"stderr_path\":\"_build/intake-closeout/\{name}.stderr.txt\"," +
+  "\"stderr_bytes\":0," +
+  "\"stderr_sha256\":\"sha\"}"
+}
+
+///|
+fn artifact_json(label : String, present : Bool) -> String {
+  "{\"label\":\"\{label}\"," +
+  "\"path\":\"_build/intake-closeout/\{label}\"," +
+  "\"present\":\{bool_json(present)}," +
+  "\"bytes\":\{if present { 1 } else { 0 }}," +
+  "\"sha256\":\"\{if present { "sha" } else { "" }}\"}"
+}
+
+///|
+fn args_json(args : ArrayView[String]) -> String {
+  let mut text = ""
+  let mut first = true
+  for arg in args {
+    if first {
+      first = false
+    } else {
+      text = text + ","
+    }
+    text = text + "\"\{arg.replace(old="\\", new="\\\\")}\""
+  }
+  text
+}
+
+///|
+fn bool_json(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
+  }
+}
