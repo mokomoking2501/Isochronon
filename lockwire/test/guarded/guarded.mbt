@@ -1,7 +1,7 @@
 ///|
 /// MoonBit policy tests for guarded native live evidence run summaries.
 ///
-/// This package owns JSON/policy correctness that used to live inside
+/// This package owns JSON/policy and file-fact correctness that used to live inside
 /// `check-native-live-evidence-guarded-run.ps1`. It does not read referenced
 /// files, hash stdout/stderr, compare bundle files, or execute live I/O.
 
@@ -63,6 +63,59 @@ pub(all) struct NativeGuardedRunPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeGuardedRunBundleSummaryFileFact {
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeGuardedRunCommandStreamFact {
+  command_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeGuardedRunFileFacts {
+  bundle_summary_fact : NativeGuardedRunBundleSummaryFileFact
+  command_stream_facts : Array[NativeGuardedRunCommandStreamFact]
+  bundle_schema : String
+  bundle_status : String
+  bundle_pipeline_status : String
+  bundle_ready_to_execute_live_plan : Bool
+  bundle_selected_interface : String
+  bundle_adapter : String
+  bundle_selected_interface_known : Bool
+  bundle_policy_requires_pcap_artifact_checks : Bool
+  bundle_policy_requires_pcap_tshark_checks : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeGuardedRunFileFactPolicyReport {
+  schema : String
+  guarded_schema : String
+  status : String
+  mode : String
+  command_count : Int
+  expected_command_stream_fact_count : Int
+  command_stream_fact_count : Int
+  bundle_summary_file_fact_mismatch_count : Int
+  command_stream_fact_mismatch_count : Int
+  bundle_summary_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_shell_execution : Bool
+  opens_live_nic : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_guarded_run_default_requirement() -> NativeGuardedRunPolicyRequirement {
   {
     allow_refused: false,
@@ -105,12 +158,27 @@ pub fn native_guarded_run_live_requirement() -> NativeGuardedRunPolicyRequiremen
 }
 
 ///|
+pub fn native_guarded_run_file_fact_policy_schema() -> String {
+  "lockwire.native-live-evidence-guarded-run-file-fact-policy.v1"
+}
+
+///|
 pub fn native_guarded_run_policy_report_from_json(
   text : String,
   requirement? : NativeGuardedRunPolicyRequirement = native_guarded_run_default_requirement(),
 ) -> NativeGuardedRunPolicyReport {
   native_guarded_run_policy_report_from_json_unchecked(text, requirement) catch {
     _ => native_guarded_run_policy_error_report()
+  }
+}
+
+///|
+pub fn native_guarded_run_file_fact_policy_report_from_json(
+  text : String,
+  facts : NativeGuardedRunFileFacts,
+) -> NativeGuardedRunFileFactPolicyReport {
+  native_guarded_run_file_fact_policy_report_from_json_unchecked(text, facts) catch {
+    _ => native_guarded_run_file_fact_policy_error_report()
   }
 }
 
@@ -199,6 +267,48 @@ fn native_guarded_run_policy_report_from_json_unchecked(
 }
 
 ///|
+fn native_guarded_run_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : NativeGuardedRunFileFacts,
+) -> NativeGuardedRunFileFactPolicyReport raise NativeGuardedRunPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise NativeGuardedRunPolicyError::ParseFailed(err.to_string())
+  }
+  let commands = json_required_array(parsed, "commands")
+  let policy = json_required_object(parsed, "policy")
+  let bundle_check = json_required_object(parsed, "bundle_check")
+  {
+    schema: native_guarded_run_file_fact_policy_schema(),
+    guarded_schema: json_required_string(parsed, "schema"),
+    status: json_required_string(parsed, "status"),
+    mode: json_required_string(parsed, "mode"),
+    command_count: commands.length(),
+    expected_command_stream_fact_count: expected_command_stream_fact_count(
+      bundle_check, commands,
+    ),
+    command_stream_fact_count: facts.command_stream_facts.length(),
+    bundle_summary_file_fact_mismatch_count: count_bundle_summary_file_fact_mismatches(
+      parsed,
+      facts.bundle_summary_fact,
+    ),
+    command_stream_fact_mismatch_count: count_guarded_command_stream_fact_mismatches(
+      bundle_check,
+      commands,
+      facts.command_stream_facts,
+    ),
+    bundle_summary_fact_mismatch_count: count_bundle_summary_fact_mismatches(
+      parsed, policy, facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn native_guarded_run_policy_error_report() -> NativeGuardedRunPolicyReport {
   {
     schema: "",
@@ -234,6 +344,28 @@ pub fn native_guarded_run_policy_error_report() -> NativeGuardedRunPolicyReport 
 }
 
 ///|
+pub fn native_guarded_run_file_fact_policy_error_report() -> NativeGuardedRunFileFactPolicyReport {
+  {
+    schema: native_guarded_run_file_fact_policy_schema(),
+    guarded_schema: "",
+    status: "",
+    mode: "",
+    command_count: 0,
+    expected_command_stream_fact_count: 0,
+    command_stream_fact_count: 0,
+    bundle_summary_file_fact_mismatch_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    bundle_summary_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn NativeGuardedRunPolicyReport::passes(
   self : NativeGuardedRunPolicyReport,
 ) -> Bool {
@@ -252,6 +384,31 @@ pub fn NativeGuardedRunPolicyReport::passes(
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
   !self.replaces_tshark_oracle &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn NativeGuardedRunFileFactPolicyReport::passes(
+  self : NativeGuardedRunFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == native_guarded_run_file_fact_policy_schema() &&
+  self.guarded_schema == native_guarded_run_policy_schema() &&
+  is_valid_guarded_status(self.status) &&
+  is_valid_guarded_mode(self.mode) &&
+  self.command_count == 2 &&
+  (
+    self.expected_command_stream_fact_count == 2 ||
+    self.expected_command_stream_fact_count == 6
+  ) &&
+  self.command_stream_fact_count == self.expected_command_stream_fact_count &&
+  self.bundle_summary_file_fact_mismatch_count == 0 &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.bundle_summary_fact_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.opens_live_nic &&
   !self.live_io_evidence
 }
 
@@ -565,6 +722,216 @@ fn count_pcap_policy_failures(
 }
 
 ///|
+fn expected_command_stream_fact_count(
+  bundle_check : Json,
+  commands : ArrayView[Json],
+) -> Int {
+  let mut count = 0
+  if json_bool_or_default(bundle_check, "executed", false) {
+    count += 2
+  }
+  for command in commands {
+    if json_bool_or_default(command, "executed", false) {
+      count += 2
+    }
+  }
+  count
+}
+
+///|
+fn count_bundle_summary_file_fact_mismatches(
+  summary : Json,
+  fact : NativeGuardedRunBundleSummaryFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(summary, "bundle_summary_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(summary, "bundle_summary_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_guarded_command_stream_fact_mismatches(
+  bundle_check : Json,
+  commands : ArrayView[Json],
+  facts : ArrayView[NativeGuardedRunCommandStreamFact],
+) -> Int {
+  let mut count = 0
+  count += count_guarded_command_stream_fact_set(bundle_check, facts)
+  for command in commands {
+    count += count_guarded_command_stream_fact_set(command, facts)
+  }
+  for fact in facts {
+    if !guarded_command_stream_fact_has_known_command(
+        bundle_check,
+        commands,
+        fact.command_name,
+      ) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_guarded_command_stream_fact_set(
+  command : Json,
+  facts : ArrayView[NativeGuardedRunCommandStreamFact],
+) -> Int {
+  let name = json_string_or_empty(command, "name")
+  if json_bool_or_default(command, "executed", false) {
+    return count_guarded_command_stream_fact_mismatch(
+        command, facts, name, "stdout",
+      ) +
+      count_guarded_command_stream_fact_mismatch(command, facts, name, "stderr")
+  }
+  count_guarded_command_stream_fact(facts, name, "stdout") +
+  count_guarded_command_stream_fact(facts, name, "stderr")
+}
+
+///|
+fn count_guarded_command_stream_fact_mismatch(
+  command : Json,
+  facts : ArrayView[NativeGuardedRunCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  if count_guarded_command_stream_fact(facts, command_name, stream) != 1 {
+    return 1
+  }
+  match guarded_command_stream_fact_by_name(facts, command_name, stream) {
+    Some(fact) => {
+      let path_field = if stream == "stdout" {
+        "stdout_path"
+      } else {
+        "stderr_path"
+      }
+      let bytes_field = if stream == "stdout" {
+        "stdout_bytes"
+      } else {
+        "stderr_bytes"
+      }
+      let sha_field = if stream == "stdout" {
+        "stdout_sha256"
+      } else {
+        "stderr_sha256"
+      }
+      let mut count = 0
+      if fact.path == "" ||
+        fact.path != json_string_or_empty(command, path_field) {
+        count += 1
+      }
+      if !fact.present {
+        count += 1
+      }
+      if fact.bytes != json_int_or_default(command, bytes_field, -1) {
+        count += 1
+      }
+      if fact.sha256 == "" ||
+        fact.sha256 != json_string_or_empty(command, sha_field) {
+        count += 1
+      }
+      count
+    }
+    None => 1
+  }
+}
+
+///|
+fn count_bundle_summary_fact_mismatches(
+  summary : Json,
+  policy : Json,
+  facts : NativeGuardedRunFileFacts,
+) -> Int {
+  bool_count(facts.bundle_schema != "lockwire.native-live-evidence-bundle.v1") +
+  bool_count(
+    facts.bundle_status != json_string_or_empty(summary, "bundle_status"),
+  ) +
+  bool_count(
+    facts.bundle_pipeline_status !=
+    json_string_or_empty(summary, "bundle_pipeline_status"),
+  ) +
+  bool_count(
+    facts.bundle_ready_to_execute_live_plan !=
+    json_bool_or_default(summary, "bundle_ready_to_execute_live_plan", false),
+  ) +
+  bool_count(
+    facts.bundle_selected_interface !=
+    json_string_or_empty(summary, "selected_interface"),
+  ) +
+  bool_count(facts.bundle_adapter != json_string_or_empty(summary, "adapter")) +
+  bool_count(
+    facts.bundle_selected_interface_known !=
+    json_bool_or_default(summary, "selected_interface_known", false),
+  ) +
+  bool_count(
+    facts.bundle_policy_requires_pcap_artifact_checks !=
+    json_bool_or_default(policy, "require_pcap_artifact_checks", false),
+  ) +
+  bool_count(
+    facts.bundle_policy_requires_pcap_tshark_checks !=
+    json_bool_or_default(policy, "require_pcap_tshark_checks", false),
+  )
+}
+
+///|
+fn guarded_command_stream_fact_has_known_command(
+  bundle_check : Json,
+  commands : ArrayView[Json],
+  command_name : String,
+) -> Bool {
+  if command_name == json_string_or_empty(bundle_check, "name") {
+    return true
+  }
+  for command in commands {
+    if command_name == json_string_or_empty(command, "name") {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn count_guarded_command_stream_fact(
+  facts : ArrayView[NativeGuardedRunCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn guarded_command_stream_fact_by_name(
+  facts : ArrayView[NativeGuardedRunCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> NativeGuardedRunCommandStreamFact? {
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
 fn command_name_is_live_runner(command : Json) -> Bool {
   json_string_or_empty(command, "name") == "native live preflight"
 }
@@ -668,6 +1035,10 @@ fn json_optional_string(
     ("stdout_path", { "stdout_path": value, .. }) =>
       Some(decode_json_string(value, field))
     ("stderr_path", { "stderr_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stdout_sha256", { "stdout_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_sha256", { "stderr_sha256": value, .. }) =>
       Some(decode_json_string(value, field))
     _ => None
   }
@@ -833,5 +1204,14 @@ fn decode_json_bool(
   @json.from_json(json) catch {
     _ =>
       raise NativeGuardedRunPolicyError::InvalidField(field, json.stringify())
+  }
+}
+
+///|
+fn bool_count(value : Bool) -> Int {
+  if value {
+    1
+  } else {
+    0
   }
 }

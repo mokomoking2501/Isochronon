@@ -117,6 +117,88 @@ test "native guarded run policy rejects missing pcap gate" {
 }
 
 ///|
+test "native guarded run file fact policy accepts dry-run facts" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, native_guarded_run_file_fact_policy_schema())
+  assert_eq(report.guarded_schema, native_guarded_run_policy_schema())
+  assert_eq(report.status, "passed")
+  assert_eq(report.mode, "dry-run")
+  assert_eq(report.command_count, 2)
+  assert_eq(report.expected_command_stream_fact_count, 2)
+  assert_eq(report.command_stream_fact_count, 2)
+  assert_eq(report.bundle_summary_file_fact_mismatch_count, 0)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.bundle_summary_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.opens_live_nic)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native guarded run file fact policy accepts live execution facts" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    live_execution_json(),
+    guarded_file_facts(ready=true, live=true, pcap=true, tshark=true),
+  )
+  assert_eq(report.status, "passed")
+  assert_eq(report.mode, "live-execution")
+  assert_eq(report.expected_command_stream_fact_count, 6)
+  assert_eq(report.command_stream_fact_count, 6)
+  assert_eq(report.bundle_summary_file_fact_mismatch_count, 0)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.bundle_summary_fact_mismatch_count, 0)
+  assert_true(report.passes())
+}
+
+///|
+test "native guarded run file fact policy rejects bundle hash drift" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(bundle_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_file_fact_mismatch_count > 0)
+}
+
+///|
+test "native guarded run file fact policy rejects command stream drift" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(command_stdout_bytes=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "native guarded run file fact policy rejects bundle summary drift" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(bundle_status="ready"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native guarded run file fact policy rejects unexecuted command streams" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(live=true),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.expected_command_stream_fact_count, 2)
+  assert_eq(report.command_stream_fact_count, 6)
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
 fn dry_run_json() -> String {
   guarded_json(
     status="passed",
@@ -323,5 +405,105 @@ fn bool_json(value : Bool) -> String {
     "true"
   } else {
     "false"
+  }
+}
+
+///|
+fn guarded_file_facts(
+  bundle_sha256? : String = "sha",
+  command_stdout_bytes? : Int = 1,
+  command_stdout_sha256? : String = "sha",
+  bundle_status? : String = "",
+  ready? : Bool = false,
+  live? : Bool = false,
+  pcap? : Bool = false,
+  tshark? : Bool = false,
+) -> NativeGuardedRunFileFacts {
+  let actual_bundle_status = if bundle_status == "" {
+    if ready {
+      "ready"
+    } else {
+      "needs-interface"
+    }
+  } else {
+    bundle_status
+  }
+  {
+    bundle_summary_fact: {
+      path: "_build/bundle/bundle-summary.json",
+      present: true,
+      bytes: 1,
+      sha256: bundle_sha256,
+    },
+    command_stream_facts: guarded_command_stream_facts(
+      live, command_stdout_bytes, command_stdout_sha256,
+    ),
+    bundle_schema: "lockwire.native-live-evidence-bundle.v1",
+    bundle_status: actual_bundle_status,
+    bundle_pipeline_status: "passed",
+    bundle_ready_to_execute_live_plan: ready,
+    bundle_selected_interface: if ready {
+      "npf0"
+    } else {
+      "npf-placeholder"
+    },
+    bundle_adapter: "npcap",
+    bundle_selected_interface_known: ready,
+    bundle_policy_requires_pcap_artifact_checks: pcap,
+    bundle_policy_requires_pcap_tshark_checks: tshark,
+  }
+}
+
+///|
+fn guarded_command_stream_facts(
+  include_live_commands : Bool,
+  stdout_bytes : Int,
+  stdout_sha256 : String,
+) -> Array[NativeGuardedRunCommandStreamFact] {
+  let facts : Array[NativeGuardedRunCommandStreamFact] = [
+    guarded_command_stream_fact(
+      "native live evidence bundle checker", "stdout", stdout_bytes, stdout_sha256,
+    ),
+    guarded_command_stream_fact(
+      "native live evidence bundle checker", "stderr", 0, "sha",
+    ),
+  ]
+  if include_live_commands {
+    facts.push(
+      guarded_command_stream_fact(
+        "native live preflight", "stdout", stdout_bytes, stdout_sha256,
+      ),
+    )
+    facts.push(
+      guarded_command_stream_fact("native live preflight", "stderr", 0, "sha"),
+    )
+    facts.push(
+      guarded_command_stream_fact(
+        "native live manifest checker", "stdout", stdout_bytes, stdout_sha256,
+      ),
+    )
+    facts.push(
+      guarded_command_stream_fact(
+        "native live manifest checker", "stderr", 0, "sha",
+      ),
+    )
+  }
+  facts
+}
+
+///|
+fn guarded_command_stream_fact(
+  command_name : String,
+  stream : String,
+  bytes : Int,
+  sha256 : String,
+) -> NativeGuardedRunCommandStreamFact {
+  {
+    command_name,
+    stream,
+    path: "_build/guarded/\{stream}.txt",
+    present: true,
+    bytes,
+    sha256,
   }
 }
