@@ -257,6 +257,75 @@ test "native live plan policy rejects missing path evidence fields" {
 }
 
 ///|
+test "native live plan file fact policy accepts matching hashes and command text" {
+  let report = native_live_plan_file_fact_policy_report_from_json(
+    ready_plan_json(),
+    live_plan_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, native_live_plan_file_fact_policy_schema())
+  assert_eq(report.plan_schema, native_live_plan_policy_schema())
+  assert_eq(report.status, "ready")
+  assert_eq(report.adapter, "npcap")
+  assert_eq(report.command_count, 2)
+  assert_eq(report.command_text_line_count, 2)
+  assert_eq(report.path_hash_fact_mismatch_count, 0)
+  assert_eq(report.readiness_summary_fact_mismatch_count, 0)
+  assert_eq(report.preflight_manifest_fact_mismatch_count, 0)
+  assert_eq(report.command_text_line_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.opens_live_nic)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native live plan file fact policy rejects stale command text hash" {
+  let report = native_live_plan_file_fact_policy_report_from_json(
+    ready_plan_json(),
+    live_plan_file_facts(command_text_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.path_hash_fact_mismatch_count, 1)
+  assert_eq(report.command_text_line_mismatch_count, 0)
+}
+
+///|
+test "native live plan file fact policy rejects readiness adapter drift" {
+  let report = native_live_plan_file_fact_policy_report_from_json(
+    ready_plan_json(),
+    live_plan_file_facts(readiness_summary_adapter="raw-socket"),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.readiness_summary_fact_mismatch_count, 1)
+  assert_eq(report.path_hash_fact_mismatch_count, 0)
+}
+
+///|
+test "native live plan file fact policy rejects preflight live attempt" {
+  let report = native_live_plan_file_fact_policy_report_from_json(
+    ready_plan_json(),
+    live_plan_file_facts(preflight_manifest_live_attempt_permitted=true),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.preflight_manifest_fact_mismatch_count, 1)
+}
+
+///|
+test "native live plan file fact policy rejects command text line drift" {
+  let report = native_live_plan_file_fact_policy_report_from_json(
+    ready_plan_json(),
+    live_plan_file_facts(command_text_lines=[
+      "powershell native live preflight", "powershell native live manifest checker typo",
+    ]),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.command_text_line_count, 2)
+  assert_eq(report.command_text_line_mismatch_count, 1)
+}
+
+///|
 fn ready_plan_json() -> String {
   live_plan_json(
     adapter="npcap",
@@ -268,6 +337,39 @@ fn ready_plan_json() -> String {
     pcap=true,
     tshark=true,
   )
+}
+
+///|
+fn live_plan_file_facts(
+  readiness_summary_sha256? : String = "sha",
+  readiness_summary_schema? : String = "lockwire.native-readiness-gate.v1",
+  readiness_summary_status? : String = "passed",
+  readiness_summary_adapter? : String = "npcap",
+  readiness_manifest_sha256? : String = "sha",
+  preflight_manifest_schema? : String = "lockwire.native-live-preflight.v1",
+  preflight_manifest_run_status? : String = "passed",
+  preflight_manifest_adapter? : String = "npcap",
+  preflight_manifest_live_attempt_permitted? : Bool = false,
+  discovery_stdout_sha256? : String = "sha",
+  command_text_sha256? : String = "sha",
+  command_text_lines? : Array[String] = [
+    "powershell native live preflight", "powershell native live manifest checker",
+  ],
+) -> NativeLivePlanFileFacts {
+  {
+    readiness_summary_sha256,
+    readiness_summary_schema,
+    readiness_summary_status,
+    readiness_summary_adapter,
+    readiness_manifest_sha256,
+    preflight_manifest_schema,
+    preflight_manifest_run_status,
+    preflight_manifest_adapter,
+    preflight_manifest_live_attempt_permitted,
+    discovery_stdout_sha256,
+    command_text_sha256,
+    command_text_lines,
+  }
 }
 
 ///|

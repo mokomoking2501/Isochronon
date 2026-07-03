@@ -60,6 +60,42 @@ pub(all) struct NativeLivePlanPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeLivePlanFileFacts {
+  readiness_summary_sha256 : String
+  readiness_summary_schema : String
+  readiness_summary_status : String
+  readiness_summary_adapter : String
+  readiness_manifest_sha256 : String
+  preflight_manifest_schema : String
+  preflight_manifest_run_status : String
+  preflight_manifest_adapter : String
+  preflight_manifest_live_attempt_permitted : Bool
+  discovery_stdout_sha256 : String
+  command_text_sha256 : String
+  command_text_lines : Array[String]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeLivePlanFileFactPolicyReport {
+  schema : String
+  plan_schema : String
+  status : String
+  adapter : String
+  command_count : Int
+  command_text_line_count : Int
+  path_hash_fact_mismatch_count : Int
+  readiness_summary_fact_mismatch_count : Int
+  preflight_manifest_fact_mismatch_count : Int
+  command_text_line_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_shell_execution : Bool
+  opens_live_nic : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_live_plan_default_requirement() -> NativeLivePlanPolicyRequirement {
   {
     require_ready: false,
@@ -82,12 +118,27 @@ pub fn native_live_plan_ready_requirement() -> NativeLivePlanPolicyRequirement {
 }
 
 ///|
+pub fn native_live_plan_file_fact_policy_schema() -> String {
+  "lockwire.native-live-evidence-plan-file-fact-policy.v1"
+}
+
+///|
 pub fn native_live_plan_policy_report_from_json(
   text : String,
   requirement? : NativeLivePlanPolicyRequirement = native_live_plan_default_requirement(),
 ) -> NativeLivePlanPolicyReport {
   native_live_plan_policy_report_from_json_unchecked(text, requirement) catch {
     _ => native_live_plan_policy_error_report()
+  }
+}
+
+///|
+pub fn native_live_plan_file_fact_policy_report_from_json(
+  text : String,
+  facts : NativeLivePlanFileFacts,
+) -> NativeLivePlanFileFactPolicyReport {
+  native_live_plan_file_fact_policy_report_from_json_unchecked(text, facts) catch {
+    _ => native_live_plan_file_fact_policy_error_report()
   }
 }
 
@@ -170,6 +221,44 @@ fn native_live_plan_policy_report_from_json_unchecked(
 }
 
 ///|
+fn native_live_plan_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : NativeLivePlanFileFacts,
+) -> NativeLivePlanFileFactPolicyReport raise NativeLivePlanPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise ParseFailed(err.to_string())
+  }
+  let commands = json_required_array(parsed, "commands")
+  {
+    schema: native_live_plan_file_fact_policy_schema(),
+    plan_schema: json_required_string(parsed, "schema"),
+    status: json_required_string(parsed, "status"),
+    adapter: json_required_string(parsed, "adapter"),
+    command_count: commands.length(),
+    command_text_line_count: facts.command_text_lines.length(),
+    path_hash_fact_mismatch_count: count_path_hash_fact_mismatches(
+      parsed, facts,
+    ),
+    readiness_summary_fact_mismatch_count: count_readiness_summary_fact_mismatches(
+      parsed, facts,
+    ),
+    preflight_manifest_fact_mismatch_count: count_preflight_manifest_fact_mismatches(
+      parsed, facts,
+    ),
+    command_text_line_mismatch_count: count_command_text_line_mismatches(
+      commands,
+      facts.command_text_lines,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn native_live_plan_policy_error_report() -> NativeLivePlanPolicyReport {
   {
     schema: "",
@@ -204,6 +293,28 @@ pub fn native_live_plan_policy_error_report() -> NativeLivePlanPolicyReport {
 }
 
 ///|
+pub fn native_live_plan_file_fact_policy_error_report() -> NativeLivePlanFileFactPolicyReport {
+  {
+    schema: native_live_plan_file_fact_policy_schema(),
+    plan_schema: "",
+    status: "",
+    adapter: "",
+    command_count: 0,
+    command_text_line_count: 0,
+    path_hash_fact_mismatch_count: 0,
+    readiness_summary_fact_mismatch_count: 0,
+    preflight_manifest_fact_mismatch_count: 0,
+    command_text_line_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn NativeLivePlanPolicyReport::passes(
   self : NativeLivePlanPolicyReport,
 ) -> Bool {
@@ -223,6 +334,28 @@ pub fn NativeLivePlanPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_cross_file_digest &&
   !self.replaces_command_text_oracle &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn NativeLivePlanFileFactPolicyReport::passes(
+  self : NativeLivePlanFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == native_live_plan_file_fact_policy_schema() &&
+  self.plan_schema == native_live_plan_policy_schema() &&
+  is_valid_plan_status(self.status) &&
+  is_valid_adapter(self.adapter) &&
+  self.command_count == 2 &&
+  self.command_text_line_count == self.command_count &&
+  self.path_hash_fact_mismatch_count == 0 &&
+  self.readiness_summary_fact_mismatch_count == 0 &&
+  self.preflight_manifest_fact_mismatch_count == 0 &&
+  self.command_text_line_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.opens_live_nic &&
   !self.live_io_evidence
 }
 
@@ -253,6 +386,97 @@ fn count_path_shape_failures(plan : Json) -> Int {
   let mut count = 0
   for field in required_path_and_hash_fields() {
     if json_string_or_empty(plan, field) == "" {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_path_hash_fact_mismatches(
+  plan : Json,
+  facts : NativeLivePlanFileFacts,
+) -> Int {
+  bool_count(
+    facts.readiness_summary_sha256 == "" ||
+    facts.readiness_summary_sha256 !=
+    json_string_or_empty(plan, "readiness_summary_sha256"),
+  ) +
+  bool_count(
+    facts.readiness_manifest_sha256 == "" ||
+    facts.readiness_manifest_sha256 !=
+    json_string_or_empty(plan, "readiness_manifest_sha256"),
+  ) +
+  bool_count(
+    facts.discovery_stdout_sha256 == "" ||
+    facts.discovery_stdout_sha256 !=
+    json_string_or_empty(plan, "discovery_stdout_sha256"),
+  ) +
+  bool_count(
+    facts.command_text_sha256 == "" ||
+    facts.command_text_sha256 !=
+    json_string_or_empty(plan, "command_text_sha256"),
+  )
+}
+
+///|
+fn count_readiness_summary_fact_mismatches(
+  plan : Json,
+  facts : NativeLivePlanFileFacts,
+) -> Int {
+  let adapter = json_string_or_empty(plan, "adapter")
+  bool_count(
+    facts.readiness_summary_schema != "lockwire.native-readiness-gate.v1",
+  ) +
+  bool_count(facts.readiness_summary_status != "passed") +
+  bool_count(
+    !summary_adapter_matches_plan(facts.readiness_summary_adapter, adapter),
+  )
+}
+
+///|
+fn count_preflight_manifest_fact_mismatches(
+  plan : Json,
+  facts : NativeLivePlanFileFacts,
+) -> Int {
+  let adapter = json_string_or_empty(plan, "adapter")
+  bool_count(
+    facts.preflight_manifest_schema != "lockwire.native-live-preflight.v1",
+  ) +
+  bool_count(facts.preflight_manifest_run_status != "passed") +
+  bool_count(facts.preflight_manifest_live_attempt_permitted) +
+  bool_count(
+    !summary_adapter_matches_plan(facts.preflight_manifest_adapter, adapter),
+  )
+}
+
+///|
+fn summary_adapter_matches_plan(
+  summary_adapter : String,
+  adapter : String,
+) -> Bool {
+  summary_adapter == adapter ||
+  summary_adapter == "auto" ||
+  summary_adapter == "both"
+}
+
+///|
+fn count_command_text_line_mismatches(
+  commands : ArrayView[Json],
+  command_text_lines : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  if command_text_lines.length() != commands.length() {
+    count += 1
+  }
+  let limit = if command_text_lines.length() < commands.length() {
+    command_text_lines.length()
+  } else {
+    commands.length()
+  }
+  for index in 0..<limit {
+    if command_text_lines[index] !=
+      json_string_or_empty(commands[index], "command") {
       count += 1
     }
   }
