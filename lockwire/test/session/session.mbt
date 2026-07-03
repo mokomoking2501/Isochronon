@@ -1,9 +1,9 @@
 ///|
-/// MoonBit policy tests for native live evidence session summaries.
+/// MoonBit policy tests for native live evidence session facts.
 ///
-/// This package owns JSON/policy correctness that used to live inside
-/// `check-native-live-evidence-session.ps1`. It does not read referenced
-/// files, hash stdout/stderr, parse PASS tokens, run TShark, or execute live I/O.
+/// This package owns JSON/policy and stdout-marker correctness that used to
+/// live inside `check-native-live-evidence-session.ps1`. It does not read
+/// referenced files, hash stdout/stderr, run TShark, or execute live I/O.
 
 ///|
 pub fn native_session_policy_schema() -> String {
@@ -57,6 +57,30 @@ pub(all) struct NativeSessionPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeSessionStdoutMarkerRequirement {
+  require_bundle_check_pass : Bool
+  require_guarded_run_check_pass : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeSessionStdoutRecord {
+  label : String
+  stdout : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeSessionStdoutMarkerPolicyReport {
+  schema : String
+  record_count : Int
+  required_record_failure_count : Int
+  marker_failure_count : Int
+  replaces_stdout_file_read : Bool
+  replaces_shell_execution : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_session_default_no_live_requirement() -> NativeSessionPolicyRequirement {
   {
     allow_failed_pipeline: false,
@@ -69,6 +93,16 @@ pub fn native_session_default_no_live_requirement() -> NativeSessionPolicyRequir
 }
 
 ///|
+pub fn native_session_stdout_marker_policy_schema() -> String {
+  "lockwire.native-live-evidence-session-stdout-marker-policy.v1"
+}
+
+///|
+pub fn native_session_stdout_marker_default_requirement() -> NativeSessionStdoutMarkerRequirement {
+  { require_bundle_check_pass: true, require_guarded_run_check_pass: true }
+}
+
+///|
 pub fn native_session_ready_requirement() -> NativeSessionPolicyRequirement {
   {
     allow_failed_pipeline: false,
@@ -77,6 +111,25 @@ pub fn native_session_ready_requirement() -> NativeSessionPolicyRequirement {
     require_no_live_execution: true,
     require_pcap_artifact_checks: false,
     require_pcap_tshark_checks: false,
+  }
+}
+
+///|
+pub fn native_session_stdout_marker_policy_report(
+  records : ArrayView[NativeSessionStdoutRecord],
+  requirement? : NativeSessionStdoutMarkerRequirement = native_session_stdout_marker_default_requirement(),
+) -> NativeSessionStdoutMarkerPolicyReport {
+  {
+    schema: native_session_stdout_marker_policy_schema(),
+    record_count: records.length(),
+    required_record_failure_count: count_stdout_required_record_failures(
+      records, requirement,
+    ),
+    marker_failure_count: count_stdout_marker_failures(records, requirement),
+    replaces_stdout_file_read: false,
+    replaces_shell_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
   }
 }
 
@@ -195,6 +248,19 @@ pub fn native_session_policy_error_report() -> NativeSessionPolicyReport {
 }
 
 ///|
+pub fn NativeSessionStdoutMarkerPolicyReport::passes(
+  self : NativeSessionStdoutMarkerPolicyReport,
+) -> Bool {
+  self.schema == native_session_stdout_marker_policy_schema() &&
+  self.required_record_failure_count == 0 &&
+  self.marker_failure_count == 0 &&
+  !self.replaces_stdout_file_read &&
+  !self.replaces_shell_execution &&
+  !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
 pub fn NativeSessionPolicyReport::passes(
   self : NativeSessionPolicyReport,
 ) -> Bool {
@@ -214,6 +280,59 @@ pub fn NativeSessionPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_tshark_oracle &&
   !self.live_io_evidence
+}
+
+///|
+fn count_stdout_required_record_failures(
+  records : ArrayView[NativeSessionStdoutRecord],
+  requirement : NativeSessionStdoutMarkerRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_bundle_check_pass &&
+    count_stdout_records_with_label(records, "session_bundle_check_stdout") == 0 {
+    count += 1
+  }
+  if requirement.require_guarded_run_check_pass &&
+    count_stdout_records_with_label(records, "session_guarded_check_stdout") ==
+    0 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_stdout_marker_failures(
+  records : ArrayView[NativeSessionStdoutRecord],
+  requirement : NativeSessionStdoutMarkerRequirement,
+) -> Int {
+  let mut count = 0
+  for record in records {
+    if requirement.require_bundle_check_pass &&
+      record.label == "session_bundle_check_stdout" &&
+      !record.stdout.contains("bundle_check=PASS") {
+      count += 1
+    }
+    if requirement.require_guarded_run_check_pass &&
+      record.label == "session_guarded_check_stdout" &&
+      !record.stdout.contains("guarded_run_check=PASS") {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_stdout_records_with_label(
+  records : ArrayView[NativeSessionStdoutRecord],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for record in records {
+    if record.label == label {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|

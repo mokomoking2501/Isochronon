@@ -116,6 +116,44 @@ test "native session policy rejects missing pcap checker command gate" {
 }
 
 ///|
+test "native session stdout marker policy accepts required pass markers" {
+  let report = native_session_stdout_marker_policy_report([
+    stdout_record("session_bundle_check_stdout", "bundle_check=PASS\n"),
+    stdout_record("session_guarded_check_stdout", "guarded_run_check=PASS\n"),
+  ])
+  assert_true(report.passes())
+  assert_eq(report.schema, native_session_stdout_marker_policy_schema())
+  assert_eq(report.record_count, 2)
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 0)
+  assert_true(!report.replaces_stdout_file_read)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native session stdout marker policy rejects missing bundle pass marker" {
+  let report = native_session_stdout_marker_policy_report([
+    stdout_record("session_bundle_check_stdout", "bundle_check=FAIL\n"),
+    stdout_record("session_guarded_check_stdout", "guarded_run_check=PASS\n"),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 1)
+}
+
+///|
+test "native session stdout marker policy rejects missing guarded stdout record" {
+  let report = native_session_stdout_marker_policy_report([
+    stdout_record("session_bundle_check_stdout", "bundle_check=PASS\n"),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 1)
+  assert_eq(report.marker_failure_count, 0)
+}
+
+///|
 fn valid_session_json() -> String {
   session_json(status="needs-interface", ready=false, pcap=false, tshark=false)
 }
@@ -233,6 +271,11 @@ fn command_json(name : String, file : String, extra : Array[String]) -> String {
 ///|
 fn artifact_json(label : String) -> String {
   "{\"label\":\"\{label}\",\"path\":\"_build/session/\{label}\",\"present\":true}"
+}
+
+///|
+fn stdout_record(label : String, stdout : String) -> NativeSessionStdoutRecord {
+  { label, stdout }
 }
 
 ///|
