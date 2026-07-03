@@ -17,6 +17,7 @@
 | `scripts/check-native-live-evidence-session.ps1` | native live evidence session policy | 校验 `lockwire.native-live-evidence-session.v1`、session status、pipeline status、adapter、no-live、ready/unlisted policy、四条 session command 顺序、pcap/TShark gate、10 个 artifact label，以及 bundle/guarded summary 跨文件一致性。 | 部分采纳 | 第六轮迁入 summary JSON text 的 schema/no-live/ready/command/artifact label/pcap gate policy；文件存在性、stdout/stderr SHA256、PASS token、bundle/guarded summary 读取与跨文件 hash 仍留给 ps1 thin wrapper。 |
 | `scripts/check-native-live-evidence-bundle.ps1` | native live evidence bundle policy | 校验 `lockwire.native-live-evidence-bundle.v1`、bundle status、pipeline status、adapter、no-live、ready/unlisted policy、3 条 command record、10 个 artifact label、pcap/TShark gate，以及 readiness/plan JSON 跨文件一致性。 | 部分采纳 | 第七轮迁入 bundle summary JSON text 的 schema/no-live/ready/command/artifact label/pcap gate policy；文件存在性、stdout/stderr SHA256、plan_check PASS token、readiness/plan JSON 读取与跨文件一致性仍留给 ps1 thin wrapper。 |
 | `scripts/check-native-live-evidence-guarded-run.ps1` | guarded live run summary policy | 校验 `lockwire.native-live-evidence-guarded-run.v1`、status/mode、no-live/live execution gate、ready bundle policy、bundle checker command、两条 planned/live command record、refusal reason、pcap/TShark gate，以及 bundle summary/log 文件 hash。 | 部分采纳 | 第八轮迁入 guarded summary JSON text 的 schema/status/mode/no-live/live/ready/command/refusal/pcap gate policy；bundle summary 读取、stdout/stderr SHA256、bundle hash 和实机命令执行仍留给 ps1 thin wrapper。 |
+| `scripts/check-native-live-evidence-handoff-plan.ps1` | native live evidence handoff policy | 校验 `lockwire.native-live-evidence-handoff.v1`、ready/failed 状态、source session、bundle、session checker、两条人工 live command、commands text、artifact/hash、pcap/TShark policy。 | 部分采纳 | 第九轮迁入 handoff summary JSON text 的 schema/status/no-live/ready/session-check/two-command/artifact label/pcap gate policy；source session/bundle 文件读取、stdout/stderr SHA256、PASS token、commands text 行内容仍留给 ps1 thin wrapper。 |
 | `lockwire/driver/driver.mbt` | `link_readiness_matrix_report()` | 已有 Windows/Npcap、Linux raw/UDP/pcap、STM32/ThreadX 三目标 readiness matrix，含 live locked、no-live plan、driver/hal/os/reactor reference 和 replay digest。 | 采纳 | 这是 D70/D72 三目标 policy 的 MoonBit 数据源。 |
 | `lockwire/hal/threadx_evidence_plan.mbt` | `threadx_evidence_plan_report()` | 已有 10 项 STM32/ThreadX board evidence requirement，默认全部 blocked 且无 live evidence。 | 采纳 | 用于证明 `.mbt` tests 不把 embedded evidence 冒充为完成态。 |
 | `fieldbus_core/moonecat_master_harness/harness.mbt` | MoonECAT provider harness | 暴露 provider-owned descriptor、session binding、live command handoff 与 ownership report，默认不允许 live open，且不依赖 Lockwire 协议语义。 | 采纳 | 这是 D77 MoonBit policy test 的直接数据源。 |
@@ -35,12 +36,13 @@
 | session summary JSON policy | `lockwire/test/session` / `NativeSessionPolicyReport` | `native_session_policy_report_from_json(text).passes()` | 把 no-live session pipeline 的 summary-level correctness 放入 MoonBit contract tests；跨文件 artifact/hash/PASS token 仍归执行层。 |
 | bundle summary JSON policy | `lockwire/test/bundle` / `NativeBundlePolicyReport` | `native_bundle_policy_report_from_json(text).passes()` | 把 no-live bundle 的 readiness/plan/check 三段 summary-level correctness 放入 MoonBit contract tests；跨文件 readiness/plan/hash/PASS token 仍归执行层。 |
 | guarded run summary JSON policy | `lockwire/test/guarded` / `NativeGuardedRunPolicyReport` | `native_guarded_run_policy_report_from_json(text).passes()` | 把 checked bundle 到 guarded live runner 的门禁语义放入 MoonBit contract tests；文件 hash、bundle summary cross-check 和真实命令执行仍归执行层。 |
+| handoff summary JSON policy | `lockwire/test/handoff` / `NativeHandoffPolicyReport` | `native_handoff_policy_report_from_json(text).passes()` | 把 ready session 到人工 live execution handoff 的 no-live 交接语义放入 MoonBit contract tests，并拒绝 command record 中的 live I/O flag；文件 hash、PASS token 和 commands text 内容仍归执行层。 |
 | digest | `stable_lines_digest(...)` | 对 canonical handoff lines 做确定性 digest | 先证明本地 policy 的稳定输出；不声称替代文件 SHA256 或 artifact SHA256。 |
 | shell 边界 | `replaces_shell_execution=false`、`replaces_file_sha256=false` | tests 明确断言 | 防止当前迁移误删仍需要外部命令、权限、tshark/pcap、实机 I/O 的 ps1 wrapper。 |
 | 三层收敛 | Script / Test Suite / Framework | `run-*.ps1`、`lockwire/test/*`、framework API | Script 只执行和采集 artifact；`.mbt` test 接管 check/oracle/replay/conformance；Framework 固化 contract、trace、model 语义，Dxx 判断逻辑必须从 API 派生。 |
 
 ## 风险与开放问题
-- 当前已迁移 provider handoff policy、三目标底层 coverage policy、provider manifest JSON text 的 schema/no-live/count/boundary policy、native preflight manifest 的 core JSON policy、classic pcap artifact 的 bytes-level format policy、native session summary JSON policy、native bundle summary JSON policy，以及 guarded run summary JSON policy；仍不读取文件、不计算 stdout/stderr/artifact SHA256，也不启动外部命令或 TShark。
+- 当前已迁移 provider handoff policy、三目标底层 coverage policy、provider manifest JSON text 的 schema/no-live/count/boundary policy、native preflight manifest 的 core JSON policy、classic pcap artifact 的 bytes-level format policy、native session summary JSON policy、native bundle summary JSON policy、guarded run summary JSON policy，以及 handoff summary JSON policy；仍不读取文件、不计算 stdout/stderr/artifact SHA256，也不启动外部命令或 TShark。
 - `fieldbus_core/cmd/main` 与新 package 暂时各自生成 canonical lines，后续可让 CLI 复用 evidence package，减少重复。
 - Windows/Npcap、Linux raw、STM32/ThreadX 的实机动作仍必须保持 `Blocked` 或 shell wrapper，不得由 `.mbt` tests 冒充 live evidence。
 - 后续应把 `check-native-preflight-manifest.ps1`、`check-native-live-evidence-*.ps1`、`check-native-pcap-*.ps1` 继续迁成 `lockwire/test/native_preflight`、`lockwire/test/pcap`、`lockwire/test/session`、`lockwire/test/fault` 这类 MoonBit property/replay/contract tests；PowerShell 只保留 `run-native.ps1`、`run-linux.ps1`、`run-stm32.ps1` 这类执行层薄壳。
@@ -54,12 +56,14 @@
 - `lockwire/test/session/session.mbt`：新增 native session summary JSON policy report，覆盖 schema/status、adapter、pipeline/no-live/ready policy、四条 session command shape、10 个 artifact label、pcap/TShark gate policy。
 - `lockwire/test/bundle/bundle.mbt`：新增 native bundle summary JSON policy report，覆盖 schema/status、adapter、pipeline/no-live/ready policy、readiness/live_plan component status、3 条 command record、10 个 artifact label、pcap/TShark gate policy。
 - `lockwire/test/guarded/guarded.mbt`：新增 guarded run summary JSON policy report，覆盖 schema/status/mode、no-live/live execution gate、ready bundle policy、bundle checker command、两条 planned/live command、refusal reason 与 pcap/TShark gate policy。
+- `lockwire/test/handoff/handoff.mbt`：新增 native handoff summary JSON policy report，覆盖 schema/status、no-live handoff、source session ready policy、session checker command、两条 manual live command、command live I/O flag、artifact label 与 pcap/TShark gate policy。
 - `fieldbus_core/provider_handoff_evidence/evidence_test.mbt`：覆盖 schema/policy、双 provider handoff、三目标底层 policy、digest 稳定性与 no-live 边界。
 - `lockwire/test/native_preflight/native_preflight_test.mbt`：覆盖 native preflight no-live manifest 通过、live attempt 需求、count mismatch 和 dry-run 参数拒绝。
 - `lockwire/test/pcap/pcap_test.mbt`：覆盖 classic little-endian Ethernet pcap 通过、缺失 EtherType 拒绝、packet payload 截断拒绝、linktype mismatch 拒绝和 EtherType 越界拒绝。
 - `lockwire/test/session/session_test.mbt`：覆盖 no-live needs-interface session 通过、live execution flag 拒绝、ready requirement 拒绝、artifact label 缺失拒绝、pcap/TShark gate 正例和缺失 pcap gate 拒绝。
 - `lockwire/test/bundle/bundle_test.mbt`：覆盖 no-live needs-interface bundle 通过、ready requirement 拒绝、live execution flag 拒绝、readiness live attempt 拒绝、command/artifact label 缺失拒绝、pcap/TShark gate 正例、failed pipeline allowed 和缺失 pcap gate 拒绝。
 - `lockwire/test/guarded/guarded_test.mbt`：覆盖 no-live dry-run 通过、live execution flag 拒绝、refused 默认拒绝与显式允许、ready bundle requirement、live execution 正例、缺失 executed command 和缺失 pcap gate 拒绝。
+- `lockwire/test/handoff/handoff_test.mbt`：覆盖 ready no-live handoff 通过、failed 默认拒绝与显式允许、ready requirement、顶层和 command live execution flag、缺失 `-AllowLiveExecution`、危险参数、缺失 pcap gate 与 pcap/TShark gate 正例。
 - `TASKS.md`：回填 D77 分轮完成证据与剩余边界。
 
 ## 来源
@@ -78,5 +82,7 @@
 - `scripts/native-live-evidence-bundle.ps1`，访问日期 2026-07-03：bundle summary JSON 的生成字段、三条 command record、policy flags 和 artifact label 形状。
 - `scripts/check-native-live-evidence-guarded-run.ps1`，访问日期 2026-07-03：guarded run summary 的 schema、status/mode、no-live/live、ready bundle、bundle checker command、planned/live command、refusal reason 与 pcap/TShark policy。
 - `scripts/run-native-live-evidence-bundle.ps1`，访问日期 2026-07-03：guarded run summary JSON 的生成字段、bundle checker command record、dry-run/refused/live-execution command record 形状。
+- `scripts/check-native-live-evidence-handoff-plan.ps1`，访问日期 2026-07-03：native handoff summary 的 schema、ready/failed、source session、bundle、session checker、manual live command、commands text、artifact/hash 与 pcap/TShark policy。
+- `scripts/native-live-evidence-handoff-plan.ps1`，访问日期 2026-07-03：handoff summary JSON 的生成字段、session checker command record、两条 manual command record 和 artifact label 形状。
 - `lockwire/driver/driver.mbt`，访问日期 2026-07-03：D57 readiness matrix 和三目标 target 数据。
 - `lockwire/hal/threadx_evidence_plan.mbt`，访问日期 2026-07-03：STM32/ThreadX board evidence requirement 数据。
