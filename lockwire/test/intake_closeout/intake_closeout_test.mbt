@@ -190,6 +190,58 @@ test "bottom-layer intake closeout policy rejects missing artifact label" {
 }
 
 ///|
+test "bottom-layer intake closeout stdout marker policy accepts checker pass markers" {
+  let report = bottom_layer_live_intake_closeout_stdout_marker_policy_report([
+    stdout_record(
+      "intake_closeout_transcript_check_stdout", "bottom_layer_live_evidence_transcript_check=PASS\n",
+    ),
+    stdout_record(
+      "intake_closeout_completion_check_stdout", "bottom_layer_live_evidence_completion_check=PASS\n",
+    ),
+  ])
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    bottom_layer_live_intake_closeout_stdout_marker_policy_schema(),
+  )
+  assert_eq(report.record_count, 2)
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 0)
+  assert_true(!report.replaces_stdout_file_read)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_cross_file_digest)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer intake closeout stdout marker policy rejects missing transcript marker" {
+  let report = bottom_layer_live_intake_closeout_stdout_marker_policy_report([
+    stdout_record(
+      "intake_closeout_transcript_check_stdout", "bottom_layer_live_evidence_transcript_check=FAIL\n",
+    ),
+    stdout_record(
+      "intake_closeout_completion_check_stdout", "bottom_layer_live_evidence_completion_check=PASS\n",
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 1)
+}
+
+///|
+test "bottom-layer intake closeout stdout marker policy rejects missing completion record" {
+  let report = bottom_layer_live_intake_closeout_stdout_marker_policy_report([
+    stdout_record(
+      "intake_closeout_transcript_check_stdout", "bottom_layer_live_evidence_transcript_check=PASS\n",
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 1)
+  assert_eq(report.marker_failure_count, 0)
+}
+
+///|
 fn blocked_closeout_json() -> String {
   closeout_json(
     status="blocked-missing-live-evidence",
@@ -374,4 +426,12 @@ fn bool_json(value : Bool) -> String {
   } else {
     "false"
   }
+}
+
+///|
+fn stdout_record(
+  label : String,
+  stdout : String,
+) -> BottomLayerLiveIntakeCloseoutStdoutRecord {
+  { label, stdout }
 }
