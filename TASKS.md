@@ -118,6 +118,8 @@
 
 2026-07-03 补充：用户裁决后续底层验证不再继续拆多个 PowerShell evidence/checker 任务；新增 D77 统一把可本地闭合的 JSON schema、hash、digest、policy checker 迁入 MoonBit `.mbt` tests，PowerShell 只保留跨进程、权限、外部工具或实机 shell 编排的 thin wrapper。
 
+2026-07-03 D77 第一轮回填：新增 `fieldbus_core/provider_handoff_evidence` MoonBit 包，把 `check-provider-harness-handoff-manifest.ps1` 中不依赖文件系统和 shell 的 provider/handoff policy 迁入 `.mbt` tests：schema/status、`fieldbus_core/*_harness` boundary、`protocol_stack_dependency=none`、双 provider、42 个 handoff、evidence slot、no-live、零 Lockwire/protocol stack 反向依赖和 deterministic policy digest 均由 `provider_handoff_evidence_report().passes()` 覆盖；ps1 wrapper 仍保留用于外部命令、stdout/stderr/artifact SHA256、tshark/pcap、权限与实机 I/O，D77 继续 Open。
+
 2026-07-03 补充：L4B 已补离线 priority/preemptive resource contention 模型，覆盖高优先级抢占低优先级 lease、显式 interrupt/cancel resource trace、deadline overrun、resource exhaustion、same-seed digest 与 no real OS scheduler report；这仍是 `lockwire/resource` 离线证据，不打开 NIC、不接真实 OS scheduler、不证明 live resource contention 或 RTOS/thread scheduling。
 
 2026-07-03 补充：L5A 已补协议无关离线 `ArbitratedBusMedium` 模型，覆盖 arbitration id 确定性仲裁、frame slot、错误帧、自动重传、TEC 驱动的 error-passive/bus-off/recovery、reorder rejected fault、trace/replay 与 same-seed digest；这仍是 `lockwire/sim` 离线证据，不接 SocketCAN/vcan、不做 bit-level CAN timing、不放入 CANopen SDO/PDO/NMT/OD 语义、不声称 pcap/tshark、设备互操作或认证 evidence。

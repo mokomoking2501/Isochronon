@@ -1,0 +1,5 @@
+import {
+  "afate/fieldbus_core/moonecat_master_harness" @moonecat,
+  "afate/fieldbus_core/profinet_master_harness" @profinet,
+  "moonbitlang/core/encoding/utf8",
+}
