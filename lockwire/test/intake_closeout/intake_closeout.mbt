@@ -90,6 +90,28 @@ pub(all) struct BottomLayerLiveIntakeCloseoutStdoutMarkerPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BottomLayerLiveIntakeCloseoutDigestFacts {
+  transcript_digest : String
+  completion_digest : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveIntakeCloseoutDigestFactPolicyReport {
+  schema : String
+  closeout_schema : String
+  digest_source_line_count : Int
+  digest_source_shape_failure_count : Int
+  digest_source_mismatch_count : Int
+  cross_file_digest_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_closeout_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn bottom_layer_live_intake_closeout_default_requirement() -> BottomLayerLiveIntakeCloseoutPolicyRequirement {
   {
     allow_failed: false,
@@ -126,6 +148,11 @@ pub fn bottom_layer_live_intake_closeout_blocked_requirement() -> BottomLayerLiv
     require_completion: true,
     require_alignment: true,
   }
+}
+
+///|
+pub fn bottom_layer_live_intake_closeout_digest_fact_policy_schema() -> String {
+  "isochronon.bottom-layer-live-evidence-intake-closeout-digest-fact-policy.v1"
 }
 
 ///|
@@ -167,6 +194,18 @@ pub fn bottom_layer_live_intake_closeout_policy_report_from_json(
     text, requirement,
   ) catch {
     _ => bottom_layer_live_intake_closeout_policy_error_report()
+  }
+}
+
+///|
+pub fn bottom_layer_live_intake_closeout_digest_fact_policy_report_from_json(
+  text : String,
+  facts : BottomLayerLiveIntakeCloseoutDigestFacts,
+) -> BottomLayerLiveIntakeCloseoutDigestFactPolicyReport {
+  bottom_layer_live_intake_closeout_digest_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => bottom_layer_live_intake_closeout_digest_fact_policy_error_report()
   }
 }
 
@@ -260,6 +299,46 @@ fn bottom_layer_live_intake_closeout_policy_report_from_json_unchecked(
 }
 
 ///|
+fn bottom_layer_live_intake_closeout_digest_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : BottomLayerLiveIntakeCloseoutDigestFacts,
+) -> BottomLayerLiveIntakeCloseoutDigestFactPolicyReport raise BottomLayerLiveIntakeCloseoutPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise BottomLayerLiveIntakeCloseoutPolicyError::ParseFailed(
+        err.to_string(),
+      )
+  }
+  let transcript = json_required_object(parsed, "transcript")
+  let completion = json_required_object(parsed, "completion")
+  let alignment = json_required_object(parsed, "alignment")
+  let source = json_required_string(parsed, "digest_source")
+  {
+    schema: bottom_layer_live_intake_closeout_digest_fact_policy_schema(),
+    closeout_schema: json_required_string(parsed, "schema"),
+    digest_source_line_count: count_digest_source_lines(source),
+    digest_source_shape_failure_count: count_digest_source_shape_failures(
+      parsed, source,
+    ),
+    digest_source_mismatch_count: bool_count(
+      source !=
+      bottom_layer_live_intake_closeout_expected_digest_source(
+        parsed, transcript, completion, alignment,
+      ),
+    ),
+    cross_file_digest_mismatch_count: count_cross_file_digest_mismatches(
+      transcript, completion, facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_closeout_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn bottom_layer_live_intake_closeout_policy_error_report() -> BottomLayerLiveIntakeCloseoutPolicyReport {
   {
     schema: "",
@@ -295,6 +374,24 @@ pub fn bottom_layer_live_intake_closeout_policy_error_report() -> BottomLayerLiv
 }
 
 ///|
+pub fn bottom_layer_live_intake_closeout_digest_fact_policy_error_report() -> BottomLayerLiveIntakeCloseoutDigestFactPolicyReport {
+  {
+    schema: bottom_layer_live_intake_closeout_digest_fact_policy_schema(),
+    closeout_schema: "",
+    digest_source_line_count: 0,
+    digest_source_shape_failure_count: 0,
+    digest_source_mismatch_count: 0,
+    cross_file_digest_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_closeout_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn BottomLayerLiveIntakeCloseoutPolicyReport::passes(
   self : BottomLayerLiveIntakeCloseoutPolicyReport,
 ) -> Bool {
@@ -313,6 +410,24 @@ pub fn BottomLayerLiveIntakeCloseoutPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_cross_file_digest &&
   !self.replaces_stdout_pass_tokens &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn BottomLayerLiveIntakeCloseoutDigestFactPolicyReport::passes(
+  self : BottomLayerLiveIntakeCloseoutDigestFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == bottom_layer_live_intake_closeout_digest_fact_policy_schema() &&
+  self.closeout_schema == bottom_layer_live_intake_closeout_policy_schema() &&
+  self.digest_source_line_count == 10 &&
+  self.digest_source_shape_failure_count == 0 &&
+  self.digest_source_mismatch_count == 0 &&
+  self.cross_file_digest_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_closeout_digest_sha256 &&
+  !self.replaces_shell_execution &&
   !self.live_io_evidence
 }
 
@@ -394,6 +509,98 @@ fn count_stdout_records_with_label(
     }
   }
   count
+}
+
+///|
+fn bottom_layer_live_intake_closeout_expected_digest_source(
+  summary : Json,
+  transcript : Json,
+  completion : Json,
+  alignment : Json,
+) -> String {
+  let schema = json_string_or_empty(summary, "schema")
+  let closeout_status = json_string_or_empty(summary, "closeout_status")
+  let transcript_sha256 = json_string_or_empty(transcript, "sha256")
+  let transcript_digest = json_string_or_empty(transcript, "digest")
+  let transcript_status = json_string_or_empty(transcript, "status")
+  let completion_sha256 = json_string_or_empty(completion, "sha256")
+  let completion_digest = json_string_or_empty(completion, "digest")
+  let completion_status = json_string_or_empty(completion, "status")
+  let expected_completion_matches = ps_bool_text(
+    json_bool_or_default(
+      alignment, "completion_summary_path_matches_request", false,
+    ),
+  )
+  let commands_text_sha256 = json_string_or_empty(
+    summary, "commands_text_sha256",
+  )
+  [
+    "schema=\{schema}",
+    "closeout_status=\{closeout_status}",
+    "transcript_sha256=\{transcript_sha256}",
+    "transcript_digest=\{transcript_digest}",
+    "transcript_status=\{transcript_status}",
+    "completion_sha256=\{completion_sha256}",
+    "completion_digest=\{completion_digest}",
+    "completion_status=\{completion_status}",
+    "expected_completion_matches=\{expected_completion_matches}",
+    "commands_text_sha256=\{commands_text_sha256}",
+  ].join("\n")
+}
+
+///|
+fn count_digest_source_shape_failures(summary : Json, source : String) -> Int {
+  let mut count = 0
+  if json_string_or_empty(summary, "schema") !=
+    bottom_layer_live_intake_closeout_policy_schema() {
+    count += 1
+  }
+  if json_string_or_empty(summary, "closeout_digest") == "" {
+    count += 1
+  }
+  if source == "" {
+    count += 1
+  }
+  if count_digest_source_lines(source) != 10 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_digest_source_lines(source : String) -> Int {
+  if source == "" {
+    0
+  } else {
+    source.split("\n").to_array().length()
+  }
+}
+
+///|
+fn count_cross_file_digest_mismatches(
+  transcript : Json,
+  completion : Json,
+  facts : BottomLayerLiveIntakeCloseoutDigestFacts,
+) -> Int {
+  let mut count = 0
+  if facts.transcript_digest == "" ||
+    facts.transcript_digest != json_string_or_empty(transcript, "digest") {
+    count += 1
+  }
+  if facts.completion_digest == "" ||
+    facts.completion_digest != json_string_or_empty(completion, "digest") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn ps_bool_text(value : Bool) -> String {
+  if value {
+    "True"
+  } else {
+    "False"
+  }
 }
 
 ///|
@@ -834,6 +1041,8 @@ fn json_optional_string(
     ("commands_text_sha256", { "commands_text_sha256": value, .. }) =>
       Some(decode_json_string(value, field))
     ("closeout_digest", { "closeout_digest": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("digest_source", { "digest_source": value, .. }) =>
       Some(decode_json_string(value, field))
     ("path", { "path": value, .. }) => Some(decode_json_string(value, field))
     ("sha256", { "sha256": value, .. }) =>

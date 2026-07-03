@@ -242,6 +242,61 @@ test "bottom-layer intake closeout stdout marker policy rejects missing completi
 }
 
 ///|
+test "bottom-layer intake closeout digest fact policy accepts matching source and external digests" {
+  let report = bottom_layer_live_intake_closeout_digest_fact_policy_report_from_json(
+    blocked_closeout_json(),
+    digest_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    bottom_layer_live_intake_closeout_digest_fact_policy_schema(),
+  )
+  assert_eq(
+    report.closeout_schema,
+    bottom_layer_live_intake_closeout_policy_schema(),
+  )
+  assert_eq(report.digest_source_line_count, 10)
+  assert_eq(report.digest_source_shape_failure_count, 0)
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_closeout_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer intake closeout digest fact policy rejects external transcript digest mismatch" {
+  let report = bottom_layer_live_intake_closeout_digest_fact_policy_report_from_json(
+    blocked_closeout_json(),
+    {
+      transcript_digest: "stale-transcript-digest",
+      completion_digest: "completion-digest",
+    },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 1)
+}
+
+///|
+test "bottom-layer intake closeout digest fact policy rejects stale digest source text" {
+  let report = bottom_layer_live_intake_closeout_digest_fact_policy_report_from_json(
+    blocked_closeout_json().replace(
+      old="transcript_digest=transcript-digest",
+      new="transcript_digest=stale-transcript-digest",
+    ),
+    digest_facts(),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_line_count, 10)
+  assert_eq(report.digest_source_mismatch_count, 1)
+  assert_eq(report.cross_file_digest_mismatch_count, 0)
+}
+
+///|
 fn blocked_closeout_json() -> String {
   closeout_json(
     status="blocked-missing-live-evidence",
@@ -278,6 +333,11 @@ fn closeout_json(
   completion_status~ : String,
   live_verified~ : Bool,
 ) -> String {
+  let digest_source = closeout_digest_source_json(
+    status~,
+    transcript_status~,
+    completion_status~,
+  )
   "{" +
   "\"schema\":\"isochronon.bottom-layer-live-evidence-intake-closeout.v1\"," +
   "\"closeout_status\":\"\{status}\"," +
@@ -328,8 +388,26 @@ fn closeout_json(
   artifact_json("intake closeout commands text", true) +
   "]," +
   "\"closeout_digest\":\"digest\"," +
-  "\"digest_source\":\"source\"" +
+  "\"digest_source\":\"\{digest_source}\"" +
   "}"
+}
+
+///|
+fn closeout_digest_source_json(
+  status~ : String,
+  transcript_status~ : String,
+  completion_status~ : String,
+) -> String {
+  "schema=isochronon.bottom-layer-live-evidence-intake-closeout.v1\\u000a" +
+  "closeout_status=\{status}\\u000a" +
+  "transcript_sha256=sha\\u000a" +
+  "transcript_digest=transcript-digest\\u000a" +
+  "transcript_status=\{transcript_status}\\u000a" +
+  "completion_sha256=sha\\u000a" +
+  "completion_digest=completion-digest\\u000a" +
+  "completion_status=\{completion_status}\\u000a" +
+  "expected_completion_matches=True\\u000a" +
+  "commands_text_sha256=sha"
 }
 
 ///|
@@ -425,6 +503,14 @@ fn bool_json(value : Bool) -> String {
     "true"
   } else {
     "false"
+  }
+}
+
+///|
+fn digest_facts() -> BottomLayerLiveIntakeCloseoutDigestFacts {
+  {
+    transcript_digest: "transcript-digest",
+    completion_digest: "completion-digest",
   }
 }
 
