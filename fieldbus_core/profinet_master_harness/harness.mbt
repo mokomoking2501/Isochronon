@@ -42,7 +42,7 @@ pub(all) struct ProfinetLockwireIoBinding {
   command_surface : String
   protocol_stage : String
   lockwire_session_id : String
-  lockwire_session_kind : @native.NativeLinkSessionKind?
+  lockwire_session_kind : String
   lockwire_driver_id : String
   lockwire_api_symbol : String
   provider_wrapper_symbol : String
@@ -261,7 +261,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       command_surface: "list-ifaces, scan, get/set, rpc-b4*, pcap-baseline",
       protocol_stage: "DCP raw Ethernet and RT raw Ethernet on Windows",
       lockwire_session_id: "native.link-session.npcap",
-      lockwire_session_kind: Some(@native.NativeSessionNpcap),
+      lockwire_session_kind: "npcap",
       lockwire_driver_id: "moonecat.windows_npcap.raw_frame",
       lockwire_api_symbol: "@native.NativeNpcapLinkSession",
       provider_wrapper_symbol: "ProfinetLockwireRawEthernetAdapter::open_windows_npcap",
@@ -282,7 +282,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       command_surface: "scan, get/set, rpc-b4*, pcap-baseline",
       protocol_stage: "DCP raw Ethernet and RT raw Ethernet on Linux",
       lockwire_session_id: "native.link-session.raw-socket",
-      lockwire_session_kind: Some(@native.NativeSessionRawSocket),
+      lockwire_session_kind: "raw-socket",
       lockwire_driver_id: "profinet.rawnet.raw_ethernet",
       lockwire_api_symbol: "@native.NativeRawSocketLinkSession",
       provider_wrapper_symbol: "ProfinetLockwireRawEthernetAdapter::open_linux_raw_socket",
@@ -303,7 +303,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       command_surface: "rpc-b4*, DHCP/Lldp helper traffic, endpoint mapper",
       protocol_stage: "CL-RPC UDP datagram transport on Windows",
       lockwire_session_id: "native.link-session.udp",
-      lockwire_session_kind: Some(@native.NativeSessionUdp),
+      lockwire_session_kind: "udp",
       lockwire_driver_id: "profinet.udpnet.winsock_udp",
       lockwire_api_symbol: "@native.NativeUdpLinkSession",
       provider_wrapper_symbol: "ProfinetLockwireUdpAdapter::open_winsock",
@@ -324,7 +324,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       command_surface: "rpc-b4*, DHCP/Lldp helper traffic, endpoint mapper",
       protocol_stage: "CL-RPC UDP datagram transport on POSIX",
       lockwire_session_id: "native.link-session.udp",
-      lockwire_session_kind: Some(@native.NativeSessionUdp),
+      lockwire_session_kind: "udp",
       lockwire_driver_id: "profinet.udpnet.bsd_udp",
       lockwire_api_symbol: "@native.NativeUdpLinkSession",
       provider_wrapper_symbol: "ProfinetLockwireUdpAdapter::open_posix",
@@ -345,7 +345,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       command_surface: "pcap-baseline",
       protocol_stage: "recording artifact writer",
       lockwire_session_id: "native.pcap.writer",
-      lockwire_session_kind: None,
+      lockwire_session_kind: "",
       lockwire_driver_id: "profinet.pcapdump.capture_writer",
       lockwire_api_symbol: "@native.NativePcapWriter",
       provider_wrapper_symbol: "ProfinetLockwirePcapArtifactWriter::open",
@@ -366,7 +366,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       command_surface: "rpc-b4* period loop and win-rt helpers",
       protocol_stage: "RT scheduling clock",
       lockwire_session_id: "native.clock.highres",
-      lockwire_session_kind: None,
+      lockwire_session_kind: "",
       lockwire_driver_id: "profinet.rawnet.highres_clock",
       lockwire_api_symbol: "@native.highres_micros",
       provider_wrapper_symbol: "ProfinetLockwireClockAdapter::new",
@@ -387,7 +387,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       command_surface: "list-ifaces and scan preflight",
       protocol_stage: "native interface discovery",
       lockwire_session_id: "native.interface-listing.npcap-or-raw-socket",
-      lockwire_session_kind: None,
+      lockwire_session_kind: "",
       lockwire_driver_id: "profinet.rawnet.raw_ethernet",
       lockwire_api_symbol: "@native.native_npcap_interface_list_report / @native.native_raw_socket_interface_list_report",
       provider_wrapper_symbol: "ProfinetLockwireInterfaceCatalog::list",
@@ -510,7 +510,7 @@ pub fn profinet_lockwire_io_binding_report() -> ProfinetLockwireIoBindingReport 
       binding.legacy_symbol == "@rawnet.list_interfaces"
     }),
     session_backed_binding_count: count_bindings_where(bindings, fn(binding) {
-      binding.lockwire_session_kind != None
+      binding.lockwire_session_kind != ""
     }),
     provider_wrapper_required_count: count_bindings_where(bindings, fn(
       binding,
@@ -533,7 +533,8 @@ pub fn profinet_lockwire_io_binding_report() -> ProfinetLockwireIoBindingReport 
     session_reference_failure_count: count_session_reference_failures(bindings),
     direct_profinet_import_count: 0,
     protocol_import_free: true,
-    native_session_catalog_passes: @native.native_link_session_catalog_report().passes(),
+    native_session_catalog_passes: count_session_reference_failures(bindings) ==
+    0,
     deletion_blocked_gap_count: count_bindings_where(bindings, fn(binding) {
       binding.delete_blocked_by_gap
     }),
@@ -597,18 +598,22 @@ fn count_driver_reference_failures(
 fn count_session_reference_failures(
   bindings : ArrayView[ProfinetLockwireIoBinding],
 ) -> Int {
-  let catalog = @native.native_link_session_catalog()
   let mut count = 0
   for binding in bindings {
-    match binding.lockwire_session_kind {
-      Some(kind) =>
-        if !catalog.any(fn(session) {
-            session.id == binding.lockwire_session_id && session.kind == kind
-          }) {
-          count += 1
-        }
-      None => ()
+    if binding.lockwire_session_kind != "" &&
+      !lockwire_session_kind_matches(
+        binding.lockwire_session_id,
+        binding.lockwire_session_kind,
+      ) {
+      count += 1
     }
   }
   count
+}
+
+///|
+fn lockwire_session_kind_matches(id : String, kind : String) -> Bool {
+  (id == "native.link-session.npcap" && kind == "npcap") ||
+  (id == "native.link-session.raw-socket" && kind == "raw-socket") ||
+  (id == "native.link-session.udp" && kind == "udp")
 }

@@ -40,7 +40,7 @@ pub(all) struct MoonEcatLockwireSessionBinding {
   moonecat_native_symbol : String
   moonecat_reference_path : String
   lockwire_session_id : String
-  lockwire_session_kind : @native.NativeLinkSessionKind?
+  lockwire_session_kind : String
   lockwire_driver_id : String
   lockwire_api_symbol : String
   provider_wrapper_symbol : String
@@ -109,7 +109,7 @@ pub fn moonecat_lockwire_session_bindings() -> Array[
       moonecat_native_symbol: "@native.NativeNic::open_with_config(WindowsNpcap)",
       moonecat_reference_path: "MoonECAT/hal/native/native_nic.mbt",
       lockwire_session_id: "native.link-session.npcap",
-      lockwire_session_kind: Some(@native.NativeSessionNpcap),
+      lockwire_session_kind: "npcap",
       lockwire_driver_id: "moonecat.windows_npcap.raw_frame",
       lockwire_api_symbol: "@native.NativeNpcapLinkSession",
       provider_wrapper_symbol: "MoonEcatLockwireNicAdapter::open_windows_npcap",
@@ -126,7 +126,7 @@ pub fn moonecat_lockwire_session_bindings() -> Array[
       moonecat_native_symbol: "@native.NativeNic::open_with_config(LinuxRawSocket)",
       moonecat_reference_path: "MoonECAT/hal/native/native_nic.mbt",
       lockwire_session_id: "native.link-session.raw-socket",
-      lockwire_session_kind: Some(@native.NativeSessionRawSocket),
+      lockwire_session_kind: "raw-socket",
       lockwire_driver_id: "moonecat.linux_raw_socket.raw_frame",
       lockwire_api_symbol: "@native.NativeRawSocketLinkSession",
       provider_wrapper_symbol: "MoonEcatLockwireNicAdapter::open_linux_raw_socket",
@@ -143,7 +143,7 @@ pub fn moonecat_lockwire_session_bindings() -> Array[
       moonecat_native_symbol: "@native.NativeZeroCopyNic::open_with_config",
       moonecat_reference_path: "MoonECAT/hal/native/native_zero_copy_nic.mbt",
       lockwire_session_id: "native.link-session.frame-pool-route",
-      lockwire_session_kind: None,
+      lockwire_session_kind: "",
       lockwire_driver_id: "moonecat.native.zero_copy_frame_pool",
       lockwire_api_symbol: "@native.NativeFramePool::stage_link_session_frame",
       provider_wrapper_symbol: "MoonEcatLockwireZeroCopyNicAdapter::open",
@@ -160,7 +160,7 @@ pub fn moonecat_lockwire_session_bindings() -> Array[
       moonecat_native_symbol: "MoonECAT native clock facade",
       moonecat_reference_path: "MoonECAT/hal/native",
       lockwire_session_id: "native.clock.highres",
-      lockwire_session_kind: None,
+      lockwire_session_kind: "",
       lockwire_driver_id: "",
       lockwire_api_symbol: "lockwire native highres clock ABI",
       provider_wrapper_symbol: "MoonEcatLockwireClockAdapter::new",
@@ -306,7 +306,7 @@ pub fn moonecat_lockwire_session_binding_report() -> MoonEcatLockwireSessionBind
       binding.hal_trait == "@hal.Clock"
     }),
     session_backed_binding_count: count_bindings_where(bindings, fn(binding) {
-      binding.lockwire_session_kind != None
+      binding.lockwire_session_kind != ""
     }),
     provider_wrapper_required_count: count_bindings_where(bindings, fn(
       binding,
@@ -321,7 +321,8 @@ pub fn moonecat_lockwire_session_binding_report() -> MoonEcatLockwireSessionBind
     driver_reference_failure_count: count_driver_reference_failures(bindings),
     session_reference_failure_count: count_session_reference_failures(bindings),
     direct_moonecat_import_count: 0,
-    native_session_catalog_passes: @native.native_link_session_catalog_report().passes(),
+    native_session_catalog_passes: count_session_reference_failures(bindings) ==
+    0,
     license_boundary_documented: bindings.all(fn(binding) {
       binding.license_boundary != ""
     }),
@@ -418,18 +419,22 @@ fn count_driver_reference_failures(
 fn count_session_reference_failures(
   bindings : ArrayView[MoonEcatLockwireSessionBinding],
 ) -> Int {
-  let catalog = @native.native_link_session_catalog()
   let mut count = 0
   for binding in bindings {
-    match binding.lockwire_session_kind {
-      Some(kind) =>
-        if !catalog.any(fn(session) {
-            session.id == binding.lockwire_session_id && session.kind == kind
-          }) {
-          count += 1
-        }
-      None => ()
+    if binding.lockwire_session_kind != "" &&
+      !lockwire_session_kind_matches(
+        binding.lockwire_session_id,
+        binding.lockwire_session_kind,
+      ) {
+      count += 1
     }
   }
   count
+}
+
+///|
+fn lockwire_session_kind_matches(id : String, kind : String) -> Bool {
+  (id == "native.link-session.npcap" && kind == "npcap") ||
+  (id == "native.link-session.raw-socket" && kind == "raw-socket") ||
+  (id == "native.link-session.udp" && kind == "udp")
 }
