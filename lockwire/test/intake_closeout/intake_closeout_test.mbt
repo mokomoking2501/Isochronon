@@ -297,6 +297,121 @@ test "bottom-layer intake closeout digest fact policy rejects stale digest sourc
 }
 
 ///|
+test "bottom-layer intake closeout file fact policy accepts blocked facts" {
+  let report = bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+    blocked_closeout_json(),
+    intake_closeout_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    bottom_layer_live_intake_closeout_file_fact_policy_schema(),
+  )
+  assert_eq(
+    report.closeout_schema,
+    bottom_layer_live_intake_closeout_policy_schema(),
+  )
+  assert_eq(report.closeout_status, "blocked-missing-live-evidence")
+  assert_eq(report.command_count, 2)
+  assert_eq(report.artifact_count, 3)
+  assert_eq(report.expected_command_stream_fact_count, 4)
+  assert_eq(report.command_stream_fact_count, 4)
+  assert_eq(report.artifact_fact_count, 3)
+  assert_eq(report.transcript_file_fact_mismatch_count, 0)
+  assert_eq(report.completion_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.artifact_file_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_closeout_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_tshark_oracle)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer intake closeout file fact policy accepts complete facts" {
+  let report = bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+    complete_closeout_json(),
+    intake_closeout_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.closeout_status, "complete")
+  assert_eq(report.command_stream_fact_count, 4)
+}
+
+///|
+test "bottom-layer intake closeout file fact policy rejects transcript hash drift" {
+  let report = bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+    blocked_closeout_json(),
+    intake_closeout_file_facts(transcript_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.transcript_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout file fact policy rejects transcript digest drift" {
+  let report = bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+    blocked_closeout_json(),
+    intake_closeout_file_facts(transcript_digest="stale-digest"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.transcript_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout file fact policy rejects completion hash drift" {
+  let report = bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+    complete_closeout_json(),
+    intake_closeout_file_facts(completion_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.completion_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout file fact policy rejects completion digest drift" {
+  let report = bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+    complete_closeout_json(),
+    intake_closeout_file_facts(completion_digest="stale-digest"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.completion_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout file fact policy rejects commands text hash drift" {
+  let report = bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+    blocked_closeout_json(),
+    intake_closeout_file_facts(commands_text_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout file fact policy rejects command stream drift" {
+  let report = bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+    blocked_closeout_json(),
+    intake_closeout_file_facts(command_stdout_bytes=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout file fact policy rejects artifact hash drift" {
+  let report = bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+    blocked_closeout_json(),
+    intake_closeout_file_facts(artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
 fn blocked_closeout_json() -> String {
   closeout_json(
     status="blocked-missing-live-evidence",
@@ -520,4 +635,90 @@ fn stdout_record(
   stdout : String,
 ) -> BottomLayerLiveIntakeCloseoutStdoutRecord {
   { label, stdout }
+}
+
+///|
+fn intake_closeout_file_facts(
+  transcript_sha256? : String = "sha",
+  transcript_digest? : String = "transcript-digest",
+  completion_sha256? : String = "sha",
+  completion_digest? : String = "completion-digest",
+  commands_text_sha256? : String = "sha",
+  command_stdout_bytes? : Int = 1,
+  artifact_sha256? : String = "sha",
+) -> BottomLayerLiveIntakeCloseoutFileFacts {
+  {
+    transcript_fact: intake_closeout_file_fact(
+      "bottom-layer live evidence transcript", "_build/transcript/transcript.json",
+      true, 1, transcript_sha256,
+    ),
+    transcript_digest,
+    completion_fact: intake_closeout_file_fact(
+      "bottom-layer live evidence completion summary", "_build/completion/completion.json",
+      true, 1, completion_sha256,
+    ),
+    completion_digest,
+    commands_text_fact: intake_closeout_file_fact(
+      "intake closeout commands text", "_build/intake-closeout/commands.txt", true,
+      1, commands_text_sha256,
+    ),
+    command_stream_facts: [
+      intake_closeout_command_stream_fact(
+        "bottom-layer live evidence transcript checker", "stdout", command_stdout_bytes,
+        "sha",
+      ),
+      intake_closeout_command_stream_fact(
+        "bottom-layer live evidence transcript checker", "stderr", 0, "sha",
+      ),
+      intake_closeout_command_stream_fact(
+        "bottom-layer live evidence completion checker", "stdout", command_stdout_bytes,
+        "sha",
+      ),
+      intake_closeout_command_stream_fact(
+        "bottom-layer live evidence completion checker", "stderr", 0, "sha",
+      ),
+    ],
+    artifact_facts: [
+      intake_closeout_file_fact(
+        "bottom-layer live evidence transcript", "_build/intake-closeout/bottom-layer live evidence transcript",
+        true, 1, artifact_sha256,
+      ),
+      intake_closeout_file_fact(
+        "bottom-layer live evidence completion summary", "_build/intake-closeout/bottom-layer live evidence completion summary",
+        true, 1, artifact_sha256,
+      ),
+      intake_closeout_file_fact(
+        "intake closeout commands text", "_build/intake-closeout/intake closeout commands text",
+        true, 1, artifact_sha256,
+      ),
+    ],
+  }
+}
+
+///|
+fn intake_closeout_file_fact(
+  label : String,
+  path : String,
+  present : Bool,
+  bytes : Int,
+  sha256 : String,
+) -> BottomLayerLiveIntakeCloseoutFileFact {
+  { label, path, present, bytes, sha256 }
+}
+
+///|
+fn intake_closeout_command_stream_fact(
+  command_name : String,
+  stream : String,
+  bytes : Int,
+  sha256 : String,
+) -> BottomLayerLiveIntakeCloseoutCommandStreamFact {
+  {
+    command_name,
+    stream,
+    path: "_build/intake-closeout/\{command_name}.\{stream}.txt",
+    present: true,
+    bytes,
+    sha256,
+  }
 }

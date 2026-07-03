@@ -3,10 +3,10 @@
 ///
 /// This package owns JSON/policy and stdout-marker correctness that used to
 /// live inside `check-bottom-layer-live-evidence-intake-closeout.ps1`. It
-/// parses JSON text and explicit stdout text facts only; scripts still own file
-/// existence, stdout file reading, stdout/stderr SHA256, transcript and completion digest
-/// recomputation, closeout digest recomputation, command execution, and real
-/// device evidence.
+/// parses JSON text, explicit stdout text facts, and explicit file/hash facts
+/// only; scripts still own file existence, stdout file reading, stdout/stderr
+/// SHA256, transcript and completion digest recomputation, closeout digest
+/// recomputation, command execution, and real device evidence.
 
 ///|
 pub fn bottom_layer_live_intake_closeout_policy_schema() -> String {
@@ -112,6 +112,60 @@ pub(all) struct BottomLayerLiveIntakeCloseoutDigestFactPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BottomLayerLiveIntakeCloseoutFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveIntakeCloseoutCommandStreamFact {
+  command_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveIntakeCloseoutFileFacts {
+  transcript_fact : BottomLayerLiveIntakeCloseoutFileFact
+  transcript_digest : String
+  completion_fact : BottomLayerLiveIntakeCloseoutFileFact
+  completion_digest : String
+  commands_text_fact : BottomLayerLiveIntakeCloseoutFileFact
+  command_stream_facts : Array[BottomLayerLiveIntakeCloseoutCommandStreamFact]
+  artifact_facts : Array[BottomLayerLiveIntakeCloseoutFileFact]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveIntakeCloseoutFileFactPolicyReport {
+  schema : String
+  closeout_schema : String
+  closeout_status : String
+  command_count : Int
+  artifact_count : Int
+  expected_command_stream_fact_count : Int
+  command_stream_fact_count : Int
+  artifact_fact_count : Int
+  transcript_file_fact_mismatch_count : Int
+  completion_file_fact_mismatch_count : Int
+  commands_text_file_fact_mismatch_count : Int
+  command_stream_fact_mismatch_count : Int
+  artifact_file_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_closeout_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  replaces_tshark_oracle : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn bottom_layer_live_intake_closeout_default_requirement() -> BottomLayerLiveIntakeCloseoutPolicyRequirement {
   {
     allow_failed: false,
@@ -153,6 +207,11 @@ pub fn bottom_layer_live_intake_closeout_blocked_requirement() -> BottomLayerLiv
 ///|
 pub fn bottom_layer_live_intake_closeout_digest_fact_policy_schema() -> String {
   "isochronon.bottom-layer-live-evidence-intake-closeout-digest-fact-policy.v1"
+}
+
+///|
+pub fn bottom_layer_live_intake_closeout_file_fact_policy_schema() -> String {
+  "isochronon.bottom-layer-live-evidence-intake-closeout-file-fact-policy.v1"
 }
 
 ///|
@@ -206,6 +265,18 @@ pub fn bottom_layer_live_intake_closeout_digest_fact_policy_report_from_json(
     text, facts,
   ) catch {
     _ => bottom_layer_live_intake_closeout_digest_fact_policy_error_report()
+  }
+}
+
+///|
+pub fn bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+  text : String,
+  facts : BottomLayerLiveIntakeCloseoutFileFacts,
+) -> BottomLayerLiveIntakeCloseoutFileFactPolicyReport {
+  bottom_layer_live_intake_closeout_file_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => bottom_layer_live_intake_closeout_file_fact_policy_error_report()
   }
 }
 
@@ -339,6 +410,62 @@ fn bottom_layer_live_intake_closeout_digest_fact_policy_report_from_json_uncheck
 }
 
 ///|
+fn bottom_layer_live_intake_closeout_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : BottomLayerLiveIntakeCloseoutFileFacts,
+) -> BottomLayerLiveIntakeCloseoutFileFactPolicyReport raise BottomLayerLiveIntakeCloseoutPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise BottomLayerLiveIntakeCloseoutPolicyError::ParseFailed(
+        err.to_string(),
+      )
+  }
+  let transcript = json_required_object(parsed, "transcript")
+  let completion = json_required_object(parsed, "completion")
+  let commands = json_required_array(parsed, "commands")
+  let artifacts = json_required_array(parsed, "artifacts")
+  {
+    schema: bottom_layer_live_intake_closeout_file_fact_policy_schema(),
+    closeout_schema: json_required_string(parsed, "schema"),
+    closeout_status: json_required_string(parsed, "closeout_status"),
+    command_count: commands.length(),
+    artifact_count: artifacts.length(),
+    expected_command_stream_fact_count: commands.length() * 2,
+    command_stream_fact_count: facts.command_stream_facts.length(),
+    artifact_fact_count: facts.artifact_facts.length(),
+    transcript_file_fact_mismatch_count: count_intake_closeout_transcript_file_fact_mismatches(
+      transcript,
+      facts.transcript_fact,
+      facts.transcript_digest,
+    ),
+    completion_file_fact_mismatch_count: count_intake_closeout_completion_file_fact_mismatches(
+      completion,
+      facts.completion_fact,
+      facts.completion_digest,
+    ),
+    commands_text_file_fact_mismatch_count: count_intake_closeout_commands_text_file_fact_mismatches(
+      parsed,
+      facts.commands_text_fact,
+    ),
+    command_stream_fact_mismatch_count: count_intake_closeout_command_stream_fact_mismatches(
+      commands,
+      facts.command_stream_facts,
+    ),
+    artifact_file_fact_mismatch_count: count_intake_closeout_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_closeout_digest_sha256: false,
+    replaces_shell_execution: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn bottom_layer_live_intake_closeout_policy_error_report() -> BottomLayerLiveIntakeCloseoutPolicyReport {
   {
     schema: "",
@@ -392,6 +519,32 @@ pub fn bottom_layer_live_intake_closeout_digest_fact_policy_error_report() -> Bo
 }
 
 ///|
+pub fn bottom_layer_live_intake_closeout_file_fact_policy_error_report() -> BottomLayerLiveIntakeCloseoutFileFactPolicyReport {
+  {
+    schema: bottom_layer_live_intake_closeout_file_fact_policy_schema(),
+    closeout_schema: "",
+    closeout_status: "",
+    command_count: 0,
+    artifact_count: 0,
+    expected_command_stream_fact_count: 0,
+    command_stream_fact_count: 0,
+    artifact_fact_count: 0,
+    transcript_file_fact_mismatch_count: 0,
+    completion_file_fact_mismatch_count: 0,
+    commands_text_file_fact_mismatch_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_closeout_digest_sha256: false,
+    replaces_shell_execution: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn BottomLayerLiveIntakeCloseoutPolicyReport::passes(
   self : BottomLayerLiveIntakeCloseoutPolicyReport,
 ) -> Bool {
@@ -410,6 +563,31 @@ pub fn BottomLayerLiveIntakeCloseoutPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_cross_file_digest &&
   !self.replaces_stdout_pass_tokens &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn BottomLayerLiveIntakeCloseoutFileFactPolicyReport::passes(
+  self : BottomLayerLiveIntakeCloseoutFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == bottom_layer_live_intake_closeout_file_fact_policy_schema() &&
+  self.closeout_schema == bottom_layer_live_intake_closeout_policy_schema() &&
+  is_valid_closeout_status(self.closeout_status) &&
+  self.command_count == 2 &&
+  self.artifact_count == 3 &&
+  self.command_stream_fact_count == self.expected_command_stream_fact_count &&
+  self.artifact_fact_count == 3 &&
+  self.transcript_file_fact_mismatch_count == 0 &&
+  self.completion_file_fact_mismatch_count == 0 &&
+  self.commands_text_file_fact_mismatch_count == 0 &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.artifact_file_fact_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_closeout_digest_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.replaces_tshark_oracle &&
   !self.live_io_evidence
 }
 
@@ -443,6 +621,298 @@ pub fn BottomLayerLiveIntakeCloseoutStdoutMarkerPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_cross_file_digest &&
   !self.live_io_evidence
+}
+
+///|
+fn count_intake_closeout_transcript_file_fact_mismatches(
+  transcript : Json,
+  fact : BottomLayerLiveIntakeCloseoutFileFact,
+  digest : String,
+) -> Int {
+  count_intake_closeout_external_summary_file_fact_mismatches(
+    transcript, fact, digest, "bottom-layer live evidence transcript",
+  )
+}
+
+///|
+fn count_intake_closeout_completion_file_fact_mismatches(
+  completion : Json,
+  fact : BottomLayerLiveIntakeCloseoutFileFact,
+  digest : String,
+) -> Int {
+  count_intake_closeout_external_summary_file_fact_mismatches(
+    completion, fact, digest, "bottom-layer live evidence completion summary",
+  )
+}
+
+///|
+fn count_intake_closeout_external_summary_file_fact_mismatches(
+  summary : Json,
+  fact : BottomLayerLiveIntakeCloseoutFileFact,
+  digest : String,
+  label : String,
+) -> Int {
+  let present = json_bool_or_default(summary, "present", false)
+  let mut count = 0
+  if fact.label != label {
+    count += 1
+  }
+  if fact.path == "" || fact.path != json_string_or_empty(summary, "path") {
+    count += 1
+  }
+  if present {
+    if !fact.present {
+      count += 1
+    }
+    if fact.bytes <= 0 {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(summary, "sha256") {
+      count += 1
+    }
+    if digest == "" || digest != json_string_or_empty(summary, "digest") {
+      count += 1
+    }
+  } else if fact.present || fact.bytes != 0 || fact.sha256 != "" || digest != "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_intake_closeout_commands_text_file_fact_mismatches(
+  summary : Json,
+  fact : BottomLayerLiveIntakeCloseoutFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "intake closeout commands text" {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(summary, "commands_text_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(summary, "commands_text_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_intake_closeout_command_stream_fact_mismatches(
+  commands : ArrayView[Json],
+  facts : ArrayView[BottomLayerLiveIntakeCloseoutCommandStreamFact],
+) -> Int {
+  let mut count = 0
+  for command in commands {
+    count += count_intake_closeout_command_stream_fact_mismatch(
+      command, facts, "stdout",
+    )
+    count += count_intake_closeout_command_stream_fact_mismatch(
+      command, facts, "stderr",
+    )
+  }
+  for fact in facts {
+    if !intake_closeout_command_stream_fact_has_known_command(fact, commands) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_intake_closeout_command_stream_fact_mismatch(
+  command : Json,
+  facts : ArrayView[BottomLayerLiveIntakeCloseoutCommandStreamFact],
+  stream : String,
+) -> Int {
+  let name = json_string_or_empty(command, "name")
+  if count_intake_closeout_command_stream_fact(facts, name, stream) != 1 {
+    return 1
+  }
+  match intake_closeout_command_stream_fact_by_name(facts, name, stream) {
+    Some(fact) => {
+      let path_field = if stream == "stdout" {
+        "stdout_path"
+      } else {
+        "stderr_path"
+      }
+      let bytes_field = if stream == "stdout" {
+        "stdout_bytes"
+      } else {
+        "stderr_bytes"
+      }
+      let sha_field = if stream == "stdout" {
+        "stdout_sha256"
+      } else {
+        "stderr_sha256"
+      }
+      let mut count = 0
+      if fact.path == "" ||
+        fact.path != json_string_or_empty(command, path_field) {
+        count += 1
+      }
+      if !fact.present {
+        count += 1
+      }
+      if fact.bytes != json_int_or_default(command, bytes_field, -1) {
+        count += 1
+      }
+      if fact.sha256 == "" ||
+        fact.sha256 != json_string_or_empty(command, sha_field) {
+        count += 1
+      }
+      count
+    }
+    None => 1
+  }
+}
+
+///|
+fn count_intake_closeout_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[BottomLayerLiveIntakeCloseoutFileFact],
+) -> Int {
+  let mut count = 0
+  for label in required_artifact_labels() {
+    if count_artifact_label(artifacts, label) != 1 ||
+      count_intake_closeout_artifact_fact(facts, label) != 1 {
+      count += 1
+    } else {
+      match
+        (
+          intake_closeout_artifact_by_label(artifacts, label),
+          intake_closeout_artifact_fact_by_label(facts, label),
+        ) {
+        (Some(artifact), Some(fact)) =>
+          count += count_intake_closeout_artifact_file_fact_mismatch(
+            artifact, fact,
+          )
+        _ => count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_intake_closeout_artifact_file_fact_mismatch(
+  artifact : Json,
+  fact : BottomLayerLiveIntakeCloseoutFileFact,
+) -> Int {
+  let present = json_bool_or_default(artifact, "present", false)
+  let mut count = 0
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if fact.present != present {
+    count += 1
+  }
+  if present {
+    if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(artifact, "sha256") {
+      count += 1
+    }
+  } else if fact.bytes != 0 || fact.sha256 != "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_intake_closeout_artifact_fact(
+  facts : ArrayView[BottomLayerLiveIntakeCloseoutFileFact],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_intake_closeout_command_stream_fact(
+  facts : ArrayView[BottomLayerLiveIntakeCloseoutCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn intake_closeout_artifact_by_label(
+  artifacts : ArrayView[Json],
+  label : String,
+) -> Json? {
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == label {
+      return Some(artifact)
+    }
+  }
+  None
+}
+
+///|
+fn intake_closeout_artifact_fact_by_label(
+  facts : ArrayView[BottomLayerLiveIntakeCloseoutFileFact],
+  label : String,
+) -> BottomLayerLiveIntakeCloseoutFileFact? {
+  for fact in facts {
+    if fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn intake_closeout_command_stream_fact_by_name(
+  facts : ArrayView[BottomLayerLiveIntakeCloseoutCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> BottomLayerLiveIntakeCloseoutCommandStreamFact? {
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn intake_closeout_command_stream_fact_has_known_command(
+  fact : BottomLayerLiveIntakeCloseoutCommandStreamFact,
+  commands : ArrayView[Json],
+) -> Bool {
+  if !(fact.stream == "stdout" || fact.stream == "stderr") {
+    return false
+  }
+  for command in commands {
+    if fact.command_name == json_string_or_empty(command, "name") {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -1103,6 +1573,11 @@ fn json_optional_int(
     ("check_exit_code", { "check_exit_code": value, .. }) =>
       Some(decode_json_int(value, field))
     ("exit_code", { "exit_code": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("bytes", { "bytes": value, .. }) => Some(decode_json_int(value, field))
+    ("stdout_bytes", { "stdout_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stderr_bytes", { "stderr_bytes": value, .. }) =>
       Some(decode_json_int(value, field))
     _ => None
   }
