@@ -1,11 +1,13 @@
 ///|
 /// MoonBit policy tests for bottom-layer live verification kit summaries.
 ///
-/// This package owns JSON/policy, stdout-marker, and digest-fact correctness
-/// that used to live inside `check-bottom-layer-live-verification-kit.ps1`. It
-/// parses JSON text, explicit stdout text facts, and explicit cross-file digest
-/// facts only; scripts still own file existence, file reading, stdout/stderr
-/// SHA256, artifact SHA256, kit digest SHA256, and real device evidence.
+/// This package owns JSON/policy, stdout-marker, digest-fact, and file-fact
+/// correctness that used to live inside
+/// `check-bottom-layer-live-verification-kit.ps1`. It parses JSON text,
+/// explicit stdout text facts, explicit cross-file digest facts, and explicit
+/// file/hash facts only; scripts still own file existence, file reading,
+/// stdout/stderr SHA256, artifact SHA256, kit digest SHA256, and real device
+/// evidence.
 
 ///|
 pub fn bottom_layer_verification_kit_policy_schema() -> String {
@@ -114,6 +116,89 @@ pub(all) struct BottomLayerVerificationKitDigestFactPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BottomLayerVerificationKitFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerVerificationKitMultitargetSuiteFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+  digest : String
+  status : String
+  target_count : Int
+  executes_live_io : Bool
+  may_open_device_now : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerVerificationKitProviderManifestFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+  digest : String
+  status : String
+  provider_count : Int
+  handoff_count : Int
+  evidence_slot_count : Int
+  executes_live_io : Bool
+  may_open_device_now : Bool
+  protocol_stack_dependency : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerVerificationKitCommandStreamFact {
+  command_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerVerificationKitFileFacts {
+  commands_text_fact : BottomLayerVerificationKitFileFact
+  multitarget_suite_fact : BottomLayerVerificationKitMultitargetSuiteFact
+  provider_manifest_fact : BottomLayerVerificationKitProviderManifestFact
+  command_stream_facts : Array[BottomLayerVerificationKitCommandStreamFact]
+  artifact_facts : Array[BottomLayerVerificationKitFileFact]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerVerificationKitFileFactPolicyReport {
+  schema : String
+  kit_schema : String
+  status : String
+  command_count : Int
+  artifact_count : Int
+  expected_command_stream_fact_count : Int
+  command_stream_fact_count : Int
+  artifact_fact_count : Int
+  commands_text_file_fact_mismatch_count : Int
+  multitarget_suite_file_fact_mismatch_count : Int
+  provider_manifest_file_fact_mismatch_count : Int
+  command_stream_fact_mismatch_count : Int
+  artifact_file_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_kit_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  replaces_tshark_oracle : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn bottom_layer_verification_kit_default_requirement() -> BottomLayerVerificationKitPolicyRequirement {
   {
     allow_failed: false,
@@ -129,6 +214,11 @@ pub fn bottom_layer_verification_kit_default_requirement() -> BottomLayerVerific
 ///|
 pub fn bottom_layer_verification_kit_digest_fact_policy_schema() -> String {
   "isochronon.bottom-layer-live-verification-kit-digest-fact-policy.v1"
+}
+
+///|
+pub fn bottom_layer_verification_kit_file_fact_policy_schema() -> String {
+  "isochronon.bottom-layer-live-verification-kit-file-fact-policy.v1"
 }
 
 ///|
@@ -181,6 +271,18 @@ pub fn bottom_layer_verification_kit_digest_fact_policy_report_from_json(
     text, facts,
   ) catch {
     _ => bottom_layer_verification_kit_digest_fact_policy_error_report()
+  }
+}
+
+///|
+pub fn bottom_layer_verification_kit_file_fact_policy_report_from_json(
+  text : String,
+  facts : BottomLayerVerificationKitFileFacts,
+) -> BottomLayerVerificationKitFileFactPolicyReport {
+  bottom_layer_verification_kit_file_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => bottom_layer_verification_kit_file_fact_policy_error_report()
   }
 }
 
@@ -306,6 +408,58 @@ fn bottom_layer_verification_kit_digest_fact_policy_report_from_json_unchecked(
 }
 
 ///|
+fn bottom_layer_verification_kit_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : BottomLayerVerificationKitFileFacts,
+) -> BottomLayerVerificationKitFileFactPolicyReport raise BottomLayerVerificationKitPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise BottomLayerVerificationKitPolicyError::ParseFailed(err.to_string())
+  }
+  let multitarget = json_required_object(parsed, "multitarget_suite")
+  let provider = json_required_object(parsed, "provider_manifest")
+  let commands = json_required_array(parsed, "commands")
+  let artifacts = json_required_array(parsed, "artifacts")
+  {
+    schema: bottom_layer_verification_kit_file_fact_policy_schema(),
+    kit_schema: json_required_string(parsed, "schema"),
+    status: json_required_string(parsed, "status"),
+    command_count: commands.length(),
+    artifact_count: artifacts.length(),
+    expected_command_stream_fact_count: commands.length() * 2,
+    command_stream_fact_count: facts.command_stream_facts.length(),
+    artifact_fact_count: facts.artifact_facts.length(),
+    commands_text_file_fact_mismatch_count: count_kit_commands_text_file_fact_mismatches(
+      parsed,
+      facts.commands_text_fact,
+    ),
+    multitarget_suite_file_fact_mismatch_count: count_kit_multitarget_suite_file_fact_mismatches(
+      multitarget,
+      facts.multitarget_suite_fact,
+    ),
+    provider_manifest_file_fact_mismatch_count: count_kit_provider_manifest_file_fact_mismatches(
+      provider,
+      facts.provider_manifest_fact,
+    ),
+    command_stream_fact_mismatch_count: count_kit_command_stream_fact_mismatches(
+      commands,
+      facts.command_stream_facts,
+    ),
+    artifact_file_fact_mismatch_count: count_kit_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_kit_digest_sha256: false,
+    replaces_shell_execution: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn bottom_layer_verification_kit_policy_error_report() -> BottomLayerVerificationKitPolicyReport {
   {
     schema: "",
@@ -363,6 +517,32 @@ pub fn bottom_layer_verification_kit_digest_fact_policy_error_report() -> Bottom
 }
 
 ///|
+pub fn bottom_layer_verification_kit_file_fact_policy_error_report() -> BottomLayerVerificationKitFileFactPolicyReport {
+  {
+    schema: bottom_layer_verification_kit_file_fact_policy_schema(),
+    kit_schema: "",
+    status: "",
+    command_count: 0,
+    artifact_count: 0,
+    expected_command_stream_fact_count: 0,
+    command_stream_fact_count: 0,
+    artifact_fact_count: 0,
+    commands_text_file_fact_mismatch_count: 0,
+    multitarget_suite_file_fact_mismatch_count: 0,
+    provider_manifest_file_fact_mismatch_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_kit_digest_sha256: false,
+    replaces_shell_execution: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn BottomLayerVerificationKitStdoutMarkerPolicyReport::passes(
   self : BottomLayerVerificationKitStdoutMarkerPolicyReport,
 ) -> Bool {
@@ -372,6 +552,31 @@ pub fn BottomLayerVerificationKitStdoutMarkerPolicyReport::passes(
   !self.replaces_stdout_file_read &&
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn BottomLayerVerificationKitFileFactPolicyReport::passes(
+  self : BottomLayerVerificationKitFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == bottom_layer_verification_kit_file_fact_policy_schema() &&
+  self.kit_schema == bottom_layer_verification_kit_policy_schema() &&
+  is_valid_kit_status(self.status) &&
+  self.command_count == 4 &&
+  self.artifact_count == 3 &&
+  self.command_stream_fact_count == self.expected_command_stream_fact_count &&
+  self.artifact_fact_count == 3 &&
+  self.commands_text_file_fact_mismatch_count == 0 &&
+  self.multitarget_suite_file_fact_mismatch_count == 0 &&
+  self.provider_manifest_file_fact_mismatch_count == 0 &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.artifact_file_fact_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_kit_digest_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.replaces_tshark_oracle &&
   !self.live_io_evidence
 }
 
@@ -415,6 +620,324 @@ pub fn BottomLayerVerificationKitPolicyReport::passes(
   !self.replaces_cross_file_digest &&
   !self.replaces_stdout_pass_tokens &&
   !self.live_io_evidence
+}
+
+///|
+fn count_kit_commands_text_file_fact_mismatches(
+  kit : Json,
+  fact : BottomLayerVerificationKitFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "bottom-layer kit commands text" {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(kit, "commands_text_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(kit, "commands_text_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_kit_multitarget_suite_file_fact_mismatches(
+  multitarget : Json,
+  fact : BottomLayerVerificationKitMultitargetSuiteFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "multitarget handoff suite summary" {
+    count += 1
+  }
+  if fact.path == "" || fact.path != json_string_or_empty(multitarget, "path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(multitarget, "sha256") {
+    count += 1
+  }
+  if fact.digest == "" ||
+    fact.digest != json_string_or_empty(multitarget, "digest") {
+    count += 1
+  }
+  if fact.status != "handoff-suite-ready" ||
+    fact.status != json_string_or_empty(multitarget, "status") {
+    count += 1
+  }
+  if fact.target_count != json_int_or_default(multitarget, "target_count", -1) ||
+    fact.target_count != 3 {
+    count += 1
+  }
+  if fact.executes_live_io || fact.may_open_device_now {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_kit_provider_manifest_file_fact_mismatches(
+  provider : Json,
+  fact : BottomLayerVerificationKitProviderManifestFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "provider harness handoff manifest" {
+    count += 1
+  }
+  if fact.path == "" || fact.path != json_string_or_empty(provider, "path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(provider, "sha256") {
+    count += 1
+  }
+  if fact.digest == "" ||
+    fact.digest != json_string_or_empty(provider, "digest") {
+    count += 1
+  }
+  if fact.status != "handoff-manifest-ready" ||
+    fact.status != json_string_or_empty(provider, "status") {
+    count += 1
+  }
+  if fact.provider_count != json_int_or_default(provider, "provider_count", -1) ||
+    fact.provider_count < 1 {
+    count += 1
+  }
+  if fact.handoff_count != json_int_or_default(provider, "handoff_count", -1) ||
+    fact.handoff_count < 1 {
+    count += 1
+  }
+  if fact.evidence_slot_count !=
+    json_int_or_default(provider, "evidence_slot_count", -1) ||
+    fact.evidence_slot_count != fact.handoff_count {
+    count += 1
+  }
+  if fact.executes_live_io || fact.may_open_device_now {
+    count += 1
+  }
+  if fact.protocol_stack_dependency != "none" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_kit_command_stream_fact_mismatches(
+  commands : ArrayView[Json],
+  facts : ArrayView[BottomLayerVerificationKitCommandStreamFact],
+) -> Int {
+  let mut count = 0
+  for command in commands {
+    count += count_kit_command_stream_fact_mismatch(command, facts, "stdout")
+    count += count_kit_command_stream_fact_mismatch(command, facts, "stderr")
+  }
+  for fact in facts {
+    if !kit_command_stream_fact_has_known_command(fact, commands) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_kit_command_stream_fact_mismatch(
+  command : Json,
+  facts : ArrayView[BottomLayerVerificationKitCommandStreamFact],
+  stream : String,
+) -> Int {
+  let name = json_string_or_empty(command, "name")
+  if count_kit_command_stream_fact(facts, name, stream) != 1 {
+    return 1
+  }
+  match kit_command_stream_fact_by_name(facts, name, stream) {
+    Some(fact) => {
+      let path_field = if stream == "stdout" {
+        "stdout_path"
+      } else {
+        "stderr_path"
+      }
+      let bytes_field = if stream == "stdout" {
+        "stdout_bytes"
+      } else {
+        "stderr_bytes"
+      }
+      let sha_field = if stream == "stdout" {
+        "stdout_sha256"
+      } else {
+        "stderr_sha256"
+      }
+      let mut count = 0
+      if fact.path == "" ||
+        fact.path != json_string_or_empty(command, path_field) {
+        count += 1
+      }
+      if !fact.present {
+        count += 1
+      }
+      if fact.bytes != json_int_or_default(command, bytes_field, -1) {
+        count += 1
+      }
+      if fact.sha256 == "" ||
+        fact.sha256 != json_string_or_empty(command, sha_field) {
+        count += 1
+      }
+      count
+    }
+    None => 1
+  }
+}
+
+///|
+fn count_kit_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[BottomLayerVerificationKitFileFact],
+) -> Int {
+  let mut count = 0
+  for label in required_artifact_labels() {
+    if count_artifact_label(artifacts, label) != 1 ||
+      count_kit_artifact_fact(facts, label) != 1 {
+      count += 1
+    } else {
+      match
+        (
+          kit_artifact_by_label(artifacts, label),
+          kit_artifact_fact_by_label(facts, label),
+        ) {
+        (Some(artifact), Some(fact)) =>
+          count += count_kit_artifact_file_fact_mismatch(artifact, fact)
+        _ => count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_kit_artifact_file_fact_mismatch(
+  artifact : Json,
+  fact : BottomLayerVerificationKitFileFact,
+) -> Int {
+  let present = json_bool_or_default(artifact, "present", false)
+  let mut count = 0
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if fact.present != present {
+    count += 1
+  }
+  if present {
+    if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(artifact, "sha256") {
+      count += 1
+    }
+  } else if fact.bytes != 0 || fact.sha256 != "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_kit_artifact_fact(
+  facts : ArrayView[BottomLayerVerificationKitFileFact],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_kit_command_stream_fact(
+  facts : ArrayView[BottomLayerVerificationKitCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn kit_artifact_by_label(artifacts : ArrayView[Json], label : String) -> Json? {
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == label {
+      return Some(artifact)
+    }
+  }
+  None
+}
+
+///|
+fn kit_artifact_fact_by_label(
+  facts : ArrayView[BottomLayerVerificationKitFileFact],
+  label : String,
+) -> BottomLayerVerificationKitFileFact? {
+  for fact in facts {
+    if fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn kit_command_stream_fact_by_name(
+  facts : ArrayView[BottomLayerVerificationKitCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> BottomLayerVerificationKitCommandStreamFact? {
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn kit_command_stream_fact_has_known_command(
+  fact : BottomLayerVerificationKitCommandStreamFact,
+  commands : ArrayView[Json],
+) -> Bool {
+  if !(fact.stream == "stdout" || fact.stream == "stderr") {
+    return false
+  }
+  for command in commands {
+    if fact.command_name == json_string_or_empty(command, "name") {
+      return true
+    }
+  }
+  false
 }
 
 ///|
@@ -990,6 +1513,8 @@ fn json_optional_string(
       "protocol_stack_lockwire_dependency",
       { "protocol_stack_lockwire_dependency": value, .. },
     ) => Some(decode_json_string(value, field))
+    ("protocol_stack_dependency", { "protocol_stack_dependency": value, .. }) =>
+      Some(decode_json_string(value, field))
     ("composition_seam", { "composition_seam": value, .. }) =>
       Some(decode_json_string(value, field))
     ("provider_harness_boundary", { "provider_harness_boundary": value, .. }) =>
@@ -1048,6 +1573,11 @@ fn json_optional_int(
     ("evidence_slot_count", { "evidence_slot_count": value, .. }) =>
       Some(decode_json_int(value, field))
     ("exit_code", { "exit_code": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("bytes", { "bytes": value, .. }) => Some(decode_json_int(value, field))
+    ("stdout_bytes", { "stdout_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stderr_bytes", { "stderr_bytes": value, .. }) =>
       Some(decode_json_int(value, field))
     _ => None
   }
