@@ -129,10 +129,81 @@ test "bottom-layer request policy rejects missing artifact label" {
 }
 
 ///|
+test "bottom-layer request digest fact policy accepts matching source and external facts" {
+  let report = bottom_layer_live_request_digest_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    digest_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    bottom_layer_live_request_digest_fact_policy_schema(),
+  )
+  assert_eq(report.request_schema, bottom_layer_live_request_policy_schema())
+  assert_eq(report.digest_source_line_count, 20)
+  assert_eq(report.digest_source_shape_failure_count, 0)
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_request_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer request digest fact policy rejects external kit hash mismatch" {
+  let report = bottom_layer_live_request_digest_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    {
+      verification_kit_sha256: "stale-sha",
+      verification_kit_digest: "digest",
+      commands_text_sha256: "sha",
+    },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 1)
+}
+
+///|
+test "bottom-layer request digest fact policy rejects external commands text hash mismatch" {
+  let report = bottom_layer_live_request_digest_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    {
+      verification_kit_sha256: "sha",
+      verification_kit_digest: "digest",
+      commands_text_sha256: "stale-sha",
+    },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 1)
+}
+
+///|
+test "bottom-layer request digest fact policy rejects stale digest source text" {
+  let report = bottom_layer_live_request_digest_fact_policy_report_from_json(
+    request_json(kit_present=true).replace(
+      old="linux_interface=eth0",
+      new="linux_interface=eth1",
+    ),
+    digest_facts(),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_line_count, 20)
+  assert_eq(report.digest_source_mismatch_count, 1)
+  assert_eq(report.cross_file_digest_mismatch_count, 0)
+}
+
+///|
 fn request_json(
   kit_present~ : Bool,
   completion_requires_complete? : Bool = true,
 ) -> String {
+  let digest_source = request_digest_source_json(
+    kit_present, completion_requires_complete,
+  )
   "{" +
   "\"schema\":\"isochronon.bottom-layer-live-evidence-request.v1\"," +
   "\"status\":\"request-ready\"," +
@@ -256,8 +327,143 @@ fn request_json(
   artifact_json("bottom-layer verification kit", kit_present) +
   "]," +
   "\"request_digest\":\"digest\"," +
-  "\"digest_source\":\"source\"" +
+  "\"digest_source\":\"\{digest_source}\"" +
   "}"
+}
+
+///|
+fn digest_facts() -> BottomLayerLiveRequestDigestFacts {
+  {
+    verification_kit_sha256: "sha",
+    verification_kit_digest: "digest",
+    commands_text_sha256: "sha",
+  }
+}
+
+///|
+fn request_digest_source_json(
+  kit_present : Bool,
+  completion_requires_complete : Bool,
+) -> String {
+  let kit_sha256 = if kit_present { "sha" } else { "" }
+  let kit_digest = if kit_present { "digest" } else { "" }
+  let target_digest_text = [
+    target_digest_source_line("windows-npcap", "win.json", 3),
+    target_digest_source_line("linux-raw", "linux.json", 3),
+    target_digest_source_line("stm32-threadx", "board.json", 2),
+  ].join("\\u000a")
+  let command_digest_text = [
+    command_digest_source_line(
+      "windows-npcap",
+      "prepare-live-bundle",
+      "windows npcap live evidence bundle",
+      false,
+      ["scripts\\native-live-evidence-bundle.ps1", "-Adapter", "npcap"],
+    ),
+    command_digest_source_line(
+      "windows-npcap",
+      "execute-live",
+      "windows npcap guarded live run",
+      true,
+      ["scripts\\run-native-live-evidence-bundle.ps1", "-AllowLiveExecution"],
+    ),
+    command_digest_source_line(
+      "windows-npcap",
+      "check-live",
+      "windows npcap guarded live evidence checker",
+      false,
+      [
+        "scripts\\check-native-live-evidence-guarded-run.ps1", "-RequireLiveExecution",
+        "-RequireReadyBundle", "-RequireExecutedLiveCommands",
+      ],
+    ),
+    command_digest_source_line(
+      "linux-raw",
+      "prepare-live-bundle",
+      "linux raw live evidence bundle",
+      false,
+      ["scripts\\native-live-evidence-bundle.ps1", "-Adapter", "raw-socket"],
+    ),
+    command_digest_source_line(
+      "linux-raw",
+      "execute-live",
+      "linux raw guarded live run",
+      true,
+      ["scripts\\run-native-live-evidence-bundle.ps1", "-AllowLiveExecution"],
+    ),
+    command_digest_source_line(
+      "linux-raw",
+      "check-live",
+      "linux raw guarded live evidence checker",
+      false,
+      [
+        "scripts\\check-native-live-evidence-guarded-run.ps1", "-RequireLiveExecution",
+        "-RequireReadyBundle", "-RequireExecutedLiveCommands",
+      ],
+    ),
+    command_digest_source_line(
+      "stm32-threadx",
+      "prepare-board-template",
+      "stm32 threadx blocked evidence template",
+      false,
+      ["scripts\\threadx-board-evidence-summary-template.ps1", "-Check"],
+    ),
+    command_digest_source_line(
+      "stm32-threadx",
+      "check-board-evidence",
+      "stm32 threadx complete board evidence checker",
+      false,
+      [
+        "scripts\\check-threadx-board-evidence-summary.ps1", "-RequireCompleteEvidence",
+      ],
+    ),
+    command_digest_source_line(
+      "all",
+      "summarize-completion",
+      "bottom layer live evidence completion",
+      false,
+      ["scripts\\bottom-layer-live-evidence-completion.ps1"],
+    ),
+    command_digest_source_line(
+      "all",
+      "check-completion",
+      "bottom layer live evidence completion checker",
+      false,
+      completion_checker_args(completion_requires_complete),
+    ),
+  ].join("\\u000a")
+  [
+    "schema=isochronon.bottom-layer-live-evidence-request.v1",
+    "kit_sha256=\{kit_sha256}",
+    "kit_digest=\{kit_digest}",
+    "windows_interface=npf0",
+    "linux_interface=eth0",
+    "board_id=board-a",
+    "targets=\{target_digest_text}",
+    "commands=\{command_digest_text}",
+    "commands_text_sha256=sha",
+  ].join("\\u000a")
+}
+
+///|
+fn target_digest_source_line(
+  target : String,
+  artifact : String,
+  command_count : Int,
+) -> String {
+  "\{target}|\{artifact}|\{command_count}"
+}
+
+///|
+fn command_digest_source_line(
+  target : String,
+  phase : String,
+  name : String,
+  may_open : Bool,
+  args : Array[String],
+) -> String {
+  let may_open_text = ps_bool_digest_text(may_open)
+  "\{target}|\{phase}|\{name}|\{may_open_text}|\{command_text_from_args(args)}"
 }
 
 ///|
@@ -285,7 +491,7 @@ fn command_json(
   "\"phase\":\"\{phase}\"," +
   "\"executable\":\"powershell\"," +
   "\"args\":[\{args_json(args)}]," +
-  "\"command_text\":\"\{json_escape("powershell " + args[0] + completion_command_suffix(args))}\"," +
+  "\"command_text\":\"\{json_escape(command_text_from_args(args))}\"," +
   "\"may_open_device_when_run\":\{bool_json(may_open)}," +
   "\"must_be_run_by_operator\":true}"
 }
@@ -315,6 +521,13 @@ fn completion_command_suffix(args : ArrayView[String]) -> String {
 }
 
 ///|
+fn command_text_from_args(args : ArrayView[String]) -> String {
+  "powershell " +
+  args[0].replace(old="\\", new="/") +
+  completion_command_suffix(args)
+}
+
+///|
 fn artifact_json(label : String, present : Bool) -> String {
   "{\"label\":\"\{label}\"," +
   "\"path\":\"_build/request/\{label}\"," +
@@ -340,7 +553,10 @@ fn args_json(args : ArrayView[String]) -> String {
 
 ///|
 fn json_escape(value : String) -> String {
-  value.replace(old="\\", new="\\\\").replace(old="\"", new="\\\"")
+  value
+  .replace(old="\\", new="\\\\")
+  .replace(old="\"", new="\\\"")
+  .replace(old="\n", new="\\n")
 }
 
 ///|
@@ -349,5 +565,14 @@ fn bool_json(value : Bool) -> String {
     "true"
   } else {
     "false"
+  }
+}
+
+///|
+fn ps_bool_digest_text(value : Bool) -> String {
+  if value {
+    "True"
+  } else {
+    "False"
   }
 }

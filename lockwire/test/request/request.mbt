@@ -3,7 +3,7 @@
 ///
 /// This package owns JSON/policy correctness that used to live inside
 /// `check-bottom-layer-live-evidence-request.ps1`. It parses JSON text only;
-/// scripts still own commands text files, SHA256, request digest recomputation,
+/// scripts still own commands text files, file SHA256, request digest SHA256,
 /// operator execution, TShark, and real device evidence.
 
 ///|
@@ -58,6 +58,29 @@ pub(all) struct BottomLayerLiveRequestPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BottomLayerLiveRequestDigestFacts {
+  verification_kit_sha256 : String
+  verification_kit_digest : String
+  commands_text_sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveRequestDigestFactPolicyReport {
+  schema : String
+  request_schema : String
+  digest_source_line_count : Int
+  digest_source_shape_failure_count : Int
+  digest_source_mismatch_count : Int
+  cross_file_digest_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_request_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn bottom_layer_live_request_default_requirement() -> BottomLayerLiveRequestPolicyRequirement {
   {
     require_verification_kit: false,
@@ -78,12 +101,29 @@ pub fn bottom_layer_live_request_full_requirement() -> BottomLayerLiveRequestPol
 }
 
 ///|
+pub fn bottom_layer_live_request_digest_fact_policy_schema() -> String {
+  "isochronon.bottom-layer-live-evidence-request-digest-fact-policy.v1"
+}
+
+///|
 pub fn bottom_layer_live_request_policy_report_from_json(
   text : String,
   requirement? : BottomLayerLiveRequestPolicyRequirement = bottom_layer_live_request_default_requirement(),
 ) -> BottomLayerLiveRequestPolicyReport {
   bottom_layer_live_request_policy_report_from_json_unchecked(text, requirement) catch {
     _ => bottom_layer_live_request_policy_error_report()
+  }
+}
+
+///|
+pub fn bottom_layer_live_request_digest_fact_policy_report_from_json(
+  text : String,
+  facts : BottomLayerLiveRequestDigestFacts,
+) -> BottomLayerLiveRequestDigestFactPolicyReport {
+  bottom_layer_live_request_digest_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => bottom_layer_live_request_digest_fact_policy_error_report()
   }
 }
 
@@ -152,6 +192,43 @@ fn bottom_layer_live_request_policy_report_from_json_unchecked(
 }
 
 ///|
+fn bottom_layer_live_request_digest_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : BottomLayerLiveRequestDigestFacts,
+) -> BottomLayerLiveRequestDigestFactPolicyReport raise BottomLayerLiveRequestPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise BottomLayerLiveRequestPolicyError::ParseFailed(err.to_string())
+  }
+  let verification_kit = json_required_object(parsed, "verification_kit")
+  let targets = json_required_array(parsed, "targets")
+  let commands = json_required_array(parsed, "commands")
+  let source = json_required_string(parsed, "digest_source")
+  {
+    schema: bottom_layer_live_request_digest_fact_policy_schema(),
+    request_schema: json_required_string(parsed, "schema"),
+    digest_source_line_count: count_digest_source_lines(source),
+    digest_source_shape_failure_count: count_digest_source_shape_failures(
+      parsed, targets, commands, source,
+    ),
+    digest_source_mismatch_count: bool_count(
+      source !=
+      bottom_layer_live_request_expected_digest_source(
+        parsed, verification_kit, targets, commands,
+      ),
+    ),
+    cross_file_digest_mismatch_count: count_cross_file_digest_mismatches(
+      parsed, verification_kit, facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_request_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn bottom_layer_live_request_policy_error_report() -> BottomLayerLiveRequestPolicyReport {
   {
     schema: "",
@@ -185,6 +262,24 @@ pub fn bottom_layer_live_request_policy_error_report() -> BottomLayerLiveRequest
 }
 
 ///|
+pub fn bottom_layer_live_request_digest_fact_policy_error_report() -> BottomLayerLiveRequestDigestFactPolicyReport {
+  {
+    schema: bottom_layer_live_request_digest_fact_policy_schema(),
+    request_schema: "",
+    digest_source_line_count: 0,
+    digest_source_shape_failure_count: 0,
+    digest_source_mismatch_count: 0,
+    cross_file_digest_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_request_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn BottomLayerLiveRequestPolicyReport::passes(
   self : BottomLayerLiveRequestPolicyReport,
 ) -> Bool {
@@ -202,6 +297,24 @@ pub fn BottomLayerLiveRequestPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_request_digest &&
   !self.replaces_tshark_oracle &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn BottomLayerLiveRequestDigestFactPolicyReport::passes(
+  self : BottomLayerLiveRequestDigestFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == bottom_layer_live_request_digest_fact_policy_schema() &&
+  self.request_schema == bottom_layer_live_request_policy_schema() &&
+  self.digest_source_line_count == 20 &&
+  self.digest_source_shape_failure_count == 0 &&
+  self.digest_source_mismatch_count == 0 &&
+  self.cross_file_digest_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_request_digest_sha256 &&
+  !self.replaces_shell_execution &&
   !self.live_io_evidence
 }
 
@@ -228,6 +341,133 @@ fn count_schema_errors(request : Json) -> Int {
     count += 1
   }
   count
+}
+
+///|
+fn bottom_layer_live_request_expected_digest_source(
+  request : Json,
+  kit : Json,
+  targets : ArrayView[Json],
+  commands : ArrayView[Json],
+) -> String {
+  let schema = json_string_or_empty(request, "schema")
+  let kit_sha256 = json_string_or_empty(kit, "sha256")
+  let kit_digest = json_string_or_empty(kit, "digest")
+  let windows_interface = json_string_or_empty(
+    request, "windows_interface_name",
+  )
+  let linux_interface = json_string_or_empty(request, "linux_interface_name")
+  let board_id = json_string_or_empty(request, "board_id")
+  let target_digest_text = target_digest_lines_joined(targets)
+  let command_digest_text = command_digest_lines_joined(commands)
+  let commands_text_sha256 = json_string_or_empty(
+    request, "commands_text_sha256",
+  )
+  [
+    "schema=\{schema}",
+    "kit_sha256=\{kit_sha256}",
+    "kit_digest=\{kit_digest}",
+    "windows_interface=\{windows_interface}",
+    "linux_interface=\{linux_interface}",
+    "board_id=\{board_id}",
+    "targets=\{target_digest_text}",
+    "commands=\{command_digest_text}",
+    "commands_text_sha256=\{commands_text_sha256}",
+  ].join("\n")
+}
+
+///|
+fn count_digest_source_shape_failures(
+  request : Json,
+  targets : ArrayView[Json],
+  commands : ArrayView[Json],
+  source : String,
+) -> Int {
+  let mut count = 0
+  if json_string_or_empty(request, "schema") !=
+    bottom_layer_live_request_policy_schema() {
+    count += 1
+  }
+  if json_string_or_empty(request, "request_digest") == "" {
+    count += 1
+  }
+  if source == "" {
+    count += 1
+  }
+  if count_digest_source_lines(source) !=
+    7 + targets.length() + commands.length() {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_digest_source_lines(source : String) -> Int {
+  if source == "" {
+    0
+  } else {
+    source.split("\n").to_array().length()
+  }
+}
+
+///|
+fn count_cross_file_digest_mismatches(
+  request : Json,
+  kit : Json,
+  facts : BottomLayerLiveRequestDigestFacts,
+) -> Int {
+  let mut count = 0
+  if facts.verification_kit_sha256 == "" ||
+    facts.verification_kit_sha256 != json_string_or_empty(kit, "sha256") {
+    count += 1
+  }
+  if facts.verification_kit_digest == "" ||
+    facts.verification_kit_digest != json_string_or_empty(kit, "digest") {
+    count += 1
+  }
+  if facts.commands_text_sha256 == "" ||
+    facts.commands_text_sha256 !=
+    json_string_or_empty(request, "commands_text_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn target_digest_lines_joined(targets : ArrayView[Json]) -> String {
+  let lines : Array[String] = []
+  for target in targets {
+    let target_id = json_string_or_empty(target, "target")
+    let required_artifact = json_string_or_empty(target, "required_artifact")
+    let command_count = json_int_or_default(target, "command_count", -1)
+    lines.push("\{target_id}|\{required_artifact}|\{command_count}")
+  }
+  lines.join("\n")
+}
+
+///|
+fn command_digest_lines_joined(commands : ArrayView[Json]) -> String {
+  let lines : Array[String] = []
+  for command in commands {
+    let target = json_string_or_empty(command, "target")
+    let phase = json_string_or_empty(command, "phase")
+    let name = json_string_or_empty(command, "name")
+    let may_open = ps_bool_text(
+      json_bool_or_default(command, "may_open_device_when_run", false),
+    )
+    let command_text = json_string_or_empty(command, "command_text")
+    lines.push("\{target}|\{phase}|\{name}|\{may_open}|\{command_text}")
+  }
+  lines.join("\n")
+}
+
+///|
+fn ps_bool_text(value : Bool) -> String {
+  if value {
+    "True"
+  } else {
+    "False"
+  }
 }
 
 ///|
@@ -662,6 +902,8 @@ fn json_optional_string(
     ("completion_summary_path", { "completion_summary_path": value, .. }) =>
       Some(decode_json_string(value, field))
     ("request_digest", { "request_digest": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("digest_source", { "digest_source": value, .. }) =>
       Some(decode_json_string(value, field))
     ("path", { "path": value, .. }) => Some(decode_json_string(value, field))
     ("sha256", { "sha256": value, .. }) =>
