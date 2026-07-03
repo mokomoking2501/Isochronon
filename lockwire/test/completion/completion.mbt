@@ -1,10 +1,11 @@
 ///|
 /// MoonBit policy tests for bottom-layer live evidence completion summaries.
 ///
-/// This package owns JSON/policy correctness that used to live inside
-/// `check-bottom-layer-live-evidence-completion.ps1`. It parses JSON text only;
-/// scripts still own file existence, stdout/stderr SHA256, pass markers,
-/// kit/target cross-file digest checks, TShark, and real device evidence.
+/// This package owns JSON/policy and stdout-marker correctness that used to
+/// live inside `check-bottom-layer-live-evidence-completion.ps1`. It parses
+/// JSON text and explicit stdout text facts only; scripts still own file
+/// existence, stdout/stderr SHA256, kit/target cross-file digest checks,
+/// TShark, and real device evidence.
 
 ///|
 pub fn bottom_layer_live_completion_policy_schema() -> String {
@@ -71,6 +72,32 @@ pub(all) struct BottomLayerLiveCompletionPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BottomLayerLiveCompletionStdoutMarkerRequirement {
+  require_verification_kit_check_pass : Bool
+  require_windows_npcap_guarded_check_pass : Bool
+  require_linux_raw_guarded_check_pass : Bool
+  require_stm32_threadx_board_check_pass : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveCompletionStdoutRecord {
+  label : String
+  stdout : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveCompletionStdoutMarkerPolicyReport {
+  schema : String
+  record_count : Int
+  required_record_failure_count : Int
+  marker_failure_count : Int
+  replaces_stdout_file_read : Bool
+  replaces_shell_execution : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn bottom_layer_live_completion_default_requirement() -> BottomLayerLiveCompletionPolicyRequirement {
   {
     allow_failed: false,
@@ -109,6 +136,40 @@ pub fn bottom_layer_live_completion_blocked_requirement() -> BottomLayerLiveComp
     require_all_targets: false,
     require_pcap_artifact_checks: false,
     require_pcap_tshark_checks: false,
+  }
+}
+
+///|
+pub fn bottom_layer_live_completion_stdout_marker_policy_schema() -> String {
+  "isochronon.bottom-layer-live-evidence-completion-stdout-marker-policy.v1"
+}
+
+///|
+pub fn bottom_layer_live_completion_stdout_marker_default_requirement() -> BottomLayerLiveCompletionStdoutMarkerRequirement {
+  {
+    require_verification_kit_check_pass: true,
+    require_windows_npcap_guarded_check_pass: true,
+    require_linux_raw_guarded_check_pass: true,
+    require_stm32_threadx_board_check_pass: true,
+  }
+}
+
+///|
+pub fn bottom_layer_live_completion_stdout_marker_policy_report(
+  records : ArrayView[BottomLayerLiveCompletionStdoutRecord],
+  requirement? : BottomLayerLiveCompletionStdoutMarkerRequirement = bottom_layer_live_completion_stdout_marker_default_requirement(),
+) -> BottomLayerLiveCompletionStdoutMarkerPolicyReport {
+  {
+    schema: bottom_layer_live_completion_stdout_marker_policy_schema(),
+    record_count: records.length(),
+    required_record_failure_count: count_stdout_required_record_failures(
+      records, requirement,
+    ),
+    marker_failure_count: count_stdout_marker_failures(records, requirement),
+    replaces_stdout_file_read: false,
+    replaces_shell_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
   }
 }
 
@@ -266,6 +327,19 @@ pub fn bottom_layer_live_completion_policy_error_report() -> BottomLayerLiveComp
 }
 
 ///|
+pub fn BottomLayerLiveCompletionStdoutMarkerPolicyReport::passes(
+  self : BottomLayerLiveCompletionStdoutMarkerPolicyReport,
+) -> Bool {
+  self.schema == bottom_layer_live_completion_stdout_marker_policy_schema() &&
+  self.required_record_failure_count == 0 &&
+  self.marker_failure_count == 0 &&
+  !self.replaces_stdout_file_read &&
+  !self.replaces_shell_execution &&
+  !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
 pub fn BottomLayerLiveCompletionPolicyReport::passes(
   self : BottomLayerLiveCompletionPolicyReport,
 ) -> Bool {
@@ -286,6 +360,98 @@ pub fn BottomLayerLiveCompletionPolicyReport::passes(
   !self.replaces_cross_file_digest &&
   !self.replaces_tshark_oracle &&
   !self.live_io_evidence
+}
+
+///|
+fn count_stdout_required_record_failures(
+  records : ArrayView[BottomLayerLiveCompletionStdoutRecord],
+  requirement : BottomLayerLiveCompletionStdoutMarkerRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_verification_kit_check_pass &&
+    count_stdout_records_with_label(
+      records, "bottom_layer_verification_kit_check_stdout",
+    ) ==
+    0 {
+    count += 1
+  }
+  if requirement.require_windows_npcap_guarded_check_pass &&
+    count_stdout_records_with_label(
+      records, "windows_npcap_guarded_live_check_stdout",
+    ) ==
+    0 {
+    count += 1
+  }
+  if requirement.require_linux_raw_guarded_check_pass &&
+    count_stdout_records_with_label(
+      records, "linux_raw_guarded_live_check_stdout",
+    ) ==
+    0 {
+    count += 1
+  }
+  if requirement.require_stm32_threadx_board_check_pass &&
+    count_stdout_records_with_label(
+      records, "stm32_threadx_board_evidence_check_stdout",
+    ) ==
+    0 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_stdout_marker_failures(
+  records : ArrayView[BottomLayerLiveCompletionStdoutRecord],
+  requirement : BottomLayerLiveCompletionStdoutMarkerRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_verification_kit_check_pass {
+    for record in records {
+      if record.label == "bottom_layer_verification_kit_check_stdout" &&
+        !record.stdout.contains("bottom_layer_live_verification_kit_check=PASS") {
+        count += 1
+      }
+    }
+  }
+  if requirement.require_windows_npcap_guarded_check_pass {
+    for record in records {
+      if record.label == "windows_npcap_guarded_live_check_stdout" &&
+        !record.stdout.contains("guarded_run_check=PASS") {
+        count += 1
+      }
+    }
+  }
+  if requirement.require_linux_raw_guarded_check_pass {
+    for record in records {
+      if record.label == "linux_raw_guarded_live_check_stdout" &&
+        !record.stdout.contains("guarded_run_check=PASS") {
+        count += 1
+      }
+    }
+  }
+  if requirement.require_stm32_threadx_board_check_pass {
+    for record in records {
+      if record.label == "stm32_threadx_board_evidence_check_stdout" &&
+        !record.stdout.contains("threadx_board_evidence_summary_check=PASS") {
+        count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_stdout_records_with_label(
+  records : ArrayView[BottomLayerLiveCompletionStdoutRecord],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for record in records {
+    if record.label == label {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|
