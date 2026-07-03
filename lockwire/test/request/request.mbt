@@ -1,10 +1,12 @@
 ///|
 /// MoonBit policy tests for bottom-layer live evidence request summaries.
 ///
-/// This package owns JSON/policy correctness that used to live inside
-/// `check-bottom-layer-live-evidence-request.ps1`. It parses JSON text only;
-/// scripts still own commands text files, file SHA256, request digest SHA256,
-/// operator execution, TShark, and real device evidence.
+/// This package owns JSON/policy, explicit file fact, and digest-fact
+/// correctness that used to live inside
+/// `check-bottom-layer-live-evidence-request.ps1`. It parses JSON text and
+/// runner supplied facts only; scripts still own commands text files, file
+/// SHA256, request digest SHA256, operator execution, TShark, and real device
+/// evidence.
 
 ///|
 pub fn bottom_layer_live_request_policy_schema() -> String {
@@ -81,6 +83,44 @@ pub(all) struct BottomLayerLiveRequestDigestFactPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BottomLayerLiveRequestFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveRequestFileFacts {
+  commands_text_fact : BottomLayerLiveRequestFileFact
+  verification_kit_fact : BottomLayerLiveRequestFileFact
+  verification_kit_digest : String
+  artifact_facts : Array[BottomLayerLiveRequestFileFact]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveRequestFileFactPolicyReport {
+  schema : String
+  request_schema : String
+  status : String
+  target_count : Int
+  command_count : Int
+  artifact_count : Int
+  artifact_fact_count : Int
+  commands_text_file_fact_mismatch_count : Int
+  verification_kit_file_fact_mismatch_count : Int
+  artifact_file_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_request_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  replaces_tshark_oracle : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn bottom_layer_live_request_default_requirement() -> BottomLayerLiveRequestPolicyRequirement {
   {
     require_verification_kit: false,
@@ -106,6 +146,11 @@ pub fn bottom_layer_live_request_digest_fact_policy_schema() -> String {
 }
 
 ///|
+pub fn bottom_layer_live_request_file_fact_policy_schema() -> String {
+  "isochronon.bottom-layer-live-evidence-request-file-fact-policy.v1"
+}
+
+///|
 pub fn bottom_layer_live_request_policy_report_from_json(
   text : String,
   requirement? : BottomLayerLiveRequestPolicyRequirement = bottom_layer_live_request_default_requirement(),
@@ -124,6 +169,18 @@ pub fn bottom_layer_live_request_digest_fact_policy_report_from_json(
     text, facts,
   ) catch {
     _ => bottom_layer_live_request_digest_fact_policy_error_report()
+  }
+}
+
+///|
+pub fn bottom_layer_live_request_file_fact_policy_report_from_json(
+  text : String,
+  facts : BottomLayerLiveRequestFileFacts,
+) -> BottomLayerLiveRequestFileFactPolicyReport {
+  bottom_layer_live_request_file_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => bottom_layer_live_request_file_fact_policy_error_report()
   }
 }
 
@@ -229,6 +286,49 @@ fn bottom_layer_live_request_digest_fact_policy_report_from_json_unchecked(
 }
 
 ///|
+fn bottom_layer_live_request_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : BottomLayerLiveRequestFileFacts,
+) -> BottomLayerLiveRequestFileFactPolicyReport raise BottomLayerLiveRequestPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise BottomLayerLiveRequestPolicyError::ParseFailed(err.to_string())
+  }
+  let kit = json_required_object(parsed, "verification_kit")
+  let targets = json_required_array(parsed, "targets")
+  let commands = json_required_array(parsed, "commands")
+  let artifacts = json_required_array(parsed, "artifacts")
+  {
+    schema: bottom_layer_live_request_file_fact_policy_schema(),
+    request_schema: json_required_string(parsed, "schema"),
+    status: json_required_string(parsed, "status"),
+    target_count: targets.length(),
+    command_count: commands.length(),
+    artifact_count: artifacts.length(),
+    artifact_fact_count: facts.artifact_facts.length(),
+    commands_text_file_fact_mismatch_count: count_request_commands_text_file_fact_mismatches(
+      parsed,
+      facts.commands_text_fact,
+    ),
+    verification_kit_file_fact_mismatch_count: count_request_verification_kit_file_fact_mismatches(
+      kit,
+      facts.verification_kit_fact,
+      facts.verification_kit_digest,
+    ),
+    artifact_file_fact_mismatch_count: count_request_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_request_digest_sha256: false,
+    replaces_shell_execution: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn bottom_layer_live_request_policy_error_report() -> BottomLayerLiveRequestPolicyReport {
   {
     schema: "",
@@ -280,6 +380,29 @@ pub fn bottom_layer_live_request_digest_fact_policy_error_report() -> BottomLaye
 }
 
 ///|
+pub fn bottom_layer_live_request_file_fact_policy_error_report() -> BottomLayerLiveRequestFileFactPolicyReport {
+  {
+    schema: bottom_layer_live_request_file_fact_policy_schema(),
+    request_schema: "",
+    status: "",
+    target_count: 0,
+    command_count: 0,
+    artifact_count: 0,
+    artifact_fact_count: 0,
+    commands_text_file_fact_mismatch_count: 0,
+    verification_kit_file_fact_mismatch_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_request_digest_sha256: false,
+    replaces_shell_execution: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn BottomLayerLiveRequestPolicyReport::passes(
   self : BottomLayerLiveRequestPolicyReport,
 ) -> Bool {
@@ -315,6 +438,29 @@ pub fn BottomLayerLiveRequestDigestFactPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_request_digest_sha256 &&
   !self.replaces_shell_execution &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn BottomLayerLiveRequestFileFactPolicyReport::passes(
+  self : BottomLayerLiveRequestFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == bottom_layer_live_request_file_fact_policy_schema() &&
+  self.request_schema == bottom_layer_live_request_policy_schema() &&
+  self.status == "request-ready" &&
+  self.target_count == 3 &&
+  self.command_count == 10 &&
+  self.artifact_count == 2 &&
+  self.artifact_fact_count == 2 &&
+  self.commands_text_file_fact_mismatch_count == 0 &&
+  self.verification_kit_file_fact_mismatch_count == 0 &&
+  self.artifact_file_fact_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_request_digest_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.replaces_tshark_oracle &&
   !self.live_io_evidence
 }
 
@@ -428,6 +574,117 @@ fn count_cross_file_digest_mismatches(
   if facts.commands_text_sha256 == "" ||
     facts.commands_text_sha256 !=
     json_string_or_empty(request, "commands_text_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_request_commands_text_file_fact_mismatches(
+  request : Json,
+  fact : BottomLayerLiveRequestFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "request commands text" {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(request, "commands_text_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(request, "commands_text_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_request_verification_kit_file_fact_mismatches(
+  kit : Json,
+  fact : BottomLayerLiveRequestFileFact,
+  digest : String,
+) -> Int {
+  let present = json_bool_or_default(kit, "present", false)
+  let mut count = 0
+  if fact.label != "bottom-layer verification kit" {
+    count += 1
+  }
+  if fact.path == "" || fact.path != json_string_or_empty(kit, "path") {
+    count += 1
+  }
+  if present {
+    if !fact.present {
+      count += 1
+    }
+    if fact.bytes <= 0 {
+      count += 1
+    }
+    if fact.sha256 == "" || fact.sha256 != json_string_or_empty(kit, "sha256") {
+      count += 1
+    }
+    if digest == "" || digest != json_string_or_empty(kit, "digest") {
+      count += 1
+    }
+  } else if fact.present || fact.bytes != 0 || fact.sha256 != "" || digest != "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_request_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[BottomLayerLiveRequestFileFact],
+) -> Int {
+  let mut count = 0
+  for label in required_artifact_labels() {
+    if count_artifact_label(artifacts, label) != 1 ||
+      count_request_artifact_fact(facts, label) != 1 {
+      count += 1
+    } else {
+      match
+        (
+          request_artifact_by_label(artifacts, label),
+          request_artifact_fact_by_label(facts, label),
+        ) {
+        (Some(artifact), Some(fact)) =>
+          count += count_request_artifact_file_fact_mismatch(artifact, fact)
+        _ => count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_request_artifact_file_fact_mismatch(
+  artifact : Json,
+  fact : BottomLayerLiveRequestFileFact,
+) -> Int {
+  let present = json_bool_or_default(artifact, "present", false)
+  let mut count = 0
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if fact.present != present {
+    count += 1
+  }
+  if present {
+    if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(artifact, "sha256") {
+      count += 1
+    }
+  } else if fact.bytes != 0 || fact.sha256 != "" {
     count += 1
   }
   count
@@ -733,6 +990,46 @@ fn artifact_label_is_present(
 }
 
 ///|
+fn count_request_artifact_fact(
+  facts : ArrayView[BottomLayerLiveRequestFileFact],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn request_artifact_by_label(
+  artifacts : ArrayView[Json],
+  label : String,
+) -> Json? {
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == label {
+      return Some(artifact)
+    }
+  }
+  None
+}
+
+///|
+fn request_artifact_fact_by_label(
+  facts : ArrayView[BottomLayerLiveRequestFileFact],
+  label : String,
+) -> BottomLayerLiveRequestFileFact? {
+  for fact in facts {
+    if fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
 priv struct ExpectedRequestCommand {
   name : String
   target : String
@@ -931,6 +1228,7 @@ fn json_optional_int(
   field : String,
 ) -> Int? raise BottomLayerLiveRequestPolicyError {
   match (field, json) {
+    ("bytes", { "bytes": value, .. }) => Some(decode_json_int(value, field))
     ("command_count", { "command_count": value, .. }) =>
       Some(decode_json_int(value, field))
     _ => None

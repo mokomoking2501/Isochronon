@@ -197,6 +197,93 @@ test "bottom-layer request digest fact policy rejects stale digest source text" 
 }
 
 ///|
+test "bottom-layer request file fact policy accepts matching facts" {
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    request_file_facts(kit_present=true),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, bottom_layer_live_request_file_fact_policy_schema())
+  assert_eq(report.request_schema, bottom_layer_live_request_policy_schema())
+  assert_eq(report.status, "request-ready")
+  assert_eq(report.target_count, 3)
+  assert_eq(report.command_count, 10)
+  assert_eq(report.artifact_count, 2)
+  assert_eq(report.artifact_fact_count, 2)
+  assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.verification_kit_file_fact_mismatch_count, 0)
+  assert_eq(report.artifact_file_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_request_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_tshark_oracle)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer request file fact policy accepts missing kit facts" {
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=false),
+    request_file_facts(kit_present=false),
+  )
+  assert_true(report.passes())
+}
+
+///|
+test "bottom-layer request file fact policy rejects commands text hash drift" {
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    request_file_facts(kit_present=true, commands_text_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer request file fact policy rejects verification kit digest drift" {
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    request_file_facts(kit_present=true, verification_kit_digest="stale-digest"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.verification_kit_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer request file fact policy rejects missing kit path drift" {
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=false),
+    request_file_facts(
+      kit_present=false,
+      verification_kit_path="_build/stale-kit.json",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.verification_kit_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer request file fact policy rejects artifact hash drift" {
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    request_file_facts(kit_present=true, artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer request file fact policy rejects missing artifact path drift" {
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=false),
+    request_file_facts(kit_present=false, artifact_path="_build/stale-artifact"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
 fn request_json(
   kit_present~ : Bool,
   completion_requires_complete? : Bool = true,
@@ -338,6 +425,85 @@ fn digest_facts() -> BottomLayerLiveRequestDigestFacts {
     verification_kit_digest: "digest",
     commands_text_sha256: "sha",
   }
+}
+
+///|
+fn request_file_facts(
+  kit_present~ : Bool,
+  commands_text_sha256? : String = "sha",
+  verification_kit_path? : String = "_build/kit/kit.json",
+  verification_kit_digest? : String = "digest",
+  artifact_sha256? : String = "sha",
+  artifact_path? : String = "",
+) -> BottomLayerLiveRequestFileFacts {
+  {
+    commands_text_fact: request_file_fact(
+      "request commands text", "_build/request/commands.txt", true, 1, commands_text_sha256,
+    ),
+    verification_kit_fact: request_file_fact(
+      "bottom-layer verification kit",
+      verification_kit_path,
+      kit_present,
+      if kit_present {
+        1
+      } else {
+        0
+      },
+      if kit_present {
+        "sha"
+      } else {
+        ""
+      },
+    ),
+    verification_kit_digest: if kit_present {
+      verification_kit_digest
+    } else {
+      ""
+    },
+    artifact_facts: [
+      request_file_fact(
+        "request commands text",
+        if artifact_path == "" {
+          "_build/request/request commands text"
+        } else {
+          artifact_path
+        },
+        true,
+        1,
+        artifact_sha256,
+      ),
+      request_file_fact(
+        "bottom-layer verification kit",
+        if artifact_path == "" {
+          "_build/request/bottom-layer verification kit"
+        } else {
+          artifact_path
+        },
+        kit_present,
+        if kit_present {
+          1
+        } else {
+          0
+        },
+        if kit_present {
+          artifact_sha256
+        } else {
+          ""
+        },
+      ),
+    ],
+  }
+}
+
+///|
+fn request_file_fact(
+  label : String,
+  path : String,
+  present : Bool,
+  bytes : Int,
+  sha256 : String,
+) -> BottomLayerLiveRequestFileFact {
+  { label, path, present, bytes, sha256 }
 }
 
 ///|
