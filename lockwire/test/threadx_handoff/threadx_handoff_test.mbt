@@ -148,8 +148,87 @@ test "threadx board evidence handoff policy rejects policy drift" {
 }
 
 ///|
+test "threadx board evidence handoff digest fact policy accepts matching source and facts" {
+  let report = threadx_board_evidence_handoff_digest_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    digest_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    threadx_board_evidence_handoff_digest_fact_policy_schema(),
+  )
+  assert_eq(
+    report.handoff_schema,
+    threadx_board_evidence_handoff_policy_schema(),
+  )
+  assert_eq(report.target, "stm32-threadx")
+  assert_eq(report.digest_source_line_count, 9)
+  assert_eq(report.digest_source_shape_failure_count, 0)
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_plan_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.compiles_threadx_bsp)
+  assert_true(!report.flashes_board)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "threadx board evidence handoff digest fact policy rejects source summary hash mismatch" {
+  let report = threadx_board_evidence_handoff_digest_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    {
+      commands_text_sha256: "sha-commands",
+      source_summary_sha256: "stale-sha",
+      source_summary_digest: "digest-summary",
+      template_stdout_sha256: "sha-_build/template.stdout.txt",
+      blocked_check_stdout_sha256: "sha-_build/check.stdout.txt",
+    },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_fact_mismatch_count, 1)
+}
+
+///|
+test "threadx board evidence handoff digest fact policy rejects stdout hash mismatch" {
+  let report = threadx_board_evidence_handoff_digest_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    {
+      commands_text_sha256: "sha-commands",
+      source_summary_sha256: "sha-summary",
+      source_summary_digest: "digest-summary",
+      template_stdout_sha256: "stale-sha",
+      blocked_check_stdout_sha256: "sha-_build/check.stdout.txt",
+    },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_fact_mismatch_count, 1)
+}
+
+///|
+test "threadx board evidence handoff digest fact policy rejects stale digest source text" {
+  let report = threadx_board_evidence_handoff_digest_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready").replace(
+      old="commands_sha256=sha-commands",
+      new="commands_sha256=stale-sha",
+    ),
+    digest_facts(),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_line_count, 9)
+  assert_eq(report.digest_source_mismatch_count, 1)
+  assert_eq(report.cross_file_fact_mismatch_count, 0)
+}
+
+///|
 fn threadx_handoff_json(status~ : String) -> String {
   let requirement_count = @hal.threadx_evidence_requirements().length()
+  let digest_source = digest_source_json(status)
   "{" +
   "\"schema\":\"lockwire.threadx-board-evidence-handoff.v1\"," +
   "\"target\":\"stm32-threadx\"," +
@@ -231,8 +310,34 @@ fn threadx_handoff_json(status~ : String) -> String {
   "," +
   artifact_json("blocked checker stderr") +
   "]," +
-  "\"digest_source\":\"digest-source\"" +
+  "\"digest_source\":\"\{digest_source}\"" +
   "}"
+}
+
+///|
+fn digest_facts() -> ThreadxBoardEvidenceHandoffDigestFacts {
+  {
+    commands_text_sha256: "sha-commands",
+    source_summary_sha256: "sha-summary",
+    source_summary_digest: "digest-summary",
+    template_stdout_sha256: "sha-_build/template.stdout.txt",
+    blocked_check_stdout_sha256: "sha-_build/check.stdout.txt",
+  }
+}
+
+///|
+fn digest_source_json(status : String) -> String {
+  [
+    "schema=lockwire.threadx-board-evidence-handoff.v1",
+    "target=stm32-threadx",
+    "status=\{status}",
+    "board_id=board-a",
+    "summary_sha256=sha-summary",
+    "summary_digest=digest-summary",
+    "commands_sha256=sha-commands",
+    "template_stdout_sha256=sha-_build/template.stdout.txt",
+    "blocked_check_stdout_sha256=sha-_build/check.stdout.txt",
+  ].join("\\u000a")
 }
 
 ///|
