@@ -131,6 +131,24 @@ pub(all) struct NativeStubCapabilityLedgerReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeStubSourceSymbolFact {
+  symbol : String
+  file : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeStubSourceSymbolPolicyReport {
+  expected_owner_count : Int
+  actual_owner_count : Int
+  missing_owner_count : Int
+  extra_owner_count : Int
+  duplicate_owner_count : Int
+  replaces_file_reading : Bool
+  replaces_symbol_extraction : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn NativeStubModuleDescriptor::c_file_count(
   self : NativeStubModuleDescriptor,
 ) -> Int {
@@ -188,6 +206,60 @@ pub fn NativeStubCapabilityLedgerReport::passes(
   self.fallback_mirror_count == 4 &&
   self.public_symbol_count == self.ffi_wrapper_count &&
   self.wrapper_mismatch_count == 0
+}
+
+///|
+pub fn NativeStubSourceSymbolPolicyReport::passes(
+  self : NativeStubSourceSymbolPolicyReport,
+) -> Bool {
+  self.expected_owner_count > 0 &&
+  self.actual_owner_count == self.expected_owner_count &&
+  self.missing_owner_count == 0 &&
+  self.extra_owner_count == 0 &&
+  self.duplicate_owner_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_symbol_extraction &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn native_stub_expected_source_symbol_facts() -> Array[
+  NativeStubSourceSymbolFact,
+] {
+  let facts : Array[NativeStubSourceSymbolFact] = []
+  for entry in native_stub_capability_ledger() {
+    for symbol in entry.public_symbols {
+      facts.push({ symbol, file: entry.c_file })
+    }
+  }
+  facts
+}
+
+///|
+pub fn native_stub_source_symbol_policy_report(
+  actual : Array[NativeStubSourceSymbolFact],
+) -> NativeStubSourceSymbolPolicyReport {
+  native_stub_source_symbol_policy_report_from_expected(
+    native_stub_expected_source_symbol_facts(),
+    actual,
+  )
+}
+
+///|
+pub fn native_stub_source_symbol_policy_report_from_expected(
+  expected : Array[NativeStubSourceSymbolFact],
+  actual : Array[NativeStubSourceSymbolFact],
+) -> NativeStubSourceSymbolPolicyReport {
+  {
+    expected_owner_count: expected.length(),
+    actual_owner_count: actual.length(),
+    missing_owner_count: count_missing_source_symbol_facts(expected, actual),
+    extra_owner_count: count_missing_source_symbol_facts(actual, expected),
+    duplicate_owner_count: count_duplicate_source_symbol_facts(actual),
+    replaces_file_reading: false,
+    replaces_symbol_extraction: false,
+    live_io_evidence: false,
+  }
 }
 
 ///|
@@ -1332,6 +1404,49 @@ fn count_wrapper_mismatches(
     }
   }
   count
+}
+
+///|
+fn count_missing_source_symbol_facts(
+  expected : Array[NativeStubSourceSymbolFact],
+  actual : Array[NativeStubSourceSymbolFact],
+) -> Int {
+  let mut count = 0
+  for fact in expected {
+    if !contains_source_symbol_fact(actual, fact) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_duplicate_source_symbol_facts(
+  facts : Array[NativeStubSourceSymbolFact],
+) -> Int {
+  let unique : Array[NativeStubSourceSymbolFact] = []
+  let mut count = 0
+  for fact in facts {
+    if contains_source_symbol_fact(unique, fact) {
+      count += 1
+    } else {
+      unique.push(fact)
+    }
+  }
+  count
+}
+
+///|
+fn contains_source_symbol_fact(
+  facts : Array[NativeStubSourceSymbolFact],
+  fact : NativeStubSourceSymbolFact,
+) -> Bool {
+  for got in facts {
+    if got == fact {
+      return true
+    }
+  }
+  false
 }
 
 ///|
