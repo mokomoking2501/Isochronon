@@ -1,10 +1,11 @@
 ///|
 /// MoonBit policy tests for bottom-layer live verification kit summaries.
 ///
-/// This package owns JSON/policy correctness that used to live inside
-/// `check-bottom-layer-live-verification-kit.ps1`. It parses JSON text only;
-/// scripts still own file existence, stdout/stderr SHA256, stdout PASS tokens,
-/// multitarget/provider cross-file digest checks, and real device evidence.
+/// This package owns JSON/policy and stdout-marker correctness that used to
+/// live inside `check-bottom-layer-live-verification-kit.ps1`. It parses JSON
+/// text and explicit stdout text facts only; scripts still own file existence,
+/// stdout/stderr SHA256, multitarget/provider cross-file digest checks, and
+/// real device evidence.
 
 ///|
 pub fn bottom_layer_verification_kit_policy_schema() -> String {
@@ -67,6 +68,30 @@ pub(all) struct BottomLayerVerificationKitPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BottomLayerVerificationKitStdoutMarkerRequirement {
+  require_multitarget_check_pass : Bool
+  require_provider_check_pass : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerVerificationKitStdoutRecord {
+  label : String
+  stdout : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerVerificationKitStdoutMarkerPolicyReport {
+  schema : String
+  record_count : Int
+  required_record_failure_count : Int
+  marker_failure_count : Int
+  replaces_stdout_file_read : Bool
+  replaces_shell_execution : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn bottom_layer_verification_kit_default_requirement() -> BottomLayerVerificationKitPolicyRequirement {
   {
     allow_failed: false,
@@ -76,6 +101,35 @@ pub fn bottom_layer_verification_kit_default_requirement() -> BottomLayerVerific
     require_provider_manifest: true,
     require_blocked_live_evidence: true,
     require_provider_live_cli_migration: true,
+  }
+}
+
+///|
+pub fn bottom_layer_verification_kit_stdout_marker_policy_schema() -> String {
+  "isochronon.bottom-layer-live-verification-kit-stdout-marker-policy.v1"
+}
+
+///|
+pub fn bottom_layer_verification_kit_stdout_marker_default_requirement() -> BottomLayerVerificationKitStdoutMarkerRequirement {
+  { require_multitarget_check_pass: true, require_provider_check_pass: true }
+}
+
+///|
+pub fn bottom_layer_verification_kit_stdout_marker_policy_report(
+  records : ArrayView[BottomLayerVerificationKitStdoutRecord],
+  requirement? : BottomLayerVerificationKitStdoutMarkerRequirement = bottom_layer_verification_kit_stdout_marker_default_requirement(),
+) -> BottomLayerVerificationKitStdoutMarkerPolicyReport {
+  {
+    schema: bottom_layer_verification_kit_stdout_marker_policy_schema(),
+    record_count: records.length(),
+    required_record_failure_count: count_stdout_required_record_failures(
+      records, requirement,
+    ),
+    marker_failure_count: count_stdout_marker_failures(records, requirement),
+    replaces_stdout_file_read: false,
+    replaces_shell_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
   }
 }
 
@@ -213,6 +267,19 @@ pub fn bottom_layer_verification_kit_policy_error_report() -> BottomLayerVerific
 }
 
 ///|
+pub fn BottomLayerVerificationKitStdoutMarkerPolicyReport::passes(
+  self : BottomLayerVerificationKitStdoutMarkerPolicyReport,
+) -> Bool {
+  self.schema == bottom_layer_verification_kit_stdout_marker_policy_schema() &&
+  self.required_record_failure_count == 0 &&
+  self.marker_failure_count == 0 &&
+  !self.replaces_stdout_file_read &&
+  !self.replaces_shell_execution &&
+  !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
 pub fn BottomLayerVerificationKitPolicyReport::passes(
   self : BottomLayerVerificationKitPolicyReport,
 ) -> Bool {
@@ -234,6 +301,66 @@ pub fn BottomLayerVerificationKitPolicyReport::passes(
   !self.replaces_cross_file_digest &&
   !self.replaces_stdout_pass_tokens &&
   !self.live_io_evidence
+}
+
+///|
+fn count_stdout_required_record_failures(
+  records : ArrayView[BottomLayerVerificationKitStdoutRecord],
+  requirement : BottomLayerVerificationKitStdoutMarkerRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_multitarget_check_pass &&
+    count_stdout_records_with_label(records, "multitarget_suite_check_stdout") ==
+    0 {
+    count += 1
+  }
+  if requirement.require_provider_check_pass &&
+    count_stdout_records_with_label(records, "provider_manifest_check_stdout") ==
+    0 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_stdout_marker_failures(
+  records : ArrayView[BottomLayerVerificationKitStdoutRecord],
+  requirement : BottomLayerVerificationKitStdoutMarkerRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_multitarget_check_pass {
+    for record in records {
+      if record.label == "multitarget_suite_check_stdout" &&
+        !record.stdout.contains(
+          "multitarget_link_evidence_handoff_suite_check=PASS",
+        ) {
+        count += 1
+      }
+    }
+  }
+  if requirement.require_provider_check_pass {
+    for record in records {
+      if record.label == "provider_manifest_check_stdout" &&
+        !record.stdout.contains("provider_harness_handoff_manifest_check=PASS") {
+        count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_stdout_records_with_label(
+  records : ArrayView[BottomLayerVerificationKitStdoutRecord],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for record in records {
+    if record.label == label {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|

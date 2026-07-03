@@ -148,6 +148,55 @@ test "bottom-layer verification kit policy rejects missing artifact label" {
 }
 
 ///|
+test "bottom-layer verification kit stdout marker policy accepts checker pass markers" {
+  let report = bottom_layer_verification_kit_stdout_marker_policy_report([
+    stdout_record(
+      "multitarget_suite_check_stdout", "multitarget_link_evidence_handoff_suite_check=PASS\n",
+    ),
+    stdout_record(
+      "provider_manifest_check_stdout", "provider_harness_handoff_manifest_check=PASS\n",
+    ),
+  ])
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    bottom_layer_verification_kit_stdout_marker_policy_schema(),
+  )
+  assert_eq(report.record_count, 2)
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 0)
+  assert_true(!report.replaces_stdout_file_read)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer verification kit stdout marker policy rejects missing multitarget pass marker" {
+  let report = bottom_layer_verification_kit_stdout_marker_policy_report([
+    stdout_record("multitarget_suite_check_stdout", "check=FAIL\n"),
+    stdout_record(
+      "provider_manifest_check_stdout", "provider_harness_handoff_manifest_check=PASS\n",
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 1)
+}
+
+///|
+test "bottom-layer verification kit stdout marker policy rejects missing provider stdout record" {
+  let report = bottom_layer_verification_kit_stdout_marker_policy_report([
+    stdout_record(
+      "multitarget_suite_check_stdout", "multitarget_link_evidence_handoff_suite_check=PASS\n",
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 1)
+  assert_eq(report.marker_failure_count, 0)
+}
+
+///|
 fn ready_kit_json() -> String {
   kit_json(status="verification-kit-ready")
 }
@@ -281,4 +330,12 @@ fn artifact_json(label : String) -> String {
   "\"present\":true," +
   "\"bytes\":1," +
   "\"sha256\":\"sha\"}"
+}
+
+///|
+fn stdout_record(
+  label : String,
+  stdout : String,
+) -> BottomLayerVerificationKitStdoutRecord {
+  { label, stdout }
 }
