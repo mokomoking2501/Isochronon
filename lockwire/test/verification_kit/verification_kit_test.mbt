@@ -197,6 +197,58 @@ test "bottom-layer verification kit stdout marker policy rejects missing provide
 }
 
 ///|
+test "bottom-layer verification kit digest fact policy accepts matching source and external digests" {
+  let report = bottom_layer_verification_kit_digest_fact_policy_report_from_json(
+    ready_kit_json(),
+    digest_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    bottom_layer_verification_kit_digest_fact_policy_schema(),
+  )
+  assert_eq(report.kit_schema, bottom_layer_verification_kit_policy_schema())
+  assert_eq(report.digest_source_line_count, 11)
+  assert_eq(report.digest_source_shape_failure_count, 0)
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_kit_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer verification kit digest fact policy rejects external provider digest mismatch" {
+  let report = bottom_layer_verification_kit_digest_fact_policy_report_from_json(
+    ready_kit_json(),
+    {
+      multitarget_digest: "multitarget-digest",
+      provider_digest: "stale-provider-digest",
+    },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 1)
+}
+
+///|
+test "bottom-layer verification kit digest fact policy rejects stale digest source text" {
+  let report = bottom_layer_verification_kit_digest_fact_policy_report_from_json(
+    ready_kit_json().replace(
+      old="provider_digest=provider-digest",
+      new="provider_digest=stale-provider-digest",
+    ),
+    digest_facts(),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_line_count, 11)
+  assert_eq(report.digest_source_mismatch_count, 1)
+  assert_eq(report.cross_file_digest_mismatch_count, 0)
+}
+
+///|
 fn ready_kit_json() -> String {
   kit_json(status="verification-kit-ready")
 }
@@ -208,6 +260,7 @@ fn failed_kit_json() -> String {
 
 ///|
 fn kit_json(status~ : String) -> String {
+  let digest_source = kit_digest_source_json(status~)
   "{" +
   "\"schema\":\"isochronon.bottom-layer-live-verification-kit.v1\"," +
   "\"status\":\"\{status}\"," +
@@ -289,8 +342,23 @@ fn kit_json(status~ : String) -> String {
   artifact_json("provider harness handoff manifest") +
   "]," +
   "\"kit_digest\":\"digest\"," +
-  "\"digest_source\":\"source\"" +
+  "\"digest_source\":\"\{digest_source}\"" +
   "}"
+}
+
+///|
+fn kit_digest_source_json(status~ : String) -> String {
+  "schema=isochronon.bottom-layer-live-verification-kit.v1\\u000a" +
+  "status=\{status}\\u000a" +
+  "provider_filter=all\\u000a" +
+  "target=wasm-gc\\u000a" +
+  "multitarget_sha256=sha\\u000a" +
+  "multitarget_digest=multitarget-digest\\u000a" +
+  "provider_sha256=sha\\u000a" +
+  "provider_digest=provider-digest\\u000a" +
+  "commands_text_sha256=sha\\u000a" +
+  "blocked=windows-npcap-live,linux-raw-live,stm32-threadx-board,pcap-tshark-oracle,device-interoperability\\u000a" +
+  "migration=moonecat-list-if-scan,profinet-dcp-rpc-pcap"
 }
 
 ///|
@@ -330,6 +398,14 @@ fn artifact_json(label : String) -> String {
   "\"present\":true," +
   "\"bytes\":1," +
   "\"sha256\":\"sha\"}"
+}
+
+///|
+fn digest_facts() -> BottomLayerVerificationKitDigestFacts {
+  {
+    multitarget_digest: "multitarget-digest",
+    provider_digest: "provider-digest",
+  }
 }
 
 ///|

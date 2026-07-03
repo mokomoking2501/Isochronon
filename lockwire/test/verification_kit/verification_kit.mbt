@@ -1,11 +1,11 @@
 ///|
 /// MoonBit policy tests for bottom-layer live verification kit summaries.
 ///
-/// This package owns JSON/policy and stdout-marker correctness that used to
-/// live inside `check-bottom-layer-live-verification-kit.ps1`. It parses JSON
-/// text and explicit stdout text facts only; scripts still own file existence,
-/// stdout/stderr SHA256, multitarget/provider cross-file digest checks, and
-/// real device evidence.
+/// This package owns JSON/policy, stdout-marker, and digest-fact correctness
+/// that used to live inside `check-bottom-layer-live-verification-kit.ps1`. It
+/// parses JSON text, explicit stdout text facts, and explicit cross-file digest
+/// facts only; scripts still own file existence, file reading, stdout/stderr
+/// SHA256, artifact SHA256, kit digest SHA256, and real device evidence.
 
 ///|
 pub fn bottom_layer_verification_kit_policy_schema() -> String {
@@ -92,6 +92,28 @@ pub(all) struct BottomLayerVerificationKitStdoutMarkerPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BottomLayerVerificationKitDigestFacts {
+  multitarget_digest : String
+  provider_digest : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerVerificationKitDigestFactPolicyReport {
+  schema : String
+  kit_schema : String
+  digest_source_line_count : Int
+  digest_source_shape_failure_count : Int
+  digest_source_mismatch_count : Int
+  cross_file_digest_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_kit_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn bottom_layer_verification_kit_default_requirement() -> BottomLayerVerificationKitPolicyRequirement {
   {
     allow_failed: false,
@@ -102,6 +124,11 @@ pub fn bottom_layer_verification_kit_default_requirement() -> BottomLayerVerific
     require_blocked_live_evidence: true,
     require_provider_live_cli_migration: true,
   }
+}
+
+///|
+pub fn bottom_layer_verification_kit_digest_fact_policy_schema() -> String {
+  "isochronon.bottom-layer-live-verification-kit-digest-fact-policy.v1"
 }
 
 ///|
@@ -142,6 +169,18 @@ pub fn bottom_layer_verification_kit_policy_report_from_json(
     text, requirement,
   ) catch {
     _ => bottom_layer_verification_kit_policy_error_report()
+  }
+}
+
+///|
+pub fn bottom_layer_verification_kit_digest_fact_policy_report_from_json(
+  text : String,
+  facts : BottomLayerVerificationKitDigestFacts,
+) -> BottomLayerVerificationKitDigestFactPolicyReport {
+  bottom_layer_verification_kit_digest_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => bottom_layer_verification_kit_digest_fact_policy_error_report()
   }
 }
 
@@ -228,6 +267,45 @@ fn bottom_layer_verification_kit_policy_report_from_json_unchecked(
 }
 
 ///|
+fn bottom_layer_verification_kit_digest_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : BottomLayerVerificationKitDigestFacts,
+) -> BottomLayerVerificationKitDigestFactPolicyReport raise BottomLayerVerificationKitPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise BottomLayerVerificationKitPolicyError::ParseFailed(err.to_string())
+  }
+  let multitarget = json_required_object(parsed, "multitarget_suite")
+  let provider = json_required_object(parsed, "provider_manifest")
+  let blocked = json_required_array(parsed, "blocked_live_evidence")
+  let migrations = json_required_array(parsed, "provider_live_cli_migration")
+  let source = json_required_string(parsed, "digest_source")
+  {
+    schema: bottom_layer_verification_kit_digest_fact_policy_schema(),
+    kit_schema: json_required_string(parsed, "schema"),
+    digest_source_line_count: count_digest_source_lines(source),
+    digest_source_shape_failure_count: count_digest_source_shape_failures(
+      parsed, source,
+    ),
+    digest_source_mismatch_count: bool_count(
+      source !=
+      bottom_layer_verification_kit_expected_digest_source(
+        parsed, multitarget, provider, blocked, migrations,
+      ),
+    ),
+    cross_file_digest_mismatch_count: count_cross_file_digest_mismatches(
+      multitarget, provider, facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_kit_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn bottom_layer_verification_kit_policy_error_report() -> BottomLayerVerificationKitPolicyReport {
   {
     schema: "",
@@ -267,6 +345,24 @@ pub fn bottom_layer_verification_kit_policy_error_report() -> BottomLayerVerific
 }
 
 ///|
+pub fn bottom_layer_verification_kit_digest_fact_policy_error_report() -> BottomLayerVerificationKitDigestFactPolicyReport {
+  {
+    schema: bottom_layer_verification_kit_digest_fact_policy_schema(),
+    kit_schema: "",
+    digest_source_line_count: 0,
+    digest_source_shape_failure_count: 0,
+    digest_source_mismatch_count: 0,
+    cross_file_digest_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_kit_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn BottomLayerVerificationKitStdoutMarkerPolicyReport::passes(
   self : BottomLayerVerificationKitStdoutMarkerPolicyReport,
 ) -> Bool {
@@ -276,6 +372,24 @@ pub fn BottomLayerVerificationKitStdoutMarkerPolicyReport::passes(
   !self.replaces_stdout_file_read &&
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn BottomLayerVerificationKitDigestFactPolicyReport::passes(
+  self : BottomLayerVerificationKitDigestFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == bottom_layer_verification_kit_digest_fact_policy_schema() &&
+  self.kit_schema == bottom_layer_verification_kit_policy_schema() &&
+  self.digest_source_line_count == 11 &&
+  self.digest_source_shape_failure_count == 0 &&
+  self.digest_source_mismatch_count == 0 &&
+  self.cross_file_digest_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_kit_digest_sha256 &&
+  !self.replaces_shell_execution &&
   !self.live_io_evidence
 }
 
@@ -361,6 +475,95 @@ fn count_stdout_records_with_label(
     }
   }
   count
+}
+
+///|
+fn bottom_layer_verification_kit_expected_digest_source(
+  kit : Json,
+  multitarget : Json,
+  provider : Json,
+  blocked : ArrayView[Json],
+  migrations : ArrayView[Json],
+) -> String {
+  let schema = json_string_or_empty(kit, "schema")
+  let status = json_string_or_empty(kit, "status")
+  let provider_filter = json_string_or_empty(kit, "provider_filter")
+  let target = json_string_or_empty(kit, "target")
+  let multitarget_sha256 = json_string_or_empty(multitarget, "sha256")
+  let multitarget_digest = json_string_or_empty(multitarget, "digest")
+  let provider_sha256 = json_string_or_empty(provider, "sha256")
+  let provider_digest = json_string_or_empty(provider, "digest")
+  let commands_text_sha256 = json_string_or_empty(kit, "commands_text_sha256")
+  let blocked_ids = ids_joined(blocked)
+  let migration_ids = ids_joined(migrations)
+  [
+    "schema=\{schema}",
+    "status=\{status}",
+    "provider_filter=\{provider_filter}",
+    "target=\{target}",
+    "multitarget_sha256=\{multitarget_sha256}",
+    "multitarget_digest=\{multitarget_digest}",
+    "provider_sha256=\{provider_sha256}",
+    "provider_digest=\{provider_digest}",
+    "commands_text_sha256=\{commands_text_sha256}",
+    "blocked=\{blocked_ids}",
+    "migration=\{migration_ids}",
+  ].join("\n")
+}
+
+///|
+fn count_digest_source_shape_failures(kit : Json, source : String) -> Int {
+  let mut count = 0
+  if json_string_or_empty(kit, "schema") !=
+    bottom_layer_verification_kit_policy_schema() {
+    count += 1
+  }
+  if json_string_or_empty(kit, "kit_digest") == "" {
+    count += 1
+  }
+  if source == "" {
+    count += 1
+  }
+  if count_digest_source_lines(source) != 11 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_digest_source_lines(source : String) -> Int {
+  if source == "" {
+    0
+  } else {
+    source.split("\n").to_array().length()
+  }
+}
+
+///|
+fn count_cross_file_digest_mismatches(
+  multitarget : Json,
+  provider : Json,
+  facts : BottomLayerVerificationKitDigestFacts,
+) -> Int {
+  let mut count = 0
+  if facts.multitarget_digest == "" ||
+    facts.multitarget_digest != json_string_or_empty(multitarget, "digest") {
+    count += 1
+  }
+  if facts.provider_digest == "" ||
+    facts.provider_digest != json_string_or_empty(provider, "digest") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn ids_joined(items : ArrayView[Json]) -> String {
+  let ids : Array[String] = []
+  for item in items {
+    ids.push(json_string_or_empty(item, "id"))
+  }
+  ids.join(",")
 }
 
 ///|
@@ -776,6 +979,8 @@ fn json_optional_string(
     ("commands_text_sha256", { "commands_text_sha256": value, .. }) =>
       Some(decode_json_string(value, field))
     ("kit_digest", { "kit_digest": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("digest_source", { "digest_source": value, .. }) =>
       Some(decode_json_string(value, field))
     (
       "lockwire_protocol_stack_dependency",
