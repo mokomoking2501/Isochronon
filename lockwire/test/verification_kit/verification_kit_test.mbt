@@ -1,0 +1,284 @@
+///|
+test "bottom-layer verification kit policy accepts ready no-live kit" {
+  let report = bottom_layer_verification_kit_policy_report_from_json(
+    ready_kit_json(),
+  )
+  assert_eq(report.parse_error_count, 0)
+  assert_true(report.passes())
+  assert_eq(report.schema, bottom_layer_verification_kit_policy_schema())
+  assert_eq(report.status, "verification-kit-ready")
+  assert_eq(report.provider_filter, "all")
+  assert_eq(report.target, "wasm-gc")
+  assert_eq(report.command_count, 4)
+  assert_eq(report.artifact_count, 3)
+  assert_eq(report.blocked_live_evidence_count, 5)
+  assert_eq(report.provider_live_cli_migration_count, 2)
+  assert_true(!report.executes_live_io)
+  assert_true(!report.may_open_device_now)
+  assert_true(!report.live_evidence_present)
+  assert_eq(report.multitarget_suite_status, "handoff-suite-ready")
+  assert_eq(report.multitarget_suite_target_count, 3)
+  assert_eq(report.provider_manifest_status, "handoff-manifest-ready")
+  assert_eq(report.provider_manifest_provider_count, 2)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_cross_file_digest)
+  assert_true(!report.replaces_stdout_pass_tokens)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer verification kit policy rejects failed status by default" {
+  let report = bottom_layer_verification_kit_policy_report_from_json(
+    failed_kit_json(),
+  )
+  assert_true(!report.passes())
+  assert_true(report.status_policy_failure_count > 0)
+}
+
+///|
+test "bottom-layer verification kit policy can allow failed status" {
+  let requirement : BottomLayerVerificationKitPolicyRequirement = {
+    allow_failed: true,
+    require_ready: false,
+    require_no_live_execution: true,
+    require_multitarget_suite: false,
+    require_provider_manifest: false,
+    require_blocked_live_evidence: true,
+    require_provider_live_cli_migration: true,
+  }
+  let report = bottom_layer_verification_kit_policy_report_from_json(
+    failed_kit_json(),
+    requirement~,
+  )
+  assert_true(report.passes())
+}
+
+///|
+test "bottom-layer verification kit policy rejects live execution flags" {
+  let report = bottom_layer_verification_kit_policy_report_from_json(
+    ready_kit_json().replace(
+      old="\"executes_live_io\":false",
+      new="\"executes_live_io\":true",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.no_live_policy_failure_count > 0)
+}
+
+///|
+test "bottom-layer verification kit policy rejects composition coupling" {
+  let report = bottom_layer_verification_kit_policy_report_from_json(
+    ready_kit_json().replace(
+      old="\"lockwire_protocol_stack_dependency\":\"none\"",
+      new="\"lockwire_protocol_stack_dependency\":\"profinet_master\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.composition_boundary_failure_count > 0)
+}
+
+///|
+test "bottom-layer verification kit policy rejects multitarget count mismatch" {
+  let report = bottom_layer_verification_kit_policy_report_from_json(
+    ready_kit_json().replace(old="\"target_count\":3", new="\"target_count\":2"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.multitarget_policy_failure_count > 0)
+}
+
+///|
+test "bottom-layer verification kit policy rejects provider manifest evidence mismatch" {
+  let report = bottom_layer_verification_kit_policy_report_from_json(
+    ready_kit_json().replace(
+      old="\"evidence_slot_count\":42",
+      new="\"evidence_slot_count\":41",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.provider_manifest_policy_failure_count > 0)
+}
+
+///|
+test "bottom-layer verification kit policy rejects missing command" {
+  let report = bottom_layer_verification_kit_policy_report_from_json(
+    ready_kit_json().replace(
+      old="\"name\":\"provider harness handoff manifest checker\"",
+      new="\"name\":\"provider harness handoff typo\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_shape_failure_count > 0)
+}
+
+///|
+test "bottom-layer verification kit policy rejects missing blocked evidence id" {
+  let report = bottom_layer_verification_kit_policy_report_from_json(
+    ready_kit_json().replace(
+      old="\"id\":\"pcap-tshark-oracle\"",
+      new="\"id\":\"pcap-oracle-typo\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.blocked_live_evidence_failure_count > 0)
+}
+
+///|
+test "bottom-layer verification kit policy rejects migration outside provider harness" {
+  let report = bottom_layer_verification_kit_policy_report_from_json(
+    ready_kit_json().replace(
+      old="\"to\":\"fieldbus_core/profinet_master_harness provider entry\"",
+      new="\"to\":\"profinet_master/cmd/main\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.provider_live_cli_migration_failure_count > 0)
+}
+
+///|
+test "bottom-layer verification kit policy rejects missing artifact label" {
+  let report = bottom_layer_verification_kit_policy_report_from_json(
+    ready_kit_json().replace(
+      old=artifact_json("provider harness handoff manifest"),
+      new=artifact_json("provider harness typo"),
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_shape_failure_count > 0)
+}
+
+///|
+fn ready_kit_json() -> String {
+  kit_json(status="verification-kit-ready")
+}
+
+///|
+fn failed_kit_json() -> String {
+  kit_json(status="failed")
+}
+
+///|
+fn kit_json(status~ : String) -> String {
+  "{" +
+  "\"schema\":\"isochronon.bottom-layer-live-verification-kit.v1\"," +
+  "\"status\":\"\{status}\"," +
+  "\"workspace_root\":\"C:/repo\"," +
+  "\"out_dir\":\"_build/bottom-layer-live-verification-kit\"," +
+  "\"provider_filter\":\"all\"," +
+  "\"target\":\"wasm-gc\"," +
+  "\"executes_live_io\":false," +
+  "\"may_open_device_now\":false," +
+  "\"live_evidence_present\":false," +
+  "\"composition_boundary\":{" +
+  "\"lockwire_protocol_stack_dependency\":\"none\"," +
+  "\"protocol_stack_lockwire_dependency\":\"none\"," +
+  "\"composition_seam\":\"fieldbus_core provider harness\"," +
+  "\"provider_harness_boundary\":\"fieldbus_core/*_harness\"" +
+  "}," +
+  "\"multitarget_suite\":{" +
+  "\"path\":\"_build/kit/multitarget.json\"," +
+  "\"sha256\":\"sha\"," +
+  "\"digest\":\"multitarget-digest\"," +
+  "\"status\":\"\{if status == "verification-kit-ready" { "handoff-suite-ready" } else { "missing" }}\"," +
+  "\"target_count\":3" +
+  "}," +
+  "\"provider_manifest\":{" +
+  "\"path\":\"_build/kit/provider.json\"," +
+  "\"sha256\":\"sha\"," +
+  "\"digest\":\"provider-digest\"," +
+  "\"status\":\"\{if status == "verification-kit-ready" { "handoff-manifest-ready" } else { "missing" }}\"," +
+  "\"provider_count\":2," +
+  "\"handoff_count\":42," +
+  "\"evidence_slot_count\":42" +
+  "}," +
+  "\"provider_live_cli_migration\":[" +
+  migration_json(
+    "moonecat-list-if-scan", "MoonECAT/cmd/main live list-if and scan commands",
+    "fieldbus_core/moonecat_master_harness provider entry",
+  ) +
+  "," +
+  migration_json(
+    "profinet-dcp-rpc-pcap", "profinet_master/cmd/main dcp, rpc-b4*, and pcap-baseline live commands",
+    "fieldbus_core/profinet_master_harness provider entry",
+  ) +
+  "]," +
+  "\"blocked_live_evidence\":[" +
+  blocked_json("windows-npcap-live") +
+  "," +
+  blocked_json("linux-raw-live") +
+  "," +
+  blocked_json("stm32-threadx-board") +
+  "," +
+  blocked_json("pcap-tshark-oracle") +
+  "," +
+  blocked_json("device-interoperability") +
+  "]," +
+  "\"commands\":[" +
+  command_json(
+    "multitarget link evidence handoff suite", "scripts\\multitarget-link-evidence-handoff-suite.ps1",
+  ) +
+  "," +
+  command_json(
+    "multitarget link evidence handoff suite checker", "scripts\\check-multitarget-link-evidence-handoff-suite.ps1",
+  ) +
+  "," +
+  command_json(
+    "provider harness handoff manifest", "scripts\\provider-harness-handoff-manifest.ps1",
+  ) +
+  "," +
+  command_json(
+    "provider harness handoff manifest checker", "scripts\\check-provider-harness-handoff-manifest.ps1",
+  ) +
+  "]," +
+  "\"commands_text_path\":\"_build/kit/commands.txt\"," +
+  "\"commands_text_sha256\":\"sha\"," +
+  "\"artifacts\":[" +
+  artifact_json("bottom-layer kit commands text") +
+  "," +
+  artifact_json("multitarget handoff suite summary") +
+  "," +
+  artifact_json("provider harness handoff manifest") +
+  "]," +
+  "\"kit_digest\":\"digest\"," +
+  "\"digest_source\":\"source\"" +
+  "}"
+}
+
+///|
+fn migration_json(id : String, from : String, to : String) -> String {
+  "{\"id\":\"\{id}\"," +
+  "\"from\":\"\{from}\"," +
+  "\"to\":\"\{to}\"," +
+  "\"status\":\"handoff-required\"}"
+}
+
+///|
+fn blocked_json(id : String) -> String {
+  "{\"id\":\"\{id}\"," +
+  "\"status\":\"blocked\"," +
+  "\"reason\":\"requires real evidence\"}"
+}
+
+///|
+fn command_json(name : String, script : String) -> String {
+  "{\"name\":\"\{name}\"," +
+  "\"executable\":\"powershell\"," +
+  "\"args\":[\"-ExecutionPolicy\",\"Bypass\",\"-File\",\"\{script.replace(old="\\", new="\\\\")}\"]," +
+  "\"command_text\":\"powershell \{name}\"," +
+  "\"exit_code\":0," +
+  "\"stdout_path\":\"_build/kit/\{name}.stdout.txt\"," +
+  "\"stdout_bytes\":1," +
+  "\"stdout_sha256\":\"sha\"," +
+  "\"stderr_path\":\"_build/kit/\{name}.stderr.txt\"," +
+  "\"stderr_bytes\":0," +
+  "\"stderr_sha256\":\"sha\"}"
+}
+
+///|
+fn artifact_json(label : String) -> String {
+  "{\"label\":\"\{label}\"," +
+  "\"path\":\"_build/kit/\{label}\"," +
+  "\"present\":true," +
+  "\"bytes\":1," +
+  "\"sha256\":\"sha\"}"
+}
