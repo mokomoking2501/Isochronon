@@ -2,9 +2,11 @@
 /// MoonBit policy tests for target-specific link readiness handoff plans.
 ///
 /// This package owns JSON/policy correctness that used to live inside
-/// `check-link-readiness-handoff-target-plan.ps1`. It parses JSON text only;
-/// scripts still own file existence, file SHA256, plan digest SHA256, checker
-/// PASS tokens, and real target evidence.
+/// `check-link-readiness-handoff-target-plan.ps1`. It parses JSON text,
+/// explicit digest facts, explicit file/hash facts, and explicit checker stdout
+/// facts only; scripts still own file existence, file reading, SHA256
+/// calculation, checker execution, plan digest SHA256, and real target
+/// evidence.
 
 ///|
 pub fn target_handoff_policy_schema() -> String {
@@ -82,6 +84,48 @@ pub(all) struct TargetHandoffDigestFactPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct TargetHandoffFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct TargetHandoffCheckerStdoutFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+  stdout : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct TargetHandoffFileFacts {
+  commands_text_fact : TargetHandoffFileFact
+  checker_stdout_fact : TargetHandoffCheckerStdoutFact
+} derive(Eq, Debug)
+
+///|
+pub(all) struct TargetHandoffFileFactPolicyReport {
+  schema : String
+  plan_schema : String
+  target : String
+  status : String
+  commands_text_file_fact_mismatch_count : Int
+  checker_stdout_fact_mismatch_count : Int
+  checker_stdout_marker_failure_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_plan_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn target_handoff_default_requirement() -> TargetHandoffPolicyRequirement {
   {
     expected_target: "",
@@ -94,6 +138,11 @@ pub fn target_handoff_default_requirement() -> TargetHandoffPolicyRequirement {
 ///|
 pub fn target_handoff_digest_fact_policy_schema() -> String {
   "lockwire.link-readiness-handoff-target-digest-fact-policy.v1"
+}
+
+///|
+pub fn target_handoff_file_fact_policy_schema() -> String {
+  "lockwire.link-readiness-handoff-target-file-fact-policy.v1"
 }
 
 ///|
@@ -113,6 +162,16 @@ pub fn target_handoff_digest_fact_policy_report_from_json(
 ) -> TargetHandoffDigestFactPolicyReport {
   target_handoff_digest_fact_policy_report_from_json_unchecked(text, facts) catch {
     _ => target_handoff_digest_fact_policy_error_report()
+  }
+}
+
+///|
+pub fn target_handoff_file_fact_policy_report_from_json(
+  text : String,
+  facts : TargetHandoffFileFacts,
+) -> TargetHandoffFileFactPolicyReport {
+  target_handoff_file_fact_policy_report_from_json_unchecked(text, facts) catch {
+    _ => target_handoff_file_fact_policy_error_report()
   }
 }
 
@@ -219,6 +278,39 @@ fn target_handoff_digest_fact_policy_report_from_json_unchecked(
 }
 
 ///|
+fn target_handoff_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : TargetHandoffFileFacts,
+) -> TargetHandoffFileFactPolicyReport raise TargetHandoffPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise TargetHandoffPolicyError::ParseFailed(err.to_string())
+  }
+  {
+    schema: target_handoff_file_fact_policy_schema(),
+    plan_schema: json_required_string(parsed, "schema"),
+    target: json_required_string(parsed, "target"),
+    status: json_required_string(parsed, "status"),
+    commands_text_file_fact_mismatch_count: count_target_commands_text_file_fact_mismatches(
+      parsed,
+      facts.commands_text_fact,
+    ),
+    checker_stdout_fact_mismatch_count: count_target_checker_stdout_fact_mismatches(
+      facts.checker_stdout_fact,
+    ),
+    checker_stdout_marker_failure_count: count_target_checker_stdout_marker_failures(
+      parsed,
+      facts.checker_stdout_fact,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_plan_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn target_handoff_policy_error_report() -> TargetHandoffPolicyReport {
   {
     schema: "",
@@ -273,6 +365,25 @@ pub fn target_handoff_digest_fact_policy_error_report() -> TargetHandoffDigestFa
 }
 
 ///|
+pub fn target_handoff_file_fact_policy_error_report() -> TargetHandoffFileFactPolicyReport {
+  {
+    schema: target_handoff_file_fact_policy_schema(),
+    plan_schema: "",
+    target: "",
+    status: "",
+    commands_text_file_fact_mismatch_count: 0,
+    checker_stdout_fact_mismatch_count: 0,
+    checker_stdout_marker_failure_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_plan_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn TargetHandoffPolicyReport::passes(
   self : TargetHandoffPolicyReport,
 ) -> Bool {
@@ -315,6 +426,25 @@ pub fn TargetHandoffDigestFactPolicyReport::passes(
 }
 
 ///|
+pub fn TargetHandoffFileFactPolicyReport::passes(
+  self : TargetHandoffFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == target_handoff_file_fact_policy_schema() &&
+  self.plan_schema == target_handoff_policy_schema() &&
+  is_valid_target(self.target) &&
+  is_valid_status(self.status) &&
+  self.commands_text_file_fact_mismatch_count == 0 &&
+  self.checker_stdout_fact_mismatch_count == 0 &&
+  self.checker_stdout_marker_failure_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_plan_digest_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.live_io_evidence
+}
+
+///|
 fn count_schema_errors(plan : Json) -> Int {
   let mut count = 0
   if json_string_or_empty(plan, "schema") != target_handoff_policy_schema() {
@@ -337,6 +467,80 @@ fn count_schema_errors(plan : Json) -> Int {
     json_string_or_empty(plan, "commands_text_path") == "" ||
     json_string_or_empty(plan, "commands_text_sha256") == "" ||
     json_string_or_empty(plan, "plan_digest") == "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_target_commands_text_file_fact_mismatches(
+  plan : Json,
+  fact : TargetHandoffFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "target handoff commands text" {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(plan, "commands_text_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(plan, "commands_text_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_target_checker_stdout_fact_mismatches(
+  fact : TargetHandoffCheckerStdoutFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "target handoff checker stdout" {
+    count += 1
+  }
+  if fact.path == "" {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" {
+    count += 1
+  }
+  if fact.stdout == "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_target_checker_stdout_marker_failures(
+  plan : Json,
+  fact : TargetHandoffCheckerStdoutFact,
+) -> Int {
+  let mut count = 0
+  let plan_digest = json_string_or_empty(plan, "plan_digest")
+  if !fact.stdout.contains("link_readiness_handoff_target_check=PASS") {
+    count += 1
+  }
+  if !fact.stdout.contains("target=\{json_string_or_empty(plan, "target")}") {
+    count += 1
+  }
+  if !fact.stdout.contains("status=\{json_string_or_empty(plan, "status")}") {
+    count += 1
+  }
+  if plan_digest == "" || !fact.stdout.contains("digest=\{plan_digest}") {
     count += 1
   }
   count
