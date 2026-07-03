@@ -1,11 +1,11 @@
 ///|
 /// MoonBit policy tests for bottom-layer live evidence completion summaries.
 ///
-/// This package owns JSON/policy and stdout-marker correctness that used to
-/// live inside `check-bottom-layer-live-evidence-completion.ps1`. It parses
-/// JSON text and explicit stdout text facts only; scripts still own file
-/// existence, stdout/stderr SHA256, kit/target cross-file digest checks,
-/// TShark, and real device evidence.
+/// This package owns JSON/policy, stdout-marker, and digest-fact correctness
+/// that used to live inside `check-bottom-layer-live-evidence-completion.ps1`.
+/// It parses JSON text, explicit stdout text facts, and explicit cross-file
+/// digest/hash facts only; scripts still own file existence, stdout/stderr
+/// SHA256, completion digest SHA256, TShark, and real device evidence.
 
 ///|
 pub fn bottom_layer_live_completion_policy_schema() -> String {
@@ -98,6 +98,31 @@ pub(all) struct BottomLayerLiveCompletionStdoutMarkerPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct BottomLayerLiveCompletionDigestFacts {
+  verification_kit_sha256 : String
+  verification_kit_digest : String
+  windows_npcap_summary_sha256 : String
+  linux_raw_summary_sha256 : String
+  stm32_threadx_board_sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct BottomLayerLiveCompletionDigestFactPolicyReport {
+  schema : String
+  completion_schema : String
+  digest_source_line_count : Int
+  digest_source_shape_failure_count : Int
+  digest_source_mismatch_count : Int
+  cross_file_digest_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_completion_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn bottom_layer_live_completion_default_requirement() -> BottomLayerLiveCompletionPolicyRequirement {
   {
     allow_failed: false,
@@ -145,6 +170,11 @@ pub fn bottom_layer_live_completion_stdout_marker_policy_schema() -> String {
 }
 
 ///|
+pub fn bottom_layer_live_completion_digest_fact_policy_schema() -> String {
+  "isochronon.bottom-layer-live-evidence-completion-digest-fact-policy.v1"
+}
+
+///|
 pub fn bottom_layer_live_completion_stdout_marker_default_requirement() -> BottomLayerLiveCompletionStdoutMarkerRequirement {
   {
     require_verification_kit_check_pass: true,
@@ -182,6 +212,18 @@ pub fn bottom_layer_live_completion_policy_report_from_json(
     text, requirement,
   ) catch {
     _ => bottom_layer_live_completion_policy_error_report()
+  }
+}
+
+///|
+pub fn bottom_layer_live_completion_digest_fact_policy_report_from_json(
+  text : String,
+  facts : BottomLayerLiveCompletionDigestFacts,
+) -> BottomLayerLiveCompletionDigestFactPolicyReport {
+  bottom_layer_live_completion_digest_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => bottom_layer_live_completion_digest_fact_policy_error_report()
   }
 }
 
@@ -285,6 +327,44 @@ fn bottom_layer_live_completion_policy_report_from_json_unchecked(
 }
 
 ///|
+fn bottom_layer_live_completion_digest_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : BottomLayerLiveCompletionDigestFacts,
+) -> BottomLayerLiveCompletionDigestFactPolicyReport raise BottomLayerLiveCompletionPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise BottomLayerLiveCompletionPolicyError::ParseFailed(err.to_string())
+  }
+  let kit = json_required_object(parsed, "verification_kit")
+  let targets = json_required_array(parsed, "target_evidence")
+  let policy = json_required_object(parsed, "policy")
+  let source = json_required_string(parsed, "digest_source")
+  {
+    schema: bottom_layer_live_completion_digest_fact_policy_schema(),
+    completion_schema: json_required_string(parsed, "schema"),
+    digest_source_line_count: count_digest_source_lines(source),
+    digest_source_shape_failure_count: count_digest_source_shape_failures(
+      parsed, source,
+    ),
+    digest_source_mismatch_count: bool_count(
+      source !=
+      bottom_layer_live_completion_expected_digest_source(
+        parsed, kit, policy, targets,
+      ),
+    ),
+    cross_file_digest_mismatch_count: count_cross_file_digest_mismatches(
+      kit, targets, facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_completion_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn bottom_layer_live_completion_policy_error_report() -> BottomLayerLiveCompletionPolicyReport {
   {
     schema: "",
@@ -327,6 +407,24 @@ pub fn bottom_layer_live_completion_policy_error_report() -> BottomLayerLiveComp
 }
 
 ///|
+pub fn bottom_layer_live_completion_digest_fact_policy_error_report() -> BottomLayerLiveCompletionDigestFactPolicyReport {
+  {
+    schema: bottom_layer_live_completion_digest_fact_policy_schema(),
+    completion_schema: "",
+    digest_source_line_count: 0,
+    digest_source_shape_failure_count: 0,
+    digest_source_mismatch_count: 0,
+    cross_file_digest_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_completion_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn BottomLayerLiveCompletionStdoutMarkerPolicyReport::passes(
   self : BottomLayerLiveCompletionStdoutMarkerPolicyReport,
 ) -> Bool {
@@ -336,6 +434,24 @@ pub fn BottomLayerLiveCompletionStdoutMarkerPolicyReport::passes(
   !self.replaces_stdout_file_read &&
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn BottomLayerLiveCompletionDigestFactPolicyReport::passes(
+  self : BottomLayerLiveCompletionDigestFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == bottom_layer_live_completion_digest_fact_policy_schema() &&
+  self.completion_schema == bottom_layer_live_completion_policy_schema() &&
+  self.digest_source_line_count == 8 &&
+  self.digest_source_shape_failure_count == 0 &&
+  self.digest_source_mismatch_count == 0 &&
+  self.cross_file_digest_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_completion_digest_sha256 &&
+  !self.replaces_shell_execution &&
   !self.live_io_evidence
 }
 
@@ -452,6 +568,130 @@ fn count_stdout_records_with_label(
     }
   }
   count
+}
+
+///|
+fn bottom_layer_live_completion_expected_digest_source(
+  summary : Json,
+  kit : Json,
+  policy : Json,
+  targets : ArrayView[Json],
+) -> String {
+  let schema = json_string_or_empty(summary, "schema")
+  let completion_status = json_string_or_empty(summary, "completion_status")
+  let kit_sha256 = json_string_or_empty(kit, "sha256")
+  let kit_digest = json_string_or_empty(kit, "digest")
+  let require_pcap_artifact_checks = ps_bool_text(
+    json_bool_or_default(policy, "require_pcap_artifact_checks", false),
+  )
+  let require_pcap_tshark_checks = ps_bool_text(
+    json_bool_or_default(policy, "require_pcap_tshark_checks", false),
+  )
+  let target_evidence = target_digest_lines_joined(targets)
+  let commands_text_sha256 = json_string_or_empty(
+    summary, "commands_text_sha256",
+  )
+  [
+    "schema=\{schema}",
+    "completion_status=\{completion_status}",
+    "kit_sha256=\{kit_sha256}",
+    "kit_digest=\{kit_digest}",
+    "require_pcap_artifact_checks=\{require_pcap_artifact_checks}",
+    "require_pcap_tshark_checks=\{require_pcap_tshark_checks}",
+    "target_evidence=\{target_evidence}",
+    "commands_text_sha256=\{commands_text_sha256}",
+  ].join("\n")
+}
+
+///|
+fn count_digest_source_shape_failures(summary : Json, source : String) -> Int {
+  let mut count = 0
+  if json_string_or_empty(summary, "schema") !=
+    bottom_layer_live_completion_policy_schema() {
+    count += 1
+  }
+  if json_string_or_empty(summary, "completion_digest") == "" {
+    count += 1
+  }
+  if source == "" {
+    count += 1
+  }
+  if count_digest_source_lines(source) != 8 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_digest_source_lines(source : String) -> Int {
+  if source == "" {
+    0
+  } else {
+    source.split("\n").to_array().length()
+  }
+}
+
+///|
+fn count_cross_file_digest_mismatches(
+  kit : Json,
+  targets : ArrayView[Json],
+  facts : BottomLayerLiveCompletionDigestFacts,
+) -> Int {
+  let mut count = 0
+  if facts.verification_kit_sha256 == "" ||
+    facts.verification_kit_sha256 != json_string_or_empty(kit, "sha256") {
+    count += 1
+  }
+  if facts.verification_kit_digest == "" ||
+    facts.verification_kit_digest != json_string_or_empty(kit, "digest") {
+    count += 1
+  }
+  if facts.windows_npcap_summary_sha256 == "" ||
+    facts.windows_npcap_summary_sha256 !=
+    target_sha256(targets, "windows-npcap") {
+    count += 1
+  }
+  if facts.linux_raw_summary_sha256 == "" ||
+    facts.linux_raw_summary_sha256 != target_sha256(targets, "linux-raw") {
+    count += 1
+  }
+  if facts.stm32_threadx_board_sha256 == "" ||
+    facts.stm32_threadx_board_sha256 != target_sha256(targets, "stm32-threadx") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn target_digest_lines_joined(targets : ArrayView[Json]) -> String {
+  let lines : Array[String] = []
+  for target in targets {
+    let target_id = json_string_or_empty(target, "target")
+    let status = json_string_or_empty(target, "status")
+    let sha256 = json_string_or_empty(target, "sha256")
+    let check_exit_code = json_int_or_default(target, "check_exit_code", -1)
+    lines.push("\{target_id}|\{status}|\{sha256}|\{check_exit_code}")
+  }
+  lines.join(";")
+}
+
+///|
+fn target_sha256(targets : ArrayView[Json], target_id : String) -> String {
+  for target in targets {
+    if json_string_or_empty(target, "target") == target_id {
+      return json_string_or_empty(target, "sha256")
+    }
+  }
+  ""
+}
+
+///|
+fn ps_bool_text(value : Bool) -> String {
+  if value {
+    "True"
+  } else {
+    "False"
+  }
 }
 
 ///|
@@ -900,6 +1140,12 @@ fn json_optional_string(
     ("commands_text_sha256", { "commands_text_sha256": value, .. }) =>
       Some(decode_json_string(value, field))
     ("completion_digest", { "completion_digest": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("digest_source", { "digest_source": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("sha256", { "sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("digest", { "digest": value, .. }) =>
       Some(decode_json_string(value, field))
     ("status", { "status": value, .. }) =>
       Some(decode_json_string(value, field))

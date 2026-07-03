@@ -227,6 +227,64 @@ test "bottom-layer completion stdout marker policy rejects missing board evidenc
 }
 
 ///|
+test "bottom-layer completion digest fact policy accepts matching source and external facts" {
+  let report = bottom_layer_live_completion_digest_fact_policy_report_from_json(
+    complete_completion_json(),
+    digest_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    bottom_layer_live_completion_digest_fact_policy_schema(),
+  )
+  assert_eq(
+    report.completion_schema,
+    bottom_layer_live_completion_policy_schema(),
+  )
+  assert_eq(report.digest_source_line_count, 8)
+  assert_eq(report.digest_source_shape_failure_count, 0)
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_completion_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer completion digest fact policy rejects external linux raw hash mismatch" {
+  let report = bottom_layer_live_completion_digest_fact_policy_report_from_json(
+    complete_completion_json(),
+    {
+      verification_kit_sha256: "sha",
+      verification_kit_digest: "digest",
+      windows_npcap_summary_sha256: "sha",
+      linux_raw_summary_sha256: "stale-sha",
+      stm32_threadx_board_sha256: "sha",
+    },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 1)
+}
+
+///|
+test "bottom-layer completion digest fact policy rejects stale digest source text" {
+  let report = bottom_layer_live_completion_digest_fact_policy_report_from_json(
+    complete_completion_json().replace(
+      old="linux-raw|passed|sha|0",
+      new="linux-raw|passed|stale-sha|0",
+    ),
+    digest_facts(),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.digest_source_line_count, 8)
+  assert_eq(report.digest_source_mismatch_count, 1)
+  assert_eq(report.cross_file_digest_mismatch_count, 0)
+}
+
+///|
 fn blocked_completion_json() -> String {
   completion_json(status="blocked-missing-evidence", complete=false)
 }
@@ -243,6 +301,7 @@ fn failed_completion_json() -> String {
 
 ///|
 fn completion_json(status~ : String, complete~ : Bool) -> String {
+  let digest_source = completion_digest_source_json(status~, complete~)
   let target_status = if complete { "passed" } else { "missing" }
   let target_present = complete
   let target_exit_code = if complete { 0 } else { -1 }
@@ -315,8 +374,25 @@ fn completion_json(status~ : String, complete~ : Bool) -> String {
   artifact_json("stm32-threadx board evidence summary", complete) +
   "]," +
   "\"completion_digest\":\"digest\"," +
-  "\"digest_source\":\"source\"" +
+  "\"digest_source\":\"\{digest_source}\"" +
   "}"
+}
+
+///|
+fn completion_digest_source_json(status~ : String, complete~ : Bool) -> String {
+  let target_status = if complete { "passed" } else { "missing" }
+  let target_sha256 = if complete { "sha" } else { "" }
+  let target_exit_code = if complete { 0 } else { -1 }
+  "schema=isochronon.bottom-layer-live-evidence-completion.v1\\u000a" +
+  "completion_status=\{status}\\u000a" +
+  "kit_sha256=sha\\u000a" +
+  "kit_digest=digest\\u000a" +
+  "require_pcap_artifact_checks=True\\u000a" +
+  "require_pcap_tshark_checks=True\\u000a" +
+  "target_evidence=windows-npcap|\{target_status}|\{target_sha256}|\{target_exit_code};" +
+  "linux-raw|\{target_status}|\{target_sha256}|\{target_exit_code};" +
+  "stm32-threadx|\{target_status}|\{target_sha256}|\{target_exit_code}\\u000a" +
+  "commands_text_sha256=sha"
 }
 
 ///|
@@ -426,6 +502,17 @@ fn bool_json(value : Bool) -> String {
     "true"
   } else {
     "false"
+  }
+}
+
+///|
+fn digest_facts() -> BottomLayerLiveCompletionDigestFacts {
+  {
+    verification_kit_sha256: "sha",
+    verification_kit_digest: "digest",
+    windows_npcap_summary_sha256: "sha",
+    linux_raw_summary_sha256: "sha",
+    stm32_threadx_board_sha256: "sha",
   }
 }
 
