@@ -176,6 +176,84 @@ test "native bundle stdout marker policy rejects missing plan check stdout recor
 }
 
 ///|
+test "native bundle file fact policy accepts matching file and component facts" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, native_bundle_file_fact_policy_schema())
+  assert_eq(report.bundle_schema, native_bundle_policy_schema())
+  assert_eq(report.status, "needs-interface")
+  assert_eq(report.pipeline_status, "passed")
+  assert_eq(report.command_count, 3)
+  assert_eq(report.artifact_count, 10)
+  assert_eq(report.artifact_fact_count, 10)
+  assert_eq(report.command_stream_fact_count, 6)
+  assert_eq(report.artifact_file_fact_mismatch_count, 0)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.readiness_summary_fact_mismatch_count, 0)
+  assert_eq(report.readiness_manifest_fact_mismatch_count, 0)
+  assert_eq(report.live_plan_fact_mismatch_count, 0)
+  assert_eq(report.plan_check_stdout_marker_failure_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.opens_live_nic)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native bundle file fact policy rejects artifact hash drift" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
+test "native bundle file fact policy rejects command stream fact drift" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(command_stdout_bytes=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "native bundle file fact policy rejects readiness manifest live attempt" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(readiness_manifest_live_attempt_permitted=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.readiness_manifest_fact_mismatch_count > 0)
+}
+
+///|
+test "native bundle file fact policy rejects live plan status drift" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(live_plan_status="ready"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.live_plan_fact_mismatch_count > 0)
+}
+
+///|
+test "native bundle file fact policy rejects missing plan check pass marker fact" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(plan_check_stdout_contains_pass=false),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.plan_check_stdout_marker_failure_count, 1)
+}
+
+///|
 fn valid_bundle_json() -> String {
   bundle_json(status="needs-interface", ready=false, pcap=false, tshark=false)
 }
@@ -272,12 +350,107 @@ fn command_json(name : String) -> String {
 
 ///|
 fn artifact_json(label : String) -> String {
-  "{\"label\":\"\{label}\",\"path\":\"_build/bundle/\{label}\",\"present\":true}"
+  "{\"label\":\"\{label}\"," +
+  "\"path\":\"_build/bundle/\{label}\"," +
+  "\"present\":true," +
+  "\"bytes\":1," +
+  "\"sha256\":\"sha\"}"
 }
 
 ///|
 fn stdout_record(label : String, stdout : String) -> NativeBundleStdoutRecord {
   { label, stdout }
+}
+
+///|
+fn bundle_file_facts(
+  artifact_sha256? : String = "sha",
+  command_stdout_bytes? : Int = 1,
+  command_stdout_sha256? : String = "sha",
+  readiness_manifest_live_attempt_permitted? : Bool = false,
+  live_plan_status? : String = "needs-interface",
+  plan_check_stdout_contains_pass? : Bool = true,
+) -> NativeBundleFileFacts {
+  {
+    artifact_facts: artifact_file_facts(artifact_sha256),
+    command_stream_facts: command_stream_facts(
+      command_stdout_bytes, command_stdout_sha256,
+    ),
+    readiness_summary_schema: "lockwire.native-readiness-gate.v1",
+    readiness_summary_status: "passed",
+    readiness_manifest_schema: "lockwire.native-live-preflight.v1",
+    readiness_manifest_run_status: "passed",
+    readiness_manifest_live_attempt_permitted,
+    live_plan_schema: "lockwire.native-live-evidence-plan.v1",
+    live_plan_executes_live_io: false,
+    live_plan_adapter: "npcap",
+    live_plan_status,
+    live_plan_candidate_interface_count: 1,
+    live_plan_selected_interface_known: false,
+    plan_check_stdout_contains_pass,
+  }
+}
+
+///|
+fn artifact_file_facts(sha256 : String) -> Array[NativeBundleArtifactFileFact] {
+  [
+    artifact_file_fact("readiness_summary", sha256),
+    artifact_file_fact("readiness_manifest", sha256),
+    artifact_file_fact("live_evidence_plan", sha256),
+    artifact_file_fact("live_evidence_commands", sha256),
+    artifact_file_fact("readiness_gate_stdout", sha256),
+    artifact_file_fact("readiness_gate_stderr", sha256),
+    artifact_file_fact("live_evidence_plan_stdout", sha256),
+    artifact_file_fact("live_evidence_plan_stderr", sha256),
+    artifact_file_fact("live_evidence_plan_check_stdout", sha256),
+    artifact_file_fact("live_evidence_plan_check_stderr", sha256),
+  ]
+}
+
+///|
+fn artifact_file_fact(
+  label : String,
+  sha256 : String,
+) -> NativeBundleArtifactFileFact {
+  { label, path: "_build/bundle/\{label}", present: true, bytes: 1, sha256 }
+}
+
+///|
+fn command_stream_facts(
+  stdout_bytes : Int,
+  stdout_sha256 : String,
+) -> Array[NativeBundleCommandStreamFact] {
+  [
+    command_stream_fact(
+      "native no-live readiness gate", "stdout", stdout_bytes, stdout_sha256,
+    ),
+    command_stream_fact("native no-live readiness gate", "stderr", 0, "sha"),
+    command_stream_fact(
+      "native live evidence plan", "stdout", stdout_bytes, stdout_sha256,
+    ),
+    command_stream_fact("native live evidence plan", "stderr", 0, "sha"),
+    command_stream_fact(
+      "native live evidence plan checker", "stdout", stdout_bytes, stdout_sha256,
+    ),
+    command_stream_fact("native live evidence plan checker", "stderr", 0, "sha"),
+  ]
+}
+
+///|
+fn command_stream_fact(
+  command_name : String,
+  stream : String,
+  bytes : Int,
+  sha256 : String,
+) -> NativeBundleCommandStreamFact {
+  {
+    command_name,
+    stream,
+    path: "_build/bundle/\{command_name}.\{stream}.txt",
+    present: true,
+    bytes,
+    sha256,
+  }
 }
 
 ///|

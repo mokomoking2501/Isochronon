@@ -3,8 +3,8 @@
 ///
 /// This package owns summary and stdout-marker correctness that used to live inside
 /// `check-native-live-evidence-bundle.ps1`. It parses JSON text and explicit
-/// stdout text facts only; scripts still own command execution, referenced
-/// files, stdout/stderr hashes, and cross-file readiness/plan checks.
+/// stdout/file facts only; scripts still own command execution, file reads,
+/// SHA256 calculation, and live device evidence.
 
 ///|
 pub fn native_bundle_policy_schema() -> String {
@@ -85,6 +85,67 @@ pub(all) struct NativeBundleStdoutMarkerPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeBundleArtifactFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeBundleCommandStreamFact {
+  command_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeBundleFileFacts {
+  artifact_facts : Array[NativeBundleArtifactFileFact]
+  command_stream_facts : Array[NativeBundleCommandStreamFact]
+  readiness_summary_schema : String
+  readiness_summary_status : String
+  readiness_manifest_schema : String
+  readiness_manifest_run_status : String
+  readiness_manifest_live_attempt_permitted : Bool
+  live_plan_schema : String
+  live_plan_executes_live_io : Bool
+  live_plan_adapter : String
+  live_plan_status : String
+  live_plan_candidate_interface_count : Int
+  live_plan_selected_interface_known : Bool
+  plan_check_stdout_contains_pass : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeBundleFileFactPolicyReport {
+  schema : String
+  bundle_schema : String
+  status : String
+  pipeline_status : String
+  command_count : Int
+  artifact_count : Int
+  artifact_fact_count : Int
+  command_stream_fact_count : Int
+  artifact_file_fact_mismatch_count : Int
+  command_stream_fact_mismatch_count : Int
+  readiness_summary_fact_mismatch_count : Int
+  readiness_manifest_fact_mismatch_count : Int
+  live_plan_fact_mismatch_count : Int
+  plan_check_stdout_marker_failure_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_shell_execution : Bool
+  opens_live_nic : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_bundle_default_requirement() -> NativeBundlePolicyRequirement {
   {
     allow_failed_pipeline: false,
@@ -98,6 +159,11 @@ pub fn native_bundle_default_requirement() -> NativeBundlePolicyRequirement {
 ///|
 pub fn native_bundle_stdout_marker_policy_schema() -> String {
   "lockwire.native-live-evidence-bundle-stdout-marker-policy.v1"
+}
+
+///|
+pub fn native_bundle_file_fact_policy_schema() -> String {
+  "lockwire.native-live-evidence-bundle-file-fact-policy.v1"
 }
 
 ///|
@@ -132,6 +198,16 @@ pub fn native_bundle_stdout_marker_policy_report(
     replaces_shell_execution: false,
     replaces_file_sha256: false,
     live_io_evidence: false,
+  }
+}
+
+///|
+pub fn native_bundle_file_fact_policy_report_from_json(
+  text : String,
+  facts : NativeBundleFileFacts,
+) -> NativeBundleFileFactPolicyReport {
+  native_bundle_file_fact_policy_report_from_json_unchecked(text, facts) catch {
+    _ => native_bundle_file_fact_policy_error_report()
   }
 }
 
@@ -232,6 +308,56 @@ fn native_bundle_policy_report_from_json_unchecked(
 }
 
 ///|
+fn native_bundle_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : NativeBundleFileFacts,
+) -> NativeBundleFileFactPolicyReport raise NativeBundlePolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise NativeBundlePolicyError::ParseFailed(err.to_string())
+  }
+  let artifacts = json_required_array(parsed, "artifacts")
+  let commands = json_required_array(parsed, "commands")
+  let readiness = json_required_object(parsed, "readiness")
+  let live_plan = json_required_object(parsed, "live_plan")
+  {
+    schema: native_bundle_file_fact_policy_schema(),
+    bundle_schema: json_required_string(parsed, "schema"),
+    status: json_required_string(parsed, "status"),
+    pipeline_status: json_required_string(parsed, "pipeline_status"),
+    command_count: commands.length(),
+    artifact_count: artifacts.length(),
+    artifact_fact_count: facts.artifact_facts.length(),
+    command_stream_fact_count: facts.command_stream_facts.length(),
+    artifact_file_fact_mismatch_count: count_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    command_stream_fact_mismatch_count: count_command_stream_fact_mismatches(
+      commands,
+      facts.command_stream_facts,
+    ),
+    readiness_summary_fact_mismatch_count: count_bundle_readiness_summary_fact_mismatches(
+      readiness, facts,
+    ),
+    readiness_manifest_fact_mismatch_count: count_bundle_readiness_manifest_fact_mismatches(
+      readiness, facts,
+    ),
+    live_plan_fact_mismatch_count: count_bundle_live_plan_fact_mismatches(
+      parsed, live_plan, facts,
+    ),
+    plan_check_stdout_marker_failure_count: bool_count(
+      !facts.plan_check_stdout_contains_pass,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn native_bundle_policy_error_report() -> NativeBundlePolicyReport {
   {
     schema: "",
@@ -268,6 +394,32 @@ pub fn native_bundle_policy_error_report() -> NativeBundlePolicyReport {
 }
 
 ///|
+pub fn native_bundle_file_fact_policy_error_report() -> NativeBundleFileFactPolicyReport {
+  {
+    schema: native_bundle_file_fact_policy_schema(),
+    bundle_schema: "",
+    status: "",
+    pipeline_status: "",
+    command_count: 0,
+    artifact_count: 0,
+    artifact_fact_count: 0,
+    command_stream_fact_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    readiness_summary_fact_mismatch_count: 0,
+    readiness_manifest_fact_mismatch_count: 0,
+    live_plan_fact_mismatch_count: 0,
+    plan_check_stdout_marker_failure_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn NativeBundleStdoutMarkerPolicyReport::passes(
   self : NativeBundleStdoutMarkerPolicyReport,
 ) -> Bool {
@@ -277,6 +429,32 @@ pub fn NativeBundleStdoutMarkerPolicyReport::passes(
   !self.replaces_stdout_file_read &&
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn NativeBundleFileFactPolicyReport::passes(
+  self : NativeBundleFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == native_bundle_file_fact_policy_schema() &&
+  self.bundle_schema == native_bundle_policy_schema() &&
+  self.pipeline_status == "passed" &&
+  is_valid_bundle_status(self.status) &&
+  self.command_count == 3 &&
+  self.artifact_count == 10 &&
+  self.artifact_fact_count == 10 &&
+  self.command_stream_fact_count == 6 &&
+  self.artifact_file_fact_mismatch_count == 0 &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.readiness_summary_fact_mismatch_count == 0 &&
+  self.readiness_manifest_fact_mismatch_count == 0 &&
+  self.live_plan_fact_mismatch_count == 0 &&
+  self.plan_check_stdout_marker_failure_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.opens_live_nic &&
   !self.live_io_evidence
 }
 
@@ -480,6 +658,178 @@ fn count_component_status_failures(
 }
 
 ///|
+fn count_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[NativeBundleArtifactFileFact],
+) -> Int {
+  let mut count = 0
+  for label in required_artifact_labels() {
+    if count_artifact_label(artifacts, label) != 1 ||
+      count_artifact_file_fact_label(facts, label) != 1 {
+      count += 1
+    } else {
+      match
+        (
+          artifact_json_by_label(artifacts, label),
+          artifact_file_fact_by_label(facts, label),
+        ) {
+        (Some(artifact), Some(fact)) =>
+          count += count_artifact_file_fact_mismatch(artifact, fact)
+        _ => count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_artifact_file_fact_mismatch(
+  artifact : Json,
+  fact : NativeBundleArtifactFileFact,
+) -> Int {
+  let mut count = 0
+  let present = json_bool_or_default(artifact, "present", false)
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if fact.present != present {
+    count += 1
+  }
+  if present {
+    if !fact.present {
+      count += 1
+    }
+    if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(artifact, "sha256") {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_command_stream_fact_mismatches(
+  commands : ArrayView[Json],
+  facts : ArrayView[NativeBundleCommandStreamFact],
+) -> Int {
+  let mut count = 0
+  for command in commands {
+    let name = json_string_or_empty(command, "name")
+    count += count_command_stream_fact_mismatch(command, facts, name, "stdout")
+    count += count_command_stream_fact_mismatch(command, facts, name, "stderr")
+  }
+  count
+}
+
+///|
+fn count_command_stream_fact_mismatch(
+  command : Json,
+  facts : ArrayView[NativeBundleCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  if count_command_stream_fact(facts, command_name, stream) != 1 {
+    return 1
+  }
+  match command_stream_fact_by_name(facts, command_name, stream) {
+    Some(fact) => {
+      let path_field = if stream == "stdout" {
+        "stdout_path"
+      } else {
+        "stderr_path"
+      }
+      let bytes_field = if stream == "stdout" {
+        "stdout_bytes"
+      } else {
+        "stderr_bytes"
+      }
+      let sha_field = if stream == "stdout" {
+        "stdout_sha256"
+      } else {
+        "stderr_sha256"
+      }
+      let mut count = 0
+      if fact.path == "" ||
+        fact.path != json_string_or_empty(command, path_field) {
+        count += 1
+      }
+      if !fact.present {
+        count += 1
+      }
+      if fact.bytes != json_int_or_default(command, bytes_field, -1) {
+        count += 1
+      }
+      if fact.sha256 == "" ||
+        fact.sha256 != json_string_or_empty(command, sha_field) {
+        count += 1
+      }
+      count
+    }
+    None => 1
+  }
+}
+
+///|
+fn count_bundle_readiness_summary_fact_mismatches(
+  readiness : Json,
+  facts : NativeBundleFileFacts,
+) -> Int {
+  bool_count(
+    facts.readiness_summary_schema != "lockwire.native-readiness-gate.v1",
+  ) +
+  bool_count(facts.readiness_summary_status != "passed") +
+  bool_count(
+    facts.readiness_summary_status != json_string_or_empty(readiness, "status"),
+  )
+}
+
+///|
+fn count_bundle_readiness_manifest_fact_mismatches(
+  readiness : Json,
+  facts : NativeBundleFileFacts,
+) -> Int {
+  bool_count(
+    facts.readiness_manifest_schema != "lockwire.native-live-preflight.v1",
+  ) +
+  bool_count(facts.readiness_manifest_run_status != "passed") +
+  bool_count(facts.readiness_manifest_live_attempt_permitted) +
+  bool_count(
+    facts.readiness_manifest_run_status !=
+    json_string_or_empty(readiness, "manifest_run_status"),
+  ) +
+  bool_count(
+    facts.readiness_manifest_live_attempt_permitted !=
+    json_bool_or_default(readiness, "live_attempt_permitted", false),
+  )
+}
+
+///|
+fn count_bundle_live_plan_fact_mismatches(
+  bundle : Json,
+  live_plan : Json,
+  facts : NativeBundleFileFacts,
+) -> Int {
+  bool_count(facts.live_plan_schema != "lockwire.native-live-evidence-plan.v1") +
+  bool_count(facts.live_plan_executes_live_io) +
+  bool_count(facts.live_plan_adapter != json_string_or_empty(bundle, "adapter")) +
+  bool_count(
+    facts.live_plan_status != json_string_or_empty(live_plan, "status"),
+  ) +
+  bool_count(facts.live_plan_status != json_string_or_empty(bundle, "status")) +
+  bool_count(
+    facts.live_plan_candidate_interface_count !=
+    json_int_or_default(bundle, "candidate_interface_count", -1),
+  ) +
+  bool_count(
+    facts.live_plan_selected_interface_known !=
+    json_bool_or_default(bundle, "selected_interface_known", false),
+  )
+}
+
+///|
 fn count_expected_command(command : Json, expected_name : String) -> Int {
   let mut count = 0
   if json_string_or_empty(command, "name") != expected_name {
@@ -514,6 +864,72 @@ fn count_artifact_label(artifacts : ArrayView[Json], label : String) -> Int {
     }
   }
   count
+}
+
+///|
+fn count_artifact_file_fact_label(
+  facts : ArrayView[NativeBundleArtifactFileFact],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn artifact_json_by_label(artifacts : ArrayView[Json], label : String) -> Json? {
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == label {
+      return Some(artifact)
+    }
+  }
+  None
+}
+
+///|
+fn artifact_file_fact_by_label(
+  facts : ArrayView[NativeBundleArtifactFileFact],
+  label : String,
+) -> NativeBundleArtifactFileFact? {
+  for fact in facts {
+    if fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn count_command_stream_fact(
+  facts : ArrayView[NativeBundleCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn command_stream_fact_by_name(
+  facts : ArrayView[NativeBundleCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> NativeBundleCommandStreamFact? {
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      return Some(fact)
+    }
+  }
+  None
 }
 
 ///|
@@ -613,6 +1029,17 @@ fn json_optional_string(
       Some(decode_json_string(value, field))
     ("name", { "name": value, .. }) => Some(decode_json_string(value, field))
     ("label", { "label": value, .. }) => Some(decode_json_string(value, field))
+    ("path", { "path": value, .. }) => Some(decode_json_string(value, field))
+    ("sha256", { "sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stdout_path", { "stdout_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stdout_sha256", { "stdout_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_path", { "stderr_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_sha256", { "stderr_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
     ("manifest_run_status", { "manifest_run_status": value, .. }) =>
       Some(decode_json_string(value, field))
     _ => None
@@ -645,6 +1072,11 @@ fn json_optional_int(
       { "min_raw_socket_interface_count": value, .. },
     ) => Some(decode_json_int(value, field))
     ("exit_code", { "exit_code": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("bytes", { "bytes": value, .. }) => Some(decode_json_int(value, field))
+    ("stdout_bytes", { "stdout_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stderr_bytes", { "stderr_bytes": value, .. }) =>
       Some(decode_json_int(value, field))
     _ => None
   }
@@ -682,6 +1114,8 @@ fn json_optional_bool(
     ("live_attempt_permitted", { "live_attempt_permitted": value, .. }) =>
       Some(decode_json_bool(value, field))
     ("allow_unlisted_interface", { "allow_unlisted_interface": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    ("present", { "present": value, .. }) =>
       Some(decode_json_bool(value, field))
     _ => None
   }
