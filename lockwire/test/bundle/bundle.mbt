@@ -1,10 +1,10 @@
 ///|
-/// MoonBit policy tests for native live evidence bundle summaries.
+/// MoonBit policy tests for native live evidence bundle facts.
 ///
-/// This package owns summary-level correctness that used to live inside
-/// `check-native-live-evidence-bundle.ps1`. It parses JSON text only; scripts
-/// still own command execution, referenced files, stdout/stderr hashes, PASS
-/// tokens, and cross-file readiness/plan checks.
+/// This package owns summary and stdout-marker correctness that used to live inside
+/// `check-native-live-evidence-bundle.ps1`. It parses JSON text and explicit
+/// stdout text facts only; scripts still own command execution, referenced
+/// files, stdout/stderr hashes, and cross-file readiness/plan checks.
 
 ///|
 pub fn native_bundle_policy_schema() -> String {
@@ -62,6 +62,29 @@ pub(all) struct NativeBundlePolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeBundleStdoutMarkerRequirement {
+  require_plan_check_pass : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeBundleStdoutRecord {
+  label : String
+  stdout : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeBundleStdoutMarkerPolicyReport {
+  schema : String
+  record_count : Int
+  required_record_failure_count : Int
+  marker_failure_count : Int
+  replaces_stdout_file_read : Bool
+  replaces_shell_execution : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_bundle_default_requirement() -> NativeBundlePolicyRequirement {
   {
     allow_failed_pipeline: false,
@@ -73,6 +96,16 @@ pub fn native_bundle_default_requirement() -> NativeBundlePolicyRequirement {
 }
 
 ///|
+pub fn native_bundle_stdout_marker_policy_schema() -> String {
+  "lockwire.native-live-evidence-bundle-stdout-marker-policy.v1"
+}
+
+///|
+pub fn native_bundle_stdout_marker_default_requirement() -> NativeBundleStdoutMarkerRequirement {
+  { require_plan_check_pass: true }
+}
+
+///|
 pub fn native_bundle_ready_requirement() -> NativeBundlePolicyRequirement {
   {
     allow_failed_pipeline: false,
@@ -80,6 +113,25 @@ pub fn native_bundle_ready_requirement() -> NativeBundlePolicyRequirement {
     allow_unlisted_interface: false,
     require_pcap_artifact_checks: false,
     require_pcap_tshark_checks: false,
+  }
+}
+
+///|
+pub fn native_bundle_stdout_marker_policy_report(
+  records : ArrayView[NativeBundleStdoutRecord],
+  requirement? : NativeBundleStdoutMarkerRequirement = native_bundle_stdout_marker_default_requirement(),
+) -> NativeBundleStdoutMarkerPolicyReport {
+  {
+    schema: native_bundle_stdout_marker_policy_schema(),
+    record_count: records.length(),
+    required_record_failure_count: count_stdout_required_record_failures(
+      records, requirement,
+    ),
+    marker_failure_count: count_stdout_marker_failures(records, requirement),
+    replaces_stdout_file_read: false,
+    replaces_shell_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
   }
 }
 
@@ -216,6 +268,19 @@ pub fn native_bundle_policy_error_report() -> NativeBundlePolicyReport {
 }
 
 ///|
+pub fn NativeBundleStdoutMarkerPolicyReport::passes(
+  self : NativeBundleStdoutMarkerPolicyReport,
+) -> Bool {
+  self.schema == native_bundle_stdout_marker_policy_schema() &&
+  self.required_record_failure_count == 0 &&
+  self.marker_failure_count == 0 &&
+  !self.replaces_stdout_file_read &&
+  !self.replaces_shell_execution &&
+  !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
 pub fn NativeBundlePolicyReport::passes(
   self : NativeBundlePolicyReport,
 ) -> Bool {
@@ -236,6 +301,51 @@ pub fn NativeBundlePolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_tshark_oracle &&
   !self.live_io_evidence
+}
+
+///|
+fn count_stdout_required_record_failures(
+  records : ArrayView[NativeBundleStdoutRecord],
+  requirement : NativeBundleStdoutMarkerRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_plan_check_pass &&
+    count_stdout_records_with_label(records, "live_evidence_plan_check_stdout") ==
+    0 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_stdout_marker_failures(
+  records : ArrayView[NativeBundleStdoutRecord],
+  requirement : NativeBundleStdoutMarkerRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_plan_check_pass {
+    for record in records {
+      if record.label == "live_evidence_plan_check_stdout" &&
+        !record.stdout.contains("plan_check=PASS") {
+        count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_stdout_records_with_label(
+  records : ArrayView[NativeBundleStdoutRecord],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for record in records {
+    if record.label == label {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|

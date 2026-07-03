@@ -140,6 +140,42 @@ test "native bundle policy rejects missing pcap checker policy" {
 }
 
 ///|
+test "native bundle stdout marker policy accepts plan check pass marker" {
+  let report = native_bundle_stdout_marker_policy_report([
+    stdout_record("live_evidence_plan_check_stdout", "plan_check=PASS\n"),
+  ])
+  assert_true(report.passes())
+  assert_eq(report.schema, native_bundle_stdout_marker_policy_schema())
+  assert_eq(report.record_count, 1)
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 0)
+  assert_true(!report.replaces_stdout_file_read)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native bundle stdout marker policy rejects missing plan check pass marker" {
+  let report = native_bundle_stdout_marker_policy_report([
+    stdout_record("live_evidence_plan_check_stdout", "plan_check=FAIL\n"),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 1)
+}
+
+///|
+test "native bundle stdout marker policy rejects missing plan check stdout record" {
+  let report = native_bundle_stdout_marker_policy_report([
+    stdout_record("live_evidence_plan_stdout", "plan_status=needs-interface\n"),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 1)
+  assert_eq(report.marker_failure_count, 0)
+}
+
+///|
 fn valid_bundle_json() -> String {
   bundle_json(status="needs-interface", ready=false, pcap=false, tshark=false)
 }
@@ -237,6 +273,11 @@ fn command_json(name : String) -> String {
 ///|
 fn artifact_json(label : String) -> String {
   "{\"label\":\"\{label}\",\"path\":\"_build/bundle/\{label}\",\"present\":true}"
+}
+
+///|
+fn stdout_record(label : String, stdout : String) -> NativeBundleStdoutRecord {
+  { label, stdout }
 }
 
 ///|
