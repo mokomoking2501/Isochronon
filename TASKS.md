@@ -116,6 +116,8 @@
 
 2026-07-03 补充：D76 已补 `bottom-layer-live-evidence-intake-closeout.ps1` 与 `check-bottom-layer-live-evidence-intake-closeout.ps1`，把 D75 transcript 与 D73 completion summary 绑定成最终 intake closeout 包，并校验 transcript request 的 `completion_summary_path` 与实际 completion summary 一致；无实机证据时保持 `blocked-missing-live-evidence`，不替代真实 completion。
 
+2026-07-03 补充：用户裁决后续底层验证不再继续拆多个 PowerShell evidence/checker 任务；新增 D77 统一把可本地闭合的 JSON schema、hash、digest、policy checker 迁入 MoonBit `.mbt` tests，PowerShell 只保留跨进程、权限、外部工具或实机 shell 编排的 thin wrapper。
+
 2026-07-03 补充：L4B 已补离线 priority/preemptive resource contention 模型，覆盖高优先级抢占低优先级 lease、显式 interrupt/cancel resource trace、deadline overrun、resource exhaustion、same-seed digest 与 no real OS scheduler report；这仍是 `lockwire/resource` 离线证据，不打开 NIC、不接真实 OS scheduler、不证明 live resource contention 或 RTOS/thread scheduling。
 
 2026-07-03 补充：L5A 已补协议无关离线 `ArbitratedBusMedium` 模型，覆盖 arbitration id 确定性仲裁、frame slot、错误帧、自动重传、TEC 驱动的 error-passive/bus-off/recovery、reorder rejected fault、trace/replay 与 same-seed digest；这仍是 `lockwire/sim` 离线证据，不接 SocketCAN/vcan、不做 bit-level CAN timing、不放入 CANopen SDO/PDO/NMT/OD 语义、不声称 pcap/tshark、设备互操作或认证 evidence。
@@ -124,6 +126,7 @@
 
 | Status | ID | Scope | Reference / Trigger | Target | Acceptance / Blocker |
 | --- | --- | --- | --- | --- | --- |
+| Open | D77-MBT-EVIDENCE-TEST-MIGRATION | 统一迁移底层 evidence/checker 的本地可验证逻辑：优先把 D70-D76 多目标 handoff、provider harness manifest、live verification kit、completion/request/transcript/intake closeout 中的 schema、hash、digest、status/policy 校验改成 MoonBit `.mbt` test；PowerShell 只保留需要启动外部命令、权限确认、shell I/O、tshark/pcap 或现场实机动作的薄壳。 | 用户 2026-07-03 裁决“以后统一一个任务吧，ps1换成mbt的test / 脚本验证用moonbit test替代”；D70-D76 evidence chain；目标是先补完整个可实机验证的底层，Windows/Linux/STM32-ThreadX 都能进入同一验收形状，PROFINET AR 会话由上位机分支托管。 | 优先新增或裁决 MoonBit evidence/test 包边界，覆盖 `lockwire`/`fieldbus_core` 现有 bottom-layer evidence schema；保留 `scripts/*.ps1` 作为外部编排入口；同步 `README` 与 `TASKS.md`。 | Open：第一轮必须先裁决 package 边界并迁移一个代表性链路的 schema/hash/policy checker 到 `.mbt` tests，验证通过 `moon check`、`moon test`、`moon fmt`、`git diff --check`；不得删除尚无 `.mbt` 等价覆盖的 ps1 wrapper；不得声称已完成真实 NIC、Linux raw 权限实跑、STM32/ThreadX 编译烧录、pcap/tshark 或设备互操作 evidence。 |
 | Deferred | L2D-REAL-EMBEDDED-THREADX-HAL | ThreadX/HPM/裸机 HAL 真机后端：把 reactor_threadx、embedded clock/irq/link-port 与 κ 标定接入 real-embedded profile。 | `docs/lockwire-plan.md` §11、§15 L5；`docs/Isochronon-architecture.md` native ThreadX/HPM 路线。 | 后续 `lockwire/hal/` embedded backend、ThreadX/HPM project、board evidence。 | Deferred：需要目标硬件、RTOS 工程、交叉编译链、板级 κ 标定和现场 I/O evidence；不得阻塞本地 OS/HAL capability skeleton。 |
 
 ### Locked Validation Backlog
