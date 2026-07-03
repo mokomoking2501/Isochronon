@@ -42,6 +42,64 @@ test "provider handoff evidence digest is deterministic" {
 }
 
 ///|
+test "provider handoff manifest json policy validates schema and no live flags" {
+  let report = provider_handoff_manifest_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, provider_handoff_manifest_schema())
+  assert_eq(report.provider_count, 2)
+  assert_eq(report.provider_array_count, 2)
+  assert_eq(report.handoff_count, 2)
+  assert_eq(report.handoff_array_count, 2)
+  assert_eq(report.evidence_slot_count, 2)
+  assert_eq(report.provider_name_coverage_count, 2)
+  assert_eq(report.provider_policy_failure_count, 0)
+  assert_eq(report.handoff_policy_failure_count, 0)
+  assert_eq(report.parse_error_count, 0)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "provider handoff manifest json policy rejects live execution flags" {
+  let report = provider_handoff_manifest_policy_report_from_json(
+    valid_provider_handoff_manifest_json().replace(
+      old="\"executes_live_io\":false",
+      new="\"executes_live_io\":true",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.executes_live_io)
+}
+
+///|
+test "provider handoff manifest json policy rejects count mismatch" {
+  let report = provider_handoff_manifest_policy_report_from_json(
+    valid_provider_handoff_manifest_json().replace(
+      old="\"handoff_count\":2",
+      new="\"handoff_count\":3",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.handoff_count, 3)
+  assert_eq(report.handoff_array_count, 2)
+}
+
+///|
+test "provider handoff manifest json policy rejects protocol owned entry" {
+  let report = provider_handoff_manifest_policy_report_from_json(
+    valid_provider_handoff_manifest_json().replace(
+      old="fieldbus_core/moonecat_master_harness",
+      new="MoonECAT/runtime",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.handoff_policy_failure_count, 1)
+}
+
+///|
 test "multitarget bottom layer evidence policy covers windows linux and threadx" {
   let report = multitarget_bottom_layer_evidence_report(seed=757)
   assert_true(report.passes())
@@ -87,4 +145,27 @@ test "multitarget bottom layer evidence digest is deterministic" {
     first.policy_digest,
     stable_lines_digest(multitarget_bottom_layer_evidence_lines(seed=757)),
   )
+}
+
+///|
+fn valid_provider_handoff_manifest_json() -> String {
+  "{" +
+  "\"schema\":\"fieldbus_core.provider-harness-handoff-manifest.v1\"," +
+  "\"status\":\"handoff-manifest-ready\"," +
+  "\"executes_live_io\":false," +
+  "\"may_open_device_now\":false," +
+  "\"protocol_stack_dependency\":\"none\"," +
+  "\"provider_harness_boundary\":\"fieldbus_core/*_harness\"," +
+  "\"provider_count\":2," +
+  "\"handoff_count\":2," +
+  "\"evidence_slot_count\":2," +
+  "\"providers\":[" +
+  "{\"provider\":\"moonecat\",\"live_default_open_allowed_count\":0,\"lockwire_dependency_count\":0,\"live_evidence_present\":\"false\"}," +
+  "{\"provider\":\"profinet\",\"live_default_open_allowed_count\":0,\"lockwire_dependency_count\":0,\"live_evidence_present\":\"false\"}" +
+  "]," +
+  "\"handoffs\":[" +
+  "{\"provider\":\"moonecat\",\"command\":\"list-if\",\"capability\":\"ethercat-interface-list\",\"required_binding_id\":\"windows-npcap\",\"manual_evidence_slot\":\"moonecat-list-if.stdout\",\"provider_harness_entry\":\"fieldbus_core/moonecat_master_harness\"}," +
+  "{\"provider\":\"profinet\",\"command\":\"dcp-scan\",\"capability\":\"profinet-dcp-scan\",\"required_binding_id\":\"windows-npcap\",\"manual_evidence_slot\":\"profinet-dcp-scan.stdout\",\"provider_harness_entry\":\"fieldbus_core/profinet_master_harness\"}" +
+  "]" +
+  "}"
 }

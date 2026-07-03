@@ -16,6 +16,18 @@ pub fn provider_handoff_evidence_schema() -> String {
 }
 
 ///|
+pub fn provider_handoff_manifest_schema() -> String {
+  "fieldbus_core.provider-harness-handoff-manifest.v1"
+}
+
+///|
+pub(all) suberror ProviderHandoffManifestPolicyError {
+  ParseFailed(String)
+  MissingField(String)
+  InvalidField(String, String)
+} derive(Debug)
+
+///|
 pub(all) struct ProviderHandoffEvidenceReport {
   schema : String
   status : String
@@ -33,6 +45,28 @@ pub(all) struct ProviderHandoffEvidenceReport {
   blank_evidence_slot_count : Int
   canonical_line_count : Int
   policy_digest : Int
+  replaces_shell_execution : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProviderHandoffManifestPolicyReport {
+  schema : String
+  status : String
+  provider_harness_boundary : String
+  protocol_stack_dependency : String
+  provider_count : Int
+  provider_array_count : Int
+  handoff_count : Int
+  handoff_array_count : Int
+  evidence_slot_count : Int
+  executes_live_io : Bool
+  may_open_device_now : Bool
+  provider_name_coverage_count : Int
+  provider_policy_failure_count : Int
+  handoff_policy_failure_count : Int
+  parse_error_count : Int
   replaces_shell_execution : Bool
   replaces_file_sha256 : Bool
   live_io_evidence : Bool
@@ -216,6 +250,81 @@ pub fn provider_handoff_evidence_report() -> ProviderHandoffEvidenceReport {
 }
 
 ///|
+pub fn provider_handoff_manifest_policy_report_from_json(
+  text : String,
+) -> ProviderHandoffManifestPolicyReport {
+  provider_handoff_manifest_policy_report_from_json_unchecked(text) catch {
+    _ => provider_handoff_manifest_policy_error_report()
+  }
+}
+
+///|
+fn provider_handoff_manifest_policy_report_from_json_unchecked(
+  text : String,
+) -> ProviderHandoffManifestPolicyReport raise ProviderHandoffManifestPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise ProviderHandoffManifestPolicyError::ParseFailed(err.to_string())
+  }
+  let providers = json_required_array(parsed, "providers")
+  let handoffs = json_required_array(parsed, "handoffs")
+  {
+    schema: json_required_string(parsed, "schema"),
+    status: json_required_string(parsed, "status"),
+    provider_harness_boundary: json_required_string(
+      parsed, "provider_harness_boundary",
+    ),
+    protocol_stack_dependency: json_required_string(
+      parsed, "protocol_stack_dependency",
+    ),
+    provider_count: json_required_int(parsed, "provider_count"),
+    provider_array_count: providers.length(),
+    handoff_count: json_required_int(parsed, "handoff_count"),
+    handoff_array_count: handoffs.length(),
+    evidence_slot_count: json_required_int(parsed, "evidence_slot_count"),
+    executes_live_io: json_required_bool(parsed, "executes_live_io"),
+    may_open_device_now: json_required_bool(parsed, "may_open_device_now"),
+    provider_name_coverage_count: count_provider_manifest_name_coverage(
+      providers,
+    ),
+    provider_policy_failure_count: count_provider_manifest_policy_failures(
+      providers,
+    ),
+    handoff_policy_failure_count: count_handoff_manifest_policy_failures(
+      handoffs,
+    ),
+    parse_error_count: 0,
+    replaces_shell_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+pub fn provider_handoff_manifest_policy_error_report() -> ProviderHandoffManifestPolicyReport {
+  {
+    schema: "",
+    status: "",
+    provider_harness_boundary: "",
+    protocol_stack_dependency: "",
+    provider_count: 0,
+    provider_array_count: 0,
+    handoff_count: 0,
+    handoff_array_count: 0,
+    evidence_slot_count: 0,
+    executes_live_io: false,
+    may_open_device_now: false,
+    provider_name_coverage_count: 0,
+    provider_policy_failure_count: 0,
+    handoff_policy_failure_count: 0,
+    parse_error_count: 1,
+    replaces_shell_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn multitarget_bottom_layer_evidence_report(
   seed? : Int = 757,
 ) -> MultitargetBottomLayerEvidenceReport {
@@ -285,6 +394,28 @@ pub fn ProviderHandoffEvidenceReport::passes(
   self.blank_evidence_slot_count == 0 &&
   self.canonical_line_count == self.provider_count + self.handoff_count &&
   self.policy_digest > 0 &&
+  !self.replaces_shell_execution &&
+  !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn ProviderHandoffManifestPolicyReport::passes(
+  self : ProviderHandoffManifestPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == provider_handoff_manifest_schema() &&
+  self.status == "handoff-manifest-ready" &&
+  self.provider_harness_boundary == "fieldbus_core/*_harness" &&
+  self.protocol_stack_dependency == "none" &&
+  self.provider_count == self.provider_array_count &&
+  self.handoff_count == self.handoff_array_count &&
+  self.evidence_slot_count == self.handoff_count &&
+  !self.executes_live_io &&
+  !self.may_open_device_now &&
+  self.provider_name_coverage_count == 2 &&
+  self.provider_policy_failure_count == 0 &&
+  self.handoff_policy_failure_count == 0 &&
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
   !self.live_io_evidence
@@ -372,6 +503,249 @@ fn count_readiness_targets_where(
     }
   }
   count
+}
+
+///|
+fn count_provider_manifest_name_coverage(providers : ArrayView[Json]) -> Int {
+  let mut moonecat = false
+  let mut profinet = false
+  for provider in providers {
+    let name = json_string_or_empty(provider, "provider")
+    if name == "moonecat" {
+      moonecat = true
+    } else if name == "profinet" {
+      profinet = true
+    }
+  }
+  bool_count(moonecat) + bool_count(profinet)
+}
+
+///|
+fn count_provider_manifest_policy_failures(providers : ArrayView[Json]) -> Int {
+  let mut count = 0
+  for provider in providers {
+    let live_default = json_int_or_default(
+      provider, "live_default_open_allowed_count", -1,
+    )
+    let lockwire_dependency = json_int_or_default(
+      provider, "lockwire_dependency_count", -1,
+    )
+    let live_evidence = json_bool_or_default(
+      provider, "live_evidence_present", true,
+    )
+    if live_default != 0 || lockwire_dependency != 0 || live_evidence {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_handoff_manifest_policy_failures(handoffs : ArrayView[Json]) -> Int {
+  let mut count = 0
+  for handoff in handoffs {
+    let provider = json_string_or_empty(handoff, "provider")
+    let command = json_string_or_empty(handoff, "command")
+    let capability = json_string_or_empty(handoff, "capability")
+    let binding = json_string_or_empty(handoff, "required_binding_id")
+    let evidence = json_string_or_empty(handoff, "manual_evidence_slot")
+    let entry = json_string_or_empty(handoff, "provider_harness_entry")
+    if (provider != "moonecat" && provider != "profinet") ||
+      command == "" ||
+      capability == "" ||
+      binding == "" ||
+      evidence == "" ||
+      !entry.has_prefix("fieldbus_core/") {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn json_string_or_empty(json : Json, field : String) -> String {
+  match (json_optional_string(json, field) catch { _ => None }) {
+    Some(value) => value
+    None => ""
+  }
+}
+
+///|
+fn json_int_or_default(json : Json, field : String, default : Int) -> Int {
+  match (json_optional_int(json, field) catch { _ => None }) {
+    Some(value) => value
+    None => default
+  }
+}
+
+///|
+fn json_bool_or_default(json : Json, field : String, default : Bool) -> Bool {
+  match (json_optional_bool(json, field) catch { _ => None }) {
+    Some(value) => value
+    None => default
+  }
+}
+
+///|
+fn json_required_array(
+  json : Json,
+  field : String,
+) -> Array[Json] raise ProviderHandoffManifestPolicyError {
+  match (field, json) {
+    ("providers", { "providers": Array(values), .. }) => values
+    ("handoffs", { "handoffs": Array(values), .. }) => values
+    _ => raise ProviderHandoffManifestPolicyError::MissingField(field)
+  }
+}
+
+///|
+fn json_required_string(
+  json : Json,
+  field : String,
+) -> String raise ProviderHandoffManifestPolicyError {
+  match json_optional_string(json, field) {
+    Some(value) => value
+    None => raise ProviderHandoffManifestPolicyError::MissingField(field)
+  }
+}
+
+///|
+fn json_optional_string(
+  json : Json,
+  field : String,
+) -> String? raise ProviderHandoffManifestPolicyError {
+  match (field, json) {
+    ("schema", { "schema": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("status", { "status": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("provider_harness_boundary", { "provider_harness_boundary": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("protocol_stack_dependency", { "protocol_stack_dependency": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("provider", { "provider": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("command", { "command": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("capability", { "capability": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("required_binding_id", { "required_binding_id": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("manual_evidence_slot", { "manual_evidence_slot": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("provider_harness_entry", { "provider_harness_entry": value, .. }) =>
+      Some(decode_json_string(value, field))
+    _ => None
+  }
+}
+
+///|
+fn json_required_int(
+  json : Json,
+  field : String,
+) -> Int raise ProviderHandoffManifestPolicyError {
+  match json_optional_int(json, field) {
+    Some(value) => value
+    None => raise ProviderHandoffManifestPolicyError::MissingField(field)
+  }
+}
+
+///|
+fn json_optional_int(
+  json : Json,
+  field : String,
+) -> Int? raise ProviderHandoffManifestPolicyError {
+  match (field, json) {
+    ("provider_count", { "provider_count": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("handoff_count", { "handoff_count": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("evidence_slot_count", { "evidence_slot_count": value, .. }) =>
+      Some(decode_json_int(value, field))
+    (
+      "live_default_open_allowed_count",
+      { "live_default_open_allowed_count": value, .. },
+    ) => Some(decode_json_int(value, field))
+    ("lockwire_dependency_count", { "lockwire_dependency_count": value, .. }) =>
+      Some(decode_json_int(value, field))
+    _ => None
+  }
+}
+
+///|
+fn json_required_bool(
+  json : Json,
+  field : String,
+) -> Bool raise ProviderHandoffManifestPolicyError {
+  match json_optional_bool(json, field) {
+    Some(value) => value
+    None => raise ProviderHandoffManifestPolicyError::MissingField(field)
+  }
+}
+
+///|
+fn json_optional_bool(
+  json : Json,
+  field : String,
+) -> Bool? raise ProviderHandoffManifestPolicyError {
+  match (field, json) {
+    ("executes_live_io", { "executes_live_io": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    ("may_open_device_now", { "may_open_device_now": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    ("live_evidence_present", { "live_evidence_present": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    _ => None
+  }
+}
+
+///|
+fn decode_json_string(
+  json : Json,
+  field : String,
+) -> String raise ProviderHandoffManifestPolicyError {
+  @json.from_json(json) catch {
+    _ =>
+      raise ProviderHandoffManifestPolicyError::InvalidField(
+        field,
+        json.stringify(),
+      )
+  }
+}
+
+///|
+fn decode_json_int(
+  json : Json,
+  field : String,
+) -> Int raise ProviderHandoffManifestPolicyError {
+  @json.from_json(json) catch {
+    _ =>
+      raise ProviderHandoffManifestPolicyError::InvalidField(
+        field,
+        json.stringify(),
+      )
+  }
+}
+
+///|
+fn decode_json_bool(
+  json : Json,
+  field : String,
+) -> Bool raise ProviderHandoffManifestPolicyError {
+  match json {
+    True => true
+    False => false
+    String("true") => true
+    String("false") => false
+    _ =>
+      @json.from_json(json) catch {
+        _ =>
+          raise ProviderHandoffManifestPolicyError::InvalidField(
+            field,
+            json.stringify(),
+          )
+      }
+  }
 }
 
 ///|
