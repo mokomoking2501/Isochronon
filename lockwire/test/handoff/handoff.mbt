@@ -1,10 +1,10 @@
 ///|
 /// MoonBit policy tests for native live evidence handoff summaries.
 ///
-/// This package owns JSON/policy correctness that used to live inside
-/// `check-native-live-evidence-handoff-plan.ps1`. It parses JSON text only;
-/// scripts still own file existence, SHA256, PASS tokens, commands text, and
-/// cross-file session/bundle consistency.
+/// This package owns JSON/policy and stdout-marker correctness that used to
+/// live inside `check-native-live-evidence-handoff-plan.ps1`. It parses JSON
+/// text and explicit stdout text facts only; scripts still own file existence,
+/// SHA256, commands text, and cross-file session/bundle consistency.
 
 ///|
 pub fn native_handoff_policy_schema() -> String {
@@ -59,6 +59,29 @@ pub(all) struct NativeHandoffPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeHandoffStdoutMarkerRequirement {
+  require_session_check_pass : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeHandoffStdoutRecord {
+  label : String
+  stdout : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeHandoffStdoutMarkerPolicyReport {
+  schema : String
+  record_count : Int
+  required_record_failure_count : Int
+  marker_failure_count : Int
+  replaces_stdout_file_read : Bool
+  replaces_shell_execution : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_handoff_default_requirement() -> NativeHandoffPolicyRequirement {
   {
     allow_failed: false,
@@ -70,6 +93,16 @@ pub fn native_handoff_default_requirement() -> NativeHandoffPolicyRequirement {
 }
 
 ///|
+pub fn native_handoff_stdout_marker_policy_schema() -> String {
+  "lockwire.native-live-evidence-handoff-stdout-marker-policy.v1"
+}
+
+///|
+pub fn native_handoff_stdout_marker_default_requirement() -> NativeHandoffStdoutMarkerRequirement {
+  { require_session_check_pass: true }
+}
+
+///|
 pub fn native_handoff_ready_requirement() -> NativeHandoffPolicyRequirement {
   {
     allow_failed: false,
@@ -77,6 +110,25 @@ pub fn native_handoff_ready_requirement() -> NativeHandoffPolicyRequirement {
     require_no_live_execution: true,
     require_pcap_artifact_checks: false,
     require_pcap_tshark_checks: false,
+  }
+}
+
+///|
+pub fn native_handoff_stdout_marker_policy_report(
+  records : ArrayView[NativeHandoffStdoutRecord],
+  requirement? : NativeHandoffStdoutMarkerRequirement = native_handoff_stdout_marker_default_requirement(),
+) -> NativeHandoffStdoutMarkerPolicyReport {
+  {
+    schema: native_handoff_stdout_marker_policy_schema(),
+    record_count: records.length(),
+    required_record_failure_count: count_stdout_required_record_failures(
+      records, requirement,
+    ),
+    marker_failure_count: count_stdout_marker_failures(records, requirement),
+    replaces_stdout_file_read: false,
+    replaces_shell_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
   }
 }
 
@@ -210,6 +262,19 @@ pub fn native_handoff_policy_error_report() -> NativeHandoffPolicyReport {
 }
 
 ///|
+pub fn NativeHandoffStdoutMarkerPolicyReport::passes(
+  self : NativeHandoffStdoutMarkerPolicyReport,
+) -> Bool {
+  self.schema == native_handoff_stdout_marker_policy_schema() &&
+  self.required_record_failure_count == 0 &&
+  self.marker_failure_count == 0 &&
+  !self.replaces_stdout_file_read &&
+  !self.replaces_shell_execution &&
+  !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
 pub fn NativeHandoffPolicyReport::passes(
   self : NativeHandoffPolicyReport,
 ) -> Bool {
@@ -229,6 +294,50 @@ pub fn NativeHandoffPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_commands_text_oracle &&
   !self.live_io_evidence
+}
+
+///|
+fn count_stdout_required_record_failures(
+  records : ArrayView[NativeHandoffStdoutRecord],
+  requirement : NativeHandoffStdoutMarkerRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_session_check_pass &&
+    count_stdout_records_with_label(records, "session_check_stdout") == 0 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_stdout_marker_failures(
+  records : ArrayView[NativeHandoffStdoutRecord],
+  requirement : NativeHandoffStdoutMarkerRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_session_check_pass {
+    for record in records {
+      if record.label == "session_check_stdout" &&
+        !record.stdout.contains("session_check=PASS") {
+        count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_stdout_records_with_label(
+  records : ArrayView[NativeHandoffStdoutRecord],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for record in records {
+    if record.label == label {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|

@@ -132,6 +132,44 @@ test "native handoff policy accepts ready handoff with pcap and tshark gates" {
 }
 
 ///|
+test "native handoff stdout marker policy accepts session check pass marker" {
+  let report = native_handoff_stdout_marker_policy_report([
+    stdout_record("session_check_stdout", "session_check=PASS\n"),
+  ])
+  assert_true(report.passes())
+  assert_eq(report.schema, native_handoff_stdout_marker_policy_schema())
+  assert_eq(report.record_count, 1)
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 0)
+  assert_true(!report.replaces_stdout_file_read)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native handoff stdout marker policy rejects missing session check pass marker" {
+  let report = native_handoff_stdout_marker_policy_report([
+    stdout_record("session_check_stdout", "session_check=FAIL\n"),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 1)
+}
+
+///|
+test "native handoff stdout marker policy rejects missing session check stdout record" {
+  let report = native_handoff_stdout_marker_policy_report([
+    stdout_record(
+      "handoff_commands_text", "powershell scripts\\run-native-live-evidence-bundle.ps1\n",
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 1)
+  assert_eq(report.marker_failure_count, 0)
+}
+
+///|
 fn ready_handoff_json() -> String {
   handoff_json(status="ready", ready=true, pcap=false, tshark=false)
 }
@@ -319,6 +357,11 @@ fn command_json(
 ///|
 fn artifact_json(label : String) -> String {
   "{\"label\":\"\{label}\",\"path\":\"_build/handoff/\{label}\",\"present\":true,\"bytes\":1,\"sha256\":\"sha\"}"
+}
+
+///|
+fn stdout_record(label : String, stdout : String) -> NativeHandoffStdoutRecord {
+  { label, stdout }
 }
 
 ///|
