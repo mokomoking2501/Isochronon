@@ -155,6 +155,75 @@ test "bottom-layer transcript policy rejects missing artifact label" {
 }
 
 ///|
+test "bottom-layer transcript stdout marker policy accepts complete checker pass markers" {
+  let report = bottom_layer_live_transcript_stdout_marker_policy_report([
+    stdout_record(
+      "windows_npcap_guarded_live_check_stdout", "guarded_run_check=PASS\n",
+    ),
+    stdout_record(
+      "linux_raw_guarded_live_check_stdout", "guarded_run_check=PASS\n",
+    ),
+    stdout_record(
+      "stm32_threadx_board_evidence_check_stdout", "threadx_board_evidence_summary_check=PASS\n",
+    ),
+    stdout_record(
+      "bottom_layer_completion_check_stdout", "bottom_layer_live_evidence_completion_check=PASS\n",
+    ),
+  ])
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    bottom_layer_live_transcript_stdout_marker_policy_schema(),
+  )
+  assert_eq(report.record_count, 4)
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 0)
+  assert_true(!report.replaces_stdout_file_read)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer transcript stdout marker policy rejects missing guarded run marker" {
+  let report = bottom_layer_live_transcript_stdout_marker_policy_report([
+    stdout_record(
+      "windows_npcap_guarded_live_check_stdout", "guarded_run_check=PASS\n",
+    ),
+    stdout_record(
+      "linux_raw_guarded_live_check_stdout", "guarded_run_check=FAIL\n",
+    ),
+    stdout_record(
+      "stm32_threadx_board_evidence_check_stdout", "threadx_board_evidence_summary_check=PASS\n",
+    ),
+    stdout_record(
+      "bottom_layer_completion_check_stdout", "bottom_layer_live_evidence_completion_check=PASS\n",
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 0)
+  assert_eq(report.marker_failure_count, 1)
+}
+
+///|
+test "bottom-layer transcript stdout marker policy rejects missing completion stdout record" {
+  let report = bottom_layer_live_transcript_stdout_marker_policy_report([
+    stdout_record(
+      "windows_npcap_guarded_live_check_stdout", "guarded_run_check=PASS\n",
+    ),
+    stdout_record(
+      "linux_raw_guarded_live_check_stdout", "guarded_run_check=PASS\n",
+    ),
+    stdout_record(
+      "stm32_threadx_board_evidence_check_stdout", "threadx_board_evidence_summary_check=PASS\n",
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.required_record_failure_count, 1)
+  assert_eq(report.marker_failure_count, 0)
+}
+
+///|
 fn transcript_json(complete~ : Bool, request_present? : Bool = true) -> String {
   "{" +
   "\"schema\":\"isochronon.bottom-layer-live-evidence-transcript.v1\"," +
@@ -302,4 +371,12 @@ fn bool_json(value : Bool) -> String {
   } else {
     "false"
   }
+}
+
+///|
+fn stdout_record(
+  label : String,
+  stdout : String,
+) -> BottomLayerLiveTranscriptStdoutRecord {
+  { label, stdout }
 }
