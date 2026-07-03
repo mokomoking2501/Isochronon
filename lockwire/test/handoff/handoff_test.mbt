@@ -170,6 +170,121 @@ test "native handoff stdout marker policy rejects missing session check stdout r
 }
 
 ///|
+test "native handoff file fact policy accepts ready handoff facts" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, native_handoff_file_fact_policy_schema())
+  assert_eq(report.handoff_schema, native_handoff_policy_schema())
+  assert_eq(report.status, "ready")
+  assert_eq(report.adapter, "npcap")
+  assert_eq(report.command_count, 2)
+  assert_eq(report.artifact_count, 4)
+  assert_eq(report.artifact_fact_count, 4)
+  assert_eq(report.command_stream_fact_count, 2)
+  assert_eq(report.commands_text_line_count, 2)
+  assert_eq(report.artifact_file_fact_mismatch_count, 0)
+  assert_eq(report.bundle_summary_file_fact_mismatch_count, 0)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.source_session_fact_mismatch_count, 0)
+  assert_eq(report.bundle_summary_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
+  assert_eq(report.session_check_stdout_marker_failure_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_commands_text_file_read)
+  assert_true(!report.opens_live_nic)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native handoff file fact policy accepts failed handoff facts" {
+  let requirement : NativeHandoffPolicyRequirement = {
+    allow_failed: true,
+    require_ready: false,
+    require_no_live_execution: true,
+    require_pcap_artifact_checks: false,
+    require_pcap_tshark_checks: false,
+  }
+  let policy_report = native_handoff_policy_report_from_json(
+    failed_handoff_json(),
+    requirement~,
+  )
+  assert_true(policy_report.passes())
+  let report = native_handoff_file_fact_policy_report_from_json(
+    failed_handoff_json(),
+    handoff_file_facts(ready=false, session_check_stdout_contains_pass=false),
+  )
+  assert_true(report.passes())
+  assert_eq(report.status, "failed")
+  assert_eq(report.command_count, 0)
+  assert_eq(report.commands_text_line_count, 0)
+}
+
+///|
+test "native handoff file fact policy rejects artifact hash drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects session checker stream drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(command_stdout_bytes=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects source session fact drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(source_session_status="needs-interface"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_session_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects bundle fact drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(bundle_status="needs-interface"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects commands text drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(commands_text_lines=["stale command", "other command"]),
+  )
+  assert_true(!report.passes())
+  assert_true(report.commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects missing session pass marker" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(session_check_stdout_contains_pass=false),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.session_check_stdout_marker_failure_count, 1)
+}
+
+///|
 fn ready_handoff_json() -> String {
   handoff_json(status="ready", ready=true, pcap=false, tshark=false)
 }
@@ -403,5 +518,123 @@ fn bool_json(value : Bool) -> String {
     "true"
   } else {
     "false"
+  }
+}
+
+///|
+fn handoff_file_facts(
+  ready? : Bool = true,
+  artifact_sha256? : String = "sha",
+  bundle_sha256? : String = "sha",
+  command_stdout_bytes? : Int = 1,
+  command_stdout_sha256? : String = "sha",
+  source_session_status? : String = "",
+  bundle_status? : String = "",
+  commands_text_lines? : Array[String] = [],
+  session_check_stdout_contains_pass? : Bool = true,
+) -> NativeHandoffFileFacts {
+  let actual_source_status = if source_session_status == "" {
+    if ready {
+      "ready"
+    } else {
+      "needs-interface"
+    }
+  } else {
+    source_session_status
+  }
+  let actual_bundle_status = if bundle_status == "" {
+    if ready {
+      "ready"
+    } else {
+      "needs-interface"
+    }
+  } else {
+    bundle_status
+  }
+  {
+    artifact_facts: handoff_artifact_file_facts(artifact_sha256),
+    bundle_summary_fact: {
+      path: "_build/bundle/bundle-summary.json",
+      present: true,
+      bytes: 1,
+      sha256: bundle_sha256,
+    },
+    command_stream_facts: [
+      handoff_command_stream_fact(
+        "native live evidence session checker", "stdout", command_stdout_bytes, command_stdout_sha256,
+      ),
+      handoff_command_stream_fact(
+        "native live evidence session checker", "stderr", 0, "sha",
+      ),
+    ],
+    commands_text_lines: if commands_text_lines.length() == 0 && ready {
+      [
+        "powershell scripts\\run-native-live-evidence-bundle.ps1", "powershell scripts\\check-native-live-evidence-guarded-run.ps1",
+      ]
+    } else {
+      commands_text_lines
+    },
+    source_session_schema: "lockwire.native-live-evidence-session.v1",
+    source_session_status: actual_source_status,
+    source_session_pipeline_status: if ready {
+      "passed"
+    } else {
+      "failed"
+    },
+    source_session_executes_live_io: false,
+    source_session_adapter: "npcap",
+    source_session_selected_interface: if ready {
+      "npf0"
+    } else {
+      ""
+    },
+    source_session_selected_interface_known: ready,
+    source_session_ready_to_execute_live_plan: ready,
+    source_session_bundle_status: actual_bundle_status,
+    bundle_schema: "lockwire.native-live-evidence-bundle.v1",
+    bundle_status: actual_bundle_status,
+    bundle_adapter: "npcap",
+    bundle_ready_to_execute_live_plan: ready,
+    bundle_selected_interface_known: ready,
+    bundle_policy_requires_pcap_artifact_checks: false,
+    bundle_policy_requires_pcap_tshark_checks: false,
+    session_check_stdout_contains_pass,
+  }
+}
+
+///|
+fn handoff_artifact_file_facts(
+  sha256 : String,
+) -> Array[NativeHandoffArtifactFileFact] {
+  [
+    handoff_artifact_file_fact("source_session_summary", sha256),
+    handoff_artifact_file_fact("session_check_stdout", sha256),
+    handoff_artifact_file_fact("session_check_stderr", sha256),
+    handoff_artifact_file_fact("handoff_commands_text", sha256),
+  ]
+}
+
+///|
+fn handoff_artifact_file_fact(
+  label : String,
+  sha256 : String,
+) -> NativeHandoffArtifactFileFact {
+  { label, path: "_build/handoff/\{label}", present: true, bytes: 1, sha256 }
+}
+
+///|
+fn handoff_command_stream_fact(
+  command_name : String,
+  stream : String,
+  bytes : Int,
+  sha256 : String,
+) -> NativeHandoffCommandStreamFact {
+  {
+    command_name,
+    stream,
+    path: "_build/handoff/\{stream}.txt",
+    present: true,
+    bytes,
+    sha256,
   }
 }

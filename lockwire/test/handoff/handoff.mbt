@@ -1,10 +1,10 @@
 ///|
 /// MoonBit policy tests for native live evidence handoff summaries.
 ///
-/// This package owns JSON/policy and stdout-marker correctness that used to
+/// This package owns JSON/policy, stdout-marker, and file-fact correctness that used to
 /// live inside `check-native-live-evidence-handoff-plan.ps1`. It parses JSON
-/// text and explicit stdout text facts only; scripts still own file existence,
-/// SHA256, commands text, and cross-file session/bundle consistency.
+/// text and explicit stdout/file facts only; scripts still own file reads,
+/// SHA256 calculation, external command execution, and live device evidence.
 
 ///|
 pub fn native_handoff_policy_schema() -> String {
@@ -82,6 +82,85 @@ pub(all) struct NativeHandoffStdoutMarkerPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeHandoffArtifactFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeHandoffBundleSummaryFileFact {
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeHandoffCommandStreamFact {
+  command_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeHandoffFileFacts {
+  artifact_facts : Array[NativeHandoffArtifactFileFact]
+  bundle_summary_fact : NativeHandoffBundleSummaryFileFact
+  command_stream_facts : Array[NativeHandoffCommandStreamFact]
+  commands_text_lines : Array[String]
+  source_session_schema : String
+  source_session_status : String
+  source_session_pipeline_status : String
+  source_session_executes_live_io : Bool
+  source_session_adapter : String
+  source_session_selected_interface : String
+  source_session_selected_interface_known : Bool
+  source_session_ready_to_execute_live_plan : Bool
+  source_session_bundle_status : String
+  bundle_schema : String
+  bundle_status : String
+  bundle_adapter : String
+  bundle_ready_to_execute_live_plan : Bool
+  bundle_selected_interface_known : Bool
+  bundle_policy_requires_pcap_artifact_checks : Bool
+  bundle_policy_requires_pcap_tshark_checks : Bool
+  session_check_stdout_contains_pass : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeHandoffFileFactPolicyReport {
+  schema : String
+  handoff_schema : String
+  status : String
+  adapter : String
+  command_count : Int
+  artifact_count : Int
+  artifact_fact_count : Int
+  command_stream_fact_count : Int
+  commands_text_line_count : Int
+  artifact_file_fact_mismatch_count : Int
+  bundle_summary_file_fact_mismatch_count : Int
+  command_stream_fact_mismatch_count : Int
+  source_session_fact_mismatch_count : Int
+  bundle_summary_fact_mismatch_count : Int
+  commands_text_line_mismatch_count : Int
+  session_check_stdout_marker_failure_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_shell_execution : Bool
+  replaces_commands_text_file_read : Bool
+  opens_live_nic : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_handoff_default_requirement() -> NativeHandoffPolicyRequirement {
   {
     allow_failed: false,
@@ -90,6 +169,11 @@ pub fn native_handoff_default_requirement() -> NativeHandoffPolicyRequirement {
     require_pcap_artifact_checks: false,
     require_pcap_tshark_checks: false,
   }
+}
+
+///|
+pub fn native_handoff_file_fact_policy_schema() -> String {
+  "lockwire.native-live-evidence-handoff-file-fact-policy.v1"
 }
 
 ///|
@@ -133,12 +217,83 @@ pub fn native_handoff_stdout_marker_policy_report(
 }
 
 ///|
+pub fn native_handoff_file_fact_policy_report_from_json(
+  text : String,
+  facts : NativeHandoffFileFacts,
+) -> NativeHandoffFileFactPolicyReport {
+  native_handoff_file_fact_policy_report_from_json_unchecked(text, facts) catch {
+    _ => native_handoff_file_fact_policy_error_report()
+  }
+}
+
+///|
 pub fn native_handoff_policy_report_from_json(
   text : String,
   requirement? : NativeHandoffPolicyRequirement = native_handoff_default_requirement(),
 ) -> NativeHandoffPolicyReport {
   native_handoff_policy_report_from_json_unchecked(text, requirement) catch {
     _ => native_handoff_policy_error_report()
+  }
+}
+
+///|
+fn native_handoff_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : NativeHandoffFileFacts,
+) -> NativeHandoffFileFactPolicyReport raise NativeHandoffPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise NativeHandoffPolicyError::ParseFailed(err.to_string())
+  }
+  let commands = json_required_array(parsed, "commands")
+  let artifacts = json_required_array(parsed, "artifacts")
+  let source_session = json_required_object(parsed, "source_session")
+  let bundle = json_required_object(parsed, "bundle")
+  let policy = json_required_object(parsed, "policy")
+  let session_check = json_required_object(parsed, "session_check")
+  {
+    schema: native_handoff_file_fact_policy_schema(),
+    handoff_schema: json_required_string(parsed, "schema"),
+    status: json_required_string(parsed, "status"),
+    adapter: json_required_string(parsed, "adapter"),
+    command_count: commands.length(),
+    artifact_count: artifacts.length(),
+    artifact_fact_count: facts.artifact_facts.length(),
+    command_stream_fact_count: facts.command_stream_facts.length(),
+    commands_text_line_count: facts.commands_text_lines.length(),
+    artifact_file_fact_mismatch_count: count_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    bundle_summary_file_fact_mismatch_count: count_bundle_summary_file_fact_mismatches(
+      bundle,
+      facts.bundle_summary_fact,
+    ),
+    command_stream_fact_mismatch_count: count_handoff_command_stream_fact_mismatches(
+      session_check,
+      facts.command_stream_facts,
+    ),
+    source_session_fact_mismatch_count: count_source_session_fact_mismatches(
+      parsed, source_session, facts,
+    ),
+    bundle_summary_fact_mismatch_count: count_bundle_summary_fact_mismatches(
+      parsed, bundle, policy, facts,
+    ),
+    commands_text_line_mismatch_count: count_commands_text_line_mismatches(
+      commands,
+      json_required_string(parsed, "status"),
+      facts.commands_text_lines,
+    ),
+    session_check_stdout_marker_failure_count: bool_count(
+      json_required_string(parsed, "status") == "ready" &&
+      !facts.session_check_stdout_contains_pass,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    replaces_commands_text_file_read: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
   }
 }
 
@@ -229,6 +384,35 @@ fn native_handoff_policy_report_from_json_unchecked(
 }
 
 ///|
+pub fn native_handoff_file_fact_policy_error_report() -> NativeHandoffFileFactPolicyReport {
+  {
+    schema: native_handoff_file_fact_policy_schema(),
+    handoff_schema: "",
+    status: "",
+    adapter: "",
+    command_count: 0,
+    artifact_count: 0,
+    artifact_fact_count: 0,
+    command_stream_fact_count: 0,
+    commands_text_line_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    bundle_summary_file_fact_mismatch_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    source_session_fact_mismatch_count: 0,
+    bundle_summary_fact_mismatch_count: 0,
+    commands_text_line_mismatch_count: 0,
+    session_check_stdout_marker_failure_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    replaces_commands_text_file_read: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn native_handoff_policy_error_report() -> NativeHandoffPolicyReport {
   {
     schema: "",
@@ -259,6 +443,41 @@ pub fn native_handoff_policy_error_report() -> NativeHandoffPolicyReport {
     replaces_commands_text_oracle: false,
     live_io_evidence: false,
   }
+}
+
+///|
+pub fn NativeHandoffFileFactPolicyReport::passes(
+  self : NativeHandoffFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == native_handoff_file_fact_policy_schema() &&
+  self.handoff_schema == native_handoff_policy_schema() &&
+  is_valid_handoff_status(self.status) &&
+  (self.adapter == "npcap" || self.adapter == "raw-socket") &&
+  (
+    (self.status == "ready" && self.command_count == 2) ||
+    (self.status == "failed" && self.command_count == 0)
+  ) &&
+  self.artifact_count == 4 &&
+  self.artifact_fact_count == 4 &&
+  self.command_stream_fact_count == 2 &&
+  (
+    (self.status == "ready" && self.commands_text_line_count == 2) ||
+    (self.status == "failed" && self.commands_text_line_count == 0)
+  ) &&
+  self.artifact_file_fact_mismatch_count == 0 &&
+  self.bundle_summary_file_fact_mismatch_count == 0 &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.source_session_fact_mismatch_count == 0 &&
+  self.bundle_summary_fact_mismatch_count == 0 &&
+  self.commands_text_line_mismatch_count == 0 &&
+  self.session_check_stdout_marker_failure_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.replaces_commands_text_file_read &&
+  !self.opens_live_nic &&
+  !self.live_io_evidence
 }
 
 ///|
@@ -670,6 +889,312 @@ fn required_artifact_labels() -> Array[String] {
 }
 
 ///|
+fn count_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[NativeHandoffArtifactFileFact],
+) -> Int {
+  let mut count = 0
+  for label in required_artifact_labels() {
+    if count_artifact_label(artifacts, label) != 1 ||
+      count_artifact_file_fact_label(facts, label) != 1 {
+      count += 1
+    } else {
+      match
+        (
+          artifact_json_by_label(artifacts, label),
+          artifact_file_fact_by_label(facts, label),
+        ) {
+        (Some(artifact), Some(fact)) =>
+          count += count_artifact_file_fact_mismatch(artifact, fact)
+        _ => count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_artifact_file_fact_mismatch(
+  artifact : Json,
+  fact : NativeHandoffArtifactFileFact,
+) -> Int {
+  let mut count = 0
+  let present = json_bool_or_default(artifact, "present", false)
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if fact.present != present {
+    count += 1
+  }
+  if present {
+    if !fact.present {
+      count += 1
+    }
+    if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(artifact, "sha256") {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_bundle_summary_file_fact_mismatches(
+  bundle : Json,
+  fact : NativeHandoffBundleSummaryFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(bundle, "summary_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(bundle, "summary_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_handoff_command_stream_fact_mismatches(
+  session_check : Json,
+  facts : ArrayView[NativeHandoffCommandStreamFact],
+) -> Int {
+  count_command_stream_fact_mismatch(
+    session_check, facts, "native live evidence session checker", "stdout",
+  ) +
+  count_command_stream_fact_mismatch(
+    session_check, facts, "native live evidence session checker", "stderr",
+  ) +
+  count_extra_command_stream_facts(
+    facts, "native live evidence session checker",
+  )
+}
+
+///|
+fn count_command_stream_fact_mismatch(
+  command : Json,
+  facts : ArrayView[NativeHandoffCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  if count_command_stream_fact(facts, command_name, stream) != 1 {
+    return 1
+  }
+  match command_stream_fact_by_name(facts, command_name, stream) {
+    Some(fact) => {
+      let path_field = if stream == "stdout" {
+        "stdout_path"
+      } else {
+        "stderr_path"
+      }
+      let bytes_field = if stream == "stdout" {
+        "stdout_bytes"
+      } else {
+        "stderr_bytes"
+      }
+      let sha_field = if stream == "stdout" {
+        "stdout_sha256"
+      } else {
+        "stderr_sha256"
+      }
+      let mut count = 0
+      if fact.path == "" ||
+        fact.path != json_string_or_empty(command, path_field) {
+        count += 1
+      }
+      if !fact.present {
+        count += 1
+      }
+      if fact.bytes != json_int_or_default(command, bytes_field, -1) {
+        count += 1
+      }
+      if fact.sha256 == "" ||
+        fact.sha256 != json_string_or_empty(command, sha_field) {
+        count += 1
+      }
+      count
+    }
+    None => 1
+  }
+}
+
+///|
+fn count_source_session_fact_mismatches(
+  handoff : Json,
+  source_session : Json,
+  facts : NativeHandoffFileFacts,
+) -> Int {
+  bool_count(
+    facts.source_session_schema != "lockwire.native-live-evidence-session.v1",
+  ) +
+  bool_count(
+    facts.source_session_status !=
+    json_string_or_empty(source_session, "status"),
+  ) +
+  bool_count(
+    facts.source_session_pipeline_status !=
+    json_string_or_empty(source_session, "pipeline_status"),
+  ) +
+  bool_count(facts.source_session_executes_live_io) +
+  bool_count(
+    facts.source_session_adapter != json_string_or_empty(handoff, "adapter"),
+  ) +
+  bool_count(
+    facts.source_session_selected_interface !=
+    json_string_or_empty(source_session, "selected_interface"),
+  ) +
+  bool_count(
+    facts.source_session_selected_interface_known !=
+    json_bool_or_default(source_session, "selected_interface_known", false),
+  ) +
+  bool_count(
+    facts.source_session_ready_to_execute_live_plan !=
+    json_bool_or_default(source_session, "ready_to_execute_live_plan", false),
+  )
+}
+
+///|
+fn count_bundle_summary_fact_mismatches(
+  handoff : Json,
+  bundle : Json,
+  policy : Json,
+  facts : NativeHandoffFileFacts,
+) -> Int {
+  bool_count(facts.bundle_schema != "lockwire.native-live-evidence-bundle.v1") +
+  bool_count(facts.bundle_status != json_string_or_empty(bundle, "status")) +
+  bool_count(facts.bundle_status != facts.source_session_bundle_status) +
+  bool_count(facts.bundle_adapter != json_string_or_empty(handoff, "adapter")) +
+  bool_count(
+    facts.bundle_policy_requires_pcap_artifact_checks !=
+    json_bool_or_default(policy, "require_pcap_artifact_checks", false),
+  ) +
+  bool_count(
+    facts.bundle_policy_requires_pcap_tshark_checks !=
+    json_bool_or_default(policy, "require_pcap_tshark_checks", false),
+  ) +
+  bool_count(
+    json_string_or_empty(handoff, "status") == "ready" &&
+    !facts.bundle_ready_to_execute_live_plan,
+  ) +
+  bool_count(
+    json_string_or_empty(handoff, "status") == "ready" &&
+    !facts.bundle_selected_interface_known,
+  )
+}
+
+///|
+fn count_commands_text_line_mismatches(
+  commands : ArrayView[Json],
+  status : String,
+  lines : ArrayView[String],
+) -> Int {
+  if status == "failed" {
+    return lines.length()
+  }
+  let mut count = 0
+  if lines.length() != 2 || commands.length() != 2 {
+    return 1
+  }
+  if lines[0] != json_string_or_empty(commands[0], "command_line") {
+    count += 1
+  }
+  if lines[1] != json_string_or_empty(commands[1], "command_line") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_artifact_file_fact_label(
+  facts : ArrayView[NativeHandoffArtifactFileFact],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn artifact_json_by_label(artifacts : ArrayView[Json], label : String) -> Json? {
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == label {
+      return Some(artifact)
+    }
+  }
+  None
+}
+
+///|
+fn artifact_file_fact_by_label(
+  facts : ArrayView[NativeHandoffArtifactFileFact],
+  label : String,
+) -> NativeHandoffArtifactFileFact? {
+  for fact in facts {
+    if fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn count_command_stream_fact(
+  facts : ArrayView[NativeHandoffCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_extra_command_stream_facts(
+  facts : ArrayView[NativeHandoffCommandStreamFact],
+  expected_command_name : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name != expected_command_name {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn command_stream_fact_by_name(
+  facts : ArrayView[NativeHandoffCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> NativeHandoffCommandStreamFact? {
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
 fn count_pcap_policy_failures(
   policy_requires_pcap_artifact_checks : Bool,
   policy_requires_pcap_tshark_checks : Bool,
@@ -811,6 +1336,17 @@ fn json_optional_string(
     ("command_line", { "command_line": value, .. }) =>
       Some(decode_json_string(value, field))
     ("label", { "label": value, .. }) => Some(decode_json_string(value, field))
+    ("path", { "path": value, .. }) => Some(decode_json_string(value, field))
+    ("sha256", { "sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stdout_path", { "stdout_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stdout_sha256", { "stdout_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_path", { "stderr_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_sha256", { "stderr_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
     _ => None
   }
 }
@@ -850,6 +1386,8 @@ fn json_optional_bool(
       Some(decode_json_bool(value, field))
     ("executes_now", { "executes_now": value, .. }) =>
       Some(decode_json_bool(value, field))
+    ("present", { "present": value, .. }) =>
+      Some(decode_json_bool(value, field))
     _ => None
   }
 }
@@ -861,6 +1399,11 @@ fn json_optional_int(
 ) -> Int? raise NativeHandoffPolicyError {
   match (field, json) {
     ("exit_code", { "exit_code": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("bytes", { "bytes": value, .. }) => Some(decode_json_int(value, field))
+    ("stdout_bytes", { "stdout_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stderr_bytes", { "stderr_bytes": value, .. }) =>
       Some(decode_json_int(value, field))
     _ => None
   }
@@ -949,5 +1492,14 @@ fn decode_json_int(
 ) -> Int raise NativeHandoffPolicyError {
   @json.from_json(json) catch {
     _ => raise NativeHandoffPolicyError::InvalidField(field, json.stringify())
+  }
+}
+
+///|
+fn bool_count(value : Bool) -> Int {
+  if value {
+    1
+  } else {
+    0
   }
 }
