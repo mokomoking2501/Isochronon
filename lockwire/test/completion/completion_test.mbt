@@ -285,6 +285,139 @@ test "bottom-layer completion digest fact policy rejects stale digest source tex
 }
 
 ///|
+test "bottom-layer completion file fact policy accepts blocked facts" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    blocked_completion_json(),
+    completion_file_facts(complete=false),
+  )
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    bottom_layer_live_completion_file_fact_policy_schema(),
+  )
+  assert_eq(
+    report.completion_schema,
+    bottom_layer_live_completion_policy_schema(),
+  )
+  assert_eq(report.completion_status, "blocked-missing-evidence")
+  assert_eq(report.command_count, 0)
+  assert_eq(report.expected_command_stream_fact_count, 0)
+  assert_eq(report.command_stream_fact_count, 0)
+  assert_eq(report.target_fact_count, 3)
+  assert_eq(report.artifact_fact_count, 5)
+  assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.verification_kit_file_fact_mismatch_count, 0)
+  assert_eq(report.target_file_fact_mismatch_count, 0)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.artifact_file_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_tshark_oracle)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "bottom-layer completion file fact policy accepts complete facts" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    complete_completion_json(),
+    completion_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.completion_status, "complete")
+  assert_eq(report.command_count, 4)
+  assert_eq(report.expected_command_stream_fact_count, 8)
+  assert_eq(report.command_stream_fact_count, 8)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects commands text hash drift" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    complete_completion_json(),
+    completion_file_facts(commands_text_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects verification kit digest drift" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    complete_completion_json(),
+    completion_file_facts(verification_kit_digest="stale-digest"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.verification_kit_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects blocked verification kit path drift" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    blocked_completion_json(),
+    completion_file_facts(
+      complete=false,
+      verification_kit_path="_build/stale-kit.json",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.verification_kit_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects target hash drift" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    complete_completion_json(),
+    completion_file_facts(target_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.target_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects blocked target path drift" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    blocked_completion_json(),
+    completion_file_facts(
+      complete=false,
+      target_path="_build/stale-target.json",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.target_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects command stream drift" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    complete_completion_json(),
+    completion_file_facts(command_stdout_bytes=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects blocked command stream facts" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    blocked_completion_json(),
+    completion_file_facts(complete=false, extra_command_stream_fact=true),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.expected_command_stream_fact_count, 0)
+  assert_true(report.command_stream_fact_count > 0)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects artifact hash drift" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    complete_completion_json(),
+    completion_file_facts(artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
 fn blocked_completion_json() -> String {
   completion_json(status="blocked-missing-evidence", complete=false)
 }
@@ -522,4 +655,221 @@ fn stdout_record(
   stdout : String,
 ) -> BottomLayerLiveCompletionStdoutRecord {
   { label, stdout }
+}
+
+///|
+fn completion_file_facts(
+  complete? : Bool = true,
+  commands_text_sha256? : String = "sha",
+  verification_kit_path? : String = "_build/kit/kit.json",
+  verification_kit_digest? : String = "digest",
+  target_path? : String = "",
+  target_sha256? : String = "sha",
+  command_stdout_bytes? : Int = 1,
+  artifact_sha256? : String = "sha",
+  extra_command_stream_fact? : Bool = false,
+) -> BottomLayerLiveCompletionFileFacts {
+  let command_facts : Array[BottomLayerLiveCompletionCommandStreamFact] = []
+  if complete || extra_command_stream_fact {
+    command_facts.push(
+      completion_command_stream_fact(
+        "bottom-layer verification kit checker", "stdout", command_stdout_bytes,
+        "sha",
+      ),
+    )
+    command_facts.push(
+      completion_command_stream_fact(
+        "bottom-layer verification kit checker", "stderr", 0, "sha",
+      ),
+    )
+  }
+  if complete {
+    for target in ["windows-npcap", "linux-raw"] {
+      command_facts.push(
+        completion_command_stream_fact(
+          "\{target} guarded live evidence checker",
+          "stdout",
+          command_stdout_bytes,
+          "sha",
+        ),
+      )
+      command_facts.push(
+        completion_command_stream_fact(
+          "\{target} guarded live evidence checker",
+          "stderr",
+          0,
+          "sha",
+        ),
+      )
+    }
+    command_facts.push(
+      completion_command_stream_fact(
+        "stm32-threadx board evidence checker", "stdout", command_stdout_bytes, "sha",
+      ),
+    )
+    command_facts.push(
+      completion_command_stream_fact(
+        "stm32-threadx board evidence checker", "stderr", 0, "sha",
+      ),
+    )
+  }
+  {
+    commands_text_fact: completion_file_fact(
+      "completion commands text", "_build/completion/commands.txt", true, 1, commands_text_sha256,
+    ),
+    verification_kit_fact: completion_file_fact(
+      "bottom-layer verification kit",
+      verification_kit_path,
+      complete,
+      if complete {
+        1
+      } else {
+        0
+      },
+      if complete {
+        "sha"
+      } else {
+        ""
+      },
+    ),
+    verification_kit_digest: if complete {
+      verification_kit_digest
+    } else {
+      ""
+    },
+    target_facts: [
+      completion_target_file_fact(
+        "windows-npcap", complete, target_sha256, target_path,
+      ),
+      completion_target_file_fact(
+        "linux-raw", complete, target_sha256, target_path,
+      ),
+      completion_target_file_fact(
+        "stm32-threadx", complete, target_sha256, target_path,
+      ),
+    ],
+    command_stream_facts: command_facts,
+    artifact_facts: [
+      completion_file_fact(
+        "completion commands text", "_build/completion/completion commands text",
+        true, 1, artifact_sha256,
+      ),
+      completion_file_fact(
+        "bottom-layer verification kit",
+        "_build/completion/bottom-layer verification kit",
+        complete,
+        if complete {
+          1
+        } else {
+          0
+        },
+        if complete {
+          artifact_sha256
+        } else {
+          ""
+        },
+      ),
+      completion_file_fact(
+        "windows-npcap guarded run summary",
+        "_build/completion/windows-npcap guarded run summary",
+        complete,
+        if complete {
+          1
+        } else {
+          0
+        },
+        if complete {
+          artifact_sha256
+        } else {
+          ""
+        },
+      ),
+      completion_file_fact(
+        "linux-raw guarded run summary",
+        "_build/completion/linux-raw guarded run summary",
+        complete,
+        if complete {
+          1
+        } else {
+          0
+        },
+        if complete {
+          artifact_sha256
+        } else {
+          ""
+        },
+      ),
+      completion_file_fact(
+        "stm32-threadx board evidence summary",
+        "_build/completion/stm32-threadx board evidence summary",
+        complete,
+        if complete {
+          1
+        } else {
+          0
+        },
+        if complete {
+          artifact_sha256
+        } else {
+          ""
+        },
+      ),
+    ],
+  }
+}
+
+///|
+fn completion_file_fact(
+  label : String,
+  path : String,
+  present : Bool,
+  bytes : Int,
+  sha256 : String,
+) -> BottomLayerLiveCompletionFileFact {
+  { label, path, present, bytes, sha256 }
+}
+
+///|
+fn completion_target_file_fact(
+  target : String,
+  present : Bool,
+  sha256 : String,
+  path_override : String,
+) -> BottomLayerLiveCompletionTargetFileFact {
+  {
+    target,
+    path: if path_override == "" {
+      "_build/\{target}.json"
+    } else {
+      path_override
+    },
+    present,
+    bytes: if present {
+      1
+    } else {
+      0
+    },
+    sha256: if present {
+      sha256
+    } else {
+      ""
+    },
+  }
+}
+
+///|
+fn completion_command_stream_fact(
+  command_name : String,
+  stream : String,
+  bytes : Int,
+  sha256 : String,
+) -> BottomLayerLiveCompletionCommandStreamFact {
+  {
+    command_name,
+    stream,
+    path: "_build/completion/\{command_name}.\{stream}.txt",
+    present: true,
+    bytes,
+    sha256,
+  }
 }
