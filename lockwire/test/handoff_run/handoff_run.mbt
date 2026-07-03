@@ -2,9 +2,10 @@
 /// MoonBit policy tests for native live evidence handoff runner summaries.
 ///
 /// This package owns the summary-level correctness from
-/// `scripts/run-native-live-evidence-handoff.ps1`. It parses JSON text only;
-/// the PowerShell wrapper still owns process execution, file reads, stdout and
-/// stderr artifacts, SHA256 calculation, and live NIC permission gates.
+/// `scripts/run-native-live-evidence-handoff.ps1`. It parses JSON text and
+/// explicit file facts only; the PowerShell wrapper still owns process
+/// execution, file reads, stdout and stderr artifacts, SHA256 calculation, and
+/// live NIC permission gates.
 
 ///|
 pub fn native_handoff_run_policy_schema() -> String {
@@ -65,6 +66,61 @@ pub(all) struct NativeHandoffRunPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativeHandoffRunHandoffPlanFileFact {
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeHandoffRunCommandStreamFact {
+  command_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeHandoffRunFileFacts {
+  handoff_plan_fact : NativeHandoffRunHandoffPlanFileFact
+  command_stream_facts : Array[NativeHandoffRunCommandStreamFact]
+  source_handoff_schema : String
+  source_handoff_status : String
+  source_handoff_executes_live_io : Bool
+  source_handoff_adapter : String
+  source_handoff_source_session_status : String
+  source_handoff_bundle_status : String
+  source_handoff_selected_interface : String
+  source_handoff_command_count : Int
+  source_handoff_policy_requires_pcap_artifact_checks : Bool
+  source_handoff_policy_requires_pcap_tshark_checks : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativeHandoffRunFileFactPolicyReport {
+  schema : String
+  runner_schema : String
+  status : String
+  mode : String
+  command_count : Int
+  planned_command_count : Int
+  expected_command_stream_fact_count : Int
+  command_stream_fact_count : Int
+  handoff_plan_file_fact_mismatch_count : Int
+  command_stream_fact_mismatch_count : Int
+  source_handoff_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_shell_execution : Bool
+  opens_live_nic : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_handoff_run_default_requirement() -> NativeHandoffRunPolicyRequirement {
   {
     allow_refused: false,
@@ -93,12 +149,27 @@ pub fn native_handoff_run_live_requirement() -> NativeHandoffRunPolicyRequiremen
 }
 
 ///|
+pub fn native_handoff_run_file_fact_policy_schema() -> String {
+  "lockwire.native-live-evidence-handoff-run-file-fact-policy.v1"
+}
+
+///|
 pub fn native_handoff_run_policy_report_from_json(
   text : String,
   requirement? : NativeHandoffRunPolicyRequirement = native_handoff_run_default_requirement(),
 ) -> NativeHandoffRunPolicyReport {
   native_handoff_run_policy_report_from_json_unchecked(text, requirement) catch {
     _ => native_handoff_run_policy_error_report()
+  }
+}
+
+///|
+pub fn native_handoff_run_file_fact_policy_report_from_json(
+  text : String,
+  facts : NativeHandoffRunFileFacts,
+) -> NativeHandoffRunFileFactPolicyReport {
+  native_handoff_run_file_fact_policy_report_from_json_unchecked(text, facts) catch {
+    _ => native_handoff_run_file_fact_policy_error_report()
   }
 }
 
@@ -181,6 +252,53 @@ fn native_handoff_run_policy_report_from_json_unchecked(
 }
 
 ///|
+fn native_handoff_run_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : NativeHandoffRunFileFacts,
+) -> NativeHandoffRunFileFactPolicyReport raise NativeHandoffRunPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise NativeHandoffRunPolicyError::ParseFailed(err.to_string())
+  }
+  let policy = json_required_object(parsed, "policy")
+  let handoff_check = json_required_object(parsed, "handoff_check")
+  let commands = json_required_array(parsed, "commands")
+  let status = json_required_string(parsed, "status")
+  let mode = json_required_string(parsed, "mode")
+  let expected_command_stream_fact_count = expected_handoff_run_stream_fact_count(
+    mode,
+  )
+  {
+    schema: native_handoff_run_file_fact_policy_schema(),
+    runner_schema: json_required_string(parsed, "schema"),
+    status,
+    mode,
+    command_count: commands.length(),
+    planned_command_count: json_required_int(parsed, "planned_command_count"),
+    expected_command_stream_fact_count,
+    command_stream_fact_count: facts.command_stream_facts.length(),
+    handoff_plan_file_fact_mismatch_count: count_handoff_plan_file_fact_mismatches(
+      parsed,
+      facts.handoff_plan_fact,
+    ),
+    command_stream_fact_mismatch_count: count_handoff_run_command_stream_fact_mismatches(
+      handoff_check,
+      commands,
+      mode,
+      facts.command_stream_facts,
+    ),
+    source_handoff_fact_mismatch_count: count_source_handoff_fact_mismatches(
+      parsed, policy, facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn native_handoff_run_policy_error_report() -> NativeHandoffRunPolicyReport {
   {
     schema: "",
@@ -217,6 +335,29 @@ pub fn native_handoff_run_policy_error_report() -> NativeHandoffRunPolicyReport 
 }
 
 ///|
+pub fn native_handoff_run_file_fact_policy_error_report() -> NativeHandoffRunFileFactPolicyReport {
+  {
+    schema: native_handoff_run_file_fact_policy_schema(),
+    runner_schema: "",
+    status: "",
+    mode: "",
+    command_count: 0,
+    planned_command_count: 0,
+    expected_command_stream_fact_count: 0,
+    command_stream_fact_count: 0,
+    handoff_plan_file_fact_mismatch_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    source_handoff_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    opens_live_nic: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn NativeHandoffRunPolicyReport::passes(
   self : NativeHandoffRunPolicyReport,
 ) -> Bool {
@@ -232,6 +373,245 @@ pub fn NativeHandoffRunPolicyReport::passes(
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
   !self.live_io_evidence
+}
+
+///|
+pub fn NativeHandoffRunFileFactPolicyReport::passes(
+  self : NativeHandoffRunFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == native_handoff_run_file_fact_policy_schema() &&
+  self.runner_schema == native_handoff_run_policy_schema() &&
+  is_valid_handoff_run_status_mode(self.status, self.mode) &&
+  self.command_count == 2 &&
+  self.planned_command_count == 2 &&
+  (
+    self.expected_command_stream_fact_count == 2 ||
+    self.expected_command_stream_fact_count == 6
+  ) &&
+  self.command_stream_fact_count == self.expected_command_stream_fact_count &&
+  self.handoff_plan_file_fact_mismatch_count == 0 &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.source_handoff_fact_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.opens_live_nic &&
+  !self.live_io_evidence
+}
+
+///|
+fn expected_handoff_run_stream_fact_count(mode : String) -> Int {
+  if mode == "live-execution" {
+    6
+  } else {
+    2
+  }
+}
+
+///|
+fn count_handoff_plan_file_fact_mismatches(
+  summary : Json,
+  fact : NativeHandoffRunHandoffPlanFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(summary, "handoff_plan_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(summary, "handoff_plan_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_handoff_run_command_stream_fact_mismatches(
+  handoff_check : Json,
+  commands : ArrayView[Json],
+  mode : String,
+  facts : ArrayView[NativeHandoffRunCommandStreamFact],
+) -> Int {
+  let mut count = count_handoff_run_command_stream_fact_set(
+    handoff_check, facts,
+  )
+  if mode == "live-execution" {
+    if commands.length() == 2 {
+      count += count_handoff_run_command_stream_fact_set(commands[0], facts)
+      count += count_handoff_run_command_stream_fact_set(commands[1], facts)
+    } else {
+      count += 1
+    }
+  }
+  for fact in facts {
+    if !handoff_run_command_stream_fact_is_expected(fact, mode) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_handoff_run_command_stream_fact_set(
+  command : Json,
+  facts : ArrayView[NativeHandoffRunCommandStreamFact],
+) -> Int {
+  let name = json_string_or_empty(command, "name")
+  count_handoff_run_command_stream_fact_mismatch(command, facts, name, "stdout") +
+  count_handoff_run_command_stream_fact_mismatch(command, facts, name, "stderr")
+}
+
+///|
+fn count_handoff_run_command_stream_fact_mismatch(
+  command : Json,
+  facts : ArrayView[NativeHandoffRunCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  if count_handoff_run_command_stream_fact(facts, command_name, stream) != 1 {
+    return 1
+  }
+  match handoff_run_command_stream_fact_by_name(facts, command_name, stream) {
+    Some(fact) => {
+      let path_field = if stream == "stdout" {
+        "stdout_path"
+      } else {
+        "stderr_path"
+      }
+      let bytes_field = if stream == "stdout" {
+        "stdout_bytes"
+      } else {
+        "stderr_bytes"
+      }
+      let sha_field = if stream == "stdout" {
+        "stdout_sha256"
+      } else {
+        "stderr_sha256"
+      }
+      let mut count = 0
+      if fact.path == "" ||
+        fact.path != json_string_or_empty(command, path_field) {
+        count += 1
+      }
+      if !fact.present {
+        count += 1
+      }
+      if fact.bytes != json_int_or_default(command, bytes_field, -1) {
+        count += 1
+      }
+      if fact.sha256 == "" ||
+        fact.sha256 != json_string_or_empty(command, sha_field) {
+        count += 1
+      }
+      count
+    }
+    None => 1
+  }
+}
+
+///|
+fn count_source_handoff_fact_mismatches(
+  summary : Json,
+  policy : Json,
+  facts : NativeHandoffRunFileFacts,
+) -> Int {
+  bool_count(
+    facts.source_handoff_schema != "lockwire.native-live-evidence-handoff.v1",
+  ) +
+  bool_count(
+    facts.source_handoff_status !=
+    json_string_or_empty(summary, "handoff_status"),
+  ) +
+  bool_count(facts.source_handoff_executes_live_io) +
+  bool_count(
+    facts.source_handoff_adapter != json_string_or_empty(summary, "adapter"),
+  ) +
+  bool_count(
+    facts.source_handoff_source_session_status !=
+    json_string_or_empty(summary, "source_session_status"),
+  ) +
+  bool_count(
+    facts.source_handoff_bundle_status !=
+    json_string_or_empty(summary, "bundle_status"),
+  ) +
+  bool_count(
+    facts.source_handoff_selected_interface !=
+    json_string_or_empty(summary, "selected_interface"),
+  ) +
+  bool_count(
+    facts.source_handoff_command_count !=
+    json_int_or_default(summary, "planned_command_count", -1),
+  ) +
+  bool_count(
+    facts.source_handoff_policy_requires_pcap_artifact_checks &&
+    !json_bool_or_default(policy, "require_pcap_artifact_checks", false),
+  ) +
+  bool_count(
+    facts.source_handoff_policy_requires_pcap_tshark_checks &&
+    !json_bool_or_default(policy, "require_pcap_tshark_checks", false),
+  )
+}
+
+///|
+fn handoff_run_command_stream_fact_is_expected(
+  fact : NativeHandoffRunCommandStreamFact,
+  mode : String,
+) -> Bool {
+  (
+    fact.command_name == "native live evidence handoff checker" &&
+    (fact.stream == "stdout" || fact.stream == "stderr")
+  ) ||
+  (
+    mode == "live-execution" &&
+    (
+      fact.command_name == "native guarded live execution" ||
+      fact.command_name == "native live execution guarded summary checker"
+    ) &&
+    (fact.stream == "stdout" || fact.stream == "stderr")
+  )
+}
+
+///|
+fn count_handoff_run_command_stream_fact(
+  facts : ArrayView[NativeHandoffRunCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn handoff_run_command_stream_fact_by_name(
+  facts : ArrayView[NativeHandoffRunCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> NativeHandoffRunCommandStreamFact? {
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn is_valid_handoff_run_status_mode(status : String, mode : String) -> Bool {
+  (status == "passed" && (mode == "dry-run" || mode == "live-execution")) ||
+  (status == "refused" && mode == "refused") ||
+  (status == "failed" && mode == "failed")
 }
 
 ///|
@@ -598,6 +978,10 @@ fn json_optional_string(
     ("selected_interface", { "selected_interface": value, .. }) =>
       Some(decode_json_string(value, field))
     ("confirm_interface_name", { "confirm_interface_name": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("handoff_plan_path", { "handoff_plan_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("handoff_plan_sha256", { "handoff_plan_sha256": value, .. }) =>
       Some(decode_json_string(value, field))
     ("name", { "name": value, .. }) => Some(decode_json_string(value, field))
     ("stdout_path", { "stdout_path": value, .. }) =>

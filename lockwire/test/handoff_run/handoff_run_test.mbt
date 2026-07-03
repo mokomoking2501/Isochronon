@@ -163,6 +163,109 @@ test "native handoff run policy rejects malformed json" {
 }
 
 ///|
+test "native handoff run file fact policy accepts dry-run facts" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, native_handoff_run_file_fact_policy_schema())
+  assert_eq(report.runner_schema, native_handoff_run_policy_schema())
+  assert_eq(report.status, "passed")
+  assert_eq(report.mode, "dry-run")
+  assert_eq(report.command_count, 2)
+  assert_eq(report.planned_command_count, 2)
+  assert_eq(report.expected_command_stream_fact_count, 2)
+  assert_eq(report.command_stream_fact_count, 2)
+  assert_eq(report.handoff_plan_file_fact_mismatch_count, 0)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.source_handoff_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.opens_live_nic)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native handoff run file fact policy accepts live execution facts" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    live_execution_json(),
+    handoff_run_file_facts(live=true, pcap=true, tshark=true),
+  )
+  assert_true(report.passes())
+  assert_eq(report.mode, "live-execution")
+  assert_eq(report.expected_command_stream_fact_count, 6)
+  assert_eq(report.command_stream_fact_count, 6)
+}
+
+///|
+test "native handoff run file fact policy rejects handoff plan hash drift" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(handoff_plan_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.handoff_plan_file_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff run file fact policy rejects handoff checker stream drift" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(handoff_check_stdout_bytes=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff run file fact policy rejects live command stream drift" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    live_execution_json(),
+    handoff_run_file_facts(
+      live=true,
+      pcap=true,
+      tshark=true,
+      live_command_stdout_bytes=2,
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff run file fact policy rejects dry-run live command stream facts" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(extra_live_stream_facts=true),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.expected_command_stream_fact_count, 2)
+  assert_true(report.command_stream_fact_count > 2)
+}
+
+///|
+test "native handoff run file fact policy rejects source handoff fact drift" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(source_handoff_status="needs-interface"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_handoff_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff run file fact policy rejects source pcap policy weakening" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(pcap=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_handoff_fact_mismatch_count > 0)
+}
+
+///|
 fn dry_run_json() -> String {
   handoff_run_json(
     status="passed",
@@ -399,5 +502,86 @@ fn bool_json(value : Bool) -> String {
     "true"
   } else {
     "false"
+  }
+}
+
+///|
+fn handoff_run_file_facts(
+  live? : Bool = false,
+  pcap? : Bool = false,
+  tshark? : Bool = false,
+  handoff_plan_sha256? : String = "sha",
+  handoff_check_stdout_bytes? : Int = 1,
+  live_command_stdout_bytes? : Int = 1,
+  source_handoff_status? : String = "ready",
+  extra_live_stream_facts? : Bool = false,
+) -> NativeHandoffRunFileFacts {
+  let streams : Array[NativeHandoffRunCommandStreamFact] = [
+    handoff_run_command_stream_fact(
+      "native live evidence handoff checker", "stdout", handoff_check_stdout_bytes,
+      "sha",
+    ),
+    handoff_run_command_stream_fact(
+      "native live evidence handoff checker", "stderr", 0, "sha",
+    ),
+  ]
+  if live || extra_live_stream_facts {
+    streams.push(
+      handoff_run_command_stream_fact(
+        "native guarded live execution", "stdout", live_command_stdout_bytes, "sha",
+      ),
+    )
+    streams.push(
+      handoff_run_command_stream_fact(
+        "native guarded live execution", "stderr", 0, "sha",
+      ),
+    )
+    streams.push(
+      handoff_run_command_stream_fact(
+        "native live execution guarded summary checker", "stdout", live_command_stdout_bytes,
+        "sha",
+      ),
+    )
+    streams.push(
+      handoff_run_command_stream_fact(
+        "native live execution guarded summary checker", "stderr", 0, "sha",
+      ),
+    )
+  }
+  {
+    handoff_plan_fact: {
+      path: "_build/handoff/live-evidence-handoff-plan.json",
+      present: true,
+      bytes: 1,
+      sha256: handoff_plan_sha256,
+    },
+    command_stream_facts: streams,
+    source_handoff_schema: "lockwire.native-live-evidence-handoff.v1",
+    source_handoff_status,
+    source_handoff_executes_live_io: false,
+    source_handoff_adapter: "npcap",
+    source_handoff_source_session_status: "ready",
+    source_handoff_bundle_status: "ready",
+    source_handoff_selected_interface: "npf0",
+    source_handoff_command_count: 2,
+    source_handoff_policy_requires_pcap_artifact_checks: pcap,
+    source_handoff_policy_requires_pcap_tshark_checks: tshark,
+  }
+}
+
+///|
+fn handoff_run_command_stream_fact(
+  command_name : String,
+  stream : String,
+  bytes : Int,
+  sha256 : String,
+) -> NativeHandoffRunCommandStreamFact {
+  {
+    command_name,
+    stream,
+    path: "_build/handoff-run/\{stream}.txt",
+    present: true,
+    bytes,
+    sha256,
   }
 }
