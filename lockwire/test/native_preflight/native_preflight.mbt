@@ -1049,7 +1049,10 @@ fn count_pcap_artifact_check_failures(
   ) +
   bool_count(json_string_or_empty(manifest, "pcap_artifact_checker") == "") +
   bool_count(
-    count_pcap_checker_commands(commands, "check-native-pcap-artifact.ps1") == 0,
+    count_passing_pcap_checker_commands(
+      commands, "check-native-pcap-artifact.ps1",
+    ) ==
+    0,
   )
 }
 
@@ -1067,7 +1070,10 @@ fn count_pcap_tshark_check_failures(
   ) +
   bool_count(json_string_or_empty(manifest, "pcap_tshark_checker") == "") +
   bool_count(
-    count_pcap_checker_commands(commands, "check-native-pcap-tshark.ps1") == 0,
+    count_passing_pcap_checker_commands(
+      commands, "check-native-pcap-tshark.ps1",
+    ) ==
+    0,
   )
 }
 
@@ -1088,12 +1094,20 @@ fn count_pcap_checker_command_shape_failures(commands : ArrayView[Json]) -> Int 
 }
 
 ///|
-fn count_pcap_checker_commands(
+fn count_passing_pcap_checker_commands(
   commands : ArrayView[Json],
   script_name : String,
 ) -> Int {
   count_commands_where(commands, fn(command) {
-    json_string_or_empty(command, "command").contains(script_name)
+    let exit_code_is_zero = match
+      (json_optional_int(command, "exit_code") catch { _ => None }) {
+      Some(code) => code == 0
+      None => false
+    }
+    json_string_or_empty(command, "command").contains(script_name) &&
+    json_bool_or_default(command, "executed", false) &&
+    json_string_or_empty(command, "status") == "passed" &&
+    exit_code_is_zero
   })
 }
 

@@ -497,6 +497,32 @@ test "native preflight file fact policy rejects pcap checker command shape drift
 }
 
 ///|
+test "native preflight file fact policy rejects planned pcap artifact checker" {
+  let report = native_preflight_file_fact_policy_report_from_json(
+    valid_native_preflight_file_fact_manifest_json().replace(
+      old="\"executed\":true,\"exit_code\":0,\"status\":\"passed\",\"stdout_path\":\"logs/7.stdout.txt\"",
+      new="\"executed\":false,\"status\":\"planned\",\"stdout_path\":\"logs/7.stdout.txt\"",
+    ),
+    native_preflight_file_facts(),
+  )
+  assert_true(!report.passes())
+  assert_true(report.pcap_artifact_check_failure_count > 0)
+}
+
+///|
+test "native preflight file fact policy rejects failed pcap tshark checker" {
+  let report = native_preflight_file_fact_policy_report_from_json(
+    valid_native_preflight_file_fact_manifest_json().replace(
+      old="\"exit_code\":0,\"status\":\"passed\",\"stdout_path\":\"logs/8.stdout.txt\"",
+      new="\"exit_code\":1,\"status\":\"failed\",\"stdout_path\":\"logs/8.stdout.txt\"",
+    ),
+    native_preflight_file_facts(),
+  )
+  assert_true(!report.passes())
+  assert_true(report.pcap_tshark_check_failure_count > 0)
+}
+
+///|
 test "native preflight environment policy accepts matching snapshot facts" {
   let report = native_preflight_environment_policy_report_from_json(
     valid_native_preflight_environment_manifest_json(),
