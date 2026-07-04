@@ -303,9 +303,11 @@ test "bottom-layer completion file fact policy accepts blocked facts" {
   assert_eq(report.command_count, 0)
   assert_eq(report.expected_command_stream_fact_count, 0)
   assert_eq(report.command_stream_fact_count, 0)
+  assert_eq(report.commands_text_line_count, 0)
   assert_eq(report.target_fact_count, 3)
   assert_eq(report.artifact_fact_count, 5)
   assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
   assert_eq(report.verification_kit_file_fact_mismatch_count, 0)
   assert_eq(report.target_file_fact_mismatch_count, 0)
   assert_eq(report.command_stream_fact_mismatch_count, 0)
@@ -323,11 +325,13 @@ test "bottom-layer completion file fact policy accepts complete facts" {
     complete_completion_json(),
     completion_file_facts(),
   )
-  assert_true(report.passes())
   assert_eq(report.completion_status, "complete")
   assert_eq(report.command_count, 4)
   assert_eq(report.expected_command_stream_fact_count, 8)
   assert_eq(report.command_stream_fact_count, 8)
+  assert_eq(report.commands_text_line_count, 4)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
+  assert_true(report.passes())
 }
 
 ///|
@@ -338,6 +342,32 @@ test "bottom-layer completion file fact policy rejects commands text hash drift"
   )
   assert_true(!report.passes())
   assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects commands text line drift" {
+  let lines = completion_command_text_lines()
+  lines[2] = "powershell stale guarded checker"
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    complete_completion_json(),
+    completion_file_facts(commands_text_lines=lines),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_line_count, 4)
+  assert_true(report.commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects commands text line count drift" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    complete_completion_json(),
+    completion_file_facts(
+      commands_text_lines=completion_command_text_lines_without_last(),
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_line_count, 3)
+  assert_true(report.commands_text_line_mismatch_count > 0)
 }
 
 ///|
@@ -691,6 +721,9 @@ fn stdout_record(
 fn completion_file_facts(
   complete? : Bool = true,
   commands_text_sha256? : String = "sha",
+  commands_text_lines? : Array[String] = completion_command_text_lines(
+    complete~,
+  ),
   verification_kit_path? : String = "_build/kit/kit.json",
   verification_kit_digest? : String = "digest",
   target_path? : String = "",
@@ -748,6 +781,7 @@ fn completion_file_facts(
     commands_text_fact: completion_file_fact(
       "completion commands text", "_build/completion/commands.txt", true, 1, commands_text_sha256,
     ),
+    commands_text_lines,
     verification_kit_fact: completion_file_fact(
       "bottom-layer verification kit",
       verification_kit_path,
@@ -863,6 +897,27 @@ fn completion_file_facts(
       ),
     ],
   }
+}
+
+///|
+fn completion_command_text_lines(complete? : Bool = true) -> Array[String] {
+  if !complete {
+    return []
+  }
+  [
+    "powershell bottom-layer verification kit checker", "powershell windows-npcap guarded live evidence checker",
+    "powershell linux-raw guarded live evidence checker", "powershell stm32-threadx board evidence checker",
+  ]
+}
+
+///|
+fn completion_command_text_lines_without_last() -> Array[String] {
+  let lines = completion_command_text_lines()
+  let trimmed : Array[String] = []
+  for index in 0..<3 {
+    trimmed.push(lines[index])
+  }
+  trimmed
 }
 
 ///|

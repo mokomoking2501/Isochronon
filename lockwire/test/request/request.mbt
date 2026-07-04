@@ -94,6 +94,7 @@ pub(all) struct BottomLayerLiveRequestFileFact {
 ///|
 pub(all) struct BottomLayerLiveRequestFileFacts {
   commands_text_fact : BottomLayerLiveRequestFileFact
+  commands_text_lines : Array[String]
   verification_kit_fact : BottomLayerLiveRequestFileFact
   verification_kit_digest : String
   artifact_facts : Array[BottomLayerLiveRequestFileFact]
@@ -108,7 +109,9 @@ pub(all) struct BottomLayerLiveRequestFileFactPolicyReport {
   command_count : Int
   artifact_count : Int
   artifact_fact_count : Int
+  commands_text_line_count : Int
   commands_text_file_fact_mismatch_count : Int
+  commands_text_line_mismatch_count : Int
   verification_kit_file_fact_mismatch_count : Int
   artifact_file_fact_mismatch_count : Int
   parse_error_count : Int
@@ -305,9 +308,14 @@ fn bottom_layer_live_request_file_fact_policy_report_from_json_unchecked(
     command_count: commands.length(),
     artifact_count: artifacts.length(),
     artifact_fact_count: facts.artifact_facts.length(),
+    commands_text_line_count: facts.commands_text_lines.length(),
     commands_text_file_fact_mismatch_count: count_request_commands_text_file_fact_mismatches(
       parsed,
       facts.commands_text_fact,
+    ),
+    commands_text_line_mismatch_count: count_request_commands_text_line_mismatches(
+      commands,
+      facts.commands_text_lines,
     ),
     verification_kit_file_fact_mismatch_count: count_request_verification_kit_file_fact_mismatches(
       kit,
@@ -389,7 +397,9 @@ pub fn bottom_layer_live_request_file_fact_policy_error_report() -> BottomLayerL
     command_count: 0,
     artifact_count: 0,
     artifact_fact_count: 0,
+    commands_text_line_count: 0,
     commands_text_file_fact_mismatch_count: 0,
+    commands_text_line_mismatch_count: 0,
     verification_kit_file_fact_mismatch_count: 0,
     artifact_file_fact_mismatch_count: 0,
     parse_error_count: 1,
@@ -453,7 +463,9 @@ pub fn BottomLayerLiveRequestFileFactPolicyReport::passes(
   self.command_count == 10 &&
   self.artifact_count == 2 &&
   self.artifact_fact_count == 2 &&
+  self.commands_text_line_count == self.command_count &&
   self.commands_text_file_fact_mismatch_count == 0 &&
+  self.commands_text_line_mismatch_count == 0 &&
   self.verification_kit_file_fact_mismatch_count == 0 &&
   self.artifact_file_fact_mismatch_count == 0 &&
   !self.replaces_file_reading &&
@@ -601,6 +613,28 @@ fn count_request_commands_text_file_fact_mismatches(
   if fact.sha256 == "" ||
     fact.sha256 != json_string_or_empty(request, "commands_text_sha256") {
     count += 1
+  }
+  count
+}
+
+///|
+fn count_request_commands_text_line_mismatches(
+  commands : ArrayView[Json],
+  lines : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  if lines.length() != commands.length() {
+    count += 1
+  }
+  let limit = if lines.length() < commands.length() {
+    lines.length()
+  } else {
+    commands.length()
+  }
+  for index in 0..<limit {
+    if lines[index] != json_string_or_empty(commands[index], "command_text") {
+      count += 1
+    }
   }
   count
 }

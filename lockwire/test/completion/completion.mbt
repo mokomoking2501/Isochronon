@@ -154,6 +154,7 @@ pub(all) struct BottomLayerLiveCompletionCommandStreamFact {
 ///|
 pub(all) struct BottomLayerLiveCompletionFileFacts {
   commands_text_fact : BottomLayerLiveCompletionFileFact
+  commands_text_lines : Array[String]
   verification_kit_fact : BottomLayerLiveCompletionFileFact
   verification_kit_digest : String
   target_facts : Array[BottomLayerLiveCompletionTargetFileFact]
@@ -173,7 +174,9 @@ pub(all) struct BottomLayerLiveCompletionFileFactPolicyReport {
   artifact_fact_count : Int
   expected_command_stream_fact_count : Int
   command_stream_fact_count : Int
+  commands_text_line_count : Int
   commands_text_file_fact_mismatch_count : Int
+  commands_text_line_mismatch_count : Int
   verification_kit_file_fact_mismatch_count : Int
   target_file_fact_mismatch_count : Int
   command_stream_fact_mismatch_count : Int
@@ -469,9 +472,14 @@ fn bottom_layer_live_completion_file_fact_policy_report_from_json_unchecked(
     artifact_fact_count: facts.artifact_facts.length(),
     expected_command_stream_fact_count: commands.length() * 2,
     command_stream_fact_count: facts.command_stream_facts.length(),
+    commands_text_line_count: facts.commands_text_lines.length(),
     commands_text_file_fact_mismatch_count: count_completion_commands_text_file_fact_mismatches(
       parsed,
       facts.commands_text_fact,
+    ),
+    commands_text_line_mismatch_count: count_completion_commands_text_line_mismatches(
+      commands,
+      facts.commands_text_lines,
     ),
     verification_kit_file_fact_mismatch_count: count_completion_verification_kit_file_fact_mismatches(
       kit,
@@ -572,7 +580,9 @@ pub fn bottom_layer_live_completion_file_fact_policy_error_report() -> BottomLay
     artifact_fact_count: 0,
     expected_command_stream_fact_count: 0,
     command_stream_fact_count: 0,
+    commands_text_line_count: 0,
     commands_text_file_fact_mismatch_count: 0,
+    commands_text_line_mismatch_count: 0,
     verification_kit_file_fact_mismatch_count: 0,
     target_file_fact_mismatch_count: 0,
     command_stream_fact_mismatch_count: 0,
@@ -630,7 +640,9 @@ pub fn BottomLayerLiveCompletionFileFactPolicyReport::passes(
   self.artifact_count == 5 &&
   self.artifact_fact_count == 5 &&
   self.command_stream_fact_count == self.expected_command_stream_fact_count &&
+  self.commands_text_line_count == self.command_count &&
   self.commands_text_file_fact_mismatch_count == 0 &&
+  self.commands_text_line_mismatch_count == 0 &&
   self.verification_kit_file_fact_mismatch_count == 0 &&
   self.target_file_fact_mismatch_count == 0 &&
   self.command_stream_fact_mismatch_count == 0 &&
@@ -687,6 +699,28 @@ fn count_completion_commands_text_file_fact_mismatches(
   if fact.sha256 == "" ||
     fact.sha256 != json_string_or_empty(summary, "commands_text_sha256") {
     count += 1
+  }
+  count
+}
+
+///|
+fn count_completion_commands_text_line_mismatches(
+  commands : ArrayView[Json],
+  lines : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  if lines.length() != commands.length() {
+    count += 1
+  }
+  let limit = if lines.length() < commands.length() {
+    lines.length()
+  } else {
+    commands.length()
+  }
+  for index in 0..<limit {
+    if lines[index] != json_string_or_empty(commands[index], "command_text") {
+      count += 1
+    }
   }
   count
 }
@@ -1702,6 +1736,8 @@ fn json_optional_string(
     ("stderr_path", { "stderr_path": value, .. }) =>
       Some(decode_json_string(value, field))
     ("stderr_sha256", { "stderr_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("command_text", { "command_text": value, .. }) =>
       Some(decode_json_string(value, field))
     ("label", { "label": value, .. }) => Some(decode_json_string(value, field))
     _ => None

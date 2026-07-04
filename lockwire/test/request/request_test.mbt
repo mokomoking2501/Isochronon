@@ -210,7 +210,9 @@ test "bottom-layer request file fact policy accepts matching facts" {
   assert_eq(report.command_count, 10)
   assert_eq(report.artifact_count, 2)
   assert_eq(report.artifact_fact_count, 2)
+  assert_eq(report.commands_text_line_count, 10)
   assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
   assert_eq(report.verification_kit_file_fact_mismatch_count, 0)
   assert_eq(report.artifact_file_fact_mismatch_count, 0)
   assert_true(!report.replaces_file_reading)
@@ -251,6 +253,33 @@ test "bottom-layer request file fact policy rejects commands text path drift" {
   )
   assert_true(!report.passes())
   assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer request file fact policy rejects commands text line drift" {
+  let lines = request_command_text_lines()
+  lines[1] = "powershell scripts/run-native-live-evidence-bundle.ps1 --stale"
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    request_file_facts(kit_present=true, commands_text_lines=lines),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_line_count, 10)
+  assert_true(report.commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer request file fact policy rejects commands text line count drift" {
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    request_file_facts(
+      kit_present=true,
+      commands_text_lines=request_command_text_lines_without_last(),
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_line_count, 9)
+  assert_true(report.commands_text_line_mismatch_count > 0)
 }
 
 ///|
@@ -468,6 +497,7 @@ fn request_file_facts(
   kit_present~ : Bool,
   commands_text_path? : String = "_build/request/commands.txt",
   commands_text_sha256? : String = "sha",
+  commands_text_lines? : Array[String] = request_command_text_lines(),
   verification_kit_path? : String = "_build/kit/kit.json",
   verification_kit_sha256? : String = "sha",
   verification_kit_digest? : String = "digest",
@@ -478,6 +508,7 @@ fn request_file_facts(
     commands_text_fact: request_file_fact(
       "request commands text", commands_text_path, true, 1, commands_text_sha256,
     ),
+    commands_text_lines,
     verification_kit_fact: request_file_fact(
       "bottom-layer verification kit",
       verification_kit_path,
@@ -531,6 +562,56 @@ fn request_file_facts(
       ),
     ],
   }
+}
+
+///|
+fn request_command_text_lines(
+  completion_requires_complete? : Bool = true,
+) -> Array[String] {
+  [
+    command_text_from_args([
+      "scripts\\native-live-evidence-bundle.ps1", "-Adapter", "npcap",
+    ]),
+    command_text_from_args([
+      "scripts\\run-native-live-evidence-bundle.ps1", "-AllowLiveExecution",
+    ]),
+    command_text_from_args([
+      "scripts\\check-native-live-evidence-guarded-run.ps1", "-RequireLiveExecution",
+      "-RequireReadyBundle", "-RequireExecutedLiveCommands",
+    ]),
+    command_text_from_args([
+      "scripts\\native-live-evidence-bundle.ps1", "-Adapter", "raw-socket",
+    ]),
+    command_text_from_args([
+      "scripts\\run-native-live-evidence-bundle.ps1", "-AllowLiveExecution",
+    ]),
+    command_text_from_args([
+      "scripts\\check-native-live-evidence-guarded-run.ps1", "-RequireLiveExecution",
+      "-RequireReadyBundle", "-RequireExecutedLiveCommands",
+    ]),
+    command_text_from_args([
+      "scripts\\threadx-board-evidence-summary-template.ps1", "-Check",
+    ]),
+    command_text_from_args([
+      "scripts\\check-threadx-board-evidence-summary.ps1", "-RequireCompleteEvidence",
+    ]),
+    command_text_from_args([
+      "scripts\\bottom-layer-live-evidence-completion.ps1",
+    ]),
+    command_text_from_args(
+      completion_checker_args(completion_requires_complete),
+    ),
+  ]
+}
+
+///|
+fn request_command_text_lines_without_last() -> Array[String] {
+  let lines = request_command_text_lines()
+  let trimmed : Array[String] = []
+  for index in 0..<9 {
+    trimmed.push(lines[index])
+  }
+  trimmed
 }
 
 ///|
