@@ -2,8 +2,8 @@
 test "D77 script migration ledger accepts thin wrapper boundary" {
   let report = d77_script_migration_report(d77_script_migration_descriptors())
   assert_true(report.passes())
-  assert_eq(report.descriptor_count, 43)
-  assert_eq(report.required_script_count, 43)
+  assert_eq(report.descriptor_count, 44)
+  assert_eq(report.required_script_count, 44)
   assert_eq(report.top_level_runner_count, 3)
   assert_eq(report.missing_required_script_count, 0)
   assert_eq(report.missing_top_level_runner_count, 0)
@@ -31,7 +31,7 @@ test "D77 script migration ledger rejects missing required script" {
   }
   let report = d77_script_migration_report(descriptors)
   assert_true(!report.passes())
-  assert_eq(report.descriptor_count, 42)
+  assert_eq(report.descriptor_count, 43)
   assert_eq(report.missing_required_script_count, 1)
 }
 
