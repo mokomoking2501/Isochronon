@@ -252,6 +252,135 @@ test "native preflight stdout policy derives raw socket live tokens from allow f
 }
 
 ///|
+test "native preflight stdout policy accepts npcap live evidence token matrix" {
+  let records = [
+    stdout_record(
+      "npcap live capture smoke",
+      ["npcap-capture-smoke", "--iface", "npf0", "--allow-capture"],
+      true,
+      "live_capture_evidence=true",
+    ),
+    stdout_record(
+      "npcap capture pcap artifact",
+      ["npcap-capture-pcap", "--iface", "npf0", "--allow-capture"],
+      true,
+      "live_capture_evidence=true artifact_evidence=true",
+    ),
+    stdout_record(
+      "npcap capture frame pool",
+      ["npcap-capture-frame-pool", "--iface", "npf0", "--allow-capture"],
+      true,
+      "live_capture_evidence=true frame_pool_evidence=true live_frame_pool_evidence=true",
+    ),
+    stdout_record(
+      "npcap send smoke",
+      ["npcap-send-smoke", "--iface", "npf0", "--allow-send"],
+      true,
+      "live_send_evidence=true",
+    ),
+    stdout_record(
+      "npcap send capture roundtrip smoke",
+      [
+        "npcap-roundtrip-smoke", "--iface", "npf0", "--allow-send", "--allow-capture",
+      ],
+      true,
+      "live_send_evidence=true live_capture_evidence=true live_roundtrip_evidence=true",
+    ),
+    stdout_record(
+      "npcap roundtrip pcap artifact",
+      [
+        "npcap-roundtrip-pcap", "--iface", "npf0", "--allow-send", "--allow-capture",
+      ],
+      true,
+      "live_roundtrip_evidence=true artifact_evidence=true live_roundtrip_pcap_evidence=true",
+    ),
+  ]
+  let requirement = live_evidence_only_requirement()
+  let report = native_preflight_stdout_token_policy_report(
+    records,
+    requirement~,
+  )
+  assert_true(report.passes())
+  assert_eq(report.record_count, 6)
+  assert_eq(report.may_open_nic_record_count, 6)
+  assert_eq(report.live_evidence_policy_failure_count, 0)
+}
+
+///|
+test "native preflight stdout policy rejects missing npcap pcap evidence token" {
+  let records = [
+    stdout_record(
+      "npcap roundtrip pcap artifact",
+      [
+        "npcap-roundtrip-pcap", "--iface", "npf0", "--allow-send", "--allow-capture",
+      ],
+      true,
+      "live_roundtrip_evidence=true artifact_evidence=true",
+    ),
+  ]
+  let requirement = live_evidence_only_requirement()
+  let report = native_preflight_stdout_token_policy_report(
+    records,
+    requirement~,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.live_evidence_policy_failure_count, 1)
+}
+
+///|
+test "native preflight stdout policy accepts raw socket live pcap token matrix" {
+  let records = [
+    stdout_record(
+      "raw socket manual smoke",
+      ["raw-socket-smoke", "--iface", "eth0", "--allow-send"],
+      true,
+      "live_send_evidence=true",
+    ),
+    stdout_record(
+      "raw socket manual smoke",
+      ["raw-socket-smoke", "--iface", "eth0", "--allow-capture"],
+      true,
+      "live_capture_evidence=true",
+    ),
+    stdout_record(
+      "raw socket roundtrip pcap artifact",
+      [
+        "raw-socket-roundtrip-pcap", "--iface", "eth0", "--allow-send", "--allow-capture",
+      ],
+      true,
+      "live_send_evidence=true live_capture_evidence=true live_roundtrip_evidence=true artifact_evidence=true live_roundtrip_pcap_evidence=true",
+    ),
+  ]
+  let requirement = live_evidence_only_requirement()
+  let report = native_preflight_stdout_token_policy_report(
+    records,
+    requirement~,
+  )
+  assert_true(report.passes())
+  assert_eq(report.may_open_nic_record_count, 3)
+  assert_eq(report.live_evidence_policy_failure_count, 0)
+}
+
+///|
+test "native preflight stdout policy rejects unknown may-open live evidence command" {
+  let records = [
+    stdout_record(
+      "custom live smoke",
+      ["custom-live-smoke", "--iface", "npf0", "--allow-send"],
+      true,
+      "live_send_evidence=true",
+    ),
+  ]
+  let requirement = live_evidence_only_requirement()
+  let report = native_preflight_stdout_token_policy_report(
+    records,
+    requirement~,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.live_evidence_policy_failure_count, 1)
+}
+
+///|
 test "native preflight file fact policy accepts matching stream and checker facts" {
   let report = native_preflight_file_fact_policy_report_from_json(
     valid_native_preflight_file_fact_manifest_json(),
@@ -870,6 +999,20 @@ fn stdout_record(
   stdout : String,
 ) -> NativePreflightStdoutRecord {
   { name, args, may_open_nic, stdout }
+}
+
+///|
+fn live_evidence_only_requirement() -> NativePreflightStdoutPolicyRequirement {
+  {
+    require_udp_loopback_smoke: false,
+    require_npcap_interface_discovery: false,
+    min_npcap_interface_count: 0,
+    require_npcap_no_live_dry_runs: false,
+    require_raw_socket_interface_discovery: false,
+    min_raw_socket_interface_count: 0,
+    require_raw_socket_no_live_dry_runs: false,
+    require_live_evidence_fields: true,
+  }
 }
 
 ///|
