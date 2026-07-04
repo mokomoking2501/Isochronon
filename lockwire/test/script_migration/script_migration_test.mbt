@@ -249,14 +249,19 @@ test "thin runner summary policy accepts native no-live readiness summary" {
   assert_eq(report.runner, "run-native")
   assert_eq(report.profile, "readiness")
   assert_eq(report.status, "passed")
-  assert_eq(report.command_count, 2)
-  assert_eq(report.artifact_count, 2)
-  assert_eq(report.present_artifact_count, 2)
+  assert_eq(report.command_count, 6)
+  assert_eq(report.artifact_count, 6)
+  assert_eq(report.present_artifact_count, 6)
   assert_eq(report.live_command_count, 0)
   assert_eq(report.live_device_command_count, 0)
   assert_eq(report.provider_cli_coverage_command_count, 1)
   assert_eq(report.provider_cli_coverage_artifact_count, 1)
   assert_eq(report.provider_cli_coverage_failure_count, 0)
+  assert_eq(report.provider_harness_run_plan_command_count, 2)
+  assert_eq(report.provider_harness_exec_command_count, 2)
+  assert_eq(report.provider_harness_run_plan_artifact_count, 2)
+  assert_eq(report.provider_harness_exec_artifact_count, 2)
+  assert_eq(report.provider_harness_failure_count, 0)
   assert_true(!report.replaces_shell_execution)
   assert_true(!report.replaces_file_reading)
   assert_true(!report.replaces_file_sha256)
@@ -283,8 +288,18 @@ test "thin runner summary policy accepts linux and stm32 runner profiles" {
   assert_true(stm32.passes())
   assert_eq(linux.provider_cli_coverage_command_count, 0)
   assert_eq(linux.provider_cli_coverage_artifact_count, 0)
+  assert_eq(linux.provider_harness_run_plan_command_count, 0)
+  assert_eq(linux.provider_harness_exec_command_count, 0)
+  assert_eq(linux.provider_harness_run_plan_artifact_count, 0)
+  assert_eq(linux.provider_harness_exec_artifact_count, 0)
+  assert_eq(linux.provider_harness_failure_count, 0)
   assert_eq(stm32.provider_cli_coverage_command_count, 0)
   assert_eq(stm32.provider_cli_coverage_artifact_count, 0)
+  assert_eq(stm32.provider_harness_run_plan_command_count, 0)
+  assert_eq(stm32.provider_harness_exec_command_count, 0)
+  assert_eq(stm32.provider_harness_run_plan_artifact_count, 0)
+  assert_eq(stm32.provider_harness_exec_artifact_count, 0)
+  assert_eq(stm32.provider_harness_failure_count, 0)
   assert_eq(stm32.live_device_command_count, 1)
 }
 
@@ -336,7 +351,7 @@ test "thin runner summary policy rejects missing artifact presence" {
     thin_runner_json(artifact_present=false),
   )
   assert_true(!report.passes())
-  assert_eq(report.present_artifact_count, 1)
+  assert_eq(report.present_artifact_count, 5)
   assert_eq(report.artifact_shape_failure_count, 1)
 }
 
@@ -349,6 +364,32 @@ test "thin runner summary policy rejects native summary without provider CLI cov
   assert_eq(report.provider_cli_coverage_command_count, 0)
   assert_eq(report.provider_cli_coverage_artifact_count, 0)
   assert_eq(report.provider_cli_coverage_failure_count, 2)
+}
+
+///|
+test "thin runner summary policy rejects native summary without provider harness handoff summaries" {
+  let report = thin_runner_summary_policy_report_from_json(
+    thin_runner_json(provider_harness=false),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.provider_harness_run_plan_command_count, 0)
+  assert_eq(report.provider_harness_exec_command_count, 0)
+  assert_eq(report.provider_harness_run_plan_artifact_count, 0)
+  assert_eq(report.provider_harness_exec_artifact_count, 0)
+  assert_eq(report.provider_harness_failure_count, 4)
+}
+
+///|
+test "thin runner summary policy rejects duplicate provider harness handoff hiding missing provider" {
+  let report = thin_runner_summary_policy_report_from_json(
+    thin_runner_json(provider_harness_duplicate=true),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.provider_harness_run_plan_command_count, 2)
+  assert_eq(report.provider_harness_exec_command_count, 2)
+  assert_eq(report.provider_harness_run_plan_artifact_count, 2)
+  assert_eq(report.provider_harness_exec_artifact_count, 2)
+  assert_eq(report.provider_harness_failure_count, 2)
 }
 
 ///|
@@ -438,11 +479,11 @@ test "thin runner summary file fact policy accepts native runner facts" {
   assert_eq(report.runner, "run-native")
   assert_eq(report.profile, "readiness")
   assert_eq(report.status, "passed")
-  assert_eq(report.command_count, 2)
-  assert_eq(report.expected_command_stream_fact_count, 4)
-  assert_eq(report.command_stream_fact_count, 4)
-  assert_eq(report.artifact_count, 2)
-  assert_eq(report.artifact_fact_count, 2)
+  assert_eq(report.command_count, 6)
+  assert_eq(report.expected_command_stream_fact_count, 12)
+  assert_eq(report.command_stream_fact_count, 12)
+  assert_eq(report.artifact_count, 6)
+  assert_eq(report.artifact_fact_count, 6)
   assert_eq(report.command_stream_fact_mismatch_count, 0)
   assert_eq(report.artifact_file_fact_mismatch_count, 0)
   assert_true(!report.replaces_file_reading)
@@ -516,7 +557,7 @@ test "thin runner summary file fact policy rejects missing stream fact" {
     thin_runner_summary_file_facts(include_stderr_fact=false),
   )
   assert_true(!report.passes())
-  assert_eq(report.command_stream_fact_count, 3)
+  assert_eq(report.command_stream_fact_count, 11)
   assert_true(report.command_stream_fact_mismatch_count > 0)
 }
 
@@ -540,7 +581,7 @@ test "thin runner summary file fact policy rejects missing artifact fact" {
     thin_runner_summary_file_facts(include_artifact_fact=false),
   )
   assert_true(!report.passes())
-  assert_eq(report.artifact_fact_count, 1)
+  assert_eq(report.artifact_fact_count, 5)
   assert_true(report.artifact_file_fact_mismatch_count > 0)
 }
 
@@ -777,6 +818,8 @@ fn thin_runner_json(
   second_artifact? : Bool = false,
   error? : String = "",
   provider_coverage? : Bool = true,
+  provider_harness? : Bool = true,
+  provider_harness_duplicate? : Bool = false,
 ) -> String {
   "{" +
   "\"schema\":\"lockwire.thin-runner.v1\"," +
@@ -789,8 +832,8 @@ fn thin_runner_json(
   "\"out_dir\":\"\{out_dir}\"," +
   "\"status\":\"\{status}\"," +
   "\"error\":\"\{error}\"," +
-  "\"commands\":[\{thin_runner_commands_json(runner, provider_coverage, command_name, command_live, device_live)}]," +
-  "\"artifacts\":[\{thin_runner_artifacts_json(runner, provider_coverage, artifact_present, artifact_label, artifact_path, second_artifact)}]" +
+  "\"commands\":[\{thin_runner_commands_json(runner, provider_coverage, provider_harness, provider_harness_duplicate, command_name, command_live, device_live)}]," +
+  "\"artifacts\":[\{thin_runner_artifacts_json(runner, provider_coverage, provider_harness, provider_harness_duplicate, artifact_present, artifact_label, artifact_path, second_artifact)}]" +
   "}"
 }
 
@@ -864,6 +907,8 @@ fn thin_runner_provider_cli_coverage_command_json() -> String {
 fn thin_runner_commands_json(
   runner : String,
   provider_coverage : Bool,
+  provider_harness : Bool,
+  provider_harness_duplicate : Bool,
   command_name : String,
   command_live : Bool,
   device_live : Bool,
@@ -873,11 +918,83 @@ fn thin_runner_commands_json(
     command_live~,
     device_live~,
   )
-  if runner == "run-native" && provider_coverage {
-    thin_runner_provider_cli_coverage_command_json() + "," + primary
+  if runner == "run-native" {
+    let prefix = thin_runner_native_prefix_commands_json(
+      provider_coverage, provider_harness, provider_harness_duplicate,
+    )
+    if prefix == "" {
+      primary
+    } else {
+      prefix + "," + primary
+    }
   } else {
     primary
   }
+}
+
+///|
+fn thin_runner_native_prefix_commands_json(
+  provider_coverage : Bool,
+  provider_harness : Bool,
+  provider_harness_duplicate : Bool,
+) -> String {
+  let items = Array::new()
+  if provider_coverage {
+    items.push(thin_runner_provider_cli_coverage_command_json())
+  }
+  if provider_harness {
+    for
+      item in thin_runner_provider_harness_command_jsons(
+        provider_harness_duplicate,
+      ) {
+      items.push(item)
+    }
+  }
+  items.join(",")
+}
+
+///|
+fn thin_runner_provider_harness_command_jsons(
+  duplicate_run_plan_provider : Bool,
+) -> Array[String] {
+  if duplicate_run_plan_provider {
+    [
+      thin_runner_provider_harness_command_json("run-plan", "moonecat", "scan"),
+      thin_runner_provider_harness_command_json("exec", "moonecat", "scan"),
+      thin_runner_provider_harness_command_json("run-plan", "moonecat", "scan"),
+      thin_runner_provider_harness_command_json("exec", "profinet", "scan"),
+    ]
+  } else {
+    [
+      thin_runner_provider_harness_command_json("run-plan", "moonecat", "scan"),
+      thin_runner_provider_harness_command_json("exec", "moonecat", "scan"),
+      thin_runner_provider_harness_command_json("run-plan", "profinet", "scan"),
+      thin_runner_provider_harness_command_json("exec", "profinet", "scan"),
+    ]
+  }
+}
+
+///|
+fn thin_runner_provider_harness_command_json(
+  mode : String,
+  provider : String,
+  handoff : String,
+) -> String {
+  let stdout_path = "_build/\{provider}-\{handoff}-\{mode}.stdout.txt"
+  let stderr_path = "_build/\{provider}-\{handoff}-\{mode}.stderr.txt"
+  "{" +
+  "\"name\":\"provider harness \{mode} \{provider} \{handoff}\"," +
+  "\"exit_code\":0," +
+  "\"may_open_nic_when_run\":false," +
+  "\"may_open_device_when_run\":false," +
+  "\"args\":[\"-ExecutionPolicy\",\"Bypass\"]," +
+  "\"stdout_path\":\"\{stdout_path}\"," +
+  "\"stdout_bytes\":2048," +
+  "\"stdout_sha256\":\"sha-\{provider}-\{handoff}-\{mode}-stdout\"," +
+  "\"stderr_path\":\"\{stderr_path}\"," +
+  "\"stderr_bytes\":0," +
+  "\"stderr_sha256\":\"sha-\{provider}-\{handoff}-\{mode}-stderr\"" +
+  "}"
 }
 
 ///|
@@ -910,6 +1027,8 @@ fn thin_runner_provider_cli_coverage_artifact_json() -> String {
 fn thin_runner_artifacts_json(
   runner : String,
   provider_coverage : Bool,
+  provider_harness : Bool,
+  provider_harness_duplicate : Bool,
   artifact_present : Bool,
   artifact_label : String,
   artifact_path : String,
@@ -921,11 +1040,74 @@ fn thin_runner_artifacts_json(
       path=artifact_path,
     ) +
     thin_runner_second_artifact_json(second_artifact, artifact_present)
-  if runner == "run-native" && provider_coverage {
-    thin_runner_provider_cli_coverage_artifact_json() + "," + primary
+  if runner == "run-native" {
+    let prefix = thin_runner_native_prefix_artifacts_json(
+      provider_coverage, provider_harness, provider_harness_duplicate,
+    )
+    if prefix == "" {
+      primary
+    } else {
+      prefix + "," + primary
+    }
   } else {
     primary
   }
+}
+
+///|
+fn thin_runner_native_prefix_artifacts_json(
+  provider_coverage : Bool,
+  provider_harness : Bool,
+  provider_harness_duplicate : Bool,
+) -> String {
+  let items = Array::new()
+  if provider_coverage {
+    items.push(thin_runner_provider_cli_coverage_artifact_json())
+  }
+  if provider_harness {
+    for
+      item in thin_runner_provider_harness_artifact_jsons(
+        provider_harness_duplicate,
+      ) {
+      items.push(item)
+    }
+  }
+  items.join(",")
+}
+
+///|
+fn thin_runner_provider_harness_artifact_jsons(
+  duplicate_run_plan_provider : Bool,
+) -> Array[String] {
+  if duplicate_run_plan_provider {
+    [
+      thin_runner_provider_harness_artifact_json("run-plan", "moonecat", "scan"),
+      thin_runner_provider_harness_artifact_json("exec", "moonecat", "scan"),
+      thin_runner_provider_harness_artifact_json("run-plan", "moonecat", "scan"),
+      thin_runner_provider_harness_artifact_json("exec", "profinet", "scan"),
+    ]
+  } else {
+    [
+      thin_runner_provider_harness_artifact_json("run-plan", "moonecat", "scan"),
+      thin_runner_provider_harness_artifact_json("exec", "moonecat", "scan"),
+      thin_runner_provider_harness_artifact_json("run-plan", "profinet", "scan"),
+      thin_runner_provider_harness_artifact_json("exec", "profinet", "scan"),
+    ]
+  }
+}
+
+///|
+fn thin_runner_provider_harness_artifact_json(
+  mode : String,
+  provider : String,
+  handoff : String,
+) -> String {
+  thin_runner_artifact_json(
+    artifact_present=true,
+    label="provider harness \{mode} \{provider} \{handoff} summary",
+    path="_build/\{provider}-\{handoff}-\{mode}-summary.json",
+    sha256="sha-\{provider}-\{handoff}-\{mode}-summary",
+  )
 }
 
 ///|
@@ -963,16 +1145,20 @@ fn thin_runner_summary_file_facts(
   artifact_sha256? : String = "sha",
   include_artifact_fact? : Bool = true,
   second_artifact? : Bool = false,
+  provider_harness? : Bool = true,
 ) -> ThinRunnerSummaryFileFacts {
   let include_provider_coverage = command_name.contains("native")
+  let include_provider_harness = command_name.contains("native") &&
+    provider_harness
   {
     command_stream_facts: thin_runner_all_command_stream_facts(
-      include_provider_coverage, command_name, stdout_path, stdout_bytes, stdout_sha256,
-      stdout_present, stderr_path, stderr_bytes, stderr_sha256, stderr_present, include_stderr_fact,
+      include_provider_coverage, include_provider_harness, command_name, stdout_path,
+      stdout_bytes, stdout_sha256, stdout_present, stderr_path, stderr_bytes, stderr_sha256,
+      stderr_present, include_stderr_fact,
     ),
     artifact_facts: thin_runner_all_artifact_facts(
-      include_provider_coverage, artifact_label, artifact_path, artifact_bytes, artifact_sha256,
-      include_artifact_fact, second_artifact,
+      include_provider_coverage, include_provider_harness, artifact_label, artifact_path,
+      artifact_bytes, artifact_sha256, include_artifact_fact, second_artifact,
     ),
   }
 }
@@ -980,6 +1166,7 @@ fn thin_runner_summary_file_facts(
 ///|
 fn thin_runner_all_command_stream_facts(
   include_provider_coverage : Bool,
+  include_provider_harness : Bool,
   command_name : String,
   stdout_path : String,
   stdout_bytes : Int,
@@ -1006,12 +1193,44 @@ fn thin_runner_all_command_stream_facts(
       ),
     )
   }
+  if include_provider_harness {
+    for fact in thin_runner_provider_harness_command_stream_facts() {
+      facts.push(fact)
+    }
+  }
   for
     fact in thin_runner_command_stream_facts(
       command_name, stdout_path, stdout_bytes, stdout_sha256, stdout_present, stderr_path,
       stderr_bytes, stderr_sha256, stderr_present, include_stderr_fact,
     ) {
     facts.push(fact)
+  }
+  facts
+}
+
+///|
+fn thin_runner_provider_harness_command_stream_facts() -> Array[
+  ThinRunnerSummaryCommandStreamFact,
+] {
+  let facts = Array::new()
+  for mode in ["run-plan", "exec"] {
+    for provider in ["moonecat", "profinet"] {
+      for
+        fact in thin_runner_command_stream_facts(
+          "provider harness \{mode} \{provider} scan",
+          "_build/\{provider}-scan-\{mode}.stdout.txt",
+          2048,
+          "sha-\{provider}-scan-\{mode}-stdout",
+          true,
+          "_build/\{provider}-scan-\{mode}.stderr.txt",
+          0,
+          "sha-\{provider}-scan-\{mode}-stderr",
+          true,
+          true,
+        ) {
+        facts.push(fact)
+      }
+    }
   }
   facts
 }
@@ -1057,6 +1276,7 @@ fn thin_runner_command_stream_fact(
 ///|
 fn thin_runner_all_artifact_facts(
   include_provider_coverage : Bool,
+  include_provider_harness : Bool,
   artifact_label : String,
   artifact_path : String,
   artifact_bytes : Int,
@@ -1073,6 +1293,11 @@ fn thin_runner_all_artifact_facts(
       ),
     )
   }
+  if include_provider_harness {
+    for fact in thin_runner_provider_harness_artifact_facts() {
+      facts.push(fact)
+    }
+  }
   for
     fact in thin_runner_artifact_facts(
       artifact_label, artifact_path, artifact_bytes, artifact_sha256, include_artifact_fact,
@@ -1081,6 +1306,32 @@ fn thin_runner_all_artifact_facts(
     facts.push(fact)
   }
   facts
+}
+
+///|
+fn thin_runner_provider_harness_artifact_facts() -> Array[
+  ThinRunnerSummaryFileFact,
+] {
+  [
+    thin_runner_provider_harness_artifact_fact("run-plan", "moonecat", "scan"),
+    thin_runner_provider_harness_artifact_fact("exec", "moonecat", "scan"),
+    thin_runner_provider_harness_artifact_fact("run-plan", "profinet", "scan"),
+    thin_runner_provider_harness_artifact_fact("exec", "profinet", "scan"),
+  ]
+}
+
+///|
+fn thin_runner_provider_harness_artifact_fact(
+  mode : String,
+  provider : String,
+  handoff : String,
+) -> ThinRunnerSummaryFileFact {
+  thin_runner_artifact_fact(
+    "provider harness \{mode} \{provider} \{handoff} summary",
+    "_build/\{provider}-\{handoff}-\{mode}-summary.json",
+    64,
+    "sha-\{provider}-\{handoff}-\{mode}-summary",
+  )
 }
 
 ///|

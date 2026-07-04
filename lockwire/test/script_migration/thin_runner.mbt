@@ -58,6 +58,11 @@ pub(all) struct ThinRunnerSummaryPolicyReport {
   provider_cli_coverage_command_count : Int
   provider_cli_coverage_artifact_count : Int
   provider_cli_coverage_failure_count : Int
+  provider_harness_run_plan_command_count : Int
+  provider_harness_exec_command_count : Int
+  provider_harness_run_plan_artifact_count : Int
+  provider_harness_exec_artifact_count : Int
+  provider_harness_failure_count : Int
   parse_error_count : Int
   replaces_shell_execution : Bool
   replaces_file_reading : Bool
@@ -254,6 +259,7 @@ pub fn ThinRunnerSummaryPolicyReport::passes(
   self.command_shape_failure_count == 0 &&
   self.artifact_shape_failure_count == 0 &&
   self.provider_cli_coverage_failure_count == 0 &&
+  self.provider_harness_failure_count == 0 &&
   !self.replaces_shell_execution &&
   !self.replaces_file_reading &&
   !self.replaces_file_sha256 &&
@@ -464,6 +470,25 @@ fn thin_runner_summary_policy_report_from_json_unchecked(
     provider_cli_coverage_failure_count: count_thin_runner_provider_cli_coverage_failures(
       runner, commands, artifacts,
     ),
+    provider_harness_run_plan_command_count: count_thin_runner_command_names(
+      commands,
+      provider_harness_run_plan_command_names(),
+    ),
+    provider_harness_exec_command_count: count_thin_runner_command_names(
+      commands,
+      provider_harness_exec_command_names(),
+    ),
+    provider_harness_run_plan_artifact_count: count_thin_runner_artifact_labels(
+      artifacts,
+      provider_harness_run_plan_artifact_labels(),
+    ),
+    provider_harness_exec_artifact_count: count_thin_runner_artifact_labels(
+      artifacts,
+      provider_harness_exec_artifact_labels(),
+    ),
+    provider_harness_failure_count: count_thin_runner_provider_harness_failures(
+      runner, commands, artifacts,
+    ),
     parse_error_count: 0,
     replaces_shell_execution: false,
     replaces_file_reading: false,
@@ -566,6 +591,11 @@ fn thin_runner_summary_policy_error_report() -> ThinRunnerSummaryPolicyReport {
     provider_cli_coverage_command_count: 0,
     provider_cli_coverage_artifact_count: 0,
     provider_cli_coverage_failure_count: 0,
+    provider_harness_run_plan_command_count: 0,
+    provider_harness_exec_command_count: 0,
+    provider_harness_run_plan_artifact_count: 0,
+    provider_harness_exec_artifact_count: 0,
+    provider_harness_failure_count: 0,
     parse_error_count: 1,
     replaces_shell_execution: false,
     replaces_file_reading: false,
@@ -767,6 +797,67 @@ fn count_thin_runner_provider_cli_coverage_failures(
 }
 
 ///|
+fn count_thin_runner_provider_harness_failures(
+  runner : String,
+  commands : ArrayView[Json],
+  artifacts : ArrayView[Json],
+) -> Int {
+  let run_plan_command_count = count_thin_runner_command_names(
+    commands,
+    provider_harness_run_plan_command_names(),
+  )
+  let exec_command_count = count_thin_runner_command_names(
+    commands,
+    provider_harness_exec_command_names(),
+  )
+  let run_plan_artifact_count = count_thin_runner_artifact_labels(
+    artifacts,
+    provider_harness_run_plan_artifact_labels(),
+  )
+  let exec_artifact_count = count_thin_runner_artifact_labels(
+    artifacts,
+    provider_harness_exec_artifact_labels(),
+  )
+  if runner == "run-native" {
+    count_thin_runner_command_name_set_failure(
+      commands,
+      provider_harness_run_plan_command_names(),
+    ) +
+    count_thin_runner_command_name_set_failure(
+      commands,
+      provider_harness_exec_command_names(),
+    ) +
+    count_thin_runner_artifact_label_set_failure(
+      artifacts,
+      provider_harness_run_plan_artifact_labels(),
+    ) +
+    count_thin_runner_artifact_label_set_failure(
+      artifacts,
+      provider_harness_exec_artifact_labels(),
+    )
+  } else {
+    bool_count(run_plan_command_count != 0) +
+    bool_count(exec_command_count != 0) +
+    bool_count(run_plan_artifact_count != 0) +
+    bool_count(exec_artifact_count != 0)
+  }
+}
+
+///|
+fn count_thin_runner_command_name_set_failure(
+  commands : ArrayView[Json],
+  names : ArrayView[String],
+) -> Int {
+  let mut mismatch = false
+  for name in names {
+    if count_thin_runner_command_name(commands, name) != 1 {
+      mismatch = true
+    }
+  }
+  bool_count(mismatch)
+}
+
+///|
 fn count_thin_runner_command_name(
   commands : ArrayView[Json],
   name : String,
@@ -781,6 +872,32 @@ fn count_thin_runner_command_name(
 }
 
 ///|
+fn count_thin_runner_command_names(
+  commands : ArrayView[Json],
+  names : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  for name in names {
+    count += count_thin_runner_command_name(commands, name)
+  }
+  count
+}
+
+///|
+fn count_thin_runner_artifact_label_set_failure(
+  artifacts : ArrayView[Json],
+  labels : ArrayView[String],
+) -> Int {
+  let mut mismatch = false
+  for label in labels {
+    if count_thin_runner_artifact_label(artifacts, label) != 1 {
+      mismatch = true
+    }
+  }
+  bool_count(mismatch)
+}
+
+///|
 fn count_thin_runner_artifact_label(
   artifacts : ArrayView[Json],
   label : String,
@@ -790,6 +907,18 @@ fn count_thin_runner_artifact_label(
     if json_string_or_empty(artifact, "label") == label {
       count += 1
     }
+  }
+  count
+}
+
+///|
+fn count_thin_runner_artifact_labels(
+  artifacts : ArrayView[Json],
+  labels : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  for label in labels {
+    count += count_thin_runner_artifact_label(artifacts, label)
   }
   count
 }
@@ -882,6 +1011,32 @@ fn provider_cli_coverage_command_name() -> String {
 ///|
 fn provider_cli_coverage_artifact_label() -> String {
   "provider CLI coverage report"
+}
+
+///|
+fn provider_harness_run_plan_command_names() -> Array[String] {
+  [
+    "provider harness run-plan moonecat scan", "provider harness run-plan profinet scan",
+  ]
+}
+
+///|
+fn provider_harness_exec_command_names() -> Array[String] {
+  ["provider harness exec moonecat scan", "provider harness exec profinet scan"]
+}
+
+///|
+fn provider_harness_run_plan_artifact_labels() -> Array[String] {
+  [
+    "provider harness run-plan moonecat scan summary", "provider harness run-plan profinet scan summary",
+  ]
+}
+
+///|
+fn provider_harness_exec_artifact_labels() -> Array[String] {
+  [
+    "provider harness exec moonecat scan summary", "provider harness exec profinet scan summary",
+  ]
 }
 
 ///|

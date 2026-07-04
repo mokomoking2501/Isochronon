@@ -127,6 +127,70 @@ try {
     throw 'provider CLI coverage matrix failed'
   }
 
+  $providerHandoffRoot = Join-Path $resolvedOutDir 'provider-handoff'
+  New-Item -ItemType Directory -Path $providerHandoffRoot -Force | Out-Null
+  $providerHandoffCases = @(
+    [pscustomobject]@{
+      Provider = 'moonecat'
+      Handoff = 'scan'
+      Target = 'windows-npcap'
+    },
+    [pscustomobject]@{
+      Provider = 'profinet'
+      Handoff = 'scan'
+      Target = 'windows-npcap'
+    }
+  )
+  foreach ($case in $providerHandoffCases) {
+    $caseId = "$($case.Provider)-$($case.Handoff)-$($case.Target)"
+    $runPlanOutDir = Join-Path $providerHandoffRoot "$caseId-run-plan"
+    $execOutDir = Join-Path $providerHandoffRoot "$caseId-exec"
+
+    $runPlanArgs = @(
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      'scripts\provider-harness-run-plan.ps1',
+      '-Provider',
+      $case.Provider,
+      '-Handoff',
+      $case.Handoff,
+      '-Target',
+      $case.Target,
+      '-OutDir',
+      $runPlanOutDir
+    )
+    $runPlanName = "provider harness run-plan $($case.Provider) $($case.Handoff)"
+    $runPlanRecord = Invoke-ThinRunnerPowerShell $runPlanName $runPlanArgs (Join-Path $logsDir "$caseId-run-plan.stdout.txt") (Join-Path $logsDir "$caseId-run-plan.stderr.txt") $false
+    $commands += $runPlanRecord
+    $artifacts += New-ThinRunnerArtifact "$runPlanName summary" (Join-Path $runPlanOutDir 'provider-harness-run-plan-summary.json')
+    if ($runPlanRecord.exit_code -ne 0) {
+      throw "$runPlanName failed"
+    }
+
+    $execArgs = @(
+      '-ExecutionPolicy',
+      'Bypass',
+      '-File',
+      'scripts\provider-harness-exec.ps1',
+      '-Provider',
+      $case.Provider,
+      '-Handoff',
+      $case.Handoff,
+      '-Target',
+      $case.Target,
+      '-OutDir',
+      $execOutDir
+    )
+    $execName = "provider harness exec $($case.Provider) $($case.Handoff)"
+    $execRecord = Invoke-ThinRunnerPowerShell $execName $execArgs (Join-Path $logsDir "$caseId-exec.stdout.txt") (Join-Path $logsDir "$caseId-exec.stderr.txt") $false
+    $commands += $execRecord
+    $artifacts += New-ThinRunnerArtifact "$execName summary" (Join-Path $execOutDir 'provider-harness-exec-summary.json')
+    if ($execRecord.exit_code -ne 0) {
+      throw "$execName failed"
+    }
+  }
+
   if ($Profile -eq 'readiness') {
     $readinessOutDir = Join-Path $resolvedOutDir 'readiness'
     $args = @(
