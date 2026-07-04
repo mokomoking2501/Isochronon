@@ -37,6 +37,12 @@ project layer one gate for run/test substrate plus provider CLI handoff
 readiness. It still does not execute scripts, read artifacts, hash files, open
 interfaces, or claim live evidence.
 
+`afate/isoproject/operator_handoff_report` verifies the project-level operator
+handoff report policy for the bottom-layer operator acceptance artifact declared
+by the run plan and attached by commissioning. It consumes runner-supplied
+artifact facts and stdout line facts; file reads, SHA256 calculation, provider
+command execution, NIC access, and TShark remain outside the framework.
+
 ```mbt check
 ///|
 test "isoproject fixture is lint clean" {
