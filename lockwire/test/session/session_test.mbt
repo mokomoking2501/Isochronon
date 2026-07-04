@@ -172,6 +172,40 @@ test "native session policy rejects missing required command record" {
 }
 
 ///|
+test "native session policy rejects required command script drift" {
+  let report = native_session_policy_report_from_json(
+    valid_session_json().replace(
+      old=command_json(
+        "native guarded live evidence checker",
+        "scripts\\check-native-live-evidence-guarded-run.ps1",
+        ["-RequireNoLiveExecution"],
+      ),
+      new=command_json(
+        "native guarded live evidence checker",
+        "scripts\\wrong-guarded-checker.ps1",
+        ["-RequireNoLiveExecution"],
+      ),
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.command_count, 4)
+  assert_true(report.command_shape_failure_count > 0)
+}
+
+///|
+test "native session policy rejects missing required artifact record" {
+  let report = native_session_policy_report_from_json(
+    valid_session_json().replace(
+      old="," + artifact_json("session_guarded_check_stderr"),
+      new="",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.artifact_count, 9)
+  assert_true(report.artifact_shape_failure_count > 0)
+}
+
+///|
 test "native session policy rejects missing required artifact label" {
   let report = native_session_policy_report_from_json(
     valid_session_json().replace(
