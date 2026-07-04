@@ -85,6 +85,32 @@ test "native handoff policy rejects missing allow live execution command flag" {
 }
 
 ///|
+test "native handoff policy rejects session checker confirm interface arg" {
+  let report = native_handoff_policy_report_from_json(
+    ready_handoff_json().replace(
+      old="\"-RootDir\",\"C:/repo\",\"-RequireNoLiveExecution\",\"-RequireReady\"",
+      new="\"-RootDir\",\"C:/repo\",\"-RequireNoLiveExecution\",\"-RequireReady\",\"-ConfirmInterfaceName\",\"npf0\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.session_check_shape_failure_count > 0)
+  assert_eq(report.command_shape_failure_count, 0)
+}
+
+///|
+test "native handoff policy rejects guarded checker confirm interface arg" {
+  let report = native_handoff_policy_report_from_json(
+    ready_handoff_json().replace(
+      old="\"-RequireExecutedLiveCommands\"",
+      new="\"-RequireExecutedLiveCommands\",\"-ConfirmInterfaceName\",\"npf0\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.session_check_shape_failure_count, 0)
+  assert_true(report.command_shape_failure_count > 0)
+}
+
+///|
 test "native handoff policy rejects dangerous command args" {
   let report = native_handoff_policy_report_from_json(
     ready_handoff_json().replace(
