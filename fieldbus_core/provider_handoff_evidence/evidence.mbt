@@ -31,6 +31,11 @@ pub fn provider_handoff_manifest_file_fact_policy_schema() -> String {
 }
 
 ///|
+pub fn provider_harness_live_run_plan_schema() -> String {
+  "fieldbus_core.provider-harness-live-run-plan.v1"
+}
+
+///|
 pub(all) suberror ProviderHandoffManifestPolicyError {
   ParseFailed(String)
   MissingField(String)
@@ -162,6 +167,64 @@ pub(all) struct ProviderHandoffManifestFileFactPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct ProviderHarnessLiveRunRequest {
+  provider : String
+  handoff_command : String
+  target : String
+  interface_name : String
+  allow_live_execution : Bool
+  confirm_interface_name : String
+  artifact_dir : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProviderHarnessLiveRunPlanReport {
+  schema : String
+  status : String
+  provider : String
+  handoff_command : String
+  target : String
+  interface_name : String
+  confirm_interface_name : String
+  artifact_dir : String
+  provider_selection_count : Int
+  handoff_selection_count : Int
+  capability : String
+  required_binding_id : String
+  provider_harness_entry : String
+  manual_evidence_slot : String
+  target_supported : Bool
+  concrete_interface : Bool
+  exact_confirmation_required : Bool
+  exact_confirmation_matched : Bool
+  live_execution_requested : Bool
+  live_execution_authorized : Bool
+  executes_live_io_now : Bool
+  may_open_device_when_run : Bool
+  no_live_default : Bool
+  provider_harness_boundary_ok : Bool
+  protocol_stack_dependency : String
+  lockwire_dependency_count : Int
+  command_count : Int
+  artifact_slot_count : Int
+  policy_failure_count : Int
+  replaces_shell_execution : Bool
+  live_evidence_claim : Bool
+} derive(Eq, Debug)
+
+///|
+struct ProviderHarnessLiveRunCandidate {
+  provider : String
+  command : String
+  capability : String
+  required_binding_id : String
+  provider_harness_entry : String
+  manual_evidence_slot : String
+  live_open_default_allowed : Bool
+  lockwire_dependency_present : Bool
+} derive(Eq, Debug)
+
+///|
 pub(all) struct MultitargetBottomLayerEvidenceReport {
   schema : String
   status : String
@@ -188,6 +251,123 @@ pub(all) struct MultitargetBottomLayerEvidenceReport {
   replaces_file_sha256 : Bool
   live_io_evidence : Bool
 } derive(Eq, Debug)
+
+///|
+pub fn provider_harness_live_run_request(
+  provider : String,
+  handoff_command : String,
+  target : String,
+  interface_name : String,
+  allow_live_execution : Bool,
+  confirm_interface_name : String,
+  artifact_dir : String,
+) -> ProviderHarnessLiveRunRequest {
+  {
+    provider,
+    handoff_command,
+    target,
+    interface_name,
+    allow_live_execution,
+    confirm_interface_name,
+    artifact_dir,
+  }
+}
+
+///|
+pub fn provider_harness_live_run_plan_report(
+  request : ProviderHarnessLiveRunRequest,
+) -> ProviderHarnessLiveRunPlanReport {
+  let candidate = provider_harness_live_run_candidate(
+    request.provider,
+    request.handoff_command,
+  )
+  let provider_selection_count = if provider_known(request.provider) {
+    1
+  } else {
+    0
+  }
+  let handoff_selection_count = if candidate is Some(_) { 1 } else { 0 }
+  let capability = candidate_capability(candidate)
+  let binding = candidate_binding(candidate)
+  let entry = candidate_entry(candidate)
+  let evidence_slot = candidate_evidence_slot(candidate)
+  let target_supported = if candidate is Some(_) {
+    target_supported_by_binding(request.target, binding)
+  } else {
+    false
+  }
+  let concrete_interface = concrete_live_interface_name(request.interface_name)
+  let exact_required = request.allow_live_execution
+  let exact_matched = request.allow_live_execution &&
+    concrete_interface &&
+    request.confirm_interface_name == request.interface_name
+  let live_authorized = request.allow_live_execution &&
+    handoff_selection_count == 1 &&
+    target_supported &&
+    concrete_interface &&
+    exact_matched &&
+    !candidate_live_default_allowed(candidate) &&
+    !candidate_lockwire_dependency_present(candidate)
+  let boundary_ok = entry.has_prefix("fieldbus_core/")
+  let lockwire_dependency_count = bool_count(
+    candidate_lockwire_dependency_present(candidate),
+  )
+  let live_gate_failure_count = if request.allow_live_execution {
+    bool_count(!concrete_interface) + bool_count(!exact_matched)
+  } else {
+    0
+  }
+  let policy_failure_count = bool_count(provider_selection_count != 1) +
+    bool_count(handoff_selection_count != 1) +
+    bool_count(!target_supported) +
+    bool_count(!boundary_ok) +
+    lockwire_dependency_count +
+    bool_count(candidate_live_default_allowed(candidate)) +
+    live_gate_failure_count
+  {
+    schema: provider_harness_live_run_plan_schema(),
+    status: provider_harness_live_run_status(
+      request, handoff_selection_count, target_supported, concrete_interface, exact_matched,
+    ),
+    provider: request.provider,
+    handoff_command: request.handoff_command,
+    target: request.target,
+    interface_name: request.interface_name,
+    confirm_interface_name: request.confirm_interface_name,
+    artifact_dir: request.artifact_dir,
+    provider_selection_count,
+    handoff_selection_count,
+    capability,
+    required_binding_id: binding,
+    provider_harness_entry: entry,
+    manual_evidence_slot: evidence_slot,
+    target_supported,
+    concrete_interface,
+    exact_confirmation_required: exact_required,
+    exact_confirmation_matched: exact_matched,
+    live_execution_requested: request.allow_live_execution,
+    live_execution_authorized: live_authorized,
+    executes_live_io_now: false,
+    may_open_device_when_run: live_authorized,
+    no_live_default: !request.allow_live_execution,
+    provider_harness_boundary_ok: boundary_ok,
+    protocol_stack_dependency: "none",
+    lockwire_dependency_count,
+    command_count: if candidate is Some(_) {
+      2
+    } else {
+      0
+    },
+    artifact_slot_count: if evidence_slot != "" {
+      1
+    } else {
+      0
+    },
+    policy_failure_count,
+    replaces_shell_execution: false,
+    live_evidence_claim: false,
+  }
+}
 
 ///|
 pub fn provider_handoff_evidence_report() -> ProviderHandoffEvidenceReport {
@@ -729,6 +909,43 @@ pub fn ProviderHandoffManifestFileFactPolicyReport::passes(
 }
 
 ///|
+pub fn ProviderHarnessLiveRunPlanReport::passes(
+  self : ProviderHarnessLiveRunPlanReport,
+) -> Bool {
+  self.schema == provider_harness_live_run_plan_schema() &&
+  (self.status == "dry-run-plan-ready" || self.status == "live-run-authorized") &&
+  self.provider_selection_count == 1 &&
+  self.handoff_selection_count == 1 &&
+  self.target_supported &&
+  self.provider_harness_boundary_ok &&
+  self.protocol_stack_dependency == "none" &&
+  self.lockwire_dependency_count == 0 &&
+  self.command_count == 2 &&
+  self.artifact_slot_count == 1 &&
+  self.policy_failure_count == 0 &&
+  !self.executes_live_io_now &&
+  !self.replaces_shell_execution &&
+  !self.live_evidence_claim &&
+  (
+    (
+      !self.live_execution_requested &&
+      self.no_live_default &&
+      !self.live_execution_authorized &&
+      !self.may_open_device_when_run
+    ) ||
+    (
+      self.live_execution_requested &&
+      !self.no_live_default &&
+      self.concrete_interface &&
+      self.exact_confirmation_required &&
+      self.exact_confirmation_matched &&
+      self.live_execution_authorized &&
+      self.may_open_device_when_run
+    )
+  )
+}
+
+///|
 pub fn MultitargetBottomLayerEvidenceReport::passes(
   self : MultitargetBottomLayerEvidenceReport,
 ) -> Bool {
@@ -763,6 +980,34 @@ pub fn provider_handoff_evidence_lines() -> Array[String] {
   let lines : Array[String] = []
   append_moonecat_lines(lines)
   append_profinet_lines(lines)
+  lines
+}
+
+///|
+pub fn provider_harness_live_run_plan_lines(
+  report : ProviderHarnessLiveRunPlanReport,
+) -> Array[String] {
+  let lines : Array[String] = []
+  lines.push(
+    "schema=\{report.schema} status=\{report.status} provider=\{report.provider} handoff=\{report.handoff_command} target=\{report.target}",
+  )
+  lines.push(
+    "entry=\{report.provider_harness_entry} capability=\{report.capability} binding=\{report.required_binding_id}",
+  )
+  lines.push(
+    "execution live_requested=\{bool_text(report.live_execution_requested)} live_authorized=\{bool_text(report.live_execution_authorized)} executes_live_io_now=\{bool_text(report.executes_live_io_now)} may_open_device_when_run=\{bool_text(report.may_open_device_when_run)} exact_confirmation_required=\{bool_text(report.exact_confirmation_required)} exact_confirmation_matched=\{bool_text(report.exact_confirmation_matched)}",
+  )
+  lines.push(
+    "boundary protocol_stack_dependency=\{report.protocol_stack_dependency} provider_harness_boundary_ok=\{bool_text(report.provider_harness_boundary_ok)} lockwire_dependency_count=\{report.lockwire_dependency_count} live_evidence_claim=\{bool_text(report.live_evidence_claim)}",
+  )
+  lines.push(
+    "artifacts manual_evidence_slot=\{report.manual_evidence_slot} artifact_dir=\{report.artifact_dir} command_count=\{report.command_count} artifact_slot_count=\{report.artifact_slot_count}",
+  )
+  if report.policy_failure_count != 0 {
+    lines.push(
+      "policy failure_count=\{report.policy_failure_count} provider_selection_count=\{report.provider_selection_count} handoff_selection_count=\{report.handoff_selection_count} target_supported=\{bool_text(report.target_supported)} concrete_interface=\{bool_text(report.concrete_interface)}",
+    )
+  }
   lines
 }
 
@@ -1193,6 +1438,194 @@ fn provider_manifest_artifact_fact_by_label(
     }
   }
   None
+}
+
+///|
+fn provider_harness_live_run_status(
+  request : ProviderHarnessLiveRunRequest,
+  handoff_selection_count : Int,
+  target_supported : Bool,
+  concrete_interface : Bool,
+  exact_matched : Bool,
+) -> String {
+  if !provider_known(request.provider) || handoff_selection_count != 1 {
+    "blocked-provider-handoff"
+  } else if !target_supported {
+    "blocked-target"
+  } else if !request.allow_live_execution {
+    "dry-run-plan-ready"
+  } else if !concrete_interface {
+    "blocked-live-interface"
+  } else if !exact_matched {
+    "blocked-live-confirmation"
+  } else {
+    "live-run-authorized"
+  }
+}
+
+///|
+fn provider_harness_live_run_candidate(
+  provider : String,
+  command : String,
+) -> ProviderHarnessLiveRunCandidate? {
+  if provider == "moonecat" {
+    for handoff in @moonecat.moonecat_live_command_handoffs() {
+      if handoff.command == command {
+        return Some({
+          provider,
+          command,
+          capability: handoff.capability,
+          required_binding_id: handoff.required_binding_id,
+          provider_harness_entry: handoff.provider_harness_entry,
+          manual_evidence_slot: handoff.manual_evidence_slot,
+          live_open_default_allowed: handoff.live_open_default_allowed,
+          lockwire_dependency_present: handoff.lockwire_dependency_in_moonecat,
+        })
+      }
+    }
+  }
+  if provider == "profinet" {
+    match profinet_handoff_candidate(command) {
+      Some(handoff) =>
+        return Some({
+          provider,
+          command,
+          capability: handoff.capability,
+          required_binding_id: handoff.required_binding_id,
+          provider_harness_entry: handoff.provider_harness_entry,
+          manual_evidence_slot: handoff.manual_evidence_slot,
+          live_open_default_allowed: handoff.live_open_default_allowed,
+          lockwire_dependency_present: handoff.lockwire_dependency_in_profinet,
+        })
+      None => ()
+    }
+  }
+  None
+}
+
+///|
+fn profinet_handoff_candidate(
+  command : String,
+) -> @profinet.ProfinetLiveCommandHandoff? {
+  match
+    profinet_handoff_candidate_in(
+      command,
+      @profinet.profinet_dcp_live_command_handoffs(),
+    ) {
+    Some(handoff) => return Some(handoff)
+    None => ()
+  }
+  match
+    profinet_handoff_candidate_in(
+      command,
+      @profinet.profinet_helper_live_command_handoffs(),
+    ) {
+    Some(handoff) => return Some(handoff)
+    None => ()
+  }
+  match
+    profinet_handoff_candidate_in(
+      command,
+      @profinet.profinet_rt_pcap_live_command_handoffs(),
+    ) {
+    Some(handoff) => return Some(handoff)
+    None => ()
+  }
+  profinet_handoff_candidate_in(
+    command,
+    @profinet.profinet_root_facade_native_handoffs(),
+  )
+}
+
+///|
+fn profinet_handoff_candidate_in(
+  command : String,
+  handoffs : ArrayView[@profinet.ProfinetLiveCommandHandoff],
+) -> @profinet.ProfinetLiveCommandHandoff? {
+  for handoff in handoffs {
+    if handoff.command == command {
+      return Some(handoff)
+    }
+  }
+  None
+}
+
+///|
+fn provider_known(provider : String) -> Bool {
+  provider == "moonecat" || provider == "profinet"
+}
+
+///|
+fn target_supported_by_binding(target : String, binding : String) -> Bool {
+  if target == "windows-npcap" {
+    binding.contains("windows") || binding.contains("npcap")
+  } else if target == "linux-raw" {
+    binding.contains("linux") ||
+    binding.contains("raw_socket") ||
+    binding.contains("af_packet") ||
+    binding.contains("posix")
+  } else {
+    false
+  }
+}
+
+///|
+fn concrete_live_interface_name(name : String) -> Bool {
+  name != "" && !name.contains("<") && !name.contains(">")
+}
+
+///|
+fn candidate_capability(candidate : ProviderHarnessLiveRunCandidate?) -> String {
+  match candidate {
+    Some(value) => value.capability
+    None => ""
+  }
+}
+
+///|
+fn candidate_binding(candidate : ProviderHarnessLiveRunCandidate?) -> String {
+  match candidate {
+    Some(value) => value.required_binding_id
+    None => ""
+  }
+}
+
+///|
+fn candidate_entry(candidate : ProviderHarnessLiveRunCandidate?) -> String {
+  match candidate {
+    Some(value) => value.provider_harness_entry
+    None => ""
+  }
+}
+
+///|
+fn candidate_evidence_slot(
+  candidate : ProviderHarnessLiveRunCandidate?,
+) -> String {
+  match candidate {
+    Some(value) => value.manual_evidence_slot
+    None => ""
+  }
+}
+
+///|
+fn candidate_live_default_allowed(
+  candidate : ProviderHarnessLiveRunCandidate?,
+) -> Bool {
+  match candidate {
+    Some(value) => value.live_open_default_allowed
+    None => false
+  }
+}
+
+///|
+fn candidate_lockwire_dependency_present(
+  candidate : ProviderHarnessLiveRunCandidate?,
+) -> Bool {
+  match candidate {
+    Some(value) => value.lockwire_dependency_present
+    None => false
+  }
 }
 
 ///|

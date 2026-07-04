@@ -387,6 +387,9 @@
 - `scripts/run-native.ps1`、`scripts/run-linux.ps1`、`scripts/run-stm32.ps1`：第一百一十一轮补充顶层 thin runner，分别收敛 Windows/Npcap native readiness、Linux raw target handoff、STM32/ThreadX board handoff 的执行入口；新增脚本只负责调用既有 runner/generator、记录 stdout/stderr/hash、收集 summary artifact，不新增 correctness oracle 或 live evidence claim。
 - `lockwire/test/script_migration/*`：第一百一十一轮把 D77 ledger 从 39 个既有脚本扩展为 42 个脚本，并新增 `d77_top_level_runner_paths()` / `top_level_runner_count` / `missing_top_level_runner_count`，用 MoonBit tests 固定三顶层 runner 必须存在且角色为 `Runner`。
 - `lockwire/test/script_migration/thin_runner.mbt`：第一百一十二轮新增 `ThinRunnerSummaryPolicyReport`，把 `scripts/run-native.ps1`、`scripts/run-linux.ps1`、`scripts/run-stm32.ps1` 输出的 `lockwire.thin-runner.v1` summary contract 迁入 MoonBit：schema、runner/profile 对齐、`script_boundary=execute-and-collect`、`adds_correctness_oracle=false`、`live_evidence_claim=false`、command/artifact 最小形状、no-live command requirement、artifact present requirement 和 failed/passed status policy。该 policy 只解析 JSON text，不读取真实 stdout/stderr/artifact、不复算 SHA256、不执行 PowerShell，也不把授权 live command 当作 live evidence。
+- `fieldbus_core/provider_handoff_evidence/evidence.mbt`：第一百一十三轮新增 `ProviderHarnessLiveRunPlanReport`，把 provider harness live CLI runner 的 provider/handoff selection、target support、no-live default、exact interface confirmation、placeholder interface rejection、`executes_live_io_now=false`、`may_open_device_when_run` 与 `live_evidence_claim=false` 固化为 framework API contract；该 API 只产生运行计划和授权状态，不执行 provider 命令、不打开 NIC、不读取 artifact。
+- `fieldbus_core/provider_handoff_evidence/evidence_test.mbt`：覆盖 MoonECAT no-live dry-run、PROFINET `rpc-b4` exact confirmation 授权、缺确认拒绝、placeholder interface 拒绝、未知 handoff/STM32 target 拒绝和输出行边界；落实 Test Suite 接管 check/oracle/conformance。
+- `fieldbus_core/cmd/main/main.mbt` 与 `main_wbtest.mbt`：新增 `harness-run-plan` CLI 白盒入口，默认只输出 no-live plan；即使传入 `--allow-live --confirm-interface`，当前 CLI 仍只把授权结果交给执行层，不执行 live I/O。
 
 ## 来源
 - `TASKS.md`，访问日期 2026-07-03：D77 任务描述和用户裁决。
@@ -395,6 +398,9 @@
 - `scripts/run-linux.ps1`，访问日期 2026-07-04：顶层 Linux raw thin runner，只生成/收集 `linux-raw` target handoff plan，不打开 NIC、不执行 Linux raw 权限实跑。
 - `scripts/run-stm32.ps1`，访问日期 2026-07-04：顶层 STM32/ThreadX thin runner，只生成/收集 board evidence handoff plan 与 blocked summary，不编译、不烧录、不运行板级 MAC/CAN/UART。
 - `lockwire/test/script_migration/thin_runner.mbt`，访问日期 2026-07-04：`lockwire.thin-runner.v1` runner summary JSON policy、no-live command gate 和 artifact/status shape contract。
+- `fieldbus_core/provider_handoff_evidence/evidence.mbt`，访问日期 2026-07-04：provider harness live run plan framework contract，固化 no-live/授权/confirm/interface policy。
+- `fieldbus_core/provider_handoff_evidence/evidence_test.mbt`，访问日期 2026-07-04：provider live run plan property/contract tests，覆盖 dry-run、authorized、blocked confirmation、blocked placeholder、blocked target/handoff。
+- `fieldbus_core/cmd/main/main.mbt`，访问日期 2026-07-04：`harness-run-plan` no-live CLI plan 输出形状。
 - `scripts/check-provider-harness-handoff-manifest.ps1`，访问日期 2026-07-03：provider manifest checker 的本地 policy 规则。
 - `scripts/check-provider-harness-handoff-manifest.ps1`，访问日期 2026-07-04：provider manifest 的 commands text、command stdout/stderr、stdout line presence 和 artifact file/hash fact oracle 规则。
 - `fieldbus_core/moonecat_master_harness/harness.mbt`，访问日期 2026-07-03：MoonECAT provider-owned handoff 数据。

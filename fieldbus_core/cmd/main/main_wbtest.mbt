@@ -24,3 +24,29 @@ test "unknown provider is rejected without fallback execution" {
   assert_eq(lines.length(), 1)
   assert_true(lines[0].contains("unknown-provider=ethernet-ip"))
 }
+
+///|
+test "provider harness run plan command defaults to no live execution" {
+  let lines = provider_harness_run_plan_lines(
+    "moonecat", "scan", "windows-npcap", "", false, "", "_build/provider-harness-live",
+  )
+  assert_eq(lines.length(), 5)
+  assert_true(lines[0].contains("status=dry-run-plan-ready"))
+  assert_true(lines[2].contains("live_requested=false"))
+  assert_true(lines[2].contains("executes_live_io_now=false"))
+  assert_true(lines[2].contains("may_open_device_when_run=false"))
+}
+
+///|
+test "provider harness run plan command exposes exact live authorization" {
+  let lines = provider_harness_run_plan_lines(
+    "profinet", "rpc-b4", "windows-npcap", "\\Device\\NPF_{TEST}", true, "\\Device\\NPF_{TEST}",
+    "_build/provider-harness-live",
+  )
+  assert_eq(lines.length(), 5)
+  assert_true(lines[0].contains("status=live-run-authorized"))
+  assert_true(lines[2].contains("live_requested=true"))
+  assert_true(lines[2].contains("live_authorized=true"))
+  assert_true(lines[2].contains("executes_live_io_now=false"))
+  assert_true(lines[2].contains("may_open_device_when_run=true"))
+}

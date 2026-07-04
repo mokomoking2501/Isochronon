@@ -8,6 +8,39 @@ fn main {
     }
     return
   }
+  if args.length() >= 2 && args[1] == "harness-run-plan" {
+    let provider = parse_text_option(args, "--provider", default="")
+    let handoff = parse_text_option(
+      args,
+      "--handoff",
+      default=parse_text_option(args, "--command", default=""),
+    )
+    let target = parse_text_option(args, "--target", default="windows-npcap")
+    let iface = parse_text_option(
+      args,
+      "--interface",
+      default=parse_text_option(args, "--iface", default=""),
+    )
+    let confirm = parse_text_option(
+      args,
+      "--confirm-interface",
+      default=parse_text_option(args, "--confirm", default=""),
+    )
+    let artifact_dir = parse_text_option(
+      args,
+      "--artifact-dir",
+      default="_build/provider-harness-live",
+    )
+    let allow_live = has_flag(args, "--allow-live") ||
+      has_flag(args, "--allow-live-execution")
+    for
+      line in provider_harness_run_plan_lines(
+        provider, handoff, target, iface, allow_live, confirm, artifact_dir,
+      ) {
+      println(line)
+    }
+    return
+  }
   print_help()
 }
 
@@ -26,6 +59,25 @@ pub fn provider_handoff_lines(provider : String) -> Array[String] {
     )
   }
   lines
+}
+
+///|
+pub fn provider_harness_run_plan_lines(
+  provider : String,
+  handoff : String,
+  target : String,
+  interface_name : String,
+  allow_live_execution : Bool,
+  confirm_interface_name : String,
+  artifact_dir : String,
+) -> Array[String] {
+  let request = @evidence.provider_harness_live_run_request(
+    provider, handoff, target, interface_name, allow_live_execution, confirm_interface_name,
+    artifact_dir,
+  )
+  @evidence.provider_harness_live_run_plan_lines(
+    @evidence.provider_harness_live_run_plan_report(request),
+  )
 }
 
 ///|
@@ -87,7 +139,10 @@ fn print_help() -> Unit {
   println("afate/fieldbus_core provider harness")
   println("commands:")
   println("  - harness-handoffs [--provider all|moonecat|profinet]")
-  println("default: no-live handoff inventory only; does not open NIC")
+  println(
+    "  - harness-run-plan --provider moonecat|profinet --handoff <command> [--target windows-npcap|linux-raw] [--interface <name>] [--allow-live --confirm-interface <name>]",
+  )
+  println("default: no-live inventory/plan only; does not open NIC")
 }
 
 ///|
@@ -102,6 +157,11 @@ fn parse_text_option(
     }
   }
   default
+}
+
+///|
+fn has_flag(args : Array[String], name : String) -> Bool {
+  args.any(fn(arg) { arg == name })
 }
 
 ///|

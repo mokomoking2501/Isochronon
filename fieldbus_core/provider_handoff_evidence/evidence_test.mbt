@@ -234,6 +234,115 @@ test "provider handoff manifest file fact policy rejects artifact hash drift" {
 }
 
 ///|
+test "provider harness live run plan defaults to no live dry run" {
+  let report = provider_harness_live_run_plan_report(
+    provider_harness_live_run_request(
+      "moonecat", "scan", "windows-npcap", "", false, "", "_build/provider-harness-live",
+    ),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, provider_harness_live_run_plan_schema())
+  assert_eq(report.status, "dry-run-plan-ready")
+  assert_eq(report.provider_selection_count, 1)
+  assert_eq(report.handoff_selection_count, 1)
+  assert_true(report.target_supported)
+  assert_true(!report.concrete_interface)
+  assert_true(report.no_live_default)
+  assert_true(!report.live_execution_requested)
+  assert_true(!report.live_execution_authorized)
+  assert_true(!report.executes_live_io_now)
+  assert_true(!report.may_open_device_when_run)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_evidence_claim)
+}
+
+///|
+test "provider harness live run plan authorizes only exact confirmed interface" {
+  let report = provider_harness_live_run_plan_report(
+    provider_harness_live_run_request(
+      "profinet", "rpc-b4", "windows-npcap", "\\Device\\NPF_{TEST}", true, "\\Device\\NPF_{TEST}",
+      "_build/provider-harness-live",
+    ),
+  )
+  assert_true(report.passes())
+  assert_eq(report.status, "live-run-authorized")
+  assert_true(report.live_execution_requested)
+  assert_true(report.live_execution_authorized)
+  assert_true(report.concrete_interface)
+  assert_true(report.exact_confirmation_required)
+  assert_true(report.exact_confirmation_matched)
+  assert_true(!report.executes_live_io_now)
+  assert_true(report.may_open_device_when_run)
+  assert_eq(report.policy_failure_count, 0)
+}
+
+///|
+test "provider harness live run plan rejects missing confirmation" {
+  let report = provider_harness_live_run_plan_report(
+    provider_harness_live_run_request(
+      "profinet", "rpc-b4", "windows-npcap", "\\Device\\NPF_{TEST}", true, "", "_build/provider-harness-live",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.status, "blocked-live-confirmation")
+  assert_true(report.live_execution_requested)
+  assert_true(!report.live_execution_authorized)
+  assert_true(!report.may_open_device_when_run)
+  assert_true(report.policy_failure_count > 0)
+}
+
+///|
+test "provider harness live run plan rejects placeholder interface" {
+  let report = provider_harness_live_run_plan_report(
+    provider_harness_live_run_request(
+      "moonecat", "run", "linux-raw", "<INTERFACE_NAME>", true, "<INTERFACE_NAME>",
+      "_build/provider-harness-live",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.status, "blocked-live-interface")
+  assert_true(!report.concrete_interface)
+  assert_true(!report.live_execution_authorized)
+  assert_true(!report.may_open_device_when_run)
+}
+
+///|
+test "provider harness live run plan rejects unknown handoff and unsupported target" {
+  let unknown = provider_harness_live_run_plan_report(
+    provider_harness_live_run_request(
+      "moonecat", "flash-firmware", "windows-npcap", "", false, "", "_build/provider-harness-live",
+    ),
+  )
+  assert_true(!unknown.passes())
+  assert_eq(unknown.status, "blocked-provider-handoff")
+  assert_eq(unknown.handoff_selection_count, 0)
+  let unsupported = provider_harness_live_run_plan_report(
+    provider_harness_live_run_request(
+      "profinet", "scan", "stm32-threadx", "", false, "", "_build/provider-harness-live",
+    ),
+  )
+  assert_true(!unsupported.passes())
+  assert_eq(unsupported.status, "blocked-target")
+  assert_true(!unsupported.target_supported)
+}
+
+///|
+test "provider harness live run plan lines expose execution boundary" {
+  let report = provider_harness_live_run_plan_report(
+    provider_harness_live_run_request(
+      "moonecat", "scan", "windows-npcap", "", false, "", "_build/provider-harness-live",
+    ),
+  )
+  let lines = provider_harness_live_run_plan_lines(report)
+  assert_eq(lines.length(), 5)
+  assert_true(lines[0].contains("status=dry-run-plan-ready"))
+  assert_true(lines[2].contains("executes_live_io_now=false"))
+  assert_true(lines[2].contains("may_open_device_when_run=false"))
+  assert_true(lines[3].contains("protocol_stack_dependency=none"))
+  assert_true(lines[3].contains("live_evidence_claim=false"))
+}
+
+///|
 test "multitarget bottom layer evidence policy covers windows linux and threadx" {
   let report = multitarget_bottom_layer_evidence_report(seed=757)
   assert_true(report.passes())
