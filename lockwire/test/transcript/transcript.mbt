@@ -140,7 +140,9 @@ pub(all) struct BottomLayerLiveTranscriptFileFacts {
   request_fact : BottomLayerLiveTranscriptFileFact
   request_digest : String
   request_commands_text_fact : BottomLayerLiveTranscriptFileFact
+  request_commands_text_lines : Array[String]
   transcript_commands_text_fact : BottomLayerLiveTranscriptFileFact
+  transcript_commands_text_lines : Array[String]
   command_stream_facts : Array[BottomLayerLiveTranscriptCommandStreamFact]
   produced_artifact_facts : Array[BottomLayerLiveTranscriptProducedArtifactFact]
   artifact_facts : Array[BottomLayerLiveTranscriptFileFact]
@@ -162,7 +164,11 @@ pub(all) struct BottomLayerLiveTranscriptFileFactPolicyReport {
   artifact_fact_count : Int
   request_file_fact_mismatch_count : Int
   request_commands_text_file_fact_mismatch_count : Int
+  request_commands_text_line_count : Int
+  request_commands_text_line_mismatch_count : Int
   transcript_commands_text_file_fact_mismatch_count : Int
+  transcript_commands_text_line_count : Int
+  transcript_commands_text_line_mismatch_count : Int
   command_stream_fact_mismatch_count : Int
   produced_artifact_file_fact_mismatch_count : Int
   artifact_file_fact_mismatch_count : Int
@@ -417,9 +423,20 @@ fn bottom_layer_live_transcript_file_fact_policy_report_from_json_unchecked(
       request,
       facts.request_commands_text_fact,
     ),
+    request_commands_text_line_count: facts.request_commands_text_lines.length(),
+    request_commands_text_line_mismatch_count: count_request_commands_text_line_mismatches(
+      request,
+      slots,
+      facts.request_commands_text_lines,
+    ),
     transcript_commands_text_file_fact_mismatch_count: count_transcript_commands_text_file_fact_mismatches(
       parsed,
       facts.transcript_commands_text_fact,
+    ),
+    transcript_commands_text_line_count: facts.transcript_commands_text_lines.length(),
+    transcript_commands_text_line_mismatch_count: count_transcript_commands_text_line_mismatches(
+      slots,
+      facts.transcript_commands_text_lines,
     ),
     command_stream_fact_mismatch_count: count_transcript_command_stream_fact_mismatches(
       slots,
@@ -508,7 +525,11 @@ pub fn bottom_layer_live_transcript_file_fact_policy_error_report() -> BottomLay
     artifact_fact_count: 0,
     request_file_fact_mismatch_count: 0,
     request_commands_text_file_fact_mismatch_count: 0,
+    request_commands_text_line_count: 0,
+    request_commands_text_line_mismatch_count: 0,
     transcript_commands_text_file_fact_mismatch_count: 0,
+    transcript_commands_text_line_count: 0,
+    transcript_commands_text_line_mismatch_count: 0,
     command_stream_fact_mismatch_count: 0,
     produced_artifact_file_fact_mismatch_count: 0,
     artifact_file_fact_mismatch_count: 0,
@@ -551,7 +572,11 @@ pub fn BottomLayerLiveTranscriptFileFactPolicyReport::passes(
   self.artifact_fact_count == 2 &&
   self.request_file_fact_mismatch_count == 0 &&
   self.request_commands_text_file_fact_mismatch_count == 0 &&
+  self.request_commands_text_line_count == self.command_slot_count &&
+  self.request_commands_text_line_mismatch_count == 0 &&
   self.transcript_commands_text_file_fact_mismatch_count == 0 &&
+  self.transcript_commands_text_line_count == self.command_slot_count &&
+  self.transcript_commands_text_line_mismatch_count == 0 &&
   self.command_stream_fact_mismatch_count == 0 &&
   self.produced_artifact_file_fact_mismatch_count == 0 &&
   self.artifact_file_fact_mismatch_count == 0 &&
@@ -665,6 +690,52 @@ fn count_transcript_request_commands_text_file_fact_mismatches(
     }
   } else if fact.present || fact.bytes != 0 || fact.sha256 != "" {
     count += 1
+  }
+  count
+}
+
+///|
+fn count_request_commands_text_line_mismatches(
+  request : Json,
+  slots : ArrayView[Json],
+  lines : ArrayView[String],
+) -> Int {
+  if !json_bool_or_default(request, "present", false) {
+    return bool_count(lines.length() != 0)
+  }
+  count_expected_command_text_line_mismatches(slots, lines, fn(slot) {
+    json_string_or_empty(slot, "command_text")
+  })
+}
+
+///|
+fn count_transcript_commands_text_line_mismatches(
+  slots : ArrayView[Json],
+  lines : ArrayView[String],
+) -> Int {
+  count_expected_command_text_line_mismatches(slots, lines, fn(slot) {
+    "\{json_int_or_default(slot, "index", -1)}: \{json_string_or_empty(slot, "command_text")}"
+  })
+}
+
+///|
+fn count_expected_command_text_line_mismatches(
+  slots : ArrayView[Json],
+  lines : ArrayView[String],
+  expected_line : (Json) -> String,
+) -> Int {
+  let mut count = 0
+  if slots.length() != lines.length() {
+    count += 1
+  }
+  for index in 0..<slots.length() {
+    if index < lines.length() {
+      if lines[index] != expected_line(slots[index]) {
+        count += 1
+      }
+    } else {
+      count += 1
+    }
   }
   count
 }

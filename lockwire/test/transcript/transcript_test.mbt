@@ -300,6 +300,10 @@ test "bottom-layer transcript file fact policy accepts pending facts" {
   assert_eq(report.expected_produced_artifact_fact_count, 0)
   assert_eq(report.produced_artifact_fact_count, 0)
   assert_eq(report.artifact_fact_count, 2)
+  assert_eq(report.request_commands_text_line_count, 10)
+  assert_eq(report.request_commands_text_line_mismatch_count, 0)
+  assert_eq(report.transcript_commands_text_line_count, 10)
+  assert_eq(report.transcript_commands_text_line_mismatch_count, 0)
   assert_true(!report.replaces_file_reading)
   assert_true(!report.replaces_file_sha256)
   assert_true(!report.replaces_transcript_digest_sha256)
@@ -321,6 +325,8 @@ test "bottom-layer transcript file fact policy accepts complete facts" {
   assert_eq(report.command_stream_fact_count, 20)
   assert_eq(report.expected_produced_artifact_fact_count, 6)
   assert_eq(report.produced_artifact_fact_count, 6)
+  assert_eq(report.request_commands_text_line_count, 10)
+  assert_eq(report.transcript_commands_text_line_count, 10)
 }
 
 ///|
@@ -377,6 +383,33 @@ test "bottom-layer transcript file fact policy rejects request commands text pat
 }
 
 ///|
+test "bottom-layer transcript file fact policy rejects request commands text line drift" {
+  let lines = request_command_text_lines()
+  lines[1] = "powershell stale windows npcap guarded live run"
+  let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
+    transcript_json(complete=false),
+    file_facts(complete=false, request_commands_text_lines=lines),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.request_commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.request_commands_text_line_count, 10)
+  assert_true(report.request_commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer transcript file fact policy rejects request commands text line count drift" {
+  let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
+    transcript_json(complete=false),
+    file_facts(complete=false, request_commands_text_lines=[
+      "powershell windows npcap live evidence bundle", "powershell windows npcap guarded live run",
+    ]),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.request_commands_text_line_count, 2)
+  assert_true(report.request_commands_text_line_mismatch_count > 0)
+}
+
+///|
 test "bottom-layer transcript file fact policy rejects transcript commands text hash mismatch" {
   let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
     transcript_json(complete=false),
@@ -397,6 +430,33 @@ test "bottom-layer transcript file fact policy rejects transcript commands text 
   )
   assert_true(!report.passes())
   assert_true(report.transcript_commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer transcript file fact policy rejects transcript commands text line drift" {
+  let lines = transcript_command_text_lines()
+  lines[8] = "8: powershell stale bottom layer live evidence completion"
+  let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
+    transcript_json(complete=false),
+    file_facts(complete=false, transcript_commands_text_lines=lines),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.transcript_commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.transcript_commands_text_line_count, 10)
+  assert_true(report.transcript_commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer transcript file fact policy rejects transcript commands text line count drift" {
+  let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
+    transcript_json(complete=false),
+    file_facts(complete=false, transcript_commands_text_lines=[
+      "0: powershell windows npcap live evidence bundle", "1: powershell windows npcap guarded live run",
+    ]),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.transcript_commands_text_line_count, 2)
+  assert_true(report.transcript_commands_text_line_mismatch_count > 0)
 }
 
 ///|
@@ -705,6 +765,28 @@ fn ps_bool_digest_text(value : Bool) -> String {
 }
 
 ///|
+fn request_command_text_lines() -> Array[String] {
+  [
+    "powershell windows npcap live evidence bundle", "powershell windows npcap guarded live run",
+    "powershell windows npcap guarded live evidence checker", "powershell linux raw live evidence bundle",
+    "powershell linux raw guarded live run", "powershell linux raw guarded live evidence checker",
+    "powershell stm32 threadx blocked evidence template", "powershell stm32 threadx complete board evidence checker",
+    "powershell bottom layer live evidence completion", "powershell bottom layer live evidence completion checker",
+  ]
+}
+
+///|
+fn transcript_command_text_lines() -> Array[String] {
+  [
+    "0: powershell windows npcap live evidence bundle", "1: powershell windows npcap guarded live run",
+    "2: powershell windows npcap guarded live evidence checker", "3: powershell linux raw live evidence bundle",
+    "4: powershell linux raw guarded live run", "5: powershell linux raw guarded live evidence checker",
+    "6: powershell stm32 threadx blocked evidence template", "7: powershell stm32 threadx complete board evidence checker",
+    "8: powershell bottom layer live evidence completion", "9: powershell bottom layer live evidence completion checker",
+  ]
+}
+
+///|
 fn file_facts(
   complete~ : Bool,
   request_path? : String = "_build/request/request.json",
@@ -714,6 +796,8 @@ fn file_facts(
   request_commands_text_sha256? : String = "sha",
   transcript_commands_text_path? : String = "_build/transcript/commands.txt",
   transcript_commands_text_sha256? : String = "sha",
+  request_commands_text_lines? : Array[String] = request_command_text_lines(),
+  transcript_commands_text_lines? : Array[String] = transcript_command_text_lines(),
   drop_last_stream_fact? : Bool = false,
   produced_artifact_sha256? : String = "sha",
   produced_artifact_path? : String = "",
@@ -793,6 +877,7 @@ fn file_facts(
       bytes=1,
       sha256=request_commands_text_sha256,
     ),
+    request_commands_text_lines,
     transcript_commands_text_fact: transcript_file_fact(
       "transcript commands text",
       transcript_commands_text_path,
@@ -800,6 +885,7 @@ fn file_facts(
       bytes=1,
       sha256=transcript_commands_text_sha256,
     ),
+    transcript_commands_text_lines,
     command_stream_facts: streams,
     produced_artifact_facts: produced,
     artifact_facts: [
