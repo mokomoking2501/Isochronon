@@ -1,0 +1,7 @@
+import {
+  "afate/lockwire/test/completion",
+  "afate/lockwire/test/intake_closeout" @closeout,
+  "afate/lockwire/test/request",
+  "afate/lockwire/test/transcript",
+  "afate/lockwire/test/verification_kit" @kit,
+}
