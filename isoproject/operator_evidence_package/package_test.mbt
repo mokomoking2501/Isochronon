@@ -1,8 +1,11 @@
 ///|
 test "operator evidence package accepts aligned project handoff chain" {
-  let report = operator_evidence_package_policy_report(
-    passing_operator_evidence_package_evidence(),
+  let evidence = passing_operator_evidence_package_evidence()
+  assert_true(
+    evidence.facts.stdout_lines ==
+    operator_evidence_package_required_stdout_lines(evidence),
   )
+  let report = operator_evidence_package_policy_report(evidence)
   assert_true(report.passes())
   assert_eq(report.schema, operator_evidence_package_policy_schema())
   assert_eq(report.project_id, "iso.demo.axis.plan")
@@ -136,6 +139,20 @@ test "operator evidence package rejects stdout fact drift" {
 }
 
 ///|
+test "operator evidence package rejects extra stdout fact line" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let lines = evidence.facts.stdout_lines
+  lines.push("operator_evidence_package_failure_count=7")
+  let report = operator_evidence_package_policy_report({
+    ..evidence,
+    facts: { ..evidence.facts, stdout_lines: lines },
+  })
+  assert_false(report.passes())
+  assert_false(report.stdout_fact_passed)
+  assert_eq(report.stdout_fact_failure_count, 1)
+}
+
+///|
 test "operator evidence package rejects live evidence claim" {
   let evidence = passing_operator_evidence_package_evidence()
   let report = operator_evidence_package_policy_report({
@@ -151,9 +168,12 @@ test "operator evidence package rejects live evidence claim" {
 
 ///|
 test "operator runner intake accepts current three-runner package" {
-  let report = operator_runner_intake_policy_report(
-    passing_operator_runner_intake_evidence(),
+  let evidence = passing_operator_runner_intake_evidence()
+  assert_true(
+    evidence.facts.runner_stdout_lines ==
+    operator_runner_intake_required_stdout_lines(evidence),
   )
+  let report = operator_runner_intake_policy_report(evidence)
   assert_true(report.passes())
   assert_eq(report.schema, operator_runner_intake_policy_schema())
   assert_eq(report.required_runner_count, 3)
@@ -253,7 +273,20 @@ test "operator runner intake rejects stdout fact drift" {
   let evidence = passing_operator_runner_intake_evidence()
   let report = operator_runner_intake_policy_report({
     ..evidence,
-    facts: { ..evidence.facts, stdout_lines: [] },
+    facts: { ..evidence.facts, runner_stdout_lines: [] },
+  })
+  assert_false(report.passes())
+  assert_false(report.stdout_fact_passed)
+}
+
+///|
+test "operator runner intake rejects extra runner stdout fact line" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let lines = evidence.facts.runner_stdout_lines
+  lines.push("operator_package_failure_count=7")
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    facts: { ..evidence.facts, runner_stdout_lines: lines },
   })
   assert_false(report.passes())
   assert_false(report.stdout_fact_passed)
@@ -281,14 +314,28 @@ test "operator runner intake rejects provider CLI coverage artifact drift" {
 test "operator runner intake rejects provider CLI coverage stdout drift" {
   let evidence = passing_operator_runner_intake_evidence()
   let lines : Array[String] = []
-  for line in evidence.facts.stdout_lines {
+  for line in evidence.facts.provider_cli_coverage_stdout_lines {
     if line != "provider_cli_coverage_ready_count=68" {
       lines.push(line)
     }
   }
   let report = operator_runner_intake_policy_report({
     ..evidence,
-    facts: { ..evidence.facts, stdout_lines: lines },
+    facts: { ..evidence.facts, provider_cli_coverage_stdout_lines: lines },
+  })
+  assert_false(report.passes())
+  assert_false(report.provider_cli_coverage_stdout_passed)
+  assert_eq(report.provider_cli_coverage_failure_count, 1)
+}
+
+///|
+test "operator runner intake rejects extra provider CLI coverage stdout line" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let lines = evidence.facts.provider_cli_coverage_stdout_lines
+  lines.push("provider_cli_coverage_ready_count=67")
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    facts: { ..evidence.facts, provider_cli_coverage_stdout_lines: lines },
   })
   assert_false(report.passes())
   assert_false(report.provider_cli_coverage_stdout_passed)
@@ -385,11 +432,14 @@ fn passing_operator_runner_intake_facts() -> OperatorRunnerIntakeFacts {
       bytes: 4096,
       sha256: "sha-provider-cli-coverage",
     },
-    stdout_lines: [
+    runner_stdout_lines: [
       "operator_runner_intake=PASS", "required_runner_count=3", "runner_artifact_count=3",
       "retirement_backlog_count=41", "final_collapse_complete=false", "script_surface_passed=true",
       "runner_suite_passed=true", "operator_package_passed=true", "operator_package_failure_count=0",
-      "live_io_evidence=false", "provider_cli_coverage=PASS", "provider_cli_coverage_schema=fieldbus_core.provider-live-cli-coverage.v1",
+      "live_io_evidence=false",
+    ],
+    provider_cli_coverage_stdout_lines: [
+      "provider_cli_coverage=PASS", "provider_cli_coverage_schema=fieldbus_core.provider-live-cli-coverage.v1",
       "provider_cli_coverage_case_count=84", "provider_cli_coverage_expected_case_count=84",
       "provider_cli_coverage_provider_count=2", "provider_cli_coverage_target_count=2",
       "provider_cli_coverage_handoff_count=42", "provider_cli_coverage_ready_count=68",

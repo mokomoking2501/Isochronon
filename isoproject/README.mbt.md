@@ -52,6 +52,9 @@ stdout facts as a single engineering evidence package while keeping execution
 and artifact collection in external runners. The package and runner intake
 reports also preserve detailed operator package failure counts, so the final
 intake gate does not collapse provider/operator failures to a single boolean.
+Runner intake stdout facts and provider CLI coverage stdout facts are kept as
+separate exact line sets, which prevents external runners from mixing stale or
+contradictory machine-readable PASS lines into the same evidence stream.
 
 The same package also exposes the project-level runner intake gate for the
 three retained top-level scripts: `run-native.ps1`, `run-linux.ps1`, and

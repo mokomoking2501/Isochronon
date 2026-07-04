@@ -79,7 +79,8 @@ pub(all) struct OperatorRunnerIntakeFacts {
   run_linux_summary : OperatorEvidencePackageArtifactFact
   run_stm32_summary : OperatorEvidencePackageArtifactFact
   provider_cli_coverage_artifact : OperatorEvidencePackageArtifactFact
-  stdout_lines : Array[String]
+  runner_stdout_lines : Array[String]
+  provider_cli_coverage_stdout_lines : Array[String]
 } derive(Eq, Debug)
 
 ///|
@@ -220,6 +221,42 @@ pub fn operator_runner_intake_policy_report(
     replaces_external_tooling: false,
     live_io_evidence: false,
   }
+}
+
+///|
+pub fn operator_evidence_package_required_stdout_lines(
+  evidence : OperatorEvidencePackageEvidence,
+) -> Array[String] {
+  [
+    "operator_evidence_package=PASS",
+    "project_id=\{evidence.run_plan.project_id}",
+    "plan_id=\{evidence.run_plan.plan_id}",
+    "package_artifact_count=3",
+    "run_plan_passed=true",
+    "commissioning_passed=true",
+    "operator_acceptance_passed=true",
+    "operator_handoff_report_passed=true",
+    "operator_evidence_package_failure_count=0",
+    "live_io_evidence=false",
+  ]
+}
+
+///|
+pub fn operator_runner_intake_required_stdout_lines(
+  evidence : OperatorRunnerIntakeEvidence,
+) -> Array[String] {
+  [
+    "operator_runner_intake=PASS",
+    "required_runner_count=\{evidence.runner_suite.required_runner_count}",
+    "runner_artifact_count=3",
+    "retirement_backlog_count=\{evidence.script_surface.retirement_backlog_count}",
+    "final_collapse_complete=\{bool_text(evidence.script_surface.final_collapse_complete)}",
+    "script_surface_passed=true",
+    "runner_suite_passed=true",
+    "operator_package_passed=true",
+    "operator_package_failure_count=\{count_operator_package_failures(evidence.operator_package)}",
+    "live_io_evidence=false",
+  ]
 }
 
 ///|
@@ -461,50 +498,20 @@ fn artifact_fact_passes(
 fn runner_intake_stdout_fact_passes(
   evidence : OperatorRunnerIntakeEvidence,
 ) -> Bool {
-  let lines = evidence.facts.stdout_lines
-  contains_line(lines, "operator_runner_intake=PASS") &&
-  contains_line(
-    lines,
-    "required_runner_count=\{evidence.runner_suite.required_runner_count}",
-  ) &&
-  contains_line(lines, "runner_artifact_count=3") &&
-  contains_line(
-    lines,
-    "retirement_backlog_count=\{evidence.script_surface.retirement_backlog_count}",
-  ) &&
-  contains_line(
-    lines,
-    "final_collapse_complete=\{bool_text(evidence.script_surface.final_collapse_complete)}",
-  ) &&
-  contains_line(lines, "script_surface_passed=true") &&
-  contains_line(lines, "runner_suite_passed=true") &&
-  contains_line(lines, "operator_package_passed=true") &&
-  contains_line(
-    lines,
-    "operator_package_failure_count=\{count_operator_package_failures(evidence.operator_package)}",
-  ) &&
-  contains_line(lines, "live_io_evidence=false")
+  stdout_lines_match_required_set(
+    evidence.facts.runner_stdout_lines,
+    operator_runner_intake_required_stdout_lines(evidence),
+  )
 }
 
 ///|
 fn provider_cli_coverage_stdout_fact_passes(
   facts : OperatorRunnerIntakeFacts,
 ) -> Bool {
-  let lines = facts.stdout_lines
-  contains_line(lines, "provider_cli_coverage=PASS") &&
-  contains_line(
-    lines,
-    "provider_cli_coverage_schema=\{provider_cli_coverage_schema()}",
-  ) &&
-  contains_line(lines, "provider_cli_coverage_case_count=84") &&
-  contains_line(lines, "provider_cli_coverage_expected_case_count=84") &&
-  contains_line(lines, "provider_cli_coverage_provider_count=2") &&
-  contains_line(lines, "provider_cli_coverage_target_count=2") &&
-  contains_line(lines, "provider_cli_coverage_handoff_count=42") &&
-  contains_line(lines, "provider_cli_coverage_ready_count=68") &&
-  contains_line(lines, "provider_cli_coverage_blocked_root_facade_count=16") &&
-  contains_line(lines, "provider_cli_coverage_executes_live_io_now=0") &&
-  contains_line(lines, "provider_cli_coverage_live_io_evidence=false")
+  stdout_lines_match_required_set(
+    facts.provider_cli_coverage_stdout_lines,
+    provider_cli_coverage_required_stdout_lines(),
+  )
 }
 
 ///|
@@ -516,20 +523,30 @@ fn provider_cli_coverage_failure_count(
 }
 
 ///|
+fn provider_cli_coverage_required_stdout_lines() -> Array[String] {
+  [
+    "provider_cli_coverage=PASS",
+    "provider_cli_coverage_schema=\{provider_cli_coverage_schema()}",
+    "provider_cli_coverage_case_count=84",
+    "provider_cli_coverage_expected_case_count=84",
+    "provider_cli_coverage_provider_count=2",
+    "provider_cli_coverage_target_count=2",
+    "provider_cli_coverage_handoff_count=42",
+    "provider_cli_coverage_ready_count=68",
+    "provider_cli_coverage_blocked_root_facade_count=16",
+    "provider_cli_coverage_executes_live_io_now=0",
+    "provider_cli_coverage_live_io_evidence=false",
+  ]
+}
+
+///|
 fn package_stdout_fact_passes(
   evidence : OperatorEvidencePackageEvidence,
 ) -> Bool {
-  let lines = evidence.facts.stdout_lines
-  contains_line(lines, "operator_evidence_package=PASS") &&
-  contains_line(lines, "project_id=\{evidence.run_plan.project_id}") &&
-  contains_line(lines, "plan_id=\{evidence.run_plan.plan_id}") &&
-  contains_line(lines, "package_artifact_count=3") &&
-  contains_line(lines, "run_plan_passed=true") &&
-  contains_line(lines, "commissioning_passed=true") &&
-  contains_line(lines, "operator_acceptance_passed=true") &&
-  contains_line(lines, "operator_handoff_report_passed=true") &&
-  contains_line(lines, "operator_evidence_package_failure_count=0") &&
-  contains_line(lines, "live_io_evidence=false")
+  stdout_lines_match_required_set(
+    evidence.facts.stdout_lines,
+    operator_evidence_package_required_stdout_lines(evidence),
+  )
 }
 
 ///|
@@ -636,6 +653,17 @@ fn live_evidence_claims(evidence : OperatorEvidencePackageEvidence) -> Int {
   bool_count(evidence.commissioning_report.certification_evidence) +
   bool_count(evidence.operator_acceptance.live_io_evidence) +
   bool_count(evidence.operator_handoff_report.live_io_evidence)
+}
+
+///|
+fn stdout_lines_match_required_set(
+  lines : ArrayView[String],
+  required : ArrayView[String],
+) -> Bool {
+  if lines.length() != required.length() {
+    return false
+  }
+  required.all(fn(line) { contains_line(lines, line) })
 }
 
 ///|
