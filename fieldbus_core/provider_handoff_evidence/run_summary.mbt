@@ -16,6 +16,11 @@ pub fn provider_harness_run_plan_summary_file_fact_policy_schema() -> String {
 }
 
 ///|
+pub fn provider_harness_run_plan_summary_stdout_policy_schema() -> String {
+  "fieldbus_core.provider-harness-run-plan-summary-stdout-policy.v1"
+}
+
+///|
 pub(all) suberror ProviderHarnessRunPlanSummaryPolicyError {
   ParseFailed(String)
   MissingField(String)
@@ -110,11 +115,44 @@ pub(all) struct ProviderHarnessRunPlanSummaryFileFactPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct ProviderHarnessRunPlanSummaryStdoutPolicyReport {
+  schema : String
+  summary_schema : String
+  status : String
+  plan_status : String
+  live_execution_authorized : Bool
+  expected_line_count : Int
+  stdout_line_count : Int
+  missing_pass_line_count : Int
+  missing_status_line_count : Int
+  summary_path_line_mismatch_count : Int
+  plan_status_line_mismatch_count : Int
+  live_authorized_line_mismatch_count : Int
+  authorization_policy_failure_count : Int
+  parse_error_count : Int
+  replaces_stdout_file_reading : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn provider_harness_run_plan_summary_policy_report_from_json(
   text : String,
 ) -> ProviderHarnessRunPlanSummaryPolicyReport {
   provider_harness_run_plan_summary_policy_report_from_json_unchecked(text) catch {
     _ => provider_harness_run_plan_summary_policy_error_report()
+  }
+}
+
+///|
+pub fn provider_harness_run_plan_summary_stdout_policy_report_from_json(
+  text : String,
+  stdout_lines : Array[String],
+) -> ProviderHarnessRunPlanSummaryStdoutPolicyReport {
+  provider_harness_run_plan_summary_stdout_policy_report_from_json_unchecked(
+    text, stdout_lines,
+  ) catch {
+    _ => provider_harness_run_plan_summary_stdout_policy_error_report()
   }
 }
 
@@ -148,6 +186,29 @@ pub fn ProviderHarnessRunPlanSummaryPolicyReport::passes(
 }
 
 ///|
+pub fn ProviderHarnessRunPlanSummaryStdoutPolicyReport::passes(
+  self : ProviderHarnessRunPlanSummaryStdoutPolicyReport,
+) -> Bool {
+  self.schema == provider_harness_run_plan_summary_stdout_policy_schema() &&
+  self.summary_schema == provider_harness_run_plan_summary_schema() &&
+  self.status == "passed" &&
+  (
+    self.plan_status == "dry-run-plan-ready" ||
+    self.plan_status == "live-run-authorized"
+  ) &&
+  self.missing_pass_line_count == 0 &&
+  self.missing_status_line_count == 0 &&
+  self.summary_path_line_mismatch_count == 0 &&
+  self.plan_status_line_mismatch_count == 0 &&
+  self.live_authorized_line_mismatch_count == 0 &&
+  self.authorization_policy_failure_count == 0 &&
+  self.parse_error_count == 0 &&
+  !self.replaces_stdout_file_reading &&
+  !self.replaces_shell_execution &&
+  !self.live_io_evidence
+}
+
+///|
 pub fn ProviderHarnessRunPlanSummaryFileFactPolicyReport::passes(
   self : ProviderHarnessRunPlanSummaryFileFactPolicyReport,
 ) -> Bool {
@@ -166,6 +227,60 @@ pub fn ProviderHarnessRunPlanSummaryFileFactPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_shell_execution &&
   !self.live_io_evidence
+}
+
+///|
+fn provider_harness_run_plan_summary_stdout_policy_report_from_json_unchecked(
+  text : String,
+  stdout_lines : ArrayView[String],
+) -> ProviderHarnessRunPlanSummaryStdoutPolicyReport raise ProviderHarnessRunPlanSummaryPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise ProviderHarnessRunPlanSummaryPolicyError::ParseFailed(
+        err.to_string(),
+      )
+  }
+  let plan = summary_json_required_object(parsed, "plan")
+  let status = summary_json_required_string(parsed, "status")
+  let plan_status = summary_json_required_string(plan, "status")
+  let live_authorized = summary_json_bool_or_default(
+    plan, "live_execution_authorized", true,
+  )
+  {
+    schema: provider_harness_run_plan_summary_stdout_policy_schema(),
+    summary_schema: summary_json_required_string(parsed, "schema"),
+    status,
+    plan_status,
+    live_execution_authorized: live_authorized,
+    expected_line_count: 5,
+    stdout_line_count: stdout_lines.length(),
+    missing_pass_line_count: summary_count_stdout_exact_line_mismatches(
+      stdout_lines, "provider_harness_run_plan=PASS",
+    ),
+    missing_status_line_count: summary_count_stdout_exact_line_mismatches(
+      stdout_lines,
+      "status=\{status}",
+    ),
+    summary_path_line_mismatch_count: summary_count_run_plan_summary_path_line_mismatches(
+      stdout_lines,
+      summary_json_required_string(parsed, "out_dir"),
+    ),
+    plan_status_line_mismatch_count: summary_count_stdout_exact_line_mismatches(
+      stdout_lines,
+      "plan_status=\{plan_status}",
+    ),
+    live_authorized_line_mismatch_count: summary_count_stdout_exact_line_mismatches(
+      stdout_lines,
+      "live_authorized=\{summary_powershell_bool_text(live_authorized)}",
+    ),
+    authorization_policy_failure_count: summary_count_stdout_authorization_failures(
+      plan_status, live_authorized,
+    ),
+    parse_error_count: 0,
+    replaces_stdout_file_reading: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
 }
 
 ///|
@@ -345,6 +460,29 @@ fn provider_harness_run_plan_summary_policy_error_report() -> ProviderHarnessRun
 }
 
 ///|
+pub fn provider_harness_run_plan_summary_stdout_policy_error_report() -> ProviderHarnessRunPlanSummaryStdoutPolicyReport {
+  {
+    schema: provider_harness_run_plan_summary_stdout_policy_schema(),
+    summary_schema: "",
+    status: "",
+    plan_status: "",
+    live_execution_authorized: false,
+    expected_line_count: 0,
+    stdout_line_count: 0,
+    missing_pass_line_count: 0,
+    missing_status_line_count: 0,
+    summary_path_line_mismatch_count: 0,
+    plan_status_line_mismatch_count: 0,
+    live_authorized_line_mismatch_count: 0,
+    authorization_policy_failure_count: 0,
+    parse_error_count: 1,
+    replaces_stdout_file_reading: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn provider_harness_run_plan_summary_file_fact_policy_error_report() -> ProviderHarnessRunPlanSummaryFileFactPolicyReport {
   {
     schema: provider_harness_run_plan_summary_file_fact_policy_schema(),
@@ -365,6 +503,57 @@ pub fn provider_harness_run_plan_summary_file_fact_policy_error_report() -> Prov
     replaces_file_sha256: false,
     replaces_shell_execution: false,
     live_io_evidence: false,
+  }
+}
+
+///|
+fn summary_count_stdout_exact_line_mismatches(
+  stdout_lines : ArrayView[String],
+  expected : String,
+) -> Int {
+  if stdout_lines.any(fn(actual) { actual == expected }) {
+    0
+  } else {
+    1
+  }
+}
+
+///|
+fn summary_count_run_plan_summary_path_line_mismatches(
+  stdout_lines : ArrayView[String],
+  out_dir : String,
+) -> Int {
+  if out_dir == "" {
+    return 1
+  }
+  let windows = "summary_path=\{out_dir}\\provider-harness-run-plan-summary.json"
+  let portable = "summary_path=\{out_dir}/provider-harness-run-plan-summary.json"
+  if stdout_lines.any(fn(actual) { actual == windows || actual == portable }) {
+    0
+  } else {
+    1
+  }
+}
+
+///|
+fn summary_count_stdout_authorization_failures(
+  plan_status : String,
+  live_authorized : Bool,
+) -> Int {
+  if plan_status == "dry-run-plan-ready" {
+    if live_authorized {
+      1
+    } else {
+      0
+    }
+  } else if plan_status == "live-run-authorized" {
+    if live_authorized {
+      0
+    } else {
+      1
+    }
+  } else {
+    1
   }
 }
 
@@ -720,6 +909,15 @@ fn summary_bool_text(value : Bool) -> String {
     "true"
   } else {
     "false"
+  }
+}
+
+///|
+fn summary_powershell_bool_text(value : Bool) -> String {
+  if value {
+    "True"
+  } else {
+    "False"
   }
 }
 

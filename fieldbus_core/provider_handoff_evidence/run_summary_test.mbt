@@ -183,6 +183,103 @@ test "provider harness run-plan summary file fact policy rejects artifact fact d
 }
 
 ///|
+test "provider harness run-plan summary stdout policy accepts no-live runner lines" {
+  let report = provider_harness_run_plan_summary_stdout_policy_report_from_json(
+    provider_run_plan_summary_json(),
+    provider_run_plan_script_stdout_lines(),
+  )
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    provider_harness_run_plan_summary_stdout_policy_schema(),
+  )
+  assert_eq(report.summary_schema, provider_harness_run_plan_summary_schema())
+  assert_eq(report.status, "passed")
+  assert_eq(report.plan_status, "dry-run-plan-ready")
+  assert_eq(report.expected_line_count, 5)
+  assert_eq(report.stdout_line_count, 5)
+  assert_true(!report.live_execution_authorized)
+}
+
+///|
+test "provider harness run-plan summary stdout policy accepts authorized runner lines" {
+  let json = provider_run_plan_summary_json(
+    provider="profinet",
+    request_handoff="rpc-b4",
+    handoff="rpc-b4",
+    plan_status="live-run-authorized",
+    allow_live=true,
+    plan_live_authorized=true,
+    plan_may_open=true,
+    exact_required=true,
+    exact_matched=true,
+  )
+  let report = provider_harness_run_plan_summary_stdout_policy_report_from_json(
+    json,
+    provider_run_plan_script_stdout_lines(
+      plan_status="live-run-authorized",
+      live_authorized=true,
+    ),
+  )
+  assert_true(report.passes())
+  assert_eq(report.plan_status, "live-run-authorized")
+  assert_true(report.live_execution_authorized)
+  assert_eq(report.summary_path_line_mismatch_count, 0)
+}
+
+///|
+test "provider harness run-plan summary stdout policy rejects status drift" {
+  let report = provider_harness_run_plan_summary_stdout_policy_report_from_json(
+    provider_run_plan_summary_json(),
+    provider_run_plan_script_stdout_lines(status="failed"),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.missing_status_line_count, 1)
+}
+
+///|
+test "provider harness run-plan summary stdout policy rejects summary path drift" {
+  let report = provider_harness_run_plan_summary_stdout_policy_report_from_json(
+    provider_run_plan_summary_json(),
+    provider_run_plan_script_stdout_lines(out_dir="_build/stale-provider-run"),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.summary_path_line_mismatch_count, 1)
+}
+
+///|
+test "provider harness run-plan summary stdout policy rejects live authorization line drift" {
+  let json = provider_run_plan_summary_json(
+    provider="profinet",
+    request_handoff="rpc-b4",
+    handoff="rpc-b4",
+    plan_status="live-run-authorized",
+    allow_live=true,
+    plan_live_authorized=true,
+    plan_may_open=true,
+    exact_required=true,
+    exact_matched=true,
+  )
+  let report = provider_harness_run_plan_summary_stdout_policy_report_from_json(
+    json,
+    provider_run_plan_script_stdout_lines(plan_status="live-run-authorized"),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.live_authorized_line_mismatch_count, 1)
+}
+
+///|
+test "provider harness run-plan summary stdout policy rejects dry-run live authorization claim" {
+  let report = provider_harness_run_plan_summary_stdout_policy_report_from_json(
+    provider_run_plan_summary_json(plan_live_authorized=true),
+    provider_run_plan_script_stdout_lines(live_authorized=true),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.live_authorized_line_mismatch_count, 0)
+  assert_eq(report.authorization_policy_failure_count, 1)
+}
+
+///|
 fn provider_run_plan_summary_json(
   provider? : String = "moonecat",
   request_handoff? : String = "scan",
@@ -252,6 +349,22 @@ fn provider_run_plan_summary_json(
   "]," +
   "\"error\":\"\"" +
   "}"
+}
+
+///|
+fn provider_run_plan_script_stdout_lines(
+  status? : String = "passed",
+  plan_status? : String = "dry-run-plan-ready",
+  out_dir? : String = "_build/provider-run",
+  live_authorized? : Bool = false,
+) -> Array[String] {
+  [
+    "provider_harness_run_plan=PASS",
+    "status=\{status}",
+    "summary_path=\{out_dir}/provider-harness-run-plan-summary.json",
+    "plan_status=\{plan_status}",
+    "live_authorized=\{run_summary_powershell_bool(live_authorized)}",
+  ]
 }
 
 ///|
@@ -356,5 +469,14 @@ fn run_summary_json_bool(value : Bool) -> String {
     "true"
   } else {
     "false"
+  }
+}
+
+///|
+fn run_summary_powershell_bool(value : Bool) -> String {
+  if value {
+    "True"
+  } else {
+    "False"
   }
 }
