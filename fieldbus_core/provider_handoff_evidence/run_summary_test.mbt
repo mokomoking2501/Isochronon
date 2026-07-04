@@ -86,6 +86,103 @@ test "provider harness run-plan summary rejects blocked plan status as non hando
 }
 
 ///|
+test "provider harness run-plan summary file fact policy accepts no-live runner facts" {
+  let report = provider_harness_run_plan_summary_file_fact_policy_report_from_json(
+    provider_run_plan_summary_json(),
+    provider_run_plan_summary_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(
+    report.schema,
+    provider_harness_run_plan_summary_file_fact_policy_schema(),
+  )
+  assert_eq(report.summary_schema, provider_harness_run_plan_summary_schema())
+  assert_eq(report.status, "passed")
+  assert_eq(report.plan_status, "dry-run-plan-ready")
+  assert_eq(report.command_exit_code, 0)
+  assert_eq(report.artifact_count, 2)
+  assert_eq(report.expected_command_stream_fact_count, 2)
+  assert_eq(report.command_stream_fact_count, 2)
+  assert_eq(report.artifact_fact_count, 2)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.stdout_line_mismatch_count, 0)
+  assert_eq(report.artifact_file_fact_mismatch_count, 0)
+}
+
+///|
+test "provider harness run-plan summary file fact policy accepts authorized runner facts" {
+  let report = provider_harness_run_plan_summary_file_fact_policy_report_from_json(
+    provider_run_plan_summary_json(
+      provider="profinet",
+      request_handoff="rpc-b4",
+      handoff="rpc-b4",
+      plan_status="live-run-authorized",
+      allow_live=true,
+      plan_live_authorized=true,
+      plan_may_open=true,
+      exact_required=true,
+      exact_matched=true,
+    ),
+    provider_run_plan_summary_file_facts(
+      provider="profinet",
+      handoff="rpc-b4",
+      plan_status="live-run-authorized",
+      allow_live=true,
+      plan_live_authorized=true,
+      plan_may_open=true,
+      exact_required=true,
+      exact_matched=true,
+    ),
+  )
+  assert_true(report.passes())
+  assert_eq(report.plan_status, "live-run-authorized")
+  assert_eq(report.stdout_line_mismatch_count, 0)
+}
+
+///|
+test "provider harness run-plan summary file fact policy rejects stdout hash drift" {
+  let report = provider_harness_run_plan_summary_file_fact_policy_report_from_json(
+    provider_run_plan_summary_json(),
+    provider_run_plan_summary_file_facts(stdout_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "provider harness run-plan summary file fact policy rejects missing stdout line" {
+  let report = provider_harness_run_plan_summary_file_fact_policy_report_from_json(
+    provider_run_plan_summary_json(),
+    provider_run_plan_summary_file_facts(include_all_stdout_lines=false),
+  )
+  assert_true(!report.passes())
+  assert_true(report.stdout_line_mismatch_count > 0)
+}
+
+///|
+test "provider harness run-plan summary file fact policy rejects stderr fact drift" {
+  let report = provider_harness_run_plan_summary_file_fact_policy_report_from_json(
+    provider_run_plan_summary_json(),
+    provider_run_plan_summary_file_facts(stderr_present=false),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "provider harness run-plan summary file fact policy rejects artifact fact drift" {
+  let report = provider_harness_run_plan_summary_file_fact_policy_report_from_json(
+    provider_run_plan_summary_json(),
+    provider_run_plan_summary_file_facts(
+      artifact_sha256="stale-sha",
+      artifact_path="_build/stale.txt",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
 fn provider_run_plan_summary_json(
   provider? : String = "moonecat",
   request_handoff? : String = "scan",
@@ -166,6 +263,91 @@ fn provider_run_plan_artifact_json(label : String) -> String {
   "\"bytes\":12," +
   "\"sha256\":\"sha\"" +
   "}"
+}
+
+///|
+fn provider_run_plan_summary_file_facts(
+  provider? : String = "moonecat",
+  handoff? : String = "scan",
+  target? : String = "windows-npcap",
+  plan_status? : String = "dry-run-plan-ready",
+  allow_live? : Bool = false,
+  plan_live_authorized? : Bool = false,
+  plan_may_open? : Bool = false,
+  exact_required? : Bool = false,
+  exact_matched? : Bool = false,
+  stdout_sha256? : String = "sha",
+  stdout_bytes? : Int = 12,
+  stderr_present? : Bool = true,
+  include_all_stdout_lines? : Bool = true,
+  artifact_sha256? : String = "sha",
+  artifact_path? : String = "_build/run-plan-stdout.txt",
+) -> ProviderHarnessRunPlanSummaryFileFacts {
+  {
+    stdout_fact: {
+      stream: "stdout",
+      path: "_build/stdout.txt",
+      present: true,
+      bytes: stdout_bytes,
+      sha256: stdout_sha256,
+      lines: provider_run_plan_stdout_lines(
+        provider, handoff, target, plan_status, allow_live, plan_live_authorized,
+        plan_may_open, exact_required, exact_matched, include_all_stdout_lines,
+      ),
+    },
+    stderr_fact: {
+      stream: "stderr",
+      path: "_build/stderr.txt",
+      present: stderr_present,
+      bytes: 0,
+      sha256: "sha",
+      lines: [],
+    },
+    artifact_facts: [
+      provider_run_plan_summary_artifact_fact(
+        "run-plan-stdout", artifact_path, artifact_sha256,
+      ),
+      provider_run_plan_summary_artifact_fact(
+        "run-plan-stderr", "_build/run-plan-stderr.txt", artifact_sha256,
+      ),
+    ],
+  }
+}
+
+///|
+fn provider_run_plan_summary_artifact_fact(
+  label : String,
+  path : String,
+  sha256 : String,
+) -> ProviderHarnessRunPlanSummaryFileFact {
+  { label, path, present: true, bytes: 12, sha256 }
+}
+
+///|
+fn provider_run_plan_stdout_lines(
+  provider : String,
+  handoff : String,
+  target : String,
+  plan_status : String,
+  allow_live : Bool,
+  plan_live_authorized : Bool,
+  plan_may_open : Bool,
+  exact_required : Bool,
+  exact_matched : Bool,
+  include_all_stdout_lines : Bool,
+) -> Array[String] {
+  let lines = [
+    "schema=fieldbus_core.provider-harness-live-run-plan.v1 status=\{plan_status} provider=\{provider} handoff=\{handoff} target=\{target}",
+    "entry=fieldbus_core/provider_harness capability=test binding=test",
+    "execution live_requested=\{run_summary_json_bool(allow_live)} live_authorized=\{run_summary_json_bool(plan_live_authorized)} executes_live_io_now=false may_open_device_when_run=\{run_summary_json_bool(plan_may_open)} exact_confirmation_required=\{run_summary_json_bool(exact_required)} exact_confirmation_matched=\{run_summary_json_bool(exact_matched)}",
+    "boundary protocol_stack_dependency=none provider_harness_boundary_ok=true lockwire_dependency_count=0 live_evidence_claim=false",
+    "artifacts manual_evidence_slot=manual-scan-report artifact_dir=_build/provider-run command_count=2 artifact_slot_count=1",
+  ]
+  if include_all_stdout_lines {
+    lines
+  } else {
+    lines[:4].to_owned()
+  }
 }
 
 ///|

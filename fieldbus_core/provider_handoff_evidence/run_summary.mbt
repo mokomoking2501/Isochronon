@@ -11,6 +11,11 @@ pub fn provider_harness_run_plan_summary_schema() -> String {
 }
 
 ///|
+pub fn provider_harness_run_plan_summary_file_fact_policy_schema() -> String {
+  "fieldbus_core.provider-harness-run-plan-summary-file-fact-policy.v1"
+}
+
+///|
 pub(all) suberror ProviderHarnessRunPlanSummaryPolicyError {
   ParseFailed(String)
   MissingField(String)
@@ -57,11 +62,71 @@ pub(all) struct ProviderHarnessRunPlanSummaryPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct ProviderHarnessRunPlanSummaryFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProviderHarnessRunPlanSummaryCommandStreamFact {
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+  lines : Array[String]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProviderHarnessRunPlanSummaryFileFacts {
+  stdout_fact : ProviderHarnessRunPlanSummaryCommandStreamFact
+  stderr_fact : ProviderHarnessRunPlanSummaryCommandStreamFact
+  artifact_facts : Array[ProviderHarnessRunPlanSummaryFileFact]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProviderHarnessRunPlanSummaryFileFactPolicyReport {
+  schema : String
+  summary_schema : String
+  status : String
+  plan_status : String
+  command_exit_code : Int
+  artifact_count : Int
+  expected_command_stream_fact_count : Int
+  command_stream_fact_count : Int
+  artifact_fact_count : Int
+  command_stream_fact_mismatch_count : Int
+  stdout_line_mismatch_count : Int
+  artifact_file_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_stdout_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn provider_harness_run_plan_summary_policy_report_from_json(
   text : String,
 ) -> ProviderHarnessRunPlanSummaryPolicyReport {
   provider_harness_run_plan_summary_policy_report_from_json_unchecked(text) catch {
     _ => provider_harness_run_plan_summary_policy_error_report()
+  }
+}
+
+///|
+pub fn provider_harness_run_plan_summary_file_fact_policy_report_from_json(
+  text : String,
+  facts : ProviderHarnessRunPlanSummaryFileFacts,
+) -> ProviderHarnessRunPlanSummaryFileFactPolicyReport {
+  provider_harness_run_plan_summary_file_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => provider_harness_run_plan_summary_file_fact_policy_error_report()
   }
 }
 
@@ -79,6 +144,27 @@ pub fn ProviderHarnessRunPlanSummaryPolicyReport::passes(
   !self.replaces_shell_execution &&
   !self.replaces_file_reading &&
   !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn ProviderHarnessRunPlanSummaryFileFactPolicyReport::passes(
+  self : ProviderHarnessRunPlanSummaryFileFactPolicyReport,
+) -> Bool {
+  self.schema == provider_harness_run_plan_summary_file_fact_policy_schema() &&
+  self.summary_schema == provider_harness_run_plan_summary_schema() &&
+  self.status == "passed" &&
+  self.command_exit_code == 0 &&
+  self.artifact_count == self.artifact_fact_count &&
+  self.expected_command_stream_fact_count == self.command_stream_fact_count &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.stdout_line_mismatch_count == 0 &&
+  self.artifact_file_fact_mismatch_count == 0 &&
+  self.parse_error_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_stdout_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_shell_execution &&
   !self.live_io_evidence
 }
 
@@ -174,6 +260,50 @@ fn provider_harness_run_plan_summary_policy_report_from_json_unchecked(
 }
 
 ///|
+fn provider_harness_run_plan_summary_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : ProviderHarnessRunPlanSummaryFileFacts,
+) -> ProviderHarnessRunPlanSummaryFileFactPolicyReport raise ProviderHarnessRunPlanSummaryPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise ProviderHarnessRunPlanSummaryPolicyError::ParseFailed(
+        err.to_string(),
+      )
+  }
+  let command = summary_json_required_object(parsed, "command")
+  let plan = summary_json_required_object(parsed, "plan")
+  let artifacts = summary_json_required_array(parsed, "artifacts")
+  {
+    schema: provider_harness_run_plan_summary_file_fact_policy_schema(),
+    summary_schema: summary_json_required_string(parsed, "schema"),
+    status: summary_json_required_string(parsed, "status"),
+    plan_status: summary_json_required_string(plan, "status"),
+    command_exit_code: summary_json_int_or_default(command, "exit_code", -1),
+    artifact_count: artifacts.length(),
+    expected_command_stream_fact_count: 2,
+    command_stream_fact_count: 2,
+    artifact_fact_count: facts.artifact_facts.length(),
+    command_stream_fact_mismatch_count: summary_count_command_stream_fact_mismatches(
+      command, facts,
+    ),
+    stdout_line_mismatch_count: summary_count_stdout_line_mismatches(
+      plan,
+      facts.stdout_fact.lines,
+    ),
+    artifact_file_fact_mismatch_count: summary_count_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_stdout_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 fn provider_harness_run_plan_summary_policy_error_report() -> ProviderHarnessRunPlanSummaryPolicyReport {
   {
     schema: "",
@@ -210,6 +340,30 @@ fn provider_harness_run_plan_summary_policy_error_report() -> ProviderHarnessRun
     replaces_shell_execution: false,
     replaces_file_reading: false,
     replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+pub fn provider_harness_run_plan_summary_file_fact_policy_error_report() -> ProviderHarnessRunPlanSummaryFileFactPolicyReport {
+  {
+    schema: provider_harness_run_plan_summary_file_fact_policy_schema(),
+    summary_schema: "",
+    status: "",
+    plan_status: "",
+    command_exit_code: -1,
+    artifact_count: 0,
+    expected_command_stream_fact_count: 0,
+    command_stream_fact_count: 0,
+    artifact_fact_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    stdout_line_mismatch_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_stdout_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
     live_io_evidence: false,
   }
 }
@@ -392,6 +546,184 @@ fn summary_count_present_artifacts(artifacts : ArrayView[Json]) -> Int {
 }
 
 ///|
+fn summary_count_command_stream_fact_mismatches(
+  command : Json,
+  facts : ProviderHarnessRunPlanSummaryFileFacts,
+) -> Int {
+  summary_count_command_stream_fact_mismatch(
+    command,
+    facts.stdout_fact,
+    "stdout",
+  ) +
+  summary_count_command_stream_fact_mismatch(
+    command,
+    facts.stderr_fact,
+    "stderr",
+  )
+}
+
+///|
+fn summary_count_command_stream_fact_mismatch(
+  command : Json,
+  fact : ProviderHarnessRunPlanSummaryCommandStreamFact,
+  stream : String,
+) -> Int {
+  let path_field = if stream == "stdout" {
+    "stdout_path"
+  } else {
+    "stderr_path"
+  }
+  let bytes_field = if stream == "stdout" {
+    "stdout_bytes"
+  } else {
+    "stderr_bytes"
+  }
+  let sha_field = if stream == "stdout" {
+    "stdout_sha256"
+  } else {
+    "stderr_sha256"
+  }
+  let mut count = 0
+  if fact.stream != stream {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != summary_json_string_or_empty(command, path_field) {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes != summary_json_int_or_default(command, bytes_field, -1) {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != summary_json_string_or_empty(command, sha_field) {
+    count += 1
+  }
+  count
+}
+
+///|
+fn summary_count_stdout_line_mismatches(
+  plan : Json,
+  stdout_lines : ArrayView[String],
+) -> Int {
+  let expected = summary_expected_stdout_lines(plan)
+  let mut count = 0
+  for line in expected {
+    if !summary_string_lines_contain(stdout_lines, line) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn summary_expected_stdout_lines(plan : Json) -> Array[String] {
+  [
+    "schema=\{summary_json_string_or_empty(plan, "schema")} status=\{summary_json_string_or_empty(plan, "status")} provider=\{summary_json_string_or_empty(plan, "provider")} handoff=\{summary_json_string_or_empty(plan, "handoff_command")} target=\{summary_json_string_or_empty(plan, "target")}",
+    "execution live_requested=\{summary_bool_text(summary_json_bool_or_default(plan, "live_execution_requested", false))} live_authorized=\{summary_bool_text(summary_json_bool_or_default(plan, "live_execution_authorized", false))} executes_live_io_now=\{summary_bool_text(summary_json_bool_or_default(plan, "executes_live_io_now", true))} may_open_device_when_run=\{summary_bool_text(summary_json_bool_or_default(plan, "may_open_device_when_run", false))} exact_confirmation_required=\{summary_bool_text(summary_json_bool_or_default(plan, "exact_confirmation_required", false))} exact_confirmation_matched=\{summary_bool_text(summary_json_bool_or_default(plan, "exact_confirmation_matched", false))}",
+    "boundary protocol_stack_dependency=\{summary_json_string_or_empty(plan, "protocol_stack_dependency")} provider_harness_boundary_ok=\{summary_bool_text(summary_json_bool_or_default(plan, "provider_harness_boundary_ok", false))} lockwire_dependency_count=\{summary_json_int_or_default(plan, "lockwire_dependency_count", -1)} live_evidence_claim=\{summary_bool_text(summary_json_bool_or_default(plan, "live_evidence_claim", true))}",
+    "artifacts manual_evidence_slot=\{summary_json_string_or_empty(plan, "manual_evidence_slot")} artifact_dir=\{summary_json_string_or_empty(plan, "artifact_dir")} command_count=\{summary_json_int_or_default(plan, "command_count", -1)} artifact_slot_count=\{summary_json_int_or_default(plan, "artifact_slot_count", -1)}",
+  ]
+}
+
+///|
+fn summary_count_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[ProviderHarnessRunPlanSummaryFileFact],
+) -> Int {
+  let mut count = 0
+  if artifacts.length() != facts.length() {
+    count += 1
+  }
+  for artifact in artifacts {
+    let label = summary_json_string_or_empty(artifact, "label")
+    if summary_count_artifact_fact_by_label(facts, label) != 1 {
+      count += 1
+    } else {
+      match summary_artifact_fact_by_label(facts, label) {
+        Some(fact) =>
+          count += summary_count_artifact_file_fact_mismatch(artifact, fact)
+        None => count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn summary_count_artifact_file_fact_mismatch(
+  artifact : Json,
+  fact : ProviderHarnessRunPlanSummaryFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != summary_json_string_or_empty(artifact, "label") {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != summary_json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if fact.present != summary_json_bool_or_default(artifact, "present", false) {
+    count += 1
+  }
+  if fact.bytes != summary_json_int_or_default(artifact, "bytes", -1) {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != summary_json_string_or_empty(artifact, "sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn summary_count_artifact_fact_by_label(
+  facts : ArrayView[ProviderHarnessRunPlanSummaryFileFact],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn summary_artifact_fact_by_label(
+  facts : ArrayView[ProviderHarnessRunPlanSummaryFileFact],
+  label : String,
+) -> ProviderHarnessRunPlanSummaryFileFact? {
+  for fact in facts {
+    if fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn summary_string_lines_contain(
+  lines : ArrayView[String],
+  expected : String,
+) -> Bool {
+  lines.any(fn(line) { line == expected })
+}
+
+///|
+fn summary_bool_text(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
+  }
+}
+
+///|
 fn summary_json_required_object(
   json : Json,
   field : String,
@@ -465,9 +797,19 @@ fn summary_json_optional_string(
       Some(summary_decode_json_string(value, field))
     ("stderr_path", { "stderr_path": value, .. }) =>
       Some(summary_decode_json_string(value, field))
+    ("stdout_sha256", { "stdout_sha256": value, .. }) =>
+      Some(summary_decode_json_string(value, field))
+    ("stderr_sha256", { "stderr_sha256": value, .. }) =>
+      Some(summary_decode_json_string(value, field))
+    ("manual_evidence_slot", { "manual_evidence_slot": value, .. }) =>
+      Some(summary_decode_json_string(value, field))
+    ("artifact_dir", { "artifact_dir": value, .. }) =>
+      Some(summary_decode_json_string(value, field))
     ("label", { "label": value, .. }) =>
       Some(summary_decode_json_string(value, field))
     ("path", { "path": value, .. }) =>
+      Some(summary_decode_json_string(value, field))
+    ("sha256", { "sha256": value, .. }) =>
       Some(summary_decode_json_string(value, field))
     _ => None
   }
