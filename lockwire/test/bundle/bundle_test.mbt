@@ -235,6 +235,19 @@ test "native bundle policy rejects invalid pipeline status" {
 }
 
 ///|
+test "native bundle policy rejects invalid bundle status" {
+  let report = native_bundle_policy_report_from_json(
+    valid_bundle_json().replace(
+      old="\"status\":\"needs-interface\"",
+      new="\"status\":\"stale\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.status, "stale")
+  assert_true(report.schema_error_count > 0)
+}
+
+///|
 test "native bundle policy rejects missing pcap checker policy" {
   let requirement : NativeBundlePolicyRequirement = {
     allow_failed_pipeline: false,
