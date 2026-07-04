@@ -281,10 +281,150 @@ test "native handoff file fact policy rejects source session fact drift" {
 }
 
 ///|
+test "native handoff file fact policy rejects source session schema drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(source_session_schema="stale.schema.v1"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_session_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects source session pipeline drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(source_session_pipeline_status="failed"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_session_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects source session live-io drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(source_session_executes_live_io=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_session_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects source session adapter drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(source_session_adapter="raw-socket"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_session_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects source selected interface drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(source_session_selected_interface="npf-stale"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_session_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects source selected-known drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(source_session_selected_interface_known=Some(false)),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_session_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects source readiness drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(source_session_ready_to_execute_live_plan=Some(false)),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_session_fact_mismatch_count > 0)
+}
+
+///|
 test "native handoff file fact policy rejects bundle fact drift" {
   let report = native_handoff_file_fact_policy_report_from_json(
     ready_handoff_json(),
     handoff_file_facts(bundle_status="needs-interface"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects source bundle status drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(source_session_bundle_status="needs-interface"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects bundle schema drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(bundle_schema="stale.schema.v1"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects bundle adapter drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(bundle_adapter="raw-socket"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects bundle readiness drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(bundle_ready_to_execute_live_plan=Some(false)),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects bundle selected-known drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(bundle_selected_interface_known=Some(false)),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects bundle pcap policy drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(bundle_policy_requires_pcap_artifact_checks=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff file fact policy rejects bundle tshark policy drift" {
+  let report = native_handoff_file_fact_policy_report_from_json(
+    ready_handoff_json(),
+    handoff_file_facts(bundle_policy_requires_pcap_tshark_checks=true),
   )
   assert_true(!report.passes())
   assert_true(report.bundle_summary_fact_mismatch_count > 0)
@@ -554,8 +694,22 @@ fn handoff_file_facts(
   bundle_sha256? : String = "sha",
   command_stdout_bytes? : Int = 1,
   command_stdout_sha256? : String = "sha",
+  source_session_schema? : String = "lockwire.native-live-evidence-session.v1",
   source_session_status? : String = "",
+  source_session_pipeline_status? : String = "",
+  source_session_executes_live_io? : Bool = false,
+  source_session_adapter? : String = "npcap",
+  source_session_selected_interface? : String = "__default__",
+  source_session_selected_interface_known? : Bool? = None,
+  source_session_ready_to_execute_live_plan? : Bool? = None,
+  source_session_bundle_status? : String = "",
+  bundle_schema? : String = "lockwire.native-live-evidence-bundle.v1",
   bundle_status? : String = "",
+  bundle_adapter? : String = "npcap",
+  bundle_ready_to_execute_live_plan? : Bool? = None,
+  bundle_selected_interface_known? : Bool? = None,
+  bundle_policy_requires_pcap_artifact_checks? : Bool = false,
+  bundle_policy_requires_pcap_tshark_checks? : Bool = false,
   commands_text_lines? : Array[String] = [],
   session_check_stdout_contains_pass? : Bool = true,
 ) -> NativeHandoffFileFacts {
@@ -568,6 +722,34 @@ fn handoff_file_facts(
   } else {
     source_session_status
   }
+  let actual_source_pipeline_status = if source_session_pipeline_status == "" {
+    if ready {
+      "passed"
+    } else {
+      "failed"
+    }
+  } else {
+    source_session_pipeline_status
+  }
+  let actual_source_selected_interface = if source_session_selected_interface ==
+    "__default__" {
+    if ready {
+      "npf0"
+    } else {
+      ""
+    }
+  } else {
+    source_session_selected_interface
+  }
+  let actual_source_selected_known = match
+    source_session_selected_interface_known {
+    Some(value) => value
+    None => ready
+  }
+  let actual_source_ready = match source_session_ready_to_execute_live_plan {
+    Some(value) => value
+    None => ready
+  }
   let actual_bundle_status = if bundle_status == "" {
     if ready {
       "ready"
@@ -576,6 +758,19 @@ fn handoff_file_facts(
     }
   } else {
     bundle_status
+  }
+  let actual_source_bundle_status = if source_session_bundle_status == "" {
+    actual_bundle_status
+  } else {
+    source_session_bundle_status
+  }
+  let actual_bundle_ready = match bundle_ready_to_execute_live_plan {
+    Some(value) => value
+    None => ready
+  }
+  let actual_bundle_selected_known = match bundle_selected_interface_known {
+    Some(value) => value
+    None => ready
   }
   {
     artifact_facts: handoff_artifact_file_facts(artifact_sha256),
@@ -600,30 +795,22 @@ fn handoff_file_facts(
     } else {
       commands_text_lines
     },
-    source_session_schema: "lockwire.native-live-evidence-session.v1",
+    source_session_schema,
     source_session_status: actual_source_status,
-    source_session_pipeline_status: if ready {
-      "passed"
-    } else {
-      "failed"
-    },
-    source_session_executes_live_io: false,
-    source_session_adapter: "npcap",
-    source_session_selected_interface: if ready {
-      "npf0"
-    } else {
-      ""
-    },
-    source_session_selected_interface_known: ready,
-    source_session_ready_to_execute_live_plan: ready,
-    source_session_bundle_status: actual_bundle_status,
-    bundle_schema: "lockwire.native-live-evidence-bundle.v1",
+    source_session_pipeline_status: actual_source_pipeline_status,
+    source_session_executes_live_io,
+    source_session_adapter,
+    source_session_selected_interface: actual_source_selected_interface,
+    source_session_selected_interface_known: actual_source_selected_known,
+    source_session_ready_to_execute_live_plan: actual_source_ready,
+    source_session_bundle_status: actual_source_bundle_status,
+    bundle_schema,
     bundle_status: actual_bundle_status,
-    bundle_adapter: "npcap",
-    bundle_ready_to_execute_live_plan: ready,
-    bundle_selected_interface_known: ready,
-    bundle_policy_requires_pcap_artifact_checks: false,
-    bundle_policy_requires_pcap_tshark_checks: false,
+    bundle_adapter,
+    bundle_ready_to_execute_live_plan: actual_bundle_ready,
+    bundle_selected_interface_known: actual_bundle_selected_known,
+    bundle_policy_requires_pcap_artifact_checks,
+    bundle_policy_requires_pcap_tshark_checks,
     session_check_stdout_contains_pass,
   }
 }

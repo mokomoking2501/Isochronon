@@ -372,10 +372,90 @@ test "native handoff run file fact policy rejects source handoff fact drift" {
 }
 
 ///|
+test "native handoff run file fact policy rejects source handoff schema drift" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(source_handoff_schema="stale.schema.v1"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_handoff_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff run file fact policy rejects source handoff live-io drift" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(source_handoff_executes_live_io=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_handoff_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff run file fact policy rejects source handoff adapter drift" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(source_handoff_adapter="raw-socket"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_handoff_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff run file fact policy rejects source session status drift" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(source_handoff_source_session_status="failed"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_handoff_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff run file fact policy rejects source bundle status drift" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(source_handoff_bundle_status="needs-interface"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_handoff_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff run file fact policy rejects source selected interface drift" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(source_handoff_selected_interface="npf-stale"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_handoff_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff run file fact policy rejects source command count drift" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(source_handoff_command_count=3),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_handoff_fact_mismatch_count > 0)
+}
+
+///|
 test "native handoff run file fact policy rejects source pcap policy weakening" {
   let report = native_handoff_run_file_fact_policy_report_from_json(
     dry_run_json(),
     handoff_run_file_facts(pcap=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.source_handoff_fact_mismatch_count > 0)
+}
+
+///|
+test "native handoff run file fact policy rejects source tshark policy weakening" {
+  let report = native_handoff_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    handoff_run_file_facts(tshark=true),
   )
   assert_true(!report.passes())
   assert_true(report.source_handoff_fact_mismatch_count > 0)
@@ -629,7 +709,14 @@ fn handoff_run_file_facts(
   handoff_plan_sha256? : String = "sha",
   handoff_check_stdout_bytes? : Int = 1,
   live_command_stdout_bytes? : Int = 1,
+  source_handoff_schema? : String = "lockwire.native-live-evidence-handoff.v1",
   source_handoff_status? : String = "ready",
+  source_handoff_executes_live_io? : Bool = false,
+  source_handoff_adapter? : String = "npcap",
+  source_handoff_source_session_status? : String = "ready",
+  source_handoff_bundle_status? : String = "ready",
+  source_handoff_selected_interface? : String = "npf0",
+  source_handoff_command_count? : Int = 2,
   extra_live_stream_facts? : Bool = false,
 ) -> NativeHandoffRunFileFacts {
   let streams : Array[NativeHandoffRunCommandStreamFact] = [
@@ -672,14 +759,14 @@ fn handoff_run_file_facts(
       sha256: handoff_plan_sha256,
     },
     command_stream_facts: streams,
-    source_handoff_schema: "lockwire.native-live-evidence-handoff.v1",
+    source_handoff_schema,
     source_handoff_status,
-    source_handoff_executes_live_io: false,
-    source_handoff_adapter: "npcap",
-    source_handoff_source_session_status: "ready",
-    source_handoff_bundle_status: "ready",
-    source_handoff_selected_interface: "npf0",
-    source_handoff_command_count: 2,
+    source_handoff_executes_live_io,
+    source_handoff_adapter,
+    source_handoff_source_session_status,
+    source_handoff_bundle_status,
+    source_handoff_selected_interface,
+    source_handoff_command_count,
     source_handoff_policy_requires_pcap_artifact_checks: pcap,
     source_handoff_policy_requires_pcap_tshark_checks: tshark,
   }
