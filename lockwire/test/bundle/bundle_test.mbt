@@ -117,6 +117,18 @@ test "native bundle policy rejects missing required command name" {
 }
 
 ///|
+test "native bundle policy rejects failed required command record" {
+  let report = native_bundle_policy_report_from_json(
+    valid_bundle_json().replace(
+      old="\"name\":\"native live evidence plan\",\"exit_code\":0",
+      new="\"name\":\"native live evidence plan\",\"exit_code\":1",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_shape_failure_count > 0)
+}
+
+///|
 test "native bundle policy rejects missing required artifact label" {
   let report = native_bundle_policy_report_from_json(
     valid_bundle_json().replace(
