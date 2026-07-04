@@ -57,6 +57,30 @@ test "native bundle policy rejects readiness live attempt in summary" {
 }
 
 ///|
+test "native bundle policy rejects readiness status drift in summary" {
+  let report = native_bundle_policy_report_from_json(
+    valid_bundle_json().replace(
+      old="\"status\":\"passed\",\"manifest_run_status\":\"passed\"",
+      new="\"status\":\"failed\",\"manifest_run_status\":\"passed\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.component_status_failure_count, 1)
+}
+
+///|
+test "native bundle policy rejects live plan status drift in summary" {
+  let report = native_bundle_policy_report_from_json(
+    valid_bundle_json().replace(
+      old="\"live_plan\":{\"out_dir\":\"_build/bundle/live\",\"status\":\"needs-interface\"",
+      new="\"live_plan\":{\"out_dir\":\"_build/bundle/live\",\"status\":\"ready\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.component_status_failure_count, 1)
+}
+
+///|
 test "native bundle policy rejects negative npcap min interface requirement" {
   let report = native_bundle_policy_report_from_json(
     valid_bundle_json().replace(
