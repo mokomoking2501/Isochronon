@@ -493,6 +493,11 @@ fn count_live_policy_failures(
     (!allow_live_execution || !live_execution_permitted) {
     count += 1
   }
+  if requirement.require_live_execution &&
+    json_string_or_empty(summary, "confirm_interface_name") !=
+    json_string_or_empty(summary, "selected_interface") {
+    count += 1
+  }
   if mode == "refused" &&
     json_string_array_or_empty(summary, "refusal_reasons").length() < 1 {
     count += 1
@@ -1026,6 +1031,8 @@ fn json_optional_string(
     ("bundle_summary_sha256", { "bundle_summary_sha256": value, .. }) =>
       Some(decode_json_string(value, field))
     ("selected_interface", { "selected_interface": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("confirm_interface_name", { "confirm_interface_name": value, .. }) =>
       Some(decode_json_string(value, field))
     ("plan_path", { "plan_path": value, .. }) =>
       Some(decode_json_string(value, field))
