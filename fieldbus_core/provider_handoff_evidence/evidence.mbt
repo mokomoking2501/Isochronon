@@ -26,6 +26,11 @@ pub fn provider_handoff_manifest_digest_fact_policy_schema() -> String {
 }
 
 ///|
+pub fn provider_handoff_manifest_file_fact_policy_schema() -> String {
+  "fieldbus_core.provider-harness-handoff-manifest-file-fact-policy.v1"
+}
+
+///|
 pub(all) suberror ProviderHandoffManifestPolicyError {
   ParseFailed(String)
   MissingField(String)
@@ -98,6 +103,58 @@ pub(all) struct ProviderHandoffManifestDigestFactPolicyReport {
   cross_file_fact_mismatch_count : Int
   parse_error_count : Int
   replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_manifest_digest_sha256 : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProviderHandoffManifestFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProviderHandoffManifestCommandStreamFact {
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+  lines : Array[String]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProviderHandoffManifestFileFacts {
+  commands_text_fact : ProviderHandoffManifestFileFact
+  stdout_fact : ProviderHandoffManifestCommandStreamFact
+  stderr_fact : ProviderHandoffManifestCommandStreamFact
+  artifact_facts : Array[ProviderHandoffManifestFileFact]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ProviderHandoffManifestFileFactPolicyReport {
+  schema : String
+  manifest_schema : String
+  status : String
+  command_exit_code : Int
+  provider_count : Int
+  handoff_count : Int
+  artifact_count : Int
+  expected_command_stream_fact_count : Int
+  command_stream_fact_count : Int
+  artifact_fact_count : Int
+  commands_text_file_fact_mismatch_count : Int
+  command_stream_fact_mismatch_count : Int
+  stdout_line_mismatch_count : Int
+  artifact_file_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_stdout_file_reading : Bool
   replaces_file_sha256 : Bool
   replaces_manifest_digest_sha256 : Bool
   replaces_shell_execution : Bool
@@ -303,6 +360,18 @@ pub fn provider_handoff_manifest_digest_fact_policy_report_from_json(
 }
 
 ///|
+pub fn provider_handoff_manifest_file_fact_policy_report_from_json(
+  text : String,
+  facts : ProviderHandoffManifestFileFacts,
+) -> ProviderHandoffManifestFileFactPolicyReport {
+  provider_handoff_manifest_file_fact_policy_report_from_json_unchecked(
+    text, facts,
+  ) catch {
+    _ => provider_handoff_manifest_file_fact_policy_error_report()
+  }
+}
+
+///|
 fn provider_handoff_manifest_policy_report_from_json_unchecked(
   text : String,
 ) -> ProviderHandoffManifestPolicyReport raise ProviderHandoffManifestPolicyError {
@@ -390,6 +459,56 @@ fn provider_handoff_manifest_digest_fact_policy_report_from_json_unchecked(
 }
 
 ///|
+fn provider_handoff_manifest_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : ProviderHandoffManifestFileFacts,
+) -> ProviderHandoffManifestFileFactPolicyReport raise ProviderHandoffManifestPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise ProviderHandoffManifestPolicyError::ParseFailed(err.to_string())
+  }
+  let command = json_required_object(parsed, "command")
+  let providers = json_required_array(parsed, "providers")
+  let handoffs = json_required_array(parsed, "handoffs")
+  let artifacts = json_required_array(parsed, "artifacts")
+  {
+    schema: provider_handoff_manifest_file_fact_policy_schema(),
+    manifest_schema: json_required_string(parsed, "schema"),
+    status: json_required_string(parsed, "status"),
+    command_exit_code: json_int_or_default(command, "exit_code", -1),
+    provider_count: providers.length(),
+    handoff_count: handoffs.length(),
+    artifact_count: artifacts.length(),
+    expected_command_stream_fact_count: 2,
+    command_stream_fact_count: 2,
+    artifact_fact_count: facts.artifact_facts.length(),
+    commands_text_file_fact_mismatch_count: count_provider_manifest_commands_text_file_fact_mismatches(
+      parsed,
+      facts.commands_text_fact,
+    ),
+    command_stream_fact_mismatch_count: count_provider_manifest_command_stream_fact_mismatches(
+      command, facts,
+    ),
+    stdout_line_mismatch_count: count_provider_manifest_stdout_line_mismatches(
+      providers,
+      handoffs,
+      facts.stdout_fact.lines,
+    ),
+    artifact_file_fact_mismatch_count: count_provider_manifest_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_stdout_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_manifest_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn provider_handoff_manifest_policy_error_report() -> ProviderHandoffManifestPolicyReport {
   {
     schema: "",
@@ -429,6 +548,33 @@ pub fn provider_handoff_manifest_digest_fact_policy_error_report() -> ProviderHa
     cross_file_fact_mismatch_count: 0,
     parse_error_count: 1,
     replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_manifest_digest_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+pub fn provider_handoff_manifest_file_fact_policy_error_report() -> ProviderHandoffManifestFileFactPolicyReport {
+  {
+    schema: provider_handoff_manifest_file_fact_policy_schema(),
+    manifest_schema: "",
+    status: "",
+    command_exit_code: -1,
+    provider_count: 0,
+    handoff_count: 0,
+    artifact_count: 0,
+    expected_command_stream_fact_count: 0,
+    command_stream_fact_count: 0,
+    artifact_fact_count: 0,
+    commands_text_file_fact_mismatch_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    stdout_line_mismatch_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_stdout_file_reading: false,
     replaces_file_sha256: false,
     replaces_manifest_digest_sha256: false,
     replaces_shell_execution: false,
@@ -550,6 +696,32 @@ pub fn ProviderHandoffManifestDigestFactPolicyReport::passes(
   self.digest_source_mismatch_count == 0 &&
   self.cross_file_fact_mismatch_count == 0 &&
   !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_manifest_digest_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn ProviderHandoffManifestFileFactPolicyReport::passes(
+  self : ProviderHandoffManifestFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == provider_handoff_manifest_file_fact_policy_schema() &&
+  self.manifest_schema == provider_handoff_manifest_schema() &&
+  self.status == "handoff-manifest-ready" &&
+  self.command_exit_code == 0 &&
+  self.provider_count >= 1 &&
+  self.handoff_count >= 1 &&
+  self.artifact_count == 3 &&
+  self.command_stream_fact_count == self.expected_command_stream_fact_count &&
+  self.artifact_fact_count == self.artifact_count &&
+  self.commands_text_file_fact_mismatch_count == 0 &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.stdout_line_mismatch_count == 0 &&
+  self.artifact_file_fact_mismatch_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_stdout_file_reading &&
   !self.replaces_file_sha256 &&
   !self.replaces_manifest_digest_sha256 &&
   !self.replaces_shell_execution &&
@@ -815,6 +987,228 @@ fn count_provider_handoff_manifest_cross_file_fact_mismatches(
 }
 
 ///|
+fn count_provider_manifest_commands_text_file_fact_mismatches(
+  manifest : Json,
+  fact : ProviderHandoffManifestFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != "commands-text" {
+    count += 1
+  }
+  if fact.path == "" ||
+    fact.path != json_string_or_empty(manifest, "commands_text_path") {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes <= 0 {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(manifest, "commands_text_sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_provider_manifest_command_stream_fact_mismatches(
+  command : Json,
+  facts : ProviderHandoffManifestFileFacts,
+) -> Int {
+  count_provider_manifest_command_stream_fact_mismatch(
+    command,
+    facts.stdout_fact,
+    "stdout",
+  ) +
+  count_provider_manifest_command_stream_fact_mismatch(
+    command,
+    facts.stderr_fact,
+    "stderr",
+  )
+}
+
+///|
+fn count_provider_manifest_command_stream_fact_mismatch(
+  command : Json,
+  fact : ProviderHandoffManifestCommandStreamFact,
+  stream : String,
+) -> Int {
+  let path_field = if stream == "stdout" {
+    "stdout_path"
+  } else {
+    "stderr_path"
+  }
+  let bytes_field = if stream == "stdout" {
+    "stdout_bytes"
+  } else {
+    "stderr_bytes"
+  }
+  let sha_field = if stream == "stdout" {
+    "stdout_sha256"
+  } else {
+    "stderr_sha256"
+  }
+  let mut count = 0
+  if fact.stream != stream {
+    count += 1
+  }
+  if fact.path == "" || fact.path != json_string_or_empty(command, path_field) {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes != json_int_or_default(command, bytes_field, -1) {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(command, sha_field) {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_provider_manifest_stdout_line_mismatches(
+  providers : ArrayView[Json],
+  handoffs : ArrayView[Json],
+  stdout_lines : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  for provider in providers {
+    if !string_lines_contain(
+        stdout_lines,
+        json_string_or_empty(provider, "summary_line"),
+      ) {
+      count += 1
+    }
+  }
+  for handoff in handoffs {
+    if !string_lines_contain(
+        stdout_lines,
+        json_string_or_empty(handoff, "line"),
+      ) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_provider_manifest_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[ProviderHandoffManifestFileFact],
+) -> Int {
+  let mut count = 0
+  for artifact in artifacts {
+    let label = json_string_or_empty(artifact, "label")
+    if count_provider_manifest_artifact_fact(facts, label) != 1 {
+      count += 1
+    } else {
+      match provider_manifest_artifact_fact_by_label(facts, label) {
+        Some(fact) =>
+          count += count_provider_manifest_artifact_file_fact_mismatch(
+            artifact, fact,
+          )
+        None => count += 1
+      }
+    }
+  }
+  for fact in facts {
+    if count_provider_manifest_artifact_label(artifacts, fact.label) != 1 {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_provider_manifest_artifact_file_fact_mismatch(
+  artifact : Json,
+  fact : ProviderHandoffManifestFileFact,
+) -> Int {
+  let present = json_bool_or_default(artifact, "present", false)
+  let mut count = 0
+  if fact.label != json_string_or_empty(artifact, "label") {
+    count += 1
+  }
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if !present || fact.present != present {
+    count += 1
+  }
+  if present {
+    if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+      count += 1
+    }
+    if fact.sha256 == "" ||
+      fact.sha256 != json_string_or_empty(artifact, "sha256") {
+      count += 1
+    }
+  } else if fact.bytes != 0 || fact.sha256 != "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_provider_manifest_artifact_fact(
+  facts : ArrayView[ProviderHandoffManifestFileFact],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_provider_manifest_artifact_label(
+  artifacts : ArrayView[Json],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn provider_manifest_artifact_fact_by_label(
+  facts : ArrayView[ProviderHandoffManifestFileFact],
+  label : String,
+) -> ProviderHandoffManifestFileFact? {
+  for fact in facts {
+    if fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn string_lines_contain(lines : ArrayView[String], expected : String) -> Bool {
+  if expected == "" {
+    return false
+  }
+  for line in lines {
+    if line == expected {
+      return true
+    }
+  }
+  false
+}
+
+///|
 fn provider_manifest_summary_lines(
   providers : ArrayView[Json],
 ) -> Array[String] {
@@ -931,6 +1325,7 @@ fn json_optional_array(json : Json, field : String) -> Array[Json]? {
   match (field, json) {
     ("providers", { "providers": Array(values), .. }) => Some(values)
     ("handoffs", { "handoffs": Array(values), .. }) => Some(values)
+    ("artifacts", { "artifacts": Array(values), .. }) => Some(values)
     ("provider_lines", { "provider_lines": Array(values), .. }) => Some(values)
     ("handoff_lines", { "handoff_lines": Array(values), .. }) => Some(values)
     _ => None
@@ -968,11 +1363,23 @@ fn json_optional_string(
       Some(decode_json_string(value, field))
     ("commands_text_sha256", { "commands_text_sha256": value, .. }) =>
       Some(decode_json_string(value, field))
+    ("commands_text_path", { "commands_text_path": value, .. }) =>
+      Some(decode_json_string(value, field))
     ("manifest_digest", { "manifest_digest": value, .. }) =>
       Some(decode_json_string(value, field))
     ("digest_source", { "digest_source": value, .. }) =>
       Some(decode_json_string(value, field))
+    ("stdout_path", { "stdout_path": value, .. }) =>
+      Some(decode_json_string(value, field))
     ("stdout_sha256", { "stdout_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_path", { "stderr_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_sha256", { "stderr_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("label", { "label": value, .. }) => Some(decode_json_string(value, field))
+    ("path", { "path": value, .. }) => Some(decode_json_string(value, field))
+    ("sha256", { "sha256": value, .. }) =>
       Some(decode_json_string(value, field))
     ("summary_line", { "summary_line": value, .. }) =>
       Some(decode_json_string(value, field))
@@ -1016,6 +1423,13 @@ fn json_optional_int(
       Some(decode_json_int(value, field))
     ("evidence_slot_count", { "evidence_slot_count": value, .. }) =>
       Some(decode_json_int(value, field))
+    ("exit_code", { "exit_code": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stdout_bytes", { "stdout_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stderr_bytes", { "stderr_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("bytes", { "bytes": value, .. }) => Some(decode_json_int(value, field))
     (
       "live_default_open_allowed_count",
       { "live_default_open_allowed_count": value, .. },
@@ -1048,6 +1462,8 @@ fn json_optional_bool(
     ("may_open_device_now", { "may_open_device_now": value, .. }) =>
       Some(decode_json_bool(value, field))
     ("live_evidence_present", { "live_evidence_present": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    ("present", { "present": value, .. }) =>
       Some(decode_json_bool(value, field))
     _ => None
   }

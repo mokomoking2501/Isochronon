@@ -165,6 +165,75 @@ test "provider handoff manifest digest fact policy rejects stale digest source t
 }
 
 ///|
+test "provider handoff manifest file fact policy accepts runner facts" {
+  let report = provider_handoff_manifest_file_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    provider_manifest_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, provider_handoff_manifest_file_fact_policy_schema())
+  assert_eq(report.manifest_schema, provider_handoff_manifest_schema())
+  assert_eq(report.status, "handoff-manifest-ready")
+  assert_eq(report.command_exit_code, 0)
+  assert_eq(report.provider_count, 2)
+  assert_eq(report.handoff_count, 2)
+  assert_eq(report.artifact_count, 3)
+  assert_eq(report.expected_command_stream_fact_count, 2)
+  assert_eq(report.command_stream_fact_count, 2)
+  assert_eq(report.artifact_fact_count, 3)
+  assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.stdout_line_mismatch_count, 0)
+  assert_eq(report.artifact_file_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_stdout_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_manifest_digest_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "provider handoff manifest file fact policy rejects commands text hash drift" {
+  let report = provider_handoff_manifest_file_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    provider_manifest_file_facts(commands_text_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "provider handoff manifest file fact policy rejects stdout stream drift" {
+  let report = provider_handoff_manifest_file_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    provider_manifest_file_facts(stdout_bytes=99),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "provider handoff manifest file fact policy rejects missing stdout line" {
+  let report = provider_handoff_manifest_file_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    provider_manifest_file_facts(include_all_stdout_lines=false),
+  )
+  assert_true(!report.passes())
+  assert_true(report.stdout_line_mismatch_count > 0)
+}
+
+///|
+test "provider handoff manifest file fact policy rejects artifact hash drift" {
+  let report = provider_handoff_manifest_file_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    provider_manifest_file_facts(artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
 test "multitarget bottom layer evidence policy covers windows linux and threadx" {
   let report = multitarget_bottom_layer_evidence_report(seed=757)
   assert_true(report.passes())
@@ -223,7 +292,16 @@ fn valid_provider_handoff_manifest_json() -> String {
   "\"may_open_device_now\":false," +
   "\"protocol_stack_dependency\":\"none\"," +
   "\"provider_harness_boundary\":\"fieldbus_core/*_harness\"," +
-  "\"command\":{\"stdout_sha256\":\"sha-stdout\"}," +
+  "\"command\":{" +
+  "\"name\":\"fieldbus provider harness handoff inventory\"," +
+  "\"exit_code\":0," +
+  "\"stdout_path\":\"_build/provider/stdout.txt\"," +
+  "\"stdout_bytes\":12," +
+  "\"stdout_sha256\":\"sha-stdout\"," +
+  "\"stderr_path\":\"_build/provider/stderr.txt\"," +
+  "\"stderr_bytes\":0," +
+  "\"stderr_sha256\":\"sha-stderr\"}," +
+  "\"commands_text_path\":\"_build/provider/commands.txt\"," +
   "\"commands_text_sha256\":\"sha-commands\"," +
   "\"provider_count\":2," +
   "\"handoff_count\":2," +
@@ -236,6 +314,19 @@ fn valid_provider_handoff_manifest_json() -> String {
   "{\"provider\":\"moonecat\",\"command\":\"list-if\",\"line\":\"handoff provider=moonecat command=list-if\",\"capability\":\"ethercat-interface-list\",\"required_binding_id\":\"windows-npcap\",\"manual_evidence_slot\":\"moonecat-list-if.stdout\",\"provider_harness_entry\":\"fieldbus_core/moonecat_master_harness\"}," +
   "{\"provider\":\"profinet\",\"command\":\"dcp-scan\",\"line\":\"handoff provider=profinet command=dcp-scan\",\"capability\":\"profinet-dcp-scan\",\"required_binding_id\":\"windows-npcap\",\"manual_evidence_slot\":\"profinet-dcp-scan.stdout\",\"provider_harness_entry\":\"fieldbus_core/profinet_master_harness\"}" +
   "]," +
+  "\"artifacts\":[" +
+  provider_manifest_artifact_json(
+    "commands-text", "_build/provider/commands.txt", 20, "sha-commands",
+  ) +
+  "," +
+  provider_manifest_artifact_json(
+    "stdout-log", "_build/provider/stdout.txt", 12, "sha-stdout",
+  ) +
+  "," +
+  provider_manifest_artifact_json(
+    "stderr-log", "_build/provider/stderr.txt", 0, "sha-stderr",
+  ) +
+  "]," +
   "\"digest_source\":\{provider_manifest_digest_source_json()}," +
   "\"manifest_digest\":\"digest-manifest\"" +
   "}"
@@ -244,6 +335,88 @@ fn valid_provider_handoff_manifest_json() -> String {
 ///|
 fn provider_manifest_digest_facts() -> ProviderHandoffManifestDigestFacts {
   { stdout_sha256: "sha-stdout", commands_text_sha256: "sha-commands" }
+}
+
+///|
+fn provider_manifest_file_facts(
+  commands_text_sha256? : String = "sha-commands",
+  stdout_sha256? : String = "sha-stdout",
+  stdout_bytes? : Int = 12,
+  artifact_sha256? : String = "sha-commands",
+  include_all_stdout_lines? : Bool = true,
+) -> ProviderHandoffManifestFileFacts {
+  {
+    commands_text_fact: provider_manifest_file_fact(
+      "commands-text", "_build/provider/commands.txt", 20, commands_text_sha256,
+    ),
+    stdout_fact: {
+      stream: "stdout",
+      path: "_build/provider/stdout.txt",
+      present: true,
+      bytes: stdout_bytes,
+      sha256: stdout_sha256,
+      lines: provider_manifest_stdout_lines(include_all_stdout_lines~),
+    },
+    stderr_fact: {
+      stream: "stderr",
+      path: "_build/provider/stderr.txt",
+      present: true,
+      bytes: 0,
+      sha256: "sha-stderr",
+      lines: [],
+    },
+    artifact_facts: [
+      provider_manifest_file_fact(
+        "commands-text", "_build/provider/commands.txt", 20, artifact_sha256,
+      ),
+      provider_manifest_file_fact(
+        "stdout-log", "_build/provider/stdout.txt", 12, "sha-stdout",
+      ),
+      provider_manifest_file_fact(
+        "stderr-log", "_build/provider/stderr.txt", 0, "sha-stderr",
+      ),
+    ],
+  }
+}
+
+///|
+fn provider_manifest_file_fact(
+  label : String,
+  path : String,
+  bytes : Int,
+  sha256 : String,
+) -> ProviderHandoffManifestFileFact {
+  { label, path, present: true, bytes, sha256 }
+}
+
+///|
+fn provider_manifest_stdout_lines(
+  include_all_stdout_lines? : Bool = true,
+) -> Array[String] {
+  if include_all_stdout_lines {
+    [
+      "provider=moonecat handoffs=1", "provider=profinet handoffs=1", "handoff provider=moonecat command=list-if",
+      "handoff provider=profinet command=dcp-scan",
+    ]
+  } else {
+    [
+      "provider=moonecat handoffs=1", "provider=profinet handoffs=1", "handoff provider=moonecat command=list-if",
+    ]
+  }
+}
+
+///|
+fn provider_manifest_artifact_json(
+  label : String,
+  path : String,
+  bytes : Int,
+  sha256 : String,
+) -> String {
+  "{\"label\":\"\{label}\"," +
+  "\"path\":\"\{path}\"," +
+  "\"present\":true," +
+  "\"bytes\":\{bytes}," +
+  "\"sha256\":\"\{sha256}\"}"
 }
 
 ///|
