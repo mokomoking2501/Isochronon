@@ -14,6 +14,10 @@ test "provider harness operator package accepts moonecat no-live chain" {
   assert_true(report.manifest_file_fact_passed)
   assert_true(report.runner_suite_passed)
   assert_true(report.live_cli_coverage_passed)
+  assert_eq(report.manifest_policy_failure_count, 0)
+  assert_eq(report.manifest_digest_fact_failure_count, 0)
+  assert_eq(report.manifest_file_fact_failure_count, 0)
+  assert_eq(report.runner_suite_failure_count, 0)
   assert_eq(report.live_cli_coverage_provider_count, 2)
   assert_eq(report.live_cli_coverage_handoff_count, 42)
   assert_eq(report.live_cli_coverage_case_count, 84)
@@ -25,6 +29,7 @@ test "provider harness operator package accepts moonecat no-live chain" {
   assert_eq(report.handoff_manifest_coverage_count, 1)
   assert_true(report.manifest_no_live_boundary_passed)
   assert_true(report.runner_execution_boundary_passed)
+  assert_eq(report.operator_package_failure_count, 0)
 }
 
 ///|
@@ -84,6 +89,7 @@ test "provider harness operator package rejects missing handoff in manifest" {
   assert_eq(report.manifest_handoff_count, 42)
   assert_eq(report.provider_manifest_coverage_count, 1)
   assert_eq(report.handoff_manifest_coverage_count, 0)
+  assert_eq(report.operator_package_failure_count, 1)
 }
 
 ///|
@@ -96,6 +102,8 @@ test "provider harness operator package rejects manifest file fact drift" {
   assert_true(report.manifest_digest_fact_passed)
   assert_true(!report.manifest_file_fact_passed)
   assert_true(report.runner_suite_passed)
+  assert_true(report.manifest_file_fact_failure_count > 0)
+  assert_true(report.operator_package_failure_count > 0)
 }
 
 ///|
@@ -107,6 +115,8 @@ test "provider harness operator package rejects runner suite failure" {
   assert_true(report.manifest_policy_passed)
   assert_true(report.manifest_file_fact_passed)
   assert_true(!report.runner_suite_passed)
+  assert_true(report.runner_suite_failure_count > 0)
+  assert_true(report.operator_package_failure_count > 0)
 }
 
 ///|
@@ -118,6 +128,8 @@ test "provider harness operator package rejects manifest live boundary drift" {
   assert_true(!report.manifest_policy_passed)
   assert_true(!report.manifest_no_live_boundary_passed)
   assert_true(report.runner_suite_passed)
+  assert_true(report.manifest_policy_failure_count > 0)
+  assert_true(report.operator_package_failure_count > 0)
 }
 
 ///|
@@ -137,6 +149,7 @@ test "provider harness operator package rejects live cli coverage drift" {
   assert_eq(report.live_cli_ready_count, 67)
   assert_eq(report.inventory_alignment_failure_count, 0)
   assert_true(report.live_cli_coverage_failure_count > 0)
+  assert_true(report.operator_package_failure_count > 0)
 }
 
 ///|
@@ -154,6 +167,57 @@ test "provider harness operator package rejects manifest coverage inventory drif
   assert_eq(report.manifest_handoff_count, 42)
   assert_eq(report.live_cli_coverage_handoff_count, 41)
   assert_eq(report.inventory_alignment_failure_count, 1)
+  assert_true(report.operator_package_failure_count > 0)
+}
+
+///|
+test "provider harness operator package surfaces manifest digest fact failure" {
+  let evidence = provider_operator_package_evidence()
+  let report = provider_harness_operator_package_policy_report({
+    ..evidence,
+    manifest_digest_facts: {
+      stdout_sha256: "stale-stdout",
+      commands_text_sha256: "sha-commands",
+    },
+  })
+  assert_true(!report.passes())
+  assert_true(!report.manifest_digest_fact_passed)
+  assert_true(report.manifest_digest_fact_failure_count > 0)
+  assert_true(report.operator_package_failure_count > 0)
+}
+
+///|
+test "provider harness operator package surfaces runner execution boundary failure" {
+  let report = provider_harness_operator_package_policy_report(
+    provider_operator_package_evidence(
+      plan_status="live-run-authorized",
+      exec_status="live-command-ready",
+      allow_live=true,
+      live_authorized=true,
+      may_open=true,
+      exact_required=true,
+      exact_matched=true,
+      command_text="moon run MoonECAT/cmd/main -- scan --backend native-windows-npcap --if '\\Device\\NPF_{TEST}'",
+    ),
+  )
+  assert_true(report.passes())
+
+  let drift = provider_harness_operator_package_policy_report(
+    provider_operator_package_evidence(
+      plan_status="live-run-authorized",
+      exec_status="dry-run-command-ready",
+      allow_live=true,
+      live_authorized=true,
+      may_open=true,
+      exact_required=true,
+      exact_matched=true,
+      command_text="moon run MoonECAT/cmd/main -- scan --backend native-windows-npcap --if '\\Device\\NPF_{TEST}'",
+    ),
+  )
+  assert_true(!drift.passes())
+  assert_true(!drift.runner_suite_passed)
+  assert_true(drift.runner_suite_failure_count > 0)
+  assert_true(drift.operator_package_failure_count > 0)
 }
 
 ///|

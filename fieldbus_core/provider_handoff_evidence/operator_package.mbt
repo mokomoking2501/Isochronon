@@ -33,6 +33,10 @@ pub(all) struct ProviderHarnessOperatorPackagePolicyReport {
   manifest_file_fact_passed : Bool
   runner_suite_passed : Bool
   live_cli_coverage_passed : Bool
+  manifest_policy_failure_count : Int
+  manifest_digest_fact_failure_count : Int
+  manifest_file_fact_failure_count : Int
+  runner_suite_failure_count : Int
   live_cli_coverage_provider_count : Int
   live_cli_coverage_handoff_count : Int
   live_cli_coverage_case_count : Int
@@ -44,6 +48,7 @@ pub(all) struct ProviderHarnessOperatorPackagePolicyReport {
   handoff_manifest_coverage_count : Int
   manifest_no_live_boundary_passed : Bool
   runner_execution_boundary_passed : Bool
+  operator_package_failure_count : Int
   replaces_shell_execution : Bool
   replaces_file_reading : Bool
   replaces_file_sha256 : Bool
@@ -69,6 +74,39 @@ pub fn provider_harness_operator_package_policy_report(
     evidence.runner_suite_evidence,
   )
   let coverage = evidence.live_cli_coverage
+  let live_cli_coverage_failure_count = operator_package_live_cli_coverage_failures(
+    coverage,
+  )
+  let inventory_alignment_failure_count = operator_package_inventory_alignment_failures(
+    manifest, coverage,
+  )
+  let provider_manifest_coverage_count = operator_package_provider_coverage_count(
+    evidence.manifest_text,
+    runner.provider,
+  )
+  let handoff_manifest_coverage_count = operator_package_handoff_coverage_count(
+    evidence.manifest_text,
+    runner.provider,
+    runner.handoff_command,
+  )
+  let manifest_no_live_boundary_passed = !manifest.executes_live_io &&
+    !manifest.may_open_device_now &&
+    !manifest.live_io_evidence
+  let runner_execution_boundary_passed = runner.execution_boundary_failure_count ==
+    0 &&
+    !runner.live_io_evidence
+  let manifest_policy_failure_count = operator_package_manifest_policy_failure_count(
+    manifest,
+  )
+  let manifest_digest_fact_failure_count = operator_package_manifest_digest_fact_failure_count(
+    manifest_digest,
+  )
+  let manifest_file_fact_failure_count = operator_package_manifest_file_fact_failure_count(
+    manifest_file,
+  )
+  let runner_suite_failure_count = operator_package_runner_suite_failure_count(
+    runner,
+  )
   {
     schema: provider_harness_operator_package_schema(),
     provider: runner.provider,
@@ -81,32 +119,31 @@ pub fn provider_harness_operator_package_policy_report(
     manifest_file_fact_passed: manifest_file.passes(),
     runner_suite_passed: runner.passes(),
     live_cli_coverage_passed: coverage.passes(),
+    manifest_policy_failure_count,
+    manifest_digest_fact_failure_count,
+    manifest_file_fact_failure_count,
+    runner_suite_failure_count,
     live_cli_coverage_provider_count: coverage.provider_count,
     live_cli_coverage_handoff_count: coverage.handoff_count,
     live_cli_coverage_case_count: coverage.case_count,
     live_cli_ready_count: coverage.live_command_ready_count,
     live_cli_blocked_provider_cli_unavailable_count: coverage.blocked_provider_cli_unavailable_count,
-    live_cli_coverage_failure_count: operator_package_live_cli_coverage_failures(
-      coverage,
-    ),
-    inventory_alignment_failure_count: operator_package_inventory_alignment_failures(
-      manifest, coverage,
-    ),
-    provider_manifest_coverage_count: operator_package_provider_coverage_count(
-      evidence.manifest_text,
-      runner.provider,
-    ),
-    handoff_manifest_coverage_count: operator_package_handoff_coverage_count(
-      evidence.manifest_text,
-      runner.provider,
-      runner.handoff_command,
-    ),
-    manifest_no_live_boundary_passed: !manifest.executes_live_io &&
-    !manifest.may_open_device_now &&
-    !manifest.live_io_evidence,
-    runner_execution_boundary_passed: runner.execution_boundary_failure_count ==
-    0 &&
-    !runner.live_io_evidence,
+    live_cli_coverage_failure_count,
+    inventory_alignment_failure_count,
+    provider_manifest_coverage_count,
+    handoff_manifest_coverage_count,
+    manifest_no_live_boundary_passed,
+    runner_execution_boundary_passed,
+    operator_package_failure_count: manifest_policy_failure_count +
+    manifest_digest_fact_failure_count +
+    manifest_file_fact_failure_count +
+    runner_suite_failure_count +
+    live_cli_coverage_failure_count +
+    inventory_alignment_failure_count +
+    bool_count(provider_manifest_coverage_count < 1) +
+    bool_count(handoff_manifest_coverage_count < 1) +
+    bool_count(!manifest_no_live_boundary_passed) +
+    bool_count(!runner_execution_boundary_passed),
     replaces_shell_execution: false,
     replaces_file_reading: false,
     replaces_file_sha256: false,
@@ -126,6 +163,10 @@ pub fn ProviderHarnessOperatorPackagePolicyReport::passes(
   self.manifest_file_fact_passed &&
   self.runner_suite_passed &&
   self.live_cli_coverage_passed &&
+  self.manifest_policy_failure_count == 0 &&
+  self.manifest_digest_fact_failure_count == 0 &&
+  self.manifest_file_fact_failure_count == 0 &&
+  self.runner_suite_failure_count == 0 &&
   self.live_cli_coverage_provider_count == 2 &&
   self.live_cli_coverage_handoff_count == 42 &&
   self.live_cli_coverage_case_count == 84 &&
@@ -137,10 +178,69 @@ pub fn ProviderHarnessOperatorPackagePolicyReport::passes(
   self.handoff_manifest_coverage_count >= 1 &&
   self.manifest_no_live_boundary_passed &&
   self.runner_execution_boundary_passed &&
+  self.operator_package_failure_count == 0 &&
   !self.replaces_shell_execution &&
   !self.replaces_file_reading &&
   !self.replaces_file_sha256 &&
   !self.live_io_evidence
+}
+
+///|
+fn operator_package_manifest_policy_failure_count(
+  manifest : ProviderHandoffManifestPolicyReport,
+) -> Int {
+  bool_count(!manifest.passes()) +
+  bool_count(manifest.schema != provider_handoff_manifest_schema()) +
+  bool_count(manifest.status != "handoff-manifest-ready") +
+  bool_count(manifest.provider_count != manifest.provider_array_count) +
+  bool_count(manifest.handoff_count != manifest.handoff_array_count) +
+  bool_count(manifest.handoff_count != manifest.evidence_slot_count) +
+  bool_count(manifest.provider_name_coverage_count != 2) +
+  manifest.provider_policy_failure_count +
+  manifest.handoff_policy_failure_count +
+  manifest.parse_error_count
+}
+
+///|
+fn operator_package_manifest_digest_fact_failure_count(
+  digest : ProviderHandoffManifestDigestFactPolicyReport,
+) -> Int {
+  bool_count(!digest.passes()) +
+  digest.digest_source_shape_failure_count +
+  digest.digest_source_mismatch_count +
+  digest.cross_file_fact_mismatch_count +
+  digest.parse_error_count
+}
+
+///|
+fn operator_package_manifest_file_fact_failure_count(
+  facts : ProviderHandoffManifestFileFactPolicyReport,
+) -> Int {
+  bool_count(!facts.passes()) +
+  bool_count(facts.commands_text_line_count != 1) +
+  facts.commands_text_file_fact_mismatch_count +
+  facts.commands_text_line_mismatch_count +
+  facts.command_stream_fact_mismatch_count +
+  facts.stdout_line_mismatch_count +
+  facts.artifact_file_fact_mismatch_count +
+  facts.parse_error_count
+}
+
+///|
+fn operator_package_runner_suite_failure_count(
+  runner : ProviderHarnessRunnerSuitePolicyReport,
+) -> Int {
+  bool_count(!runner.passes()) +
+  bool_count(!runner.run_plan_summary_passed) +
+  bool_count(!runner.run_plan_file_fact_passed) +
+  bool_count(!runner.run_plan_stdout_passed) +
+  bool_count(!runner.exec_summary_passed) +
+  bool_count(!runner.exec_file_fact_passed) +
+  bool_count(!runner.exec_stdout_passed) +
+  runner.provider_chain_mismatch_count +
+  runner.status_chain_failure_count +
+  runner.execution_boundary_failure_count +
+  bool_count(runner.live_evidence_claim)
 }
 
 ///|
