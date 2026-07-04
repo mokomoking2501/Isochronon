@@ -51,6 +51,58 @@ test "native guarded run policy rejects default refused summary" {
 }
 
 ///|
+test "native guarded run policy rejects failed summary by default" {
+  let report = native_guarded_run_policy_report_from_json(failed_json())
+  assert_true(!report.passes())
+  assert_eq(report.status_policy_failure_count, 1)
+  assert_eq(report.live_policy_failure_count, 0)
+}
+
+///|
+test "native guarded run policy can allow failed summary with validation error" {
+  let requirement : NativeGuardedRunPolicyRequirement = {
+    allow_refused: false,
+    allow_failed: true,
+    require_no_live_execution: true,
+    require_live_execution: false,
+    require_ready_bundle: false,
+    require_pcap_artifact_checks: false,
+    require_pcap_tshark_checks: false,
+    require_executed_live_commands: false,
+  }
+  let report = native_guarded_run_policy_report_from_json(
+    failed_json(),
+    requirement~,
+  )
+  assert_true(report.passes())
+  assert_eq(report.status, "failed")
+  assert_eq(report.mode, "dry-run")
+}
+
+///|
+test "native guarded run policy rejects failed summary without validation error" {
+  let requirement : NativeGuardedRunPolicyRequirement = {
+    allow_refused: false,
+    allow_failed: true,
+    require_no_live_execution: true,
+    require_live_execution: false,
+    require_ready_bundle: false,
+    require_pcap_artifact_checks: false,
+    require_pcap_tshark_checks: false,
+    require_executed_live_commands: false,
+  }
+  let report = native_guarded_run_policy_report_from_json(
+    failed_json().replace(
+      old="\"validation_errors\":[\"bundle checker failed with exit code 1\"]",
+      new="\"validation_errors\":[]",
+    ),
+    requirement~,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.live_policy_failure_count, 1)
+}
+
+///|
 test "native guarded run policy can allow refused summary" {
   let requirement : NativeGuardedRunPolicyRequirement = {
     allow_refused: true,
@@ -307,6 +359,21 @@ fn live_execution_json() -> String {
 }
 
 ///|
+fn failed_json() -> String {
+  guarded_json(
+    status="failed",
+    mode="dry-run",
+    allow_live=false,
+    live=false,
+    ready=false,
+    pcap=false,
+    tshark=false,
+    refused=false,
+    failed=true,
+  )
+}
+
+///|
 fn guarded_json(
   status~ : String,
   mode~ : String,
@@ -316,7 +383,13 @@ fn guarded_json(
   pcap~ : Bool,
   tshark~ : Bool,
   refused~ : Bool,
+  failed? : Bool = false,
 ) -> String {
+  let validation_errors = if failed {
+    "[\"bundle checker failed with exit code 1\"]"
+  } else {
+    "[]"
+  }
   "{" +
   "\"schema\":\"lockwire.native-live-evidence-guarded-run.v1\"," +
   "\"status\":\"\{status}\"," +
@@ -365,7 +438,7 @@ fn guarded_json(
   ) +
   "]," +
   "\"refusal_reasons\":\{if refused { "[\"missing confirm\"]" } else { "[]" }}," +
-  "\"validation_errors\":[]" +
+  "\"validation_errors\":\{validation_errors}" +
   "}"
 }
 

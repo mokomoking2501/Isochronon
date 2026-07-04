@@ -508,6 +508,10 @@ fn count_live_policy_failures(
     json_string_array_or_empty(summary, "refusal_reasons").length() < 1 {
     count += 1
   }
+  if json_string_or_empty(summary, "status") == "failed" &&
+    json_string_array_or_empty(summary, "validation_errors").length() < 1 {
+    count += 1
+  }
   for command in commands {
     if requirement.require_no_live_execution &&
       json_bool_or_default(command, "executed", false) {
@@ -1177,6 +1181,8 @@ fn json_optional_string_array(
     ("args", { "args": Array(values), .. }) =>
       Some(decode_json_string_array(values, field))
     ("refusal_reasons", { "refusal_reasons": Array(values), .. }) =>
+      Some(decode_json_string_array(values, field))
+    ("validation_errors", { "validation_errors": Array(values), .. }) =>
       Some(decode_json_string_array(values, field))
     _ => None
   }
