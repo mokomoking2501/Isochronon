@@ -40,7 +40,9 @@ pub(all) struct ScriptMigrationDescriptor {
 pub(all) struct ScriptMigrationReport {
   descriptor_count : Int
   required_script_count : Int
+  top_level_runner_count : Int
   missing_required_script_count : Int
+  missing_top_level_runner_count : Int
   duplicate_script_count : Int
   missing_moonbit_owner_count : Int
   forbidden_script_oracle_count : Int
@@ -61,7 +63,9 @@ pub fn d77_script_migration_report(
   {
     descriptor_count: descriptors.length(),
     required_script_count: d77_required_script_paths().length(),
+    top_level_runner_count: count_top_level_runners(descriptors),
     missing_required_script_count: count_missing_required_scripts(descriptors),
+    missing_top_level_runner_count: count_missing_top_level_runners(descriptors),
     duplicate_script_count: count_duplicate_scripts(descriptors),
     missing_moonbit_owner_count: count_missing_moonbit_owners(descriptors),
     forbidden_script_oracle_count: count_forbidden_script_oracles(descriptors),
@@ -80,7 +84,9 @@ pub fn d77_script_migration_report(
 pub fn ScriptMigrationReport::passes(self : ScriptMigrationReport) -> Bool {
   self.descriptor_count == self.required_script_count &&
   self.required_script_count > 0 &&
+  self.top_level_runner_count == d77_top_level_runner_paths().length() &&
   self.missing_required_script_count == 0 &&
+  self.missing_top_level_runner_count == 0 &&
   self.duplicate_script_count == 0 &&
   self.missing_moonbit_owner_count == 0 &&
   self.forbidden_script_oracle_count == 0 &&
@@ -97,6 +103,9 @@ pub fn ScriptMigrationReport::passes(self : ScriptMigrationReport) -> Bool {
 ///|
 pub fn d77_script_migration_descriptors() -> Array[ScriptMigrationDescriptor] {
   [
+    runner("scripts/run-native.ps1", "lockwire/test/script_migration"),
+    runner("scripts/run-linux.ps1", "lockwire/test/script_migration"),
+    runner("scripts/run-stm32.ps1", "lockwire/test/script_migration"),
     checker(
       "scripts/check-provider-harness-handoff-manifest.ps1", "fieldbus_core/provider_handoff_evidence",
       3,
@@ -225,26 +234,32 @@ pub fn d77_script_migration_descriptors() -> Array[ScriptMigrationDescriptor] {
 ///|
 pub fn d77_required_script_paths() -> Array[String] {
   [
-    "scripts/check-provider-harness-handoff-manifest.ps1", "scripts/provider-harness-handoff-manifest.ps1",
-    "scripts/check-multitarget-link-evidence-handoff-suite.ps1", "scripts/multitarget-link-evidence-handoff-suite.ps1",
-    "scripts/check-link-readiness-handoff-target-plan.ps1", "scripts/link-readiness-handoff-target-plan.ps1",
-    "scripts/check-native-live-evidence-plan.ps1", "scripts/native-live-evidence-plan.ps1",
-    "scripts/check-threadx-board-evidence-summary.ps1", "scripts/threadx-board-evidence-summary-template.ps1",
-    "scripts/check-threadx-board-evidence-handoff-plan.ps1", "scripts/threadx-board-evidence-handoff-plan.ps1",
-    "scripts/check-native-preflight-manifest.ps1", "scripts/native-live-preflight.ps1",
-    "scripts/native-readiness-gate.ps1", "scripts/m5-native-wasm-diff.ps1", "scripts/check-native-pcap-artifact.ps1",
-    "scripts/check-native-pcap-tshark.ps1", "scripts/check-native-stub-catalog.ps1",
-    "scripts/check-package-boundaries.ps1", "scripts/check-native-live-evidence-bundle.ps1",
-    "scripts/native-live-evidence-bundle.ps1", "scripts/run-native-live-evidence-bundle.ps1",
-    "scripts/check-native-live-evidence-guarded-run.ps1", "scripts/check-native-live-evidence-session.ps1",
-    "scripts/native-live-evidence-session.ps1", "scripts/check-native-live-evidence-handoff-plan.ps1",
-    "scripts/native-live-evidence-handoff-plan.ps1", "scripts/run-native-live-evidence-handoff.ps1",
-    "scripts/check-bottom-layer-live-verification-kit.ps1", "scripts/bottom-layer-live-verification-kit.ps1",
-    "scripts/check-bottom-layer-live-evidence-completion.ps1", "scripts/bottom-layer-live-evidence-completion.ps1",
-    "scripts/check-bottom-layer-live-evidence-request.ps1", "scripts/bottom-layer-live-evidence-request.ps1",
-    "scripts/check-bottom-layer-live-evidence-transcript.ps1", "scripts/bottom-layer-live-evidence-transcript-template.ps1",
-    "scripts/check-bottom-layer-live-evidence-intake-closeout.ps1", "scripts/bottom-layer-live-evidence-intake-closeout.ps1",
+    "scripts/run-native.ps1", "scripts/run-linux.ps1", "scripts/run-stm32.ps1", "scripts/check-provider-harness-handoff-manifest.ps1",
+    "scripts/provider-harness-handoff-manifest.ps1", "scripts/check-multitarget-link-evidence-handoff-suite.ps1",
+    "scripts/multitarget-link-evidence-handoff-suite.ps1", "scripts/check-link-readiness-handoff-target-plan.ps1",
+    "scripts/link-readiness-handoff-target-plan.ps1", "scripts/check-native-live-evidence-plan.ps1",
+    "scripts/native-live-evidence-plan.ps1", "scripts/check-threadx-board-evidence-summary.ps1",
+    "scripts/threadx-board-evidence-summary-template.ps1", "scripts/check-threadx-board-evidence-handoff-plan.ps1",
+    "scripts/threadx-board-evidence-handoff-plan.ps1", "scripts/check-native-preflight-manifest.ps1",
+    "scripts/native-live-preflight.ps1", "scripts/native-readiness-gate.ps1", "scripts/m5-native-wasm-diff.ps1",
+    "scripts/check-native-pcap-artifact.ps1", "scripts/check-native-pcap-tshark.ps1",
+    "scripts/check-native-stub-catalog.ps1", "scripts/check-package-boundaries.ps1",
+    "scripts/check-native-live-evidence-bundle.ps1", "scripts/native-live-evidence-bundle.ps1",
+    "scripts/run-native-live-evidence-bundle.ps1", "scripts/check-native-live-evidence-guarded-run.ps1",
+    "scripts/check-native-live-evidence-session.ps1", "scripts/native-live-evidence-session.ps1",
+    "scripts/check-native-live-evidence-handoff-plan.ps1", "scripts/native-live-evidence-handoff-plan.ps1",
+    "scripts/run-native-live-evidence-handoff.ps1", "scripts/check-bottom-layer-live-verification-kit.ps1",
+    "scripts/bottom-layer-live-verification-kit.ps1", "scripts/check-bottom-layer-live-evidence-completion.ps1",
+    "scripts/bottom-layer-live-evidence-completion.ps1", "scripts/check-bottom-layer-live-evidence-request.ps1",
+    "scripts/bottom-layer-live-evidence-request.ps1", "scripts/check-bottom-layer-live-evidence-transcript.ps1",
+    "scripts/bottom-layer-live-evidence-transcript-template.ps1", "scripts/check-bottom-layer-live-evidence-intake-closeout.ps1",
+    "scripts/bottom-layer-live-evidence-intake-closeout.ps1",
   ]
+}
+
+///|
+pub fn d77_top_level_runner_paths() -> Array[String] {
+  ["scripts/run-native.ps1", "scripts/run-linux.ps1", "scripts/run-stm32.ps1"]
 }
 
 ///|
@@ -326,6 +341,44 @@ fn count_duplicate_scripts(
     }
   }
   count
+}
+
+///|
+fn count_top_level_runners(
+  descriptors : ArrayView[ScriptMigrationDescriptor],
+) -> Int {
+  let mut count = 0
+  for descriptor in descriptors {
+    if descriptor.role == Runner &&
+      is_top_level_runner_path(descriptor.script_path) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_missing_top_level_runners(
+  descriptors : ArrayView[ScriptMigrationDescriptor],
+) -> Int {
+  let mut count = 0
+  for required in d77_top_level_runner_paths() {
+    let mut matched = false
+    for descriptor in descriptors {
+      if descriptor.script_path == required && descriptor.role == Runner {
+        matched = true
+      }
+    }
+    if !matched {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn is_top_level_runner_path(path : String) -> Bool {
+  d77_top_level_runner_paths().any(fn(required) { required == path })
 }
 
 ///|
