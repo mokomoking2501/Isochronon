@@ -675,6 +675,7 @@ fn count_live_policy_failures(
   }
   no_live_failures +
   live_required_failures +
+  bool_count(!allow_live_execution && confirm_interface_name != "") +
   bool_count(mode == "dry-run" && allow_live_execution) +
   bool_count(mode == "dry-run" && refusal_count != 0) +
   bool_count(mode == "dry-run" && validation_count != 0) +
