@@ -498,6 +498,12 @@ fn count_live_policy_failures(
     json_string_or_empty(summary, "selected_interface") {
     count += 1
   }
+  if requirement.require_live_execution &&
+    !is_concrete_guarded_interface(
+      json_string_or_empty(summary, "selected_interface"),
+    ) {
+    count += 1
+  }
   if mode == "refused" &&
     json_string_array_or_empty(summary, "refusal_reasons").length() < 1 {
     count += 1
@@ -954,6 +960,13 @@ fn is_valid_guarded_status(status : String) -> Bool {
 ///|
 fn is_valid_guarded_mode(mode : String) -> Bool {
   mode == "dry-run" || mode == "refused" || mode == "live-execution"
+}
+
+///|
+fn is_concrete_guarded_interface(value : String) -> Bool {
+  value != "" &&
+  value != "<NPF_INTERFACE_NAME>" &&
+  value != "<RAW_SOCKET_INTERFACE_NAME>"
 }
 
 ///|
