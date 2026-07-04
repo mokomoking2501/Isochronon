@@ -115,6 +115,19 @@ test "native session policy can allow failed pipeline summary" {
 }
 
 ///|
+test "native session policy rejects invalid session status" {
+  let report = native_session_policy_report_from_json(
+    valid_session_json().replace(
+      old="\"schema\":\"lockwire.native-live-evidence-session.v1\",\"status\":\"needs-interface\"",
+      new="\"schema\":\"lockwire.native-live-evidence-session.v1\",\"status\":\"stale\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.status, "stale")
+  assert_true(report.schema_error_count > 0)
+}
+
+///|
 test "native session policy rejects missing required artifact label" {
   let report = native_session_policy_report_from_json(
     valid_session_json().replace(
