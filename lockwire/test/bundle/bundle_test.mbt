@@ -57,6 +57,30 @@ test "native bundle policy rejects readiness live attempt in summary" {
 }
 
 ///|
+test "native bundle policy rejects negative npcap min interface requirement" {
+  let report = native_bundle_policy_report_from_json(
+    valid_bundle_json().replace(
+      old="\"min_npcap_interface_count\":1",
+      new="\"min_npcap_interface_count\":-1",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.ready_policy_failure_count, 1)
+}
+
+///|
+test "native bundle policy rejects negative raw socket min interface requirement" {
+  let report = native_bundle_policy_report_from_json(
+    valid_bundle_json().replace(
+      old="\"min_raw_socket_interface_count\":0",
+      new="\"min_raw_socket_interface_count\":-1",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.ready_policy_failure_count, 1)
+}
+
+///|
 test "native bundle policy rejects missing required command name" {
   let report = native_bundle_policy_report_from_json(
     valid_bundle_json().replace(
