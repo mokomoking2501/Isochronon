@@ -13,6 +13,8 @@ test "commissioning fixture reports offline plan evidence" {
   assert_false(report.pcap_tshark_evidence)
   assert_false(report.device_interop_evidence)
   assert_false(report.certification_evidence)
+  assert_false(report.bottom_layer_operator_acceptance_present)
+  assert_false(report.passes_operator_handoff_acceptance())
 }
 
 ///|
@@ -59,6 +61,67 @@ test "commissioning report text is deterministic" {
   assert_true(first.to_text().contains("plan_digest_state="))
   assert_true(first.to_text().contains("record.trace-digest"))
   assert_true(first.to_text().contains("lockwire.wasm.timeline-viewer.v1"))
+  assert_true(
+    first.to_text().contains("bottom_layer_operator_acceptance_present=false"),
+  )
+}
+
+///|
+test "commissioning report accepts attached bottom-layer operator gate" {
+  let report = iso_project_commissioning_fixture()
+  let with_gate = report.with_bottom_layer_operator_acceptance(
+    passing_bottom_layer_operator_acceptance_report(),
+  )
+  assert_true(with_gate.passes_offline_acceptance())
+  assert_true(with_gate.passes_operator_handoff_acceptance())
+  assert_true(with_gate.bottom_layer_operator_acceptance_present)
+  assert_true(with_gate.bottom_layer_operator_acceptance_passed)
+  assert_eq(with_gate.bottom_layer_operator_acceptance_failure_count, 0)
+  assert_true(with_gate.has_kind(BottomLayerOperatorAcceptanceEvidence))
+  assert_true(
+    with_gate
+    .to_text()
+    .contains("kind=bottom-layer-operator-acceptance|status=present"),
+  )
+}
+
+///|
+test "commissioning report replaces bottom-layer operator gate slot" {
+  let report = iso_project_commissioning_fixture()
+  let failed = report.with_bottom_layer_operator_acceptance(
+    failed_bottom_layer_operator_acceptance_report(),
+  )
+  let replaced = failed.with_bottom_layer_operator_acceptance(
+    passing_bottom_layer_operator_acceptance_report(),
+  )
+  assert_true(replaced.passes_operator_handoff_acceptance())
+  assert_eq(count_operator_acceptance_slots(replaced), 1)
+  assert_eq(replaced.bottom_layer_operator_acceptance_failure_count, 0)
+  assert_true(
+    replaced
+    .to_text()
+    .contains("kind=bottom-layer-operator-acceptance|status=present"),
+  )
+}
+
+///|
+test "commissioning report blocks failed bottom-layer operator gate" {
+  let report = iso_project_commissioning_fixture()
+  let with_gate = report.with_bottom_layer_operator_acceptance(
+    failed_bottom_layer_operator_acceptance_report(),
+  )
+  assert_true(with_gate.passes_offline_acceptance())
+  assert_false(with_gate.passes_operator_handoff_acceptance())
+  assert_true(with_gate.bottom_layer_operator_acceptance_present)
+  assert_false(with_gate.bottom_layer_operator_acceptance_passed)
+  assert_true(with_gate.bottom_layer_operator_acceptance_failure_count > 0)
+  assert_true(with_gate.has_kind(BottomLayerOperatorAcceptanceEvidence))
+  assert_true(
+    with_gate
+    .to_text()
+    .contains("kind=bottom-layer-operator-acceptance|status=blocked"),
+  )
+  assert_true(with_gate.to_text().contains("D77-MBT-EVIDENCE-TEST-MIGRATION"))
 }
 
 ///|
@@ -110,4 +173,50 @@ test "real linux profile stays no-live and blocked" {
   assert_false(report.live_execution_attempted)
   assert_true(report.passes_offline_acceptance())
   assert_true(report.to_text().contains("live.pcap.tshark-oracle"))
+}
+
+///|
+fn passing_bottom_layer_operator_acceptance_report() -> @operator.BottomLayerOperatorAcceptancePolicyReport {
+  {
+    schema: @operator.bottom_layer_operator_acceptance_policy_schema(),
+    required_gate_count: 2,
+    passed_gate_count: 2,
+    failed_gate_count: 0,
+    bottom_layer_acceptance_failure_count: 0,
+    provider_operator_package_failure_count: 0,
+    provider_catalog_failure_count: 0,
+    provider_handoff_failure_count: 0,
+    execution_boundary_failure_count: 0,
+    live_evidence_claim_count: 0,
+    replaces_script_execution: false,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_external_tooling: false,
+    replaces_cross_file_digest: false,
+    replaces_stdout_pass_tokens: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+fn failed_bottom_layer_operator_acceptance_report() -> @operator.BottomLayerOperatorAcceptancePolicyReport {
+  {
+    ..passing_bottom_layer_operator_acceptance_report(),
+    passed_gate_count: 1,
+    failed_gate_count: 1,
+    provider_operator_package_failure_count: 1,
+    provider_handoff_failure_count: 1,
+  }
+}
+
+///|
+fn count_operator_acceptance_slots(report : CommissioningReport) -> Int {
+  let mut count = 0
+  for slot in report.evidence_slots {
+    if slot.kind == BottomLayerOperatorAcceptanceEvidence {
+      count += 1
+    }
+  }
+  count
 }

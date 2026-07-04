@@ -37,6 +37,7 @@ pub(all) enum CommissioningEvidenceKind {
   ReplayArtifact
   WasmTimelineArtifact
   CommissioningReportArtifact
+  BottomLayerOperatorAcceptanceEvidence
   LiveNicEvidence
   PcapTsharkEvidence
   CertificationEvidence
@@ -59,6 +60,7 @@ pub fn CommissioningEvidenceKind::label(
     ReplayArtifact => "replay-artifact"
     WasmTimelineArtifact => "wasm-timeline-artifact"
     CommissioningReportArtifact => "commissioning-report-artifact"
+    BottomLayerOperatorAcceptanceEvidence => "bottom-layer-operator-acceptance"
     LiveNicEvidence => "live-nic-evidence"
     PcapTsharkEvidence => "pcap-tshark-evidence"
     CertificationEvidence => "certification-evidence"
@@ -125,6 +127,9 @@ pub(all) struct CommissioningReport {
   pcap_tshark_evidence : Bool
   device_interop_evidence : Bool
   certification_evidence : Bool
+  bottom_layer_operator_acceptance_present : Bool
+  bottom_layer_operator_acceptance_passed : Bool
+  bottom_layer_operator_acceptance_failure_count : Int
 } derive(Eq, Debug)
 
 ///|
@@ -167,6 +172,17 @@ pub fn CommissioningReport::passes_offline_acceptance(
 }
 
 ///|
+pub fn CommissioningReport::passes_operator_handoff_acceptance(
+  self : CommissioningReport,
+) -> Bool {
+  self.passes_offline_acceptance() &&
+  self.bottom_layer_operator_acceptance_present &&
+  self.bottom_layer_operator_acceptance_passed &&
+  self.bottom_layer_operator_acceptance_failure_count == 0 &&
+  self.has_kind(BottomLayerOperatorAcceptanceEvidence)
+}
+
+///|
 pub fn CommissioningReport::to_text(self : CommissioningReport) -> String {
   let buf = StringBuilder::new()
   buf.write_string("schema=isoproject.commissioning-report.v1\n")
@@ -192,6 +208,21 @@ pub fn CommissioningReport::to_text(self : CommissioningReport) -> String {
   buf.write_string(
     "live_execution_attempted=" +
     bool_text(self.live_execution_attempted) +
+    "\n",
+  )
+  buf.write_string(
+    "bottom_layer_operator_acceptance_present=" +
+    bool_text(self.bottom_layer_operator_acceptance_present) +
+    "\n",
+  )
+  buf.write_string(
+    "bottom_layer_operator_acceptance_passed=" +
+    bool_text(self.bottom_layer_operator_acceptance_passed) +
+    "\n",
+  )
+  buf.write_string(
+    "bottom_layer_operator_acceptance_failure_count=" +
+    self.bottom_layer_operator_acceptance_failure_count.to_string() +
     "\n",
   )
   for slot in self.evidence_slots {
@@ -232,7 +263,45 @@ pub fn iso_project_commissioning_report(
     pcap_tshark_evidence: false,
     device_interop_evidence: false,
     certification_evidence: false,
+    bottom_layer_operator_acceptance_present: false,
+    bottom_layer_operator_acceptance_passed: false,
+    bottom_layer_operator_acceptance_failure_count: 0,
   }
+}
+
+///|
+pub fn CommissioningReport::with_bottom_layer_operator_acceptance(
+  self : CommissioningReport,
+  acceptance : @operator.BottomLayerOperatorAcceptancePolicyReport,
+) -> CommissioningReport {
+  let slots = commissioning_slots_without_bottom_layer_operator_acceptance(
+    self.evidence_slots,
+  )
+  slots.push(bottom_layer_operator_acceptance_slot(self.plan_id, acceptance))
+  let failure_count = bottom_layer_operator_acceptance_failure_count(acceptance)
+  {
+    ..self,
+    evidence_slots: slots,
+    present_count: count_status(slots, Present),
+    missing_count: count_status(slots, Missing),
+    blocked_count: count_status(slots, Blocked),
+    bottom_layer_operator_acceptance_present: true,
+    bottom_layer_operator_acceptance_passed: acceptance.passes(),
+    bottom_layer_operator_acceptance_failure_count: failure_count,
+  }
+}
+
+///|
+fn commissioning_slots_without_bottom_layer_operator_acceptance(
+  evidence_slots : ArrayView[CommissioningEvidenceSlot],
+) -> Array[CommissioningEvidenceSlot] {
+  let slots : Array[CommissioningEvidenceSlot] = []
+  for slot in evidence_slots {
+    if slot.kind != BottomLayerOperatorAcceptanceEvidence {
+      slots.push(slot)
+    }
+  }
+  slots
 }
 
 ///|
@@ -410,6 +479,46 @@ fn add_locked_live_slots(slots : Array[CommissioningEvidenceSlot]) -> Unit {
       offline_only=false,
     ),
   )
+}
+
+///|
+fn bottom_layer_operator_acceptance_slot(
+  plan_id : String,
+  acceptance : @operator.BottomLayerOperatorAcceptancePolicyReport,
+) -> CommissioningEvidenceSlot {
+  let passed = acceptance.passes()
+  CommissioningEvidenceSlot::make(
+    id=plan_id + ".bottom-layer.operator-acceptance",
+    kind=BottomLayerOperatorAcceptanceEvidence,
+    status=if passed { Present } else { Blocked },
+    route="bottom-layer.operator-acceptance",
+    schema=@operator.bottom_layer_operator_acceptance_policy_schema(),
+    source_ref=acceptance.schema,
+    blocker_id=if passed { "" } else { "D77-MBT-EVIDENCE-TEST-MIGRATION" },
+    note=if passed {
+      "Lockwire bottom-layer gate and fieldbus provider operator package passed"
+    } else {
+      "bottom-layer operator acceptance report did not pass"
+    },
+    offline_only=true,
+  )
+}
+
+///|
+fn bottom_layer_operator_acceptance_failure_count(
+  acceptance : @operator.BottomLayerOperatorAcceptancePolicyReport,
+) -> Int {
+  if acceptance.passes() {
+    0
+  } else {
+    acceptance.failed_gate_count +
+    acceptance.bottom_layer_acceptance_failure_count +
+    acceptance.provider_operator_package_failure_count +
+    acceptance.provider_catalog_failure_count +
+    acceptance.provider_handoff_failure_count +
+    acceptance.execution_boundary_failure_count +
+    acceptance.live_evidence_claim_count
+  }
 }
 
 ///|

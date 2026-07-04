@@ -1,4 +1,5 @@
 import {
+  "afate/isoproject/bottom_layer_operator_acceptance" @operator,
   "afate/isoproject" @project,
   "afate/isoproject/plan",
 }

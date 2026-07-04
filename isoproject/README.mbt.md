@@ -24,7 +24,9 @@ live I/O.
 commissioning report skeleton. It records scan/import/check/plan/run/record/
 replay/report evidence slots, keeps observer verdicts missing until an observer
 actually runs, carries wasm timeline artifact slots, and links live NIC,
-pcap/tshark, real-device, and certification evidence to locked blockers.
+pcap/tshark, real-device, and certification evidence to locked blockers. A
+separate operator handoff acceptance path can attach the bottom-layer operator
+gate to the commissioning report without changing the offline-only baseline.
 
 `afate/isoproject/bottom_layer_operator_acceptance` composes the Lockwire
 bottom-layer acceptance report with the fieldbus provider operator package
