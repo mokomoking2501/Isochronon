@@ -94,6 +94,31 @@ test "target handoff policy rejects missing host command shape" {
 }
 
 ///|
+test "target handoff policy rejects command execution during plan generation" {
+  let report = target_handoff_policy_report_from_json(
+    host_target_json("windows-npcap").replace(
+      old="\"name\":\"target no-live readiness gate\",\"purpose\":\"fixture command\",\"may_open_nic_when_run\":false,\"executes_now\":false",
+      new="\"name\":\"target no-live readiness gate\",\"purpose\":\"fixture command\",\"may_open_nic_when_run\":false,\"executes_now\":true",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.no_live_policy_failure_count > 0)
+  assert_true(report.host_command_shape_failure_count > 0)
+}
+
+///|
+test "target handoff policy rejects no-live command may-open drift" {
+  let report = target_handoff_policy_report_from_json(
+    host_target_json("linux-raw").replace(
+      old="\"name\":\"target no-live evidence bundle\",\"purpose\":\"fixture command\",\"may_open_nic_when_run\":false,\"executes_now\":false",
+      new="\"name\":\"target no-live evidence bundle\",\"purpose\":\"fixture command\",\"may_open_nic_when_run\":true,\"executes_now\":false",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.host_command_shape_failure_count > 0)
+}
+
+///|
 test "target handoff policy rejects dangerous powershell args" {
   let report = target_handoff_policy_report_from_json(
     host_target_json("windows-npcap").replace(
