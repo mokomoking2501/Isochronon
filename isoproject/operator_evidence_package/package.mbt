@@ -71,6 +71,7 @@ pub(all) struct OperatorRunnerIntakeFacts {
   run_native_summary : OperatorEvidencePackageArtifactFact
   run_linux_summary : OperatorEvidencePackageArtifactFact
   run_stm32_summary : OperatorEvidencePackageArtifactFact
+  provider_cli_coverage_artifact : OperatorEvidencePackageArtifactFact
   stdout_lines : Array[String]
 } derive(Eq, Debug)
 
@@ -94,6 +95,9 @@ pub(all) struct OperatorRunnerIntakePolicyReport {
   operator_package_passed : Bool
   runner_artifact_facts_passed : Bool
   stdout_fact_passed : Bool
+  provider_cli_coverage_artifact_passed : Bool
+  provider_cli_coverage_stdout_passed : Bool
+  provider_cli_coverage_failure_count : Int
   transition_alignment_failure_count : Int
   execution_boundary_failure_count : Int
   live_evidence_claim_count : Int
@@ -150,6 +154,15 @@ pub fn operator_runner_intake_policy_report(
       evidence.facts,
     ),
     stdout_fact_passed: runner_intake_stdout_fact_passes(evidence),
+    provider_cli_coverage_artifact_passed: provider_cli_coverage_artifact_fact_passes(
+      evidence.facts,
+    ),
+    provider_cli_coverage_stdout_passed: provider_cli_coverage_stdout_fact_passes(
+      evidence.facts,
+    ),
+    provider_cli_coverage_failure_count: provider_cli_coverage_failure_count(
+      evidence.facts,
+    ),
     transition_alignment_failure_count: runner_intake_transition_alignment_failures(
       evidence,
     ),
@@ -201,6 +214,9 @@ pub fn OperatorRunnerIntakePolicyReport::passes(
   self.operator_package_passed &&
   self.runner_artifact_facts_passed &&
   self.stdout_fact_passed &&
+  self.provider_cli_coverage_artifact_passed &&
+  self.provider_cli_coverage_stdout_passed &&
+  self.provider_cli_coverage_failure_count == 0 &&
   self.transition_alignment_failure_count == 0 &&
   self.execution_boundary_failure_count == 0 &&
   self.live_evidence_claim_count == 0 &&
@@ -256,6 +272,18 @@ fn runner_intake_artifact_facts_pass(facts : OperatorRunnerIntakeFacts) -> Bool 
 }
 
 ///|
+fn provider_cli_coverage_artifact_fact_passes(
+  facts : OperatorRunnerIntakeFacts,
+) -> Bool {
+  artifact_fact_passes(
+    facts.provider_cli_coverage_artifact,
+    label="provider CLI coverage report",
+    route="fieldbus.provider-cli-coverage",
+    schema=provider_cli_coverage_schema(),
+  )
+}
+
+///|
 fn artifact_fact_passes(
   fact : OperatorEvidencePackageArtifactFact,
   label~ : String,
@@ -293,6 +321,35 @@ fn runner_intake_stdout_fact_passes(
   contains_line(lines, "runner_suite_passed=true") &&
   contains_line(lines, "operator_package_passed=true") &&
   contains_line(lines, "live_io_evidence=false")
+}
+
+///|
+fn provider_cli_coverage_stdout_fact_passes(
+  facts : OperatorRunnerIntakeFacts,
+) -> Bool {
+  let lines = facts.stdout_lines
+  contains_line(lines, "provider_cli_coverage=PASS") &&
+  contains_line(
+    lines,
+    "provider_cli_coverage_schema=\{provider_cli_coverage_schema()}",
+  ) &&
+  contains_line(lines, "provider_cli_coverage_case_count=84") &&
+  contains_line(lines, "provider_cli_coverage_expected_case_count=84") &&
+  contains_line(lines, "provider_cli_coverage_provider_count=2") &&
+  contains_line(lines, "provider_cli_coverage_target_count=2") &&
+  contains_line(lines, "provider_cli_coverage_handoff_count=42") &&
+  contains_line(lines, "provider_cli_coverage_ready_count=68") &&
+  contains_line(lines, "provider_cli_coverage_blocked_root_facade_count=16") &&
+  contains_line(lines, "provider_cli_coverage_executes_live_io_now=0") &&
+  contains_line(lines, "provider_cli_coverage_live_io_evidence=false")
+}
+
+///|
+fn provider_cli_coverage_failure_count(
+  facts : OperatorRunnerIntakeFacts,
+) -> Int {
+  bool_count(!provider_cli_coverage_artifact_fact_passes(facts)) +
+  bool_count(!provider_cli_coverage_stdout_fact_passes(facts))
 }
 
 ///|
@@ -429,6 +486,11 @@ fn bool_text(value : Bool) -> String {
   } else {
     "false"
   }
+}
+
+///|
+fn provider_cli_coverage_schema() -> String {
+  "fieldbus_core.provider-live-cli-coverage.v1"
 }
 
 ///|
