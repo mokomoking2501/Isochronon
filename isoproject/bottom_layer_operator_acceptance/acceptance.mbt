@@ -54,8 +54,8 @@ pub fn bottom_layer_operator_acceptance_policy_report(
     bottom_layer_acceptance_failure_count: bool_count(
       !suite.bottom_layer_acceptance.passes(),
     ),
-    provider_operator_package_failure_count: bool_count(
-      !suite.provider_operator_package.passes(),
+    provider_operator_package_failure_count: provider_operator_package_failure_count(
+      suite.provider_operator_package,
     ),
     provider_catalog_failure_count: count_provider_catalog_failures(suite),
     provider_handoff_failure_count: count_provider_handoff_failures(suite),
@@ -106,6 +106,17 @@ fn count_passed_operator_acceptance_gates(
 ) -> Int {
   bool_count(suite.bottom_layer_acceptance.passes()) +
   bool_count(suite.provider_operator_package.passes())
+}
+
+///|
+fn provider_operator_package_failure_count(
+  report : @provider.ProviderHarnessOperatorPackagePolicyReport,
+) -> Int {
+  if report.operator_package_failure_count > 0 {
+    report.operator_package_failure_count
+  } else {
+    bool_count(!report.passes())
+  }
 }
 
 ///|

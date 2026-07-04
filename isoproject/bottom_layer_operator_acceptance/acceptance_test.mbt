@@ -48,6 +48,25 @@ test "bottom-layer operator acceptance rejects provider package failure" {
 }
 
 ///|
+test "bottom-layer operator acceptance preserves provider package rollup failures" {
+  let suite = passing_operator_acceptance_suite()
+  let report = bottom_layer_operator_acceptance_policy_report({
+    ..suite,
+    provider_operator_package: {
+      ..suite.provider_operator_package,
+      operator_package_failure_count: 5,
+    },
+  })
+  assert_true(!report.passes())
+  assert_eq(report.failed_gate_count, 1)
+  assert_eq(report.provider_operator_package_failure_count, 5)
+  assert_eq(report.provider_catalog_failure_count, 0)
+  assert_eq(report.provider_handoff_failure_count, 0)
+  assert_eq(report.provider_cli_coverage_failure_count, 0)
+  assert_eq(report.execution_boundary_failure_count, 0)
+}
+
+///|
 test "bottom-layer operator acceptance rejects provider catalog coverage gap" {
   let suite = passing_operator_acceptance_suite()
   let report = bottom_layer_operator_acceptance_policy_report({
