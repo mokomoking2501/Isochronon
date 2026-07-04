@@ -16,6 +16,11 @@ pub fn provider_harness_exec_summary_file_fact_policy_schema() -> String {
 }
 
 ///|
+pub fn provider_harness_exec_summary_stdout_policy_schema() -> String {
+  "fieldbus_core.provider-harness-exec-summary-stdout-policy.v1"
+}
+
+///|
 pub(all) suberror ProviderHarnessExecSummaryPolicyError {
   ParseFailed(String)
   MissingField(String)
@@ -96,11 +101,43 @@ pub(all) struct ProviderHarnessExecSummaryFileFacts {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct ProviderHarnessExecSummaryStdoutPolicyReport {
+  schema : String
+  summary_schema : String
+  status : String
+  handoff_status : String
+  provider_command_executed : Bool
+  expected_line_count : Int
+  stdout_line_count : Int
+  missing_pass_line_count : Int
+  missing_status_line_count : Int
+  summary_path_line_mismatch_count : Int
+  handoff_status_line_mismatch_count : Int
+  provider_command_line_mismatch_count : Int
+  parse_error_count : Int
+  replaces_stdout_file_reading : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn provider_harness_exec_summary_policy_report_from_json(
   text : String,
 ) -> ProviderHarnessExecSummaryPolicyReport {
   provider_harness_exec_summary_policy_report_from_json_unchecked(text) catch {
     _ => provider_harness_exec_summary_policy_error_report()
+  }
+}
+
+///|
+pub fn provider_harness_exec_summary_stdout_policy_report_from_json(
+  text : String,
+  stdout_lines : Array[String],
+) -> ProviderHarnessExecSummaryStdoutPolicyReport {
+  provider_harness_exec_summary_stdout_policy_report_from_json_unchecked(
+    text, stdout_lines,
+  ) catch {
+    _ => provider_harness_exec_summary_stdout_policy_error_report()
   }
 }
 
@@ -156,6 +193,29 @@ pub fn ProviderHarnessExecSummaryPolicyReport::passes(
 }
 
 ///|
+pub fn ProviderHarnessExecSummaryStdoutPolicyReport::passes(
+  self : ProviderHarnessExecSummaryStdoutPolicyReport,
+) -> Bool {
+  self.schema == provider_harness_exec_summary_stdout_policy_schema() &&
+  self.summary_schema == provider_harness_exec_summary_schema() &&
+  self.status == "passed" &&
+  (
+    self.handoff_status == "dry-run-command-ready" ||
+    self.handoff_status == "live-command-ready"
+  ) &&
+  !self.provider_command_executed &&
+  self.missing_pass_line_count == 0 &&
+  self.missing_status_line_count == 0 &&
+  self.summary_path_line_mismatch_count == 0 &&
+  self.handoff_status_line_mismatch_count == 0 &&
+  self.provider_command_line_mismatch_count == 0 &&
+  self.parse_error_count == 0 &&
+  !self.replaces_stdout_file_reading &&
+  !self.replaces_shell_execution &&
+  !self.live_io_evidence
+}
+
+///|
 pub fn ProviderHarnessExecSummaryFileFactPolicyReport::passes(
   self : ProviderHarnessExecSummaryFileFactPolicyReport,
 ) -> Bool {
@@ -174,6 +234,58 @@ pub fn ProviderHarnessExecSummaryFileFactPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_shell_execution &&
   !self.live_io_evidence
+}
+
+///|
+fn provider_harness_exec_summary_stdout_policy_report_from_json_unchecked(
+  text : String,
+  stdout_lines : ArrayView[String],
+) -> ProviderHarnessExecSummaryStdoutPolicyReport raise ProviderHarnessExecSummaryPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err =>
+      raise ProviderHarnessExecSummaryPolicyError::ParseFailed(err.to_string())
+  }
+  let handoff = exec_summary_required_object(parsed, "handoff")
+  let provider_command = exec_summary_required_object(
+    parsed, "provider_command",
+  )
+  let status = exec_summary_required_string(parsed, "status")
+  let handoff_status = exec_summary_required_string(handoff, "status")
+  let provider_command_executed = exec_summary_bool_or_default(
+    provider_command, "executed", true,
+  )
+  {
+    schema: provider_harness_exec_summary_stdout_policy_schema(),
+    summary_schema: exec_summary_required_string(parsed, "schema"),
+    status,
+    handoff_status,
+    provider_command_executed,
+    expected_line_count: 5,
+    stdout_line_count: stdout_lines.length(),
+    missing_pass_line_count: exec_summary_count_stdout_exact_line_mismatches(
+      stdout_lines, "provider_harness_exec=PASS",
+    ),
+    missing_status_line_count: exec_summary_count_stdout_exact_line_mismatches(
+      stdout_lines,
+      "status=\{status}",
+    ),
+    summary_path_line_mismatch_count: exec_summary_count_summary_path_line_mismatches(
+      stdout_lines,
+      exec_summary_required_string(parsed, "out_dir"),
+    ),
+    handoff_status_line_mismatch_count: exec_summary_count_stdout_exact_line_mismatches(
+      stdout_lines,
+      "handoff_status=\{handoff_status}",
+    ),
+    provider_command_line_mismatch_count: exec_summary_count_stdout_exact_line_mismatches(
+      stdout_lines,
+      "provider_command_executed=\{exec_summary_bool_text(provider_command_executed)}",
+    ),
+    parse_error_count: 0,
+    replaces_stdout_file_reading: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
 }
 
 ///|
@@ -384,6 +496,28 @@ fn provider_harness_exec_summary_policy_error_report() -> ProviderHarnessExecSum
 }
 
 ///|
+pub fn provider_harness_exec_summary_stdout_policy_error_report() -> ProviderHarnessExecSummaryStdoutPolicyReport {
+  {
+    schema: provider_harness_exec_summary_stdout_policy_schema(),
+    summary_schema: "",
+    status: "",
+    handoff_status: "",
+    provider_command_executed: false,
+    expected_line_count: 0,
+    stdout_line_count: 0,
+    missing_pass_line_count: 0,
+    missing_status_line_count: 0,
+    summary_path_line_mismatch_count: 0,
+    handoff_status_line_mismatch_count: 0,
+    provider_command_line_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_stdout_file_reading: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn provider_harness_exec_summary_file_fact_policy_error_report() -> ProviderHarnessExecSummaryFileFactPolicyReport {
   {
     schema: provider_harness_exec_summary_file_fact_policy_schema(),
@@ -404,6 +538,35 @@ pub fn provider_harness_exec_summary_file_fact_policy_error_report() -> Provider
     replaces_file_sha256: false,
     replaces_shell_execution: false,
     live_io_evidence: false,
+  }
+}
+
+///|
+fn exec_summary_count_stdout_exact_line_mismatches(
+  stdout_lines : ArrayView[String],
+  expected : String,
+) -> Int {
+  if stdout_lines.any(fn(actual) { actual == expected }) {
+    0
+  } else {
+    1
+  }
+}
+
+///|
+fn exec_summary_count_summary_path_line_mismatches(
+  stdout_lines : ArrayView[String],
+  out_dir : String,
+) -> Int {
+  if out_dir == "" {
+    return 1
+  }
+  let windows = "summary_path=\{out_dir}\\provider-harness-exec-summary.json"
+  let portable = "summary_path=\{out_dir}/provider-harness-exec-summary.json"
+  if stdout_lines.any(fn(actual) { actual == windows || actual == portable }) {
+    0
+  } else {
+    1
   }
 }
 

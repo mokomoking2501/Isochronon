@@ -199,6 +199,88 @@ test "provider harness exec summary file fact policy rejects artifact drift" {
 }
 
 ///|
+test "provider harness exec summary stdout policy accepts no-live runner lines" {
+  let report = provider_harness_exec_summary_stdout_policy_report_from_json(
+    provider_exec_summary_json(),
+    provider_exec_script_stdout_lines(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, provider_harness_exec_summary_stdout_policy_schema())
+  assert_eq(report.summary_schema, provider_harness_exec_summary_schema())
+  assert_eq(report.status, "passed")
+  assert_eq(report.handoff_status, "dry-run-command-ready")
+  assert_eq(report.expected_line_count, 5)
+  assert_eq(report.stdout_line_count, 5)
+  assert_true(!report.provider_command_executed)
+}
+
+///|
+test "provider harness exec summary stdout policy accepts authorized runner lines" {
+  let json = provider_exec_summary_json(
+    provider="profinet",
+    request_handoff="rpc-b4",
+    handoff="rpc-b4",
+    status="live-command-ready",
+    cli_package="profinet_master/cmd/main",
+    interface_flag="--iface",
+    backend_arg="",
+    provider_args=["192.168.0.10"],
+    provider_args_required=true,
+    live_authorized=true,
+    may_open=true,
+    command_text="moon run profinet_master/cmd/main -- rpc-b4 --iface '\\Device\\NPF_{TEST}' 192.168.0.10",
+  )
+  let report = provider_harness_exec_summary_stdout_policy_report_from_json(
+    json,
+    provider_exec_script_stdout_lines(handoff_status="live-command-ready"),
+  )
+  assert_true(report.passes())
+  assert_eq(report.handoff_status, "live-command-ready")
+  assert_eq(report.summary_path_line_mismatch_count, 0)
+}
+
+///|
+test "provider harness exec summary stdout policy rejects status drift" {
+  let report = provider_harness_exec_summary_stdout_policy_report_from_json(
+    provider_exec_summary_json(),
+    provider_exec_script_stdout_lines(status="failed"),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.missing_status_line_count, 1)
+}
+
+///|
+test "provider harness exec summary stdout policy rejects summary path drift" {
+  let report = provider_harness_exec_summary_stdout_policy_report_from_json(
+    provider_exec_summary_json(),
+    provider_exec_script_stdout_lines(out_dir="_build/stale-provider-exec"),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.summary_path_line_mismatch_count, 1)
+}
+
+///|
+test "provider harness exec summary stdout policy rejects provider command execution drift" {
+  let report = provider_harness_exec_summary_stdout_policy_report_from_json(
+    provider_exec_summary_json(provider_executed=true, provider_exit_code=0),
+    provider_exec_script_stdout_lines(provider_command_executed=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.provider_command_executed)
+  assert_eq(report.provider_command_line_mismatch_count, 0)
+}
+
+///|
+test "provider harness exec summary stdout policy rejects missing provider command line" {
+  let report = provider_harness_exec_summary_stdout_policy_report_from_json(
+    provider_exec_summary_json(),
+    provider_exec_script_stdout_lines()[:4].to_owned(),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.provider_command_line_mismatch_count, 1)
+}
+
+///|
 fn provider_exec_summary_json(
   provider? : String = "moonecat",
   request_handoff? : String = "scan",
@@ -219,6 +301,7 @@ fn provider_exec_summary_json(
   provider_execution_requested? : Bool = false,
   provider_executed? : Bool = false,
   provider_exit_code? : Int = -1,
+  out_dir? : String = "_build/provider-exec",
 ) -> String {
   "{" +
   "\"schema\":\"fieldbus_core.provider-harness-exec-summary.v1\"," +
@@ -227,7 +310,7 @@ fn provider_exec_summary_json(
   "\"adds_correctness_oracle\":false," +
   "\"live_evidence_claim\":\{exec_summary_test_bool(summary_live_claim)}," +
   "\"workspace_root\":\"C:/repo\"," +
-  "\"out_dir\":\"_build/provider-exec\"," +
+  "\"out_dir\":\{exec_summary_test_json_string(out_dir)}," +
   "\"request\":{" +
   "\"provider\":\"\{provider}\"," +
   "\"handoff_command\":\"\{request_handoff}\"," +
@@ -263,6 +346,22 @@ fn provider_exec_summary_json(
   "]," +
   "\"error\":\"\"" +
   "}"
+}
+
+///|
+fn provider_exec_script_stdout_lines(
+  status? : String = "passed",
+  handoff_status? : String = "dry-run-command-ready",
+  out_dir? : String = "_build/provider-exec",
+  provider_command_executed? : Bool = false,
+) -> Array[String] {
+  [
+    "provider_harness_exec=PASS",
+    "status=\{status}",
+    "summary_path=\{out_dir}/provider-harness-exec-summary.json",
+    "handoff_status=\{handoff_status}",
+    "provider_command_executed=\{exec_summary_test_bool(provider_command_executed)}",
+  ]
 }
 
 ///|
