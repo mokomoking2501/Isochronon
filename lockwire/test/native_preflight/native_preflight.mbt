@@ -682,10 +682,14 @@ fn count_stdout_interface_count_failures(
   records : ArrayView[NativePreflightStdoutRecord],
   requirement : NativePreflightStdoutPolicyRequirement,
 ) -> Int {
-  let mut count = 0
+  let invalid_npcap_min = requirement.min_npcap_interface_count < 0
+  let invalid_raw_socket_min = requirement.min_raw_socket_interface_count < 0
+  let mut count = bool_count(invalid_npcap_min) +
+    bool_count(invalid_raw_socket_min)
   if requirement.require_npcap_interface_discovery {
     for record in records {
-      if record.name == "npcap interface discovery" &&
+      if !invalid_npcap_min &&
+        record.name == "npcap interface discovery" &&
         parse_count_from_stdout(record.stdout, "npcap-list-ifaces") <
         requirement.min_npcap_interface_count {
         count += 1
@@ -694,7 +698,8 @@ fn count_stdout_interface_count_failures(
   }
   if requirement.require_raw_socket_interface_discovery {
     for record in records {
-      if record.name == "raw socket interface discovery" &&
+      if !invalid_raw_socket_min &&
+        record.name == "raw socket interface discovery" &&
         parse_count_from_stdout(record.stdout, "raw-socket-list-ifaces") <
         requirement.min_raw_socket_interface_count {
         count += 1

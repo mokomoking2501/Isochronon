@@ -192,6 +192,48 @@ test "native preflight stdout policy rejects npcap interface count below minimum
 }
 
 ///|
+test "native preflight stdout policy rejects negative npcap interface minimum" {
+  let requirement = native_preflight_stdout_default_requirement()
+  let invalid : NativePreflightStdoutPolicyRequirement = {
+    require_udp_loopback_smoke: requirement.require_udp_loopback_smoke,
+    require_npcap_interface_discovery: requirement.require_npcap_interface_discovery,
+    min_npcap_interface_count: -1,
+    require_npcap_no_live_dry_runs: requirement.require_npcap_no_live_dry_runs,
+    require_raw_socket_interface_discovery: requirement.require_raw_socket_interface_discovery,
+    min_raw_socket_interface_count: requirement.min_raw_socket_interface_count,
+    require_raw_socket_no_live_dry_runs: requirement.require_raw_socket_no_live_dry_runs,
+    require_live_evidence_fields: requirement.require_live_evidence_fields,
+  }
+  let report = native_preflight_stdout_token_policy_report(
+    valid_stdout_records(),
+    requirement=invalid,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.interface_count_policy_failure_count, 1)
+}
+
+///|
+test "native preflight stdout policy rejects negative raw socket interface minimum" {
+  let requirement = native_preflight_stdout_default_requirement()
+  let invalid : NativePreflightStdoutPolicyRequirement = {
+    require_udp_loopback_smoke: requirement.require_udp_loopback_smoke,
+    require_npcap_interface_discovery: requirement.require_npcap_interface_discovery,
+    min_npcap_interface_count: requirement.min_npcap_interface_count,
+    require_npcap_no_live_dry_runs: requirement.require_npcap_no_live_dry_runs,
+    require_raw_socket_interface_discovery: requirement.require_raw_socket_interface_discovery,
+    min_raw_socket_interface_count: -1,
+    require_raw_socket_no_live_dry_runs: requirement.require_raw_socket_no_live_dry_runs,
+    require_live_evidence_fields: requirement.require_live_evidence_fields,
+  }
+  let report = native_preflight_stdout_token_policy_report(
+    valid_stdout_records(),
+    requirement=invalid,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.interface_count_policy_failure_count, 1)
+}
+
+///|
 test "native preflight stdout policy requires interface count after command token" {
   let records = valid_stdout_records()
   records[1] = stdout_record(
