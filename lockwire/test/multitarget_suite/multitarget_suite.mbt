@@ -133,6 +133,7 @@ pub(all) struct MultitargetSuiteCommandStreamFact {
 ///|
 pub(all) struct MultitargetSuiteFileFacts {
   commands_text_fact : MultitargetSuiteFileFact
+  commands_text_lines : Array[String]
   target_plan_facts : Array[MultitargetSuiteTargetPlanFact]
   threadx_handoff_fact : MultitargetSuiteThreadxHandoffFact
   command_stream_facts : Array[MultitargetSuiteCommandStreamFact]
@@ -147,11 +148,13 @@ pub(all) struct MultitargetSuiteFileFactPolicyReport {
   target_count : Int
   command_count : Int
   artifact_count : Int
+  commands_text_line_count : Int
   target_plan_fact_count : Int
   expected_command_stream_fact_count : Int
   command_stream_fact_count : Int
   artifact_fact_count : Int
   commands_text_file_fact_mismatch_count : Int
+  commands_text_line_mismatch_count : Int
   target_plan_file_fact_mismatch_count : Int
   threadx_handoff_file_fact_mismatch_count : Int
   command_stream_fact_mismatch_count : Int
@@ -321,6 +324,7 @@ fn multitarget_suite_file_fact_policy_report_from_json_unchecked(
     target_count: json_required_int(parsed, "target_count"),
     command_count: commands.length(),
     artifact_count: artifacts.length(),
+    commands_text_line_count: facts.commands_text_lines.length(),
     target_plan_fact_count: facts.target_plan_facts.length(),
     expected_command_stream_fact_count: commands.length() * 2,
     command_stream_fact_count: facts.command_stream_facts.length(),
@@ -328,6 +332,11 @@ fn multitarget_suite_file_fact_policy_report_from_json_unchecked(
     commands_text_file_fact_mismatch_count: count_suite_commands_text_file_fact_mismatches(
       parsed,
       facts.commands_text_fact,
+    ),
+    commands_text_line_mismatch_count: count_suite_commands_text_line_mismatches(
+      parsed,
+      commands,
+      facts.commands_text_lines,
     ),
     target_plan_file_fact_mismatch_count: count_suite_target_plan_file_fact_mismatches(
       targets,
@@ -411,11 +420,13 @@ pub fn multitarget_suite_file_fact_policy_error_report() -> MultitargetSuiteFile
     target_count: 0,
     command_count: 0,
     artifact_count: 0,
+    commands_text_line_count: 0,
     target_plan_fact_count: 0,
     expected_command_stream_fact_count: 0,
     command_stream_fact_count: 0,
     artifact_fact_count: 0,
     commands_text_file_fact_mismatch_count: 0,
+    commands_text_line_mismatch_count: 0,
     target_plan_file_fact_mismatch_count: 0,
     threadx_handoff_file_fact_mismatch_count: 0,
     command_stream_fact_mismatch_count: 0,
@@ -480,11 +491,13 @@ pub fn MultitargetSuiteFileFactPolicyReport::passes(
   self.target_count == 3 &&
   self.command_count == 8 &&
   self.artifact_count == 5 &&
+  self.commands_text_line_count == self.command_count &&
   self.target_plan_fact_count == 3 &&
   self.expected_command_stream_fact_count == 16 &&
   self.command_stream_fact_count == self.expected_command_stream_fact_count &&
   self.artifact_fact_count == 5 &&
   self.commands_text_file_fact_mismatch_count == 0 &&
+  self.commands_text_line_mismatch_count == 0 &&
   self.target_plan_file_fact_mismatch_count == 0 &&
   self.threadx_handoff_file_fact_mismatch_count == 0 &&
   self.command_stream_fact_mismatch_count == 0 &&
@@ -521,6 +534,151 @@ fn count_suite_commands_text_file_fact_mismatches(
     count += 1
   }
   count
+}
+
+///|
+fn count_suite_commands_text_line_mismatches(
+  suite : Json,
+  commands : ArrayView[Json],
+  lines : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  let expected = expected_suite_command_text_lines(suite)
+  let names = expected_command_names()
+  if commands.length() != expected.length() {
+    count += 1
+  }
+  if lines.length() != expected.length() {
+    count += 1
+  }
+  for index in 0..<expected.length() {
+    if index < lines.length() {
+      if lines[index] != expected[index] {
+        count += 1
+      }
+    } else {
+      count += 1
+    }
+  }
+  for index in 0..<names.length() {
+    if index < commands.length() {
+      if json_string_or_empty(commands[index], "name") != names[index] {
+        count += 1
+      }
+    } else {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn expected_suite_command_text_lines(suite : Json) -> Array[String] {
+  let out_dir = json_string_or_empty(suite, "out_dir")
+  let target_root = path_join_fragment(out_dir, "target-handoffs")
+  let threadx_out = path_join_fragment(out_dir, "threadx-board-evidence")
+  let board_id = json_string_or_empty(suite, "board_id")
+  [
+    target_plan_command_line("windows-npcap", target_root),
+    target_check_command_line("windows-npcap", target_root),
+    target_plan_command_line("linux-raw", target_root),
+    target_check_command_line("linux-raw", target_root),
+    target_plan_command_line("stm32-threadx", target_root),
+    target_check_command_line("stm32-threadx", target_root),
+    threadx_plan_command_line(threadx_out, board_id),
+    threadx_check_command_line(threadx_out),
+  ]
+}
+
+///|
+fn target_plan_command_line(target : String, target_root : String) -> String {
+  format_suite_command([
+    "-ExecutionPolicy", "Bypass", "-File", "scripts\\link-readiness-handoff-target-plan.ps1",
+    "-Target", target, "-OutDir", target_root, "-Mode", "send-capture", "-TimeoutMs",
+    "100", "-Attempts", "3", "-Filter", "ether proto 0x88b5", "-Ethertype", "0x88b5",
+    "-PayloadHex", "de ad be ef",
+  ])
+}
+
+///|
+fn target_check_command_line(target : String, target_root : String) -> String {
+  let target_plan_path = path_join_fragment(
+    path_join_fragment(target_root, target),
+    "link-readiness-handoff-target-plan.json",
+  )
+  let requirement = if target == "stm32-threadx" {
+    "-RequireBlockedEmbedded"
+  } else {
+    "-RequireHostCommands"
+  }
+  format_suite_command([
+    "-ExecutionPolicy", "Bypass", "-File", "scripts\\check-link-readiness-handoff-target-plan.ps1",
+    "-PlanPath", target_plan_path, "-Target", target, "-RequireNoLiveExecution",
+    requirement,
+  ])
+}
+
+///|
+fn threadx_plan_command_line(threadx_out : String, board_id : String) -> String {
+  format_suite_command([
+    "-ExecutionPolicy", "Bypass", "-File", "scripts\\threadx-board-evidence-handoff-plan.ps1",
+    "-OutDir", threadx_out, "-BoardId", board_id,
+  ])
+}
+
+///|
+fn threadx_check_command_line(threadx_out : String) -> String {
+  format_suite_command([
+    "-ExecutionPolicy",
+    "Bypass",
+    "-File",
+    "scripts\\check-threadx-board-evidence-handoff-plan.ps1",
+    "-PlanPath",
+    path_join_fragment(threadx_out, "threadx-board-evidence-handoff-plan.json"),
+    "-RequireNoLiveExecution",
+    "-RequireBlockedTemplate",
+  ])
+}
+
+///|
+fn format_suite_command(args : ArrayView[String]) -> String {
+  let parts : Array[String] = [quote_multitarget_suite_arg("powershell")]
+  for arg in args {
+    parts.push(quote_multitarget_suite_arg(arg))
+  }
+  parts.join(" ")
+}
+
+///|
+fn quote_multitarget_suite_arg(arg : String) -> String {
+  if requires_multitarget_suite_arg_quote(arg) {
+    "\"\{arg.replace(old="\"", new="\\\"")}\""
+  } else {
+    arg
+  }
+}
+
+///|
+fn requires_multitarget_suite_arg_quote(arg : String) -> Bool {
+  arg.contains(" ") ||
+  arg.contains("\t") ||
+  arg.contains("\n") ||
+  arg.contains("\"") ||
+  arg.contains("<") ||
+  arg.contains(">") ||
+  arg.contains("&") ||
+  arg.contains("|") ||
+  arg.contains("{") ||
+  arg.contains("}")
+}
+
+///|
+fn path_join_fragment(base : String, child : String) -> String {
+  if base == "" {
+    child
+  } else {
+    "\{base}\\\{child}"
+  }
 }
 
 ///|

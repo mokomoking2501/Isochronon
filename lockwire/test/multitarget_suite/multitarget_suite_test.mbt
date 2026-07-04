@@ -227,11 +227,13 @@ test "multitarget suite file fact policy accepts ready facts" {
   assert_eq(report.target_count, 3)
   assert_eq(report.command_count, 8)
   assert_eq(report.artifact_count, 5)
+  assert_eq(report.commands_text_line_count, 8)
   assert_eq(report.target_plan_fact_count, 3)
   assert_eq(report.expected_command_stream_fact_count, 16)
   assert_eq(report.command_stream_fact_count, 16)
   assert_eq(report.artifact_fact_count, 5)
   assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
   assert_eq(report.target_plan_file_fact_mismatch_count, 0)
   assert_eq(report.threadx_handoff_file_fact_mismatch_count, 0)
   assert_eq(report.command_stream_fact_mismatch_count, 0)
@@ -252,6 +254,34 @@ test "multitarget suite file fact policy rejects commands text hash drift" {
   )
   assert_true(!report.passes())
   assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "multitarget suite file fact policy rejects commands text line drift" {
+  let lines = multitarget_suite_command_lines()
+  lines[6] = "powershell stale threadx board evidence handoff plan"
+  let report = multitarget_suite_file_fact_policy_report_from_json(
+    ready_suite_json(),
+    suite_file_facts(commands_text_lines=lines),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_count, 8)
+  assert_true(report.commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "multitarget suite file fact policy rejects commands text line count drift" {
+  let report = multitarget_suite_file_fact_policy_report_from_json(
+    ready_suite_json(),
+    suite_file_facts(commands_text_lines=[
+      "powershell target windows-npcap handoff plan", "powershell target windows-npcap handoff checker",
+    ]),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.command_count, 8)
+  assert_eq(report.commands_text_line_count, 2)
+  assert_true(report.commands_text_line_mismatch_count > 0)
 }
 
 ///|
@@ -477,11 +507,13 @@ fn suite_file_facts(
   command_stdout_bytes? : Int = 1,
   checker_pass_marker? : Bool = true,
   artifact_sha256? : String = "sha",
+  commands_text_lines? : Array[String] = multitarget_suite_command_lines(),
 ) -> MultitargetSuiteFileFacts {
   {
     commands_text_fact: suite_file_fact(
       "multitarget suite commands text", "_build/suite/commands.txt", true, 1, commands_text_sha256,
     ),
+    commands_text_lines,
     target_plan_facts: [
       target_plan_fact(
         "windows-npcap", "_build/windows-npcap.json", windows_sha256, windows_digest,
@@ -533,6 +565,20 @@ fn suite_file_facts(
       ),
     ],
   }
+}
+
+///|
+fn multitarget_suite_command_lines() -> Array[String] {
+  [
+    "powershell -ExecutionPolicy Bypass -File scripts\\link-readiness-handoff-target-plan.ps1 -Target windows-npcap -OutDir _build/suite\\target-handoffs -Mode send-capture -TimeoutMs 100 -Attempts 3 -Filter \"ether proto 0x88b5\" -Ethertype 0x88b5 -PayloadHex \"de ad be ef\"",
+    "powershell -ExecutionPolicy Bypass -File scripts\\check-link-readiness-handoff-target-plan.ps1 -PlanPath _build/suite\\target-handoffs\\windows-npcap\\link-readiness-handoff-target-plan.json -Target windows-npcap -RequireNoLiveExecution -RequireHostCommands",
+    "powershell -ExecutionPolicy Bypass -File scripts\\link-readiness-handoff-target-plan.ps1 -Target linux-raw -OutDir _build/suite\\target-handoffs -Mode send-capture -TimeoutMs 100 -Attempts 3 -Filter \"ether proto 0x88b5\" -Ethertype 0x88b5 -PayloadHex \"de ad be ef\"",
+    "powershell -ExecutionPolicy Bypass -File scripts\\check-link-readiness-handoff-target-plan.ps1 -PlanPath _build/suite\\target-handoffs\\linux-raw\\link-readiness-handoff-target-plan.json -Target linux-raw -RequireNoLiveExecution -RequireHostCommands",
+    "powershell -ExecutionPolicy Bypass -File scripts\\link-readiness-handoff-target-plan.ps1 -Target stm32-threadx -OutDir _build/suite\\target-handoffs -Mode send-capture -TimeoutMs 100 -Attempts 3 -Filter \"ether proto 0x88b5\" -Ethertype 0x88b5 -PayloadHex \"de ad be ef\"",
+    "powershell -ExecutionPolicy Bypass -File scripts\\check-link-readiness-handoff-target-plan.ps1 -PlanPath _build/suite\\target-handoffs\\stm32-threadx\\link-readiness-handoff-target-plan.json -Target stm32-threadx -RequireNoLiveExecution -RequireBlockedEmbedded",
+    "powershell -ExecutionPolicy Bypass -File scripts\\threadx-board-evidence-handoff-plan.ps1 -OutDir _build/suite\\threadx-board-evidence -BoardId \"<STM32_THREADX_BOARD_ID>\"",
+    "powershell -ExecutionPolicy Bypass -File scripts\\check-threadx-board-evidence-handoff-plan.ps1 -PlanPath _build/suite\\threadx-board-evidence\\threadx-board-evidence-handoff-plan.json -RequireNoLiveExecution -RequireBlockedTemplate",
+  ]
 }
 
 ///|
