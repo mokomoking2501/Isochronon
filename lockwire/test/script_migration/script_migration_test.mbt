@@ -215,6 +215,124 @@ test "thin runner summary policy rejects missing artifact presence" {
 }
 
 ///|
+test "thin runner summary file fact policy accepts native runner facts" {
+  let report = thin_runner_summary_file_fact_policy_report_from_json(
+    thin_runner_json(),
+    thin_runner_summary_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, thin_runner_summary_file_fact_policy_schema())
+  assert_eq(report.summary_schema, thin_runner_summary_policy_schema())
+  assert_eq(report.runner, "run-native")
+  assert_eq(report.profile, "readiness")
+  assert_eq(report.status, "passed")
+  assert_eq(report.command_count, 1)
+  assert_eq(report.expected_command_stream_fact_count, 2)
+  assert_eq(report.command_stream_fact_count, 2)
+  assert_eq(report.artifact_count, 1)
+  assert_eq(report.artifact_fact_count, 1)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.artifact_file_fact_mismatch_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "thin runner summary file fact policy accepts linux and stm32 facts" {
+  let linux = thin_runner_summary_file_fact_policy_report_from_json(
+    thin_runner_json(
+      runner="run-linux",
+      profile="target-handoff",
+      command_name="linux raw target handoff plan",
+      artifact_label="linux raw target handoff plan",
+      artifact_path="_build/linux-raw/link-readiness-handoff-target-plan.json",
+    ),
+    thin_runner_summary_file_facts(
+      command_name="linux raw target handoff plan",
+      artifact_label="linux raw target handoff plan",
+      artifact_path="_build/linux-raw/link-readiness-handoff-target-plan.json",
+    ),
+  )
+  let stm32 = thin_runner_summary_file_fact_policy_report_from_json(
+    thin_runner_json(
+      runner="run-stm32",
+      profile="threadx-board-handoff",
+      command_name="stm32 threadx board evidence handoff plan",
+      artifact_label="stm32 threadx handoff plan",
+      artifact_path="_build/threadx-board-evidence-handoff-plan.json",
+      second_artifact=true,
+    ),
+    thin_runner_summary_file_facts(
+      command_name="stm32 threadx board evidence handoff plan",
+      artifact_label="stm32 threadx handoff plan",
+      artifact_path="_build/threadx-board-evidence-handoff-plan.json",
+      second_artifact=true,
+    ),
+  )
+  assert_true(linux.passes())
+  assert_true(stm32.passes())
+  assert_eq(stm32.artifact_count, 2)
+  assert_eq(stm32.artifact_fact_count, 2)
+}
+
+///|
+test "thin runner summary file fact policy rejects stdout hash drift" {
+  let report = thin_runner_summary_file_fact_policy_report_from_json(
+    thin_runner_json(),
+    thin_runner_summary_file_facts(stdout_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "thin runner summary file fact policy rejects stderr missing fact" {
+  let report = thin_runner_summary_file_fact_policy_report_from_json(
+    thin_runner_json(),
+    thin_runner_summary_file_facts(stderr_present=false),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "thin runner summary file fact policy rejects missing stream fact" {
+  let report = thin_runner_summary_file_fact_policy_report_from_json(
+    thin_runner_json(),
+    thin_runner_summary_file_facts(include_stderr_fact=false),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.command_stream_fact_count, 1)
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "thin runner summary file fact policy rejects artifact fact drift" {
+  let report = thin_runner_summary_file_fact_policy_report_from_json(
+    thin_runner_json(),
+    thin_runner_summary_file_facts(
+      artifact_path="_build/stale-readiness-summary.json",
+      artifact_sha256="stale-sha",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
+test "thin runner summary file fact policy rejects missing artifact fact" {
+  let report = thin_runner_summary_file_fact_policy_report_from_json(
+    thin_runner_json(),
+    thin_runner_summary_file_facts(include_artifact_fact=false),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.artifact_fact_count, 0)
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
 fn thin_runner_json(
   runner? : String = "run-native",
   profile? : String = "readiness",
@@ -225,6 +343,10 @@ fn thin_runner_json(
   command_live? : Bool = false,
   device_live? : Bool = false,
   artifact_present? : Bool = true,
+  command_name? : String = "native readiness gate",
+  artifact_label? : String = "native readiness summary",
+  artifact_path? : String = "_build/readiness-summary.json",
+  second_artifact? : Bool = false,
   error? : String = "",
 ) -> String {
   "{" +
@@ -238,18 +360,26 @@ fn thin_runner_json(
   "\"out_dir\":\"_build/thin-runner\"," +
   "\"status\":\"\{status}\"," +
   "\"error\":\"\{error}\"," +
-  "\"commands\":[\{thin_runner_command_json(command_live~, device_live~)}]," +
-  "\"artifacts\":[\{thin_runner_artifact_json(artifact_present~)}]" +
+  "\"commands\":[\{thin_runner_command_json(command_name~, command_live~, device_live~)}]," +
+  "\"artifacts\":[" +
+  thin_runner_artifact_json(
+    artifact_present~,
+    label=artifact_label,
+    path=artifact_path,
+  ) +
+  thin_runner_second_artifact_json(second_artifact, artifact_present) +
+  "]" +
   "}"
 }
 
 ///|
 fn thin_runner_command_json(
+  command_name? : String = "native readiness gate",
   command_live? : Bool = false,
   device_live? : Bool = false,
 ) -> String {
   "{" +
-  "\"name\":\"native readiness gate\"," +
+  "\"name\":\"\{command_name}\"," +
   "\"exit_code\":0," +
   "\"may_open_nic_when_run\":\{json_bool(command_live)}," +
   "\"may_open_device_when_run\":\{json_bool(device_live)}," +
@@ -264,14 +394,145 @@ fn thin_runner_command_json(
 }
 
 ///|
-fn thin_runner_artifact_json(artifact_present? : Bool = true) -> String {
+fn thin_runner_artifact_json(
+  artifact_present? : Bool = true,
+  label? : String = "native readiness summary",
+  path? : String = "_build/readiness-summary.json",
+  sha256? : String = "sha",
+) -> String {
   "{" +
-  "\"label\":\"native readiness summary\"," +
-  "\"path\":\"_build/readiness-summary.json\"," +
+  "\"label\":\"\{label}\"," +
+  "\"path\":\"\{path}\"," +
   "\"present\":\{json_bool(artifact_present)}," +
   "\"bytes\":64," +
-  "\"sha256\":\"sha\"" +
+  "\"sha256\":\"\{sha256}\"" +
   "}"
+}
+
+///|
+fn thin_runner_second_artifact_json(
+  second_artifact : Bool,
+  artifact_present : Bool,
+) -> String {
+  if second_artifact {
+    "," +
+    thin_runner_artifact_json(
+      artifact_present~,
+      label="stm32 threadx board evidence summary",
+      path="_build/board.evidence-summary.json",
+    )
+  } else {
+    ""
+  }
+}
+
+///|
+fn thin_runner_summary_file_facts(
+  command_name? : String = "native readiness gate",
+  stdout_path? : String = "_build/stdout.txt",
+  stdout_bytes? : Int = 12,
+  stdout_sha256? : String = "sha",
+  stdout_present? : Bool = true,
+  stderr_path? : String = "_build/stderr.txt",
+  stderr_bytes? : Int = 0,
+  stderr_sha256? : String = "sha",
+  stderr_present? : Bool = true,
+  include_stderr_fact? : Bool = true,
+  artifact_label? : String = "native readiness summary",
+  artifact_path? : String = "_build/readiness-summary.json",
+  artifact_bytes? : Int = 64,
+  artifact_sha256? : String = "sha",
+  include_artifact_fact? : Bool = true,
+  second_artifact? : Bool = false,
+) -> ThinRunnerSummaryFileFacts {
+  {
+    command_stream_facts: thin_runner_command_stream_facts(
+      command_name, stdout_path, stdout_bytes, stdout_sha256, stdout_present, stderr_path,
+      stderr_bytes, stderr_sha256, stderr_present, include_stderr_fact,
+    ),
+    artifact_facts: thin_runner_artifact_facts(
+      artifact_label, artifact_path, artifact_bytes, artifact_sha256, include_artifact_fact,
+      second_artifact,
+    ),
+  }
+}
+
+///|
+fn thin_runner_command_stream_facts(
+  command_name : String,
+  stdout_path : String,
+  stdout_bytes : Int,
+  stdout_sha256 : String,
+  stdout_present : Bool,
+  stderr_path : String,
+  stderr_bytes : Int,
+  stderr_sha256 : String,
+  stderr_present : Bool,
+  include_stderr_fact : Bool,
+) -> Array[ThinRunnerSummaryCommandStreamFact] {
+  let stdout = thin_runner_command_stream_fact(
+    command_name, "stdout", stdout_path, stdout_present, stdout_bytes, stdout_sha256,
+  )
+  let stderr = thin_runner_command_stream_fact(
+    command_name, "stderr", stderr_path, stderr_present, stderr_bytes, stderr_sha256,
+  )
+  if include_stderr_fact {
+    [stdout, stderr]
+  } else {
+    [stdout]
+  }
+}
+
+///|
+fn thin_runner_command_stream_fact(
+  command_name : String,
+  stream : String,
+  path : String,
+  present : Bool,
+  bytes : Int,
+  sha256 : String,
+) -> ThinRunnerSummaryCommandStreamFact {
+  { command_name, stream, path, present, bytes, sha256 }
+}
+
+///|
+fn thin_runner_artifact_facts(
+  artifact_label : String,
+  artifact_path : String,
+  artifact_bytes : Int,
+  artifact_sha256 : String,
+  include_artifact_fact : Bool,
+  second_artifact : Bool,
+) -> Array[ThinRunnerSummaryFileFact] {
+  if !include_artifact_fact {
+    []
+  } else if second_artifact {
+    [
+      thin_runner_artifact_fact(
+        artifact_label, artifact_path, artifact_bytes, artifact_sha256,
+      ),
+      thin_runner_artifact_fact(
+        "stm32 threadx board evidence summary", "_build/board.evidence-summary.json",
+        artifact_bytes, artifact_sha256,
+      ),
+    ]
+  } else {
+    [
+      thin_runner_artifact_fact(
+        artifact_label, artifact_path, artifact_bytes, artifact_sha256,
+      ),
+    ]
+  }
+}
+
+///|
+fn thin_runner_artifact_fact(
+  label : String,
+  path : String,
+  bytes : Int,
+  sha256 : String,
+) -> ThinRunnerSummaryFileFact {
+  { label, path, present: true, bytes, sha256 }
 }
 
 ///|

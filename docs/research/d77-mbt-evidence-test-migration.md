@@ -87,6 +87,7 @@
 | `scripts/provider-harness-run-plan.ps1` | provider run-plan thin runner | 调用 `fieldbus_core/cmd/main harness-run-plan`，归档 stdout/stderr、生成 `provider-harness-run-plan-summary.json`，并记录 command/artifact/log 形状。 | 采纳 | 第一百一十四轮把 runner summary contract 迁入 MoonBit tests；脚本只保留 execute/collect artifact，不保留 correctness oracle，也不直接打开设备。 |
 | `fieldbus_core/provider_handoff_evidence/run_summary.mbt` | provider run-plan summary JSON policy | 解析 `fieldbus_core.provider-harness-run-plan-summary.v1`，校验 summary/status、request/plan 对齐、script boundary、no-live/live 授权边界、command may-open gate 和 artifact/log 形状。 | 采纳 | 把真实 provider run-plan thin runner 的正确性层固定到 Test Suite；文件存在性、真实 SHA256 计算、PowerShell 执行和现场 live I/O 仍归执行层。 |
 | `fieldbus_core/provider_handoff_evidence/run_summary.mbt` | provider run-plan summary file/stdout fact policy | 消费 runner-supplied stdout/stderr stream facts、stdout line facts 与 artifact facts，校验它们和 summary JSON 中 command/plan/artifacts 字段一致。 | 采纳 | 第一百一十五轮把 provider run-plan runner 的 file/hash/stdout-line oracle 迁入 MoonBit；脚本后续只负责读取文件、计算 SHA256、执行 CLI 和采集 facts。 |
+| `lockwire/test/script_migration/thin_runner.mbt` | 顶层 thin runner file fact policy | 消费 `run-native`、`run-linux`、`run-stm32` summary JSON text 与 runner-supplied command stdout/stderr stream facts、artifact facts，校验 path/present/bytes/SHA256 与 summary 对齐。 | 采纳 | 第一百一十六轮把三顶层 runner 的 file/hash fact oracle 迁入 MoonBit；脚本后续只负责执行子脚本、读取文件、计算 SHA256 和采集 facts。 |
 
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
@@ -95,6 +96,7 @@
 | schema/policy | `ProviderHandoffEvidenceReport` | `provider_handoff_evidence_report().passes()` | 把 ps1 checker 中不依赖文件系统的 schema、no-live、boundary、count、evidence slot policy 迁入 `.mbt` test。 |
 | provider run-plan runner summary policy | `fieldbus_core/provider_handoff_evidence` / `ProviderHarnessRunPlanSummaryPolicyReport` | `provider_harness_run_plan_summary_policy_report_from_json(text).passes()` | 把 `scripts/provider-harness-run-plan.ps1` 的 summary JSON contract 放入 MoonBit tests；runner 只执行 CLI 和采集 artifact，Test Suite 判定 request/plan/command/no-live/live-authorized 边界。 |
 | provider run-plan runner file fact policy | `fieldbus_core/provider_handoff_evidence` / `ProviderHarnessRunPlanSummaryFileFactPolicyReport` | `provider_harness_run_plan_summary_file_fact_policy_report_from_json(text, facts).passes()` | 把 stdout/stderr SHA256 facts、stdout line facts 与 artifact facts 对齐放入 MoonBit contract tests；真实文件读取、SHA256 计算和 PowerShell 执行仍归 thin runner。 |
+| 顶层 thin runner file fact policy | `lockwire/test/script_migration` / `ThinRunnerSummaryFileFactPolicyReport` | `thin_runner_summary_file_fact_policy_report_from_json(text, facts).passes()` | 把 `run-native`、`run-linux`、`run-stm32` summary 的 child command stdout/stderr file facts 与 artifact facts 对齐放入 MoonBit contract tests；真实文件读取、SHA256 计算、PowerShell/moon/TShark 执行仍归 thin runner。 |
 | 三目标底层 policy | `MultitargetBottomLayerEvidenceReport` | `multitarget_bottom_layer_evidence_report().passes()` | 把 D70/D72 中可本地闭合的 Windows/Linux/STM32-ThreadX 覆盖、blocked/no-live 和 ThreadX requirement policy 迁入 `.mbt` test。 |
 | multitarget suite summary JSON policy | `lockwire/test/multitarget_suite` / `MultitargetSuitePolicyReport` | `multitarget_suite_policy_report_from_json(text).passes()` | 把 D70 suite summary 的 schema/status/no-live/target/threadx/command/artifact policy 放入 MoonBit contract tests；target plan 文件、stdout/stderr hash、checker PASS token、commands text SHA256 和 plan_digest 仍归执行层。 |
 | multitarget suite digest fact policy | `lockwire/test/multitarget_suite` / `MultitargetSuiteDigestFactPolicyReport` | `multitarget_suite_digest_fact_policy_report_from_json(text, facts).passes()` | 把 D70 suite summary 的 `digest_source` 9 行展开、三目标 target plan SHA256/digest、ThreadX handoff SHA256/digest 和 commands text SHA256 fact 对齐放入 MoonBit contract tests；真实文件读取、file SHA256、stdout/stderr hash、checker PASS token 和 `plan_digest` SHA256 仍归执行层。 |
@@ -401,6 +403,8 @@
 - `lockwire/test/script_migration/*`：第一百一十四轮把 D77 ledger 从 42 个脚本扩展为 43 个脚本，并登记 `scripts/provider-harness-run-plan.ps1` 的 MoonBit owner 为 `fieldbus_core/provider_handoff_evidence`。
 - `fieldbus_core/provider_handoff_evidence/run_summary.mbt`：第一百一十五轮新增 `ProviderHarnessRunPlanSummaryFileFactPolicyReport`，把 provider run-plan summary 的 stdout/stderr stream fact、stdout 关键行 fact 与 artifact fact 一致性迁入 MoonBit contract。
 - `fieldbus_core/provider_handoff_evidence/run_summary_test.mbt`：第一百一十五轮新增 6 个 file/stdout fact 测试，覆盖 no-live、authorized、stdout SHA256 drift、stdout line 缺失、stderr present drift 和 artifact path/SHA256 drift。
+- `lockwire/test/script_migration/thin_runner.mbt`：第一百一十六轮新增 `ThinRunnerSummaryFileFactPolicyReport`，把三顶层 runner summary 的 child command stdout/stderr stream fact 与 artifact fact 一致性迁入 MoonBit contract。
+- `lockwire/test/script_migration/script_migration_test.mbt`：第一百一十六轮新增 7 个 file fact 测试，覆盖 native runner facts、Linux/STM32 runner facts、stdout SHA256 drift、stderr missing、stream fact 缺失、artifact path/SHA256 drift 和 artifact fact 缺失。
 
 ## 来源
 - `TASKS.md`，访问日期 2026-07-03：D77 任务描述和用户裁决。
@@ -410,6 +414,8 @@
 - `scripts/run-linux.ps1`，访问日期 2026-07-04：顶层 Linux raw thin runner，只生成/收集 `linux-raw` target handoff plan，不打开 NIC、不执行 Linux raw 权限实跑。
 - `scripts/run-stm32.ps1`，访问日期 2026-07-04：顶层 STM32/ThreadX thin runner，只生成/收集 board evidence handoff plan 与 blocked summary，不编译、不烧录、不运行板级 MAC/CAN/UART。
 - `lockwire/test/script_migration/thin_runner.mbt`，访问日期 2026-07-04：`lockwire.thin-runner.v1` runner summary JSON policy、no-live command gate 和 artifact/status shape contract。
+- `lockwire/test/script_migration/thin_runner.mbt`，访问日期 2026-07-04：`lockwire.thin-runner-file-fact-policy.v1` 外部 fact policy，校验 command stdout/stderr 与 artifact 的 path/present/bytes/SHA256 fact 对齐。
+- `lockwire/test/script_migration/script_migration_test.mbt`，访问日期 2026-07-04：三顶层 runner file fact 正负例，覆盖 native/Linux/STM32 正例和 stream/artifact drift 负例。
 - `fieldbus_core/provider_handoff_evidence/evidence.mbt`，访问日期 2026-07-04：provider harness live run plan framework contract，固化 no-live/授权/confirm/interface policy。
 - `fieldbus_core/provider_handoff_evidence/evidence_test.mbt`，访问日期 2026-07-04：provider live run plan property/contract tests，覆盖 dry-run、authorized、blocked confirmation、blocked placeholder、blocked target/handoff。
 - `fieldbus_core/provider_handoff_evidence/run_summary.mbt`，访问日期 2026-07-04：provider run-plan runner summary JSON policy、request/plan 对齐、command may-open gate 和 artifact/log shape contract。

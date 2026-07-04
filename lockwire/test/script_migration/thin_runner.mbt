@@ -11,6 +11,11 @@ pub fn thin_runner_summary_policy_schema() -> String {
 }
 
 ///|
+pub fn thin_runner_summary_file_fact_policy_schema() -> String {
+  "lockwire.thin-runner-file-fact-policy.v1"
+}
+
+///|
 pub(all) suberror ThinRunnerSummaryPolicyError {
   ParseFailed(String)
   MissingField(String)
@@ -48,6 +53,52 @@ pub(all) struct ThinRunnerSummaryPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct ThinRunnerSummaryFileFact {
+  label : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ThinRunnerSummaryCommandStreamFact {
+  command_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ThinRunnerSummaryFileFacts {
+  command_stream_facts : Array[ThinRunnerSummaryCommandStreamFact]
+  artifact_facts : Array[ThinRunnerSummaryFileFact]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ThinRunnerSummaryFileFactPolicyReport {
+  schema : String
+  summary_schema : String
+  runner : String
+  profile : String
+  status : String
+  command_count : Int
+  artifact_count : Int
+  expected_command_stream_fact_count : Int
+  command_stream_fact_count : Int
+  artifact_fact_count : Int
+  command_stream_fact_mismatch_count : Int
+  artifact_file_fact_mismatch_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_shell_execution : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn thin_runner_summary_default_requirement() -> ThinRunnerSummaryPolicyRequirement {
   {
     require_passed: true,
@@ -67,6 +118,16 @@ pub fn thin_runner_summary_policy_report_from_json(
 }
 
 ///|
+pub fn thin_runner_summary_file_fact_policy_report_from_json(
+  text : String,
+  facts : ThinRunnerSummaryFileFacts,
+) -> ThinRunnerSummaryFileFactPolicyReport {
+  thin_runner_summary_file_fact_policy_report_from_json_unchecked(text, facts) catch {
+    _ => thin_runner_summary_file_fact_policy_error_report()
+  }
+}
+
+///|
 pub fn ThinRunnerSummaryPolicyReport::passes(
   self : ThinRunnerSummaryPolicyReport,
 ) -> Bool {
@@ -79,6 +140,26 @@ pub fn ThinRunnerSummaryPolicyReport::passes(
   !self.replaces_shell_execution &&
   !self.replaces_file_reading &&
   !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn ThinRunnerSummaryFileFactPolicyReport::passes(
+  self : ThinRunnerSummaryFileFactPolicyReport,
+) -> Bool {
+  self.schema == thin_runner_summary_file_fact_policy_schema() &&
+  self.summary_schema == thin_runner_summary_policy_schema() &&
+  self.status == "passed" &&
+  self.command_count > 0 &&
+  self.artifact_count > 0 &&
+  self.expected_command_stream_fact_count == self.command_stream_fact_count &&
+  self.artifact_count == self.artifact_fact_count &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.artifact_file_fact_mismatch_count == 0 &&
+  self.parse_error_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_shell_execution &&
   !self.live_io_evidence
 }
 
@@ -127,6 +208,43 @@ fn thin_runner_summary_policy_report_from_json_unchecked(
 }
 
 ///|
+fn thin_runner_summary_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : ThinRunnerSummaryFileFacts,
+) -> ThinRunnerSummaryFileFactPolicyReport raise ThinRunnerSummaryPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise ThinRunnerSummaryPolicyError::ParseFailed(err.to_string())
+  }
+  let commands = json_required_array(parsed, "commands")
+  let artifacts = json_required_array(parsed, "artifacts")
+  {
+    schema: thin_runner_summary_file_fact_policy_schema(),
+    summary_schema: json_required_string(parsed, "schema"),
+    runner: json_required_string(parsed, "runner"),
+    profile: json_required_string(parsed, "profile"),
+    status: json_required_string(parsed, "status"),
+    command_count: commands.length(),
+    artifact_count: artifacts.length(),
+    expected_command_stream_fact_count: commands.length() * 2,
+    command_stream_fact_count: facts.command_stream_facts.length(),
+    artifact_fact_count: facts.artifact_facts.length(),
+    command_stream_fact_mismatch_count: count_thin_runner_command_stream_fact_mismatches(
+      commands,
+      facts.command_stream_facts,
+    ),
+    artifact_file_fact_mismatch_count: count_thin_runner_artifact_file_fact_mismatches(
+      artifacts,
+      facts.artifact_facts,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 fn thin_runner_summary_policy_error_report() -> ThinRunnerSummaryPolicyReport {
   {
     schema: "",
@@ -147,6 +265,29 @@ fn thin_runner_summary_policy_error_report() -> ThinRunnerSummaryPolicyReport {
     replaces_shell_execution: false,
     replaces_file_reading: false,
     replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+fn thin_runner_summary_file_fact_policy_error_report() -> ThinRunnerSummaryFileFactPolicyReport {
+  {
+    schema: thin_runner_summary_file_fact_policy_schema(),
+    summary_schema: "",
+    runner: "",
+    profile: "",
+    status: "",
+    command_count: 0,
+    artifact_count: 0,
+    expected_command_stream_fact_count: 0,
+    command_stream_fact_count: 0,
+    artifact_fact_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    artifact_file_fact_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
     live_io_evidence: false,
   }
 }
@@ -281,6 +422,195 @@ fn count_thin_runner_artifact_shape_failures(
 }
 
 ///|
+fn count_thin_runner_command_stream_fact_mismatches(
+  commands : ArrayView[Json],
+  facts : ArrayView[ThinRunnerSummaryCommandStreamFact],
+) -> Int {
+  let mut count = 0
+  if facts.length() != commands.length() * 2 {
+    count += 1
+  }
+  for command in commands {
+    count += count_thin_runner_command_stream_fact_mismatch(
+      command, facts, "stdout",
+    )
+    count += count_thin_runner_command_stream_fact_mismatch(
+      command, facts, "stderr",
+    )
+  }
+  count
+}
+
+///|
+fn count_thin_runner_command_stream_fact_mismatch(
+  command : Json,
+  facts : ArrayView[ThinRunnerSummaryCommandStreamFact],
+  stream : String,
+) -> Int {
+  let name = json_string_or_empty(command, "name")
+  if count_thin_runner_stream_facts(facts, name, stream) != 1 {
+    return 1
+  }
+  match thin_runner_stream_fact(facts, name, stream) {
+    Some(fact) =>
+      count_thin_runner_command_stream_fact_field_mismatches(
+        command, fact, stream,
+      )
+    None => 1
+  }
+}
+
+///|
+fn count_thin_runner_command_stream_fact_field_mismatches(
+  command : Json,
+  fact : ThinRunnerSummaryCommandStreamFact,
+  stream : String,
+) -> Int {
+  let path_field = if stream == "stdout" {
+    "stdout_path"
+  } else {
+    "stderr_path"
+  }
+  let bytes_field = if stream == "stdout" {
+    "stdout_bytes"
+  } else {
+    "stderr_bytes"
+  }
+  let sha_field = if stream == "stdout" {
+    "stdout_sha256"
+  } else {
+    "stderr_sha256"
+  }
+  let mut count = 0
+  if fact.command_name != json_string_or_empty(command, "name") ||
+    fact.stream != stream {
+    count += 1
+  }
+  if fact.path == "" || fact.path != json_string_or_empty(command, path_field) {
+    count += 1
+  }
+  if !fact.present {
+    count += 1
+  }
+  if fact.bytes != json_int_or_default(command, bytes_field, -1) {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(command, sha_field) {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_thin_runner_stream_facts(
+  facts : ArrayView[ThinRunnerSummaryCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn thin_runner_stream_fact(
+  facts : ArrayView[ThinRunnerSummaryCommandStreamFact],
+  command_name : String,
+  stream : String,
+) -> ThinRunnerSummaryCommandStreamFact? {
+  for fact in facts {
+    if fact.command_name == command_name && fact.stream == stream {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
+fn count_thin_runner_artifact_file_fact_mismatches(
+  artifacts : ArrayView[Json],
+  facts : ArrayView[ThinRunnerSummaryFileFact],
+) -> Int {
+  let mut count = 0
+  if artifacts.length() != facts.length() {
+    count += 1
+  }
+  for artifact in artifacts {
+    let label = json_string_or_empty(artifact, "label")
+    if count_thin_runner_artifact_facts(facts, label) != 1 {
+      count += 1
+    } else {
+      match thin_runner_artifact_fact(facts, label) {
+        Some(fact) =>
+          count += count_thin_runner_artifact_file_fact_field_mismatches(
+            artifact, fact,
+          )
+        None => count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_thin_runner_artifact_file_fact_field_mismatches(
+  artifact : Json,
+  fact : ThinRunnerSummaryFileFact,
+) -> Int {
+  let mut count = 0
+  if fact.label != json_string_or_empty(artifact, "label") {
+    count += 1
+  }
+  if fact.path == "" || fact.path != json_string_or_empty(artifact, "path") {
+    count += 1
+  }
+  if !fact.present ||
+    fact.present != json_bool_or_default(artifact, "present", false) {
+    count += 1
+  }
+  if fact.bytes != json_int_or_default(artifact, "bytes", -1) {
+    count += 1
+  }
+  if fact.sha256 == "" ||
+    fact.sha256 != json_string_or_empty(artifact, "sha256") {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_thin_runner_artifact_facts(
+  facts : ArrayView[ThinRunnerSummaryFileFact],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.label == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn thin_runner_artifact_fact(
+  facts : ArrayView[ThinRunnerSummaryFileFact],
+  label : String,
+) -> ThinRunnerSummaryFileFact? {
+  for fact in facts {
+    if fact.label == label {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
 fn count_live_commands(commands : ArrayView[Json]) -> Int {
   let mut count = 0
   for command in commands {
@@ -387,10 +717,16 @@ fn json_optional_string(
     ("name", { "name": value, .. }) => Some(decode_json_string(value, field))
     ("stdout_path", { "stdout_path": value, .. }) =>
       Some(decode_json_string(value, field))
+    ("stdout_sha256", { "stdout_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
     ("stderr_path", { "stderr_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_sha256", { "stderr_sha256": value, .. }) =>
       Some(decode_json_string(value, field))
     ("label", { "label": value, .. }) => Some(decode_json_string(value, field))
     ("path", { "path": value, .. }) => Some(decode_json_string(value, field))
+    ("sha256", { "sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
     _ => None
   }
 }
