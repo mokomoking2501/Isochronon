@@ -353,10 +353,50 @@ test "native session file fact policy rejects bundle status drift" {
 }
 
 ///|
+test "native session file fact policy rejects bundle readiness drift" {
+  let report = native_session_file_fact_policy_report_from_json(
+    valid_session_json(),
+    session_file_facts(bundle_ready_to_execute_live_plan=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_fact_mismatch_count > 0)
+}
+
+///|
+test "native session file fact policy rejects bundle selected interface drift" {
+  let report = native_session_file_fact_policy_report_from_json(
+    valid_session_json(),
+    session_file_facts(bundle_selected_interface_known=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_fact_mismatch_count > 0)
+}
+
+///|
+test "native session file fact policy rejects bundle candidate count drift" {
+  let report = native_session_file_fact_policy_report_from_json(
+    valid_session_json(),
+    session_file_facts(bundle_candidate_interface_count=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_fact_mismatch_count > 0)
+}
+
+///|
 test "native session file fact policy rejects guarded live mode drift" {
   let report = native_session_file_fact_policy_report_from_json(
     valid_session_json(),
     session_file_facts(guarded_mode="live-execution"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.guarded_fact_mismatch_count > 0)
+}
+
+///|
+test "native session file fact policy rejects guarded planned command count drift" {
+  let report = native_session_file_fact_policy_report_from_json(
+    valid_session_json(),
+    session_file_facts(guarded_planned_command_count=3),
   )
   assert_true(!report.passes())
   assert_true(report.guarded_fact_mismatch_count > 0)
@@ -518,6 +558,10 @@ fn session_file_facts(
   bundle_status? : String = "needs-interface",
   guarded_status? : String = "passed",
   guarded_mode? : String = "dry-run",
+  bundle_ready_to_execute_live_plan? : Bool = false,
+  bundle_selected_interface_known? : Bool = false,
+  bundle_candidate_interface_count? : Int = 1,
+  guarded_planned_command_count? : Int = 2,
   bundle_check_stdout_contains_pass? : Bool = true,
   guarded_check_stdout_contains_pass? : Bool = true,
 ) -> NativeSessionFileFacts {
@@ -531,14 +575,14 @@ fn session_file_facts(
     bundle_pipeline_status: "passed",
     bundle_executes_live_io: false,
     bundle_adapter: "npcap",
-    bundle_ready_to_execute_live_plan: false,
-    bundle_selected_interface_known: false,
-    bundle_candidate_interface_count: 1,
+    bundle_ready_to_execute_live_plan,
+    bundle_selected_interface_known,
+    bundle_candidate_interface_count,
     guarded_schema: "lockwire.native-live-evidence-guarded-run.v1",
     guarded_status,
     guarded_mode,
     guarded_executes_live_io: false,
-    guarded_planned_command_count: 2,
+    guarded_planned_command_count,
     bundle_check_stdout_contains_pass,
     guarded_check_stdout_contains_pass,
   }
