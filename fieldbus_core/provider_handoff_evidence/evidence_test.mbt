@@ -182,6 +182,8 @@ test "provider handoff manifest file fact policy accepts runner facts" {
   assert_eq(report.command_stream_fact_count, 2)
   assert_eq(report.artifact_fact_count, 3)
   assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_count, 1)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
   assert_eq(report.command_stream_fact_mismatch_count, 0)
   assert_eq(report.stdout_line_mismatch_count, 0)
   assert_eq(report.artifact_file_fact_mismatch_count, 0)
@@ -201,6 +203,44 @@ test "provider handoff manifest file fact policy rejects commands text hash drif
   )
   assert_true(!report.passes())
   assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "provider handoff manifest file fact policy rejects commands text line drift" {
+  let report = provider_handoff_manifest_file_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    provider_manifest_file_facts(commands_text_lines=[
+      "moon run fieldbus_core/cmd/main --target wasm-gc -- harness-handoffs --provider moonecat",
+    ]),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_count, 1)
+  assert_true(report.commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "provider handoff manifest file fact policy rejects commands text line count drift" {
+  let report = provider_handoff_manifest_file_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    provider_manifest_file_facts(commands_text_lines=[]),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_line_count, 0)
+  assert_true(report.commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "provider handoff manifest file fact policy rejects command text drift" {
+  let report = provider_handoff_manifest_file_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json().replace(
+      old="\"command_text\":\"moon run fieldbus_core/cmd/main --target wasm-gc -- harness-handoffs --provider all\"",
+      new="\"command_text\":\"moon run fieldbus_core/cmd/main --target native -- harness-handoffs --provider all\"",
+    ),
+    provider_manifest_file_facts(),
+  )
+  assert_true(!report.passes())
+  assert_true(report.commands_text_line_mismatch_count > 0)
 }
 
 ///|
@@ -403,6 +443,7 @@ fn valid_provider_handoff_manifest_json() -> String {
   "\"provider_harness_boundary\":\"fieldbus_core/*_harness\"," +
   "\"command\":{" +
   "\"name\":\"fieldbus provider harness handoff inventory\"," +
+  "\"command_text\":\"moon run fieldbus_core/cmd/main --target wasm-gc -- harness-handoffs --provider all\"," +
   "\"exit_code\":0," +
   "\"stdout_path\":\"_build/provider/stdout.txt\"," +
   "\"stdout_bytes\":12," +
@@ -453,11 +494,13 @@ fn provider_manifest_file_facts(
   stdout_bytes? : Int = 12,
   artifact_sha256? : String = "sha-commands",
   include_all_stdout_lines? : Bool = true,
+  commands_text_lines? : Array[String] = provider_manifest_commands_text_lines(),
 ) -> ProviderHandoffManifestFileFacts {
   {
     commands_text_fact: provider_manifest_file_fact(
       "commands-text", "_build/provider/commands.txt", 20, commands_text_sha256,
     ),
+    commands_text_lines,
     stdout_fact: {
       stream: "stdout",
       path: "_build/provider/stdout.txt",
@@ -486,6 +529,13 @@ fn provider_manifest_file_facts(
       ),
     ],
   }
+}
+
+///|
+fn provider_manifest_commands_text_lines() -> Array[String] {
+  [
+    "moon run fieldbus_core/cmd/main --target wasm-gc -- harness-handoffs --provider all",
+  ]
 }
 
 ///|

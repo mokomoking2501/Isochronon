@@ -240,6 +240,7 @@ fn provider_operator_manifest_json(
   "\"provider_harness_boundary\":\"fieldbus_core/*_harness\"," +
   "\"command\":{" +
   "\"name\":\"fieldbus provider harness handoff inventory\"," +
+  "\"command_text\":\"moon run fieldbus_core/cmd/main --target wasm-gc -- harness-handoffs --provider all\"," +
   "\"exit_code\":0," +
   "\"stdout_path\":\"_build/provider/stdout.txt\"," +
   "\"stdout_bytes\":12," +
@@ -382,6 +383,7 @@ fn provider_operator_manifest_file_facts(
     commands_text_fact: provider_operator_manifest_file_fact(
       "commands-text", "_build/provider/commands.txt", 20, "sha-commands",
     ),
+    commands_text_lines: provider_operator_manifest_commands_text_lines(),
     stdout_fact: {
       stream: "stdout",
       path: "_build/provider/stdout.txt",
@@ -412,6 +414,13 @@ fn provider_operator_manifest_file_facts(
       ),
     ],
   }
+}
+
+///|
+fn provider_operator_manifest_commands_text_lines() -> Array[String] {
+  [
+    "moon run fieldbus_core/cmd/main --target wasm-gc -- harness-handoffs --provider all",
+  ]
 }
 
 ///|

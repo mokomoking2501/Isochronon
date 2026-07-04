@@ -136,6 +136,7 @@ pub(all) struct ProviderHandoffManifestCommandStreamFact {
 ///|
 pub(all) struct ProviderHandoffManifestFileFacts {
   commands_text_fact : ProviderHandoffManifestFileFact
+  commands_text_lines : Array[String]
   stdout_fact : ProviderHandoffManifestCommandStreamFact
   stderr_fact : ProviderHandoffManifestCommandStreamFact
   artifact_facts : Array[ProviderHandoffManifestFileFact]
@@ -154,6 +155,8 @@ pub(all) struct ProviderHandoffManifestFileFactPolicyReport {
   command_stream_fact_count : Int
   artifact_fact_count : Int
   commands_text_file_fact_mismatch_count : Int
+  commands_text_line_count : Int
+  commands_text_line_mismatch_count : Int
   command_stream_fact_mismatch_count : Int
   stdout_line_mismatch_count : Int
   artifact_file_fact_mismatch_count : Int
@@ -666,6 +669,12 @@ fn provider_handoff_manifest_file_fact_policy_report_from_json_unchecked(
       parsed,
       facts.commands_text_fact,
     ),
+    commands_text_line_count: facts.commands_text_lines.length(),
+    commands_text_line_mismatch_count: count_provider_manifest_commands_text_line_mismatches(
+      parsed,
+      command,
+      facts.commands_text_lines,
+    ),
     command_stream_fact_mismatch_count: count_provider_manifest_command_stream_fact_mismatches(
       command, facts,
     ),
@@ -749,6 +758,8 @@ pub fn provider_handoff_manifest_file_fact_policy_error_report() -> ProviderHand
     command_stream_fact_count: 0,
     artifact_fact_count: 0,
     commands_text_file_fact_mismatch_count: 0,
+    commands_text_line_count: 0,
+    commands_text_line_mismatch_count: 0,
     command_stream_fact_mismatch_count: 0,
     stdout_line_mismatch_count: 0,
     artifact_file_fact_mismatch_count: 0,
@@ -897,6 +908,8 @@ pub fn ProviderHandoffManifestFileFactPolicyReport::passes(
   self.command_stream_fact_count == self.expected_command_stream_fact_count &&
   self.artifact_fact_count == self.artifact_count &&
   self.commands_text_file_fact_mismatch_count == 0 &&
+  self.commands_text_line_count == 1 &&
+  self.commands_text_line_mismatch_count == 0 &&
   self.command_stream_fact_mismatch_count == 0 &&
   self.stdout_line_mismatch_count == 0 &&
   self.artifact_file_fact_mismatch_count == 0 &&
@@ -1255,6 +1268,40 @@ fn count_provider_manifest_commands_text_file_fact_mismatches(
     count += 1
   }
   count
+}
+
+///|
+fn count_provider_manifest_commands_text_line_mismatches(
+  manifest : Json,
+  command : Json,
+  lines : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  let expected = expected_provider_manifest_command_line(manifest)
+  if lines.length() != 1 {
+    count += 1
+  }
+  if expected == "" {
+    count += 1
+  }
+  if json_string_or_empty(command, "command_text") != expected {
+    count += 1
+  }
+  if lines.length() > 0 && lines[0] != expected {
+    count += 1
+  }
+  count
+}
+
+///|
+fn expected_provider_manifest_command_line(manifest : Json) -> String {
+  let target = json_string_or_empty(manifest, "target")
+  let provider = json_string_or_empty(manifest, "provider_filter")
+  if target == "" || provider == "" {
+    ""
+  } else {
+    "moon run fieldbus_core/cmd/main --target \{target} -- harness-handoffs --provider \{provider}"
+  }
 }
 
 ///|
@@ -1820,6 +1867,8 @@ fn json_optional_string(
     ("provider", { "provider": value, .. }) =>
       Some(decode_json_string(value, field))
     ("command", { "command": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("command_text", { "command_text": value, .. }) =>
       Some(decode_json_string(value, field))
     ("capability", { "capability": value, .. }) =>
       Some(decode_json_string(value, field))
