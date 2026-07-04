@@ -1,0 +1,4 @@
+import {
+  "afate/lockwire/test/live_evidence_chain" @chain,
+  "afate/lockwire/test/script_migration" @script,
+}
