@@ -1,0 +1,502 @@
+///|
+/// MoonBit policy for top-level thin runner summaries.
+///
+/// The scripts still execute commands, collect stdout/stderr, and record file
+/// facts. This policy owns the summary contract that keeps those scripts out of
+/// correctness/oracle territory.
+
+///|
+pub fn thin_runner_summary_policy_schema() -> String {
+  "lockwire.thin-runner.v1"
+}
+
+///|
+pub(all) suberror ThinRunnerSummaryPolicyError {
+  ParseFailed(String)
+  MissingField(String)
+  InvalidField(String, String)
+} derive(Debug)
+
+///|
+pub(all) struct ThinRunnerSummaryPolicyRequirement {
+  require_passed : Bool
+  require_no_live_command : Bool
+  require_artifacts_present : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ThinRunnerSummaryPolicyReport {
+  schema : String
+  runner : String
+  profile : String
+  status : String
+  command_count : Int
+  artifact_count : Int
+  live_command_count : Int
+  live_device_command_count : Int
+  present_artifact_count : Int
+  schema_error_count : Int
+  status_policy_failure_count : Int
+  boundary_policy_failure_count : Int
+  command_shape_failure_count : Int
+  artifact_shape_failure_count : Int
+  parse_error_count : Int
+  replaces_shell_execution : Bool
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn thin_runner_summary_default_requirement() -> ThinRunnerSummaryPolicyRequirement {
+  {
+    require_passed: true,
+    require_no_live_command: true,
+    require_artifacts_present: true,
+  }
+}
+
+///|
+pub fn thin_runner_summary_policy_report_from_json(
+  text : String,
+  requirement? : ThinRunnerSummaryPolicyRequirement = thin_runner_summary_default_requirement(),
+) -> ThinRunnerSummaryPolicyReport {
+  thin_runner_summary_policy_report_from_json_unchecked(text, requirement) catch {
+    _ => thin_runner_summary_policy_error_report()
+  }
+}
+
+///|
+pub fn ThinRunnerSummaryPolicyReport::passes(
+  self : ThinRunnerSummaryPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema_error_count == 0 &&
+  self.status_policy_failure_count == 0 &&
+  self.boundary_policy_failure_count == 0 &&
+  self.command_shape_failure_count == 0 &&
+  self.artifact_shape_failure_count == 0 &&
+  !self.replaces_shell_execution &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+fn thin_runner_summary_policy_report_from_json_unchecked(
+  text : String,
+  requirement : ThinRunnerSummaryPolicyRequirement,
+) -> ThinRunnerSummaryPolicyReport raise ThinRunnerSummaryPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise ThinRunnerSummaryPolicyError::ParseFailed(err.to_string())
+  }
+  let commands = json_required_array(parsed, "commands")
+  let artifacts = json_required_array(parsed, "artifacts")
+  let runner = json_required_string(parsed, "runner")
+  let profile = json_required_string(parsed, "profile")
+  let status = json_required_string(parsed, "status")
+  {
+    schema: json_required_string(parsed, "schema"),
+    runner,
+    profile,
+    status,
+    command_count: commands.length(),
+    artifact_count: artifacts.length(),
+    live_command_count: count_live_commands(commands),
+    live_device_command_count: count_live_device_commands(commands),
+    present_artifact_count: count_present_artifacts(artifacts),
+    schema_error_count: count_thin_runner_schema_errors(
+      parsed, runner, profile, status,
+    ),
+    status_policy_failure_count: count_thin_runner_status_policy_failures(
+      parsed, status, commands, artifacts, requirement,
+    ),
+    boundary_policy_failure_count: count_thin_runner_boundary_failures(parsed),
+    command_shape_failure_count: count_thin_runner_command_shape_failures(
+      commands, requirement,
+    ),
+    artifact_shape_failure_count: count_thin_runner_artifact_shape_failures(
+      artifacts, requirement,
+    ),
+    parse_error_count: 0,
+    replaces_shell_execution: false,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+fn thin_runner_summary_policy_error_report() -> ThinRunnerSummaryPolicyReport {
+  {
+    schema: "",
+    runner: "",
+    profile: "",
+    status: "",
+    command_count: 0,
+    artifact_count: 0,
+    live_command_count: 0,
+    live_device_command_count: 0,
+    present_artifact_count: 0,
+    schema_error_count: 1,
+    status_policy_failure_count: 0,
+    boundary_policy_failure_count: 0,
+    command_shape_failure_count: 0,
+    artifact_shape_failure_count: 0,
+    parse_error_count: 1,
+    replaces_shell_execution: false,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+fn count_thin_runner_schema_errors(
+  summary : Json,
+  runner : String,
+  profile : String,
+  status : String,
+) -> Int {
+  let mut count = 0
+  if json_string_or_empty(summary, "schema") !=
+    thin_runner_summary_policy_schema() {
+    count += 1
+  }
+  if !is_thin_runner_id(runner) {
+    count += 1
+  }
+  if !is_thin_runner_profile_allowed(runner, profile) {
+    count += 1
+  }
+  if status != "passed" && status != "failed" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_thin_runner_status_policy_failures(
+  summary : Json,
+  status : String,
+  commands : ArrayView[Json],
+  artifacts : ArrayView[Json],
+  requirement : ThinRunnerSummaryPolicyRequirement,
+) -> Int {
+  let mut count = 0
+  if requirement.require_passed && status != "passed" {
+    count += 1
+  }
+  if status == "passed" && json_string_or_empty(summary, "error") != "" {
+    count += 1
+  }
+  if status == "failed" && json_string_or_empty(summary, "error") == "" {
+    count += 1
+  }
+  if status == "passed" && commands.length() == 0 {
+    count += 1
+  }
+  if status == "passed" && artifacts.length() == 0 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_thin_runner_boundary_failures(summary : Json) -> Int {
+  let mut count = 0
+  if json_string_or_empty(summary, "script_boundary") != "execute-and-collect" {
+    count += 1
+  }
+  if json_bool_or_default(summary, "adds_correctness_oracle", true) {
+    count += 1
+  }
+  if json_bool_or_default(summary, "live_evidence_claim", true) {
+    count += 1
+  }
+  if json_string_or_empty(summary, "workspace_root") == "" {
+    count += 1
+  }
+  if json_string_or_empty(summary, "out_dir") == "" {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_thin_runner_command_shape_failures(
+  commands : ArrayView[Json],
+  requirement : ThinRunnerSummaryPolicyRequirement,
+) -> Int {
+  let mut count = 0
+  for command in commands {
+    if json_string_or_empty(command, "name") == "" {
+      count += 1
+    }
+    if json_int_or_default(command, "exit_code", -999999) == -999999 {
+      count += 1
+    }
+    if json_array_length_or_default(command, "args", -1) <= 0 {
+      count += 1
+    }
+    if json_string_or_empty(command, "stdout_path") == "" ||
+      json_string_or_empty(command, "stderr_path") == "" {
+      count += 1
+    }
+    if json_int_or_default(command, "stdout_bytes", -1) < 0 ||
+      json_int_or_default(command, "stderr_bytes", -1) < 0 {
+      count += 1
+    }
+    if requirement.require_no_live_command &&
+      (
+        json_bool_or_default(command, "may_open_nic_when_run", false) ||
+        json_bool_or_default(command, "may_open_device_when_run", false)
+      ) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_thin_runner_artifact_shape_failures(
+  artifacts : ArrayView[Json],
+  requirement : ThinRunnerSummaryPolicyRequirement,
+) -> Int {
+  let mut count = 0
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == "" ||
+      json_string_or_empty(artifact, "path") == "" {
+      count += 1
+    }
+    if requirement.require_artifacts_present &&
+      !json_bool_or_default(artifact, "present", false) {
+      count += 1
+    }
+    if json_int_or_default(artifact, "bytes", -1) < 0 {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_live_commands(commands : ArrayView[Json]) -> Int {
+  let mut count = 0
+  for command in commands {
+    if json_bool_or_default(command, "may_open_nic_when_run", false) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_live_device_commands(commands : ArrayView[Json]) -> Int {
+  let mut count = 0
+  for command in commands {
+    if json_bool_or_default(command, "may_open_device_when_run", false) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_present_artifacts(artifacts : ArrayView[Json]) -> Int {
+  let mut count = 0
+  for artifact in artifacts {
+    if json_bool_or_default(artifact, "present", false) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn is_thin_runner_id(runner : String) -> Bool {
+  runner == "run-native" || runner == "run-linux" || runner == "run-stm32"
+}
+
+///|
+fn is_thin_runner_profile_allowed(runner : String, profile : String) -> Bool {
+  match runner {
+    "run-native" =>
+      profile == "readiness" ||
+      profile == "target-handoff" ||
+      profile == "session-handoff"
+    "run-linux" => profile == "target-handoff"
+    "run-stm32" => profile == "threadx-board-handoff"
+    _ => false
+  }
+}
+
+///|
+fn json_required_array(
+  json : Json,
+  field : String,
+) -> Array[Json] raise ThinRunnerSummaryPolicyError {
+  match json_optional_array(json, field) {
+    Some(value) => value
+    None => raise ThinRunnerSummaryPolicyError::MissingField(field)
+  }
+}
+
+///|
+fn json_optional_array(json : Json, field : String) -> Array[Json]? {
+  match (field, json) {
+    ("commands", { "commands": Array(value), .. }) => Some(value)
+    ("artifacts", { "artifacts": Array(value), .. }) => Some(value)
+    ("args", { "args": Array(value), .. }) => Some(value)
+    _ => None
+  }
+}
+
+///|
+fn json_required_string(
+  json : Json,
+  field : String,
+) -> String raise ThinRunnerSummaryPolicyError {
+  match json_optional_string(json, field) {
+    Some(value) => value
+    None => raise ThinRunnerSummaryPolicyError::MissingField(field)
+  }
+}
+
+///|
+fn json_optional_string(
+  json : Json,
+  field : String,
+) -> String? raise ThinRunnerSummaryPolicyError {
+  match (field, json) {
+    ("schema", { "schema": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("runner", { "runner": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("profile", { "profile": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("status", { "status": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("error", { "error": value, .. }) => Some(decode_json_string(value, field))
+    ("script_boundary", { "script_boundary": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("workspace_root", { "workspace_root": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("out_dir", { "out_dir": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("name", { "name": value, .. }) => Some(decode_json_string(value, field))
+    ("stdout_path", { "stdout_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_path", { "stderr_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("label", { "label": value, .. }) => Some(decode_json_string(value, field))
+    ("path", { "path": value, .. }) => Some(decode_json_string(value, field))
+    _ => None
+  }
+}
+
+///|
+fn json_optional_bool(
+  json : Json,
+  field : String,
+) -> Bool? raise ThinRunnerSummaryPolicyError {
+  match (field, json) {
+    ("adds_correctness_oracle", { "adds_correctness_oracle": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    ("live_evidence_claim", { "live_evidence_claim": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    ("may_open_nic_when_run", { "may_open_nic_when_run": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    ("may_open_device_when_run", { "may_open_device_when_run": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    ("present", { "present": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    _ => None
+  }
+}
+
+///|
+fn json_optional_int(
+  json : Json,
+  field : String,
+) -> Int? raise ThinRunnerSummaryPolicyError {
+  match (field, json) {
+    ("exit_code", { "exit_code": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stdout_bytes", { "stdout_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stderr_bytes", { "stderr_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("bytes", { "bytes": value, .. }) => Some(decode_json_int(value, field))
+    _ => None
+  }
+}
+
+///|
+fn json_array_length_or_default(
+  json : Json,
+  field : String,
+  default : Int,
+) -> Int {
+  match json_optional_array(json, field) {
+    Some(value) => value.length()
+    None => default
+  }
+}
+
+///|
+fn json_string_or_empty(json : Json, field : String) -> String {
+  match (json_optional_string(json, field) catch { _ => None }) {
+    Some(value) => value
+    None => ""
+  }
+}
+
+///|
+fn json_int_or_default(json : Json, field : String, default : Int) -> Int {
+  match (json_optional_int(json, field) catch { _ => None }) {
+    Some(value) => value
+    None => default
+  }
+}
+
+///|
+fn json_bool_or_default(json : Json, field : String, default : Bool) -> Bool {
+  match (json_optional_bool(json, field) catch { _ => None }) {
+    Some(value) => value
+    None => default
+  }
+}
+
+///|
+fn decode_json_string(
+  json : Json,
+  field : String,
+) -> String raise ThinRunnerSummaryPolicyError {
+  @json.from_json(json) catch {
+    _ =>
+      raise ThinRunnerSummaryPolicyError::InvalidField(field, json.stringify())
+  }
+}
+
+///|
+fn decode_json_int(
+  json : Json,
+  field : String,
+) -> Int raise ThinRunnerSummaryPolicyError {
+  @json.from_json(json) catch {
+    _ =>
+      raise ThinRunnerSummaryPolicyError::InvalidField(field, json.stringify())
+  }
+}
+
+///|
+fn decode_json_bool(
+  json : Json,
+  field : String,
+) -> Bool raise ThinRunnerSummaryPolicyError {
+  @json.from_json(json) catch {
+    _ =>
+      raise ThinRunnerSummaryPolicyError::InvalidField(field, json.stringify())
+  }
+}
