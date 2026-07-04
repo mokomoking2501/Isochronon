@@ -16,6 +16,11 @@ pub fn thin_runner_summary_file_fact_policy_schema() -> String {
 }
 
 ///|
+pub fn thin_runner_summary_stdout_policy_schema() -> String {
+  "lockwire.thin-runner-stdout-policy.v1"
+}
+
+///|
 pub(all) suberror ThinRunnerSummaryPolicyError {
   ParseFailed(String)
   MissingField(String)
@@ -49,6 +54,23 @@ pub(all) struct ThinRunnerSummaryPolicyReport {
   replaces_shell_execution : Bool
   replaces_file_reading : Bool
   replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ThinRunnerSummaryStdoutPolicyReport {
+  schema : String
+  summary_schema : String
+  runner : String
+  status : String
+  expected_line_count : Int
+  stdout_line_count : Int
+  missing_runner_line_count : Int
+  missing_status_line_count : Int
+  summary_path_line_mismatch_count : Int
+  parse_error_count : Int
+  replaces_stdout_file_reading : Bool
+  replaces_shell_execution : Bool
   live_io_evidence : Bool
 } derive(Eq, Debug)
 
@@ -118,6 +140,18 @@ pub fn thin_runner_summary_policy_report_from_json(
 }
 
 ///|
+pub fn thin_runner_summary_stdout_policy_report_from_json(
+  text : String,
+  stdout_lines : Array[String],
+) -> ThinRunnerSummaryStdoutPolicyReport {
+  thin_runner_summary_stdout_policy_report_from_json_unchecked(
+    text, stdout_lines,
+  ) catch {
+    _ => thin_runner_summary_stdout_policy_error_report()
+  }
+}
+
+///|
 pub fn thin_runner_summary_file_fact_policy_report_from_json(
   text : String,
   facts : ThinRunnerSummaryFileFacts,
@@ -140,6 +174,23 @@ pub fn ThinRunnerSummaryPolicyReport::passes(
   !self.replaces_shell_execution &&
   !self.replaces_file_reading &&
   !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn ThinRunnerSummaryStdoutPolicyReport::passes(
+  self : ThinRunnerSummaryStdoutPolicyReport,
+) -> Bool {
+  self.schema == thin_runner_summary_stdout_policy_schema() &&
+  self.summary_schema == thin_runner_summary_policy_schema() &&
+  self.status == "passed" &&
+  self.stdout_line_count >= self.expected_line_count &&
+  self.missing_runner_line_count == 0 &&
+  self.missing_status_line_count == 0 &&
+  self.summary_path_line_mismatch_count == 0 &&
+  self.parse_error_count == 0 &&
+  !self.replaces_stdout_file_reading &&
+  !self.replaces_shell_execution &&
   !self.live_io_evidence
 }
 
@@ -208,6 +259,43 @@ fn thin_runner_summary_policy_report_from_json_unchecked(
 }
 
 ///|
+fn thin_runner_summary_stdout_policy_report_from_json_unchecked(
+  text : String,
+  stdout_lines : ArrayView[String],
+) -> ThinRunnerSummaryStdoutPolicyReport raise ThinRunnerSummaryPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise ThinRunnerSummaryPolicyError::ParseFailed(err.to_string())
+  }
+  let runner = json_required_string(parsed, "runner")
+  let status = json_required_string(parsed, "status")
+  {
+    schema: thin_runner_summary_stdout_policy_schema(),
+    summary_schema: json_required_string(parsed, "schema"),
+    runner,
+    status,
+    expected_line_count: 3,
+    stdout_line_count: stdout_lines.length(),
+    missing_runner_line_count: count_expected_stdout_line_mismatches(
+      stdout_lines,
+      "thin_runner=\{runner}",
+    ),
+    missing_status_line_count: count_expected_stdout_line_mismatches(
+      stdout_lines,
+      "status=\{status}",
+    ),
+    summary_path_line_mismatch_count: count_summary_path_stdout_line_mismatches(
+      stdout_lines,
+      json_required_string(parsed, "out_dir"),
+      thin_runner_summary_filename(runner),
+    ),
+    parse_error_count: 0,
+    replaces_stdout_file_reading: false,
+    replaces_shell_execution: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 fn thin_runner_summary_file_fact_policy_report_from_json_unchecked(
   text : String,
   facts : ThinRunnerSummaryFileFacts,
@@ -265,6 +353,25 @@ fn thin_runner_summary_policy_error_report() -> ThinRunnerSummaryPolicyReport {
     replaces_shell_execution: false,
     replaces_file_reading: false,
     replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+fn thin_runner_summary_stdout_policy_error_report() -> ThinRunnerSummaryStdoutPolicyReport {
+  {
+    schema: thin_runner_summary_stdout_policy_schema(),
+    summary_schema: "",
+    runner: "",
+    status: "",
+    expected_line_count: 0,
+    stdout_line_count: 0,
+    missing_runner_line_count: 0,
+    missing_status_line_count: 0,
+    summary_path_line_mismatch_count: 0,
+    parse_error_count: 1,
+    replaces_stdout_file_reading: false,
+    replaces_shell_execution: false,
     live_io_evidence: false,
   }
 }
@@ -419,6 +526,86 @@ fn count_thin_runner_artifact_shape_failures(
     }
   }
   count
+}
+
+///|
+fn count_expected_stdout_line_mismatches(
+  lines : ArrayView[String],
+  expected : String,
+) -> Int {
+  if count_exact_stdout_lines(lines, expected) == 1 {
+    0
+  } else {
+    1
+  }
+}
+
+///|
+fn count_summary_path_stdout_line_mismatches(
+  lines : ArrayView[String],
+  out_dir : String,
+  filename : String,
+) -> Int {
+  if out_dir == "" || filename == "" {
+    return 1
+  }
+  if count_summary_path_stdout_lines(lines) != 1 {
+    return 1
+  }
+  match summary_path_stdout_line(lines) {
+    Some(line) =>
+      if line.contains(out_dir) && line.contains(filename) {
+        0
+      } else {
+        1
+      }
+    None => 1
+  }
+}
+
+///|
+fn count_exact_stdout_lines(
+  lines : ArrayView[String],
+  expected : String,
+) -> Int {
+  let mut count = 0
+  for line in lines {
+    if line == expected {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_summary_path_stdout_lines(lines : ArrayView[String]) -> Int {
+  let mut count = 0
+  for line in lines {
+    if line.contains("summary_path=") {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn summary_path_stdout_line(lines : ArrayView[String]) -> String? {
+  for line in lines {
+    if line.contains("summary_path=") {
+      return Some(line)
+    }
+  }
+  None
+}
+
+///|
+fn thin_runner_summary_filename(runner : String) -> String {
+  match runner {
+    "run-native" => "run-native-summary.json"
+    "run-linux" => "run-linux-summary.json"
+    "run-stm32" => "run-stm32-summary.json"
+    _ => ""
+  }
 }
 
 ///|

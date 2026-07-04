@@ -215,6 +215,81 @@ test "thin runner summary policy rejects missing artifact presence" {
 }
 
 ///|
+test "thin runner summary stdout policy accepts native runner stdout" {
+  let report = thin_runner_summary_stdout_policy_report_from_json(
+    thin_runner_json(),
+    thin_runner_stdout_lines(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, thin_runner_summary_stdout_policy_schema())
+  assert_eq(report.summary_schema, thin_runner_summary_policy_schema())
+  assert_eq(report.runner, "run-native")
+  assert_eq(report.status, "passed")
+  assert_eq(report.expected_line_count, 3)
+  assert_eq(report.stdout_line_count, 3)
+  assert_eq(report.missing_runner_line_count, 0)
+  assert_eq(report.missing_status_line_count, 0)
+  assert_eq(report.summary_path_line_mismatch_count, 0)
+  assert_true(!report.replaces_stdout_file_reading)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "thin runner summary stdout policy accepts linux and stm32 stdout" {
+  let linux = thin_runner_summary_stdout_policy_report_from_json(
+    thin_runner_json(runner="run-linux", profile="target-handoff"),
+    thin_runner_stdout_lines(runner="run-linux"),
+  )
+  let stm32 = thin_runner_summary_stdout_policy_report_from_json(
+    thin_runner_json(runner="run-stm32", profile="threadx-board-handoff"),
+    thin_runner_stdout_lines(runner="run-stm32"),
+  )
+  assert_true(linux.passes())
+  assert_true(stm32.passes())
+}
+
+///|
+test "thin runner summary stdout policy rejects runner line drift" {
+  let report = thin_runner_summary_stdout_policy_report_from_json(
+    thin_runner_json(),
+    thin_runner_stdout_lines(runner="run-linux"),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.missing_runner_line_count, 1)
+}
+
+///|
+test "thin runner summary stdout policy rejects missing status line" {
+  let report = thin_runner_summary_stdout_policy_report_from_json(
+    thin_runner_json(),
+    thin_runner_stdout_lines(include_status=false),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.missing_status_line_count, 1)
+}
+
+///|
+test "thin runner summary stdout policy rejects summary filename drift" {
+  let report = thin_runner_summary_stdout_policy_report_from_json(
+    thin_runner_json(),
+    thin_runner_stdout_lines(summary_file="run-linux-summary.json"),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.summary_path_line_mismatch_count, 1)
+}
+
+///|
+test "thin runner summary stdout policy rejects summary out dir drift" {
+  let report = thin_runner_summary_stdout_policy_report_from_json(
+    thin_runner_json(),
+    thin_runner_stdout_lines(out_dir="_build/stale-runner"),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.summary_path_line_mismatch_count, 1)
+}
+
+///|
 test "thin runner summary file fact policy accepts native runner facts" {
   let report = thin_runner_summary_file_fact_policy_report_from_json(
     thin_runner_json(),
@@ -346,6 +421,7 @@ fn thin_runner_json(
   command_name? : String = "native readiness gate",
   artifact_label? : String = "native readiness summary",
   artifact_path? : String = "_build/readiness-summary.json",
+  out_dir? : String = "_build/thin-runner",
   second_artifact? : Bool = false,
   error? : String = "",
 ) -> String {
@@ -357,7 +433,7 @@ fn thin_runner_json(
   "\"adds_correctness_oracle\":\{json_bool(adds_oracle)}," +
   "\"live_evidence_claim\":\{json_bool(live_claim)}," +
   "\"workspace_root\":\"C:/repo/Isochronon\"," +
-  "\"out_dir\":\"_build/thin-runner\"," +
+  "\"out_dir\":\"\{out_dir}\"," +
   "\"status\":\"\{status}\"," +
   "\"error\":\"\{error}\"," +
   "\"commands\":[\{thin_runner_command_json(command_name~, command_live~, device_live~)}]," +
@@ -370,6 +446,34 @@ fn thin_runner_json(
   thin_runner_second_artifact_json(second_artifact, artifact_present) +
   "]" +
   "}"
+}
+
+///|
+fn thin_runner_stdout_lines(
+  runner? : String = "run-native",
+  status? : String = "passed",
+  out_dir? : String = "_build/thin-runner",
+  summary_file? : String = "",
+  include_status? : Bool = true,
+) -> Array[String] {
+  let filename = if summary_file == "" {
+    match runner {
+      "run-native" => "run-native-summary.json"
+      "run-linux" => "run-linux-summary.json"
+      "run-stm32" => "run-stm32-summary.json"
+      _ => "unknown-summary.json"
+    }
+  } else {
+    summary_file
+  }
+  let runner_line = "thin_runner=\{runner}"
+  let status_line = "status=\{status}"
+  let summary_line = "summary_path=\{out_dir}/\{filename}"
+  if include_status {
+    [runner_line, status_line, summary_line]
+  } else {
+    [runner_line, summary_line]
+  }
 }
 
 ///|
