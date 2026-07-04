@@ -194,6 +194,19 @@ test "native handoff run policy accepts live execution summary when required" {
 }
 
 ///|
+test "native handoff run policy rejects live execution without authorization" {
+  let report = native_handoff_run_policy_report_from_json(
+    live_execution_json().replace(
+      old="\"allow_live_execution\":true",
+      new="\"allow_live_execution\":false",
+    ),
+    requirement=native_handoff_run_live_requirement(),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.live_policy_failure_count, 2)
+}
+
+///|
 test "native handoff run policy rejects missing executed live command" {
   let report = native_handoff_run_policy_report_from_json(
     live_execution_json().replace(
