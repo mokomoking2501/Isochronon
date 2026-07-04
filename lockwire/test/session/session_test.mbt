@@ -154,6 +154,24 @@ test "native session policy rejects required command exit failure" {
 }
 
 ///|
+test "native session policy rejects missing required command record" {
+  let report = native_session_policy_report_from_json(
+    valid_session_json().replace(
+      old="," +
+        command_json(
+          "native guarded live evidence checker",
+          "scripts\\check-native-live-evidence-guarded-run.ps1",
+          ["-RequireNoLiveExecution"],
+        ),
+      new="",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.command_count, 3)
+  assert_true(report.command_shape_failure_count > 0)
+}
+
+///|
 test "native session policy rejects missing required artifact label" {
   let report = native_session_policy_report_from_json(
     valid_session_json().replace(
