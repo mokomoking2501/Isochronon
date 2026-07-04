@@ -201,6 +201,80 @@ test "native preflight stdout policy derives raw socket live tokens from allow f
 }
 
 ///|
+test "native preflight file fact policy accepts matching stream and checker facts" {
+  let report = native_preflight_file_fact_policy_report_from_json(
+    valid_native_preflight_file_fact_manifest_json(),
+    native_preflight_file_facts(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, native_preflight_file_fact_policy_schema())
+  assert_eq(report.manifest_schema, native_preflight_manifest_schema())
+  assert_eq(report.run_status, "passed")
+  assert_eq(report.command_count, 8)
+  assert_eq(report.executed_command_count, 8)
+  assert_eq(report.expected_command_stream_fact_count, 16)
+  assert_eq(report.command_stream_fact_count, 16)
+  assert_eq(report.command_stream_fact_mismatch_count, 0)
+  assert_eq(report.pcap_artifact_check_failure_count, 0)
+  assert_eq(report.pcap_tshark_check_failure_count, 0)
+  assert_eq(report.pcap_checker_command_shape_failure_count, 0)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_stdout_file_read)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_tshark_oracle)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native preflight file fact policy rejects command stream fact drift" {
+  let report = native_preflight_file_fact_policy_report_from_json(
+    valid_native_preflight_file_fact_manifest_json(),
+    native_preflight_file_facts(stdout_bytes=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "native preflight file fact policy rejects missing command stream facts" {
+  let report = native_preflight_file_fact_policy_report_from_json(
+    valid_native_preflight_file_fact_manifest_json(),
+    { command_stream_facts: [] },
+  )
+  assert_true(!report.passes())
+  assert_eq(report.expected_command_stream_fact_count, 16)
+  assert_eq(report.command_stream_fact_count, 0)
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
+test "native preflight file fact policy rejects missing pcap artifact gate" {
+  let report = native_preflight_file_fact_policy_report_from_json(
+    valid_native_preflight_file_fact_manifest_json().replace(
+      old="\"pcap_artifact_check_requested\":true",
+      new="\"pcap_artifact_check_requested\":false",
+    ),
+    native_preflight_file_facts(),
+  )
+  assert_true(!report.passes())
+  assert_true(report.pcap_artifact_check_failure_count > 0)
+}
+
+///|
+test "native preflight file fact policy rejects pcap checker command shape drift" {
+  let report = native_preflight_file_fact_policy_report_from_json(
+    valid_native_preflight_file_fact_manifest_json().replace(
+      old="\"-RequireEtherType\"",
+      new="\"-MissingEtherType\"",
+    ),
+    native_preflight_file_facts(),
+  )
+  assert_true(!report.passes())
+  assert_true(report.pcap_checker_command_shape_failure_count > 0)
+}
+
+///|
 fn valid_native_preflight_manifest_json() -> String {
   "{" +
   "\"schema\":\"lockwire.native-live-preflight.v1\"," +
@@ -291,6 +365,97 @@ fn live_native_preflight_manifest_json() -> String {
 }
 
 ///|
+fn valid_native_preflight_file_fact_manifest_json() -> String {
+  "{" +
+  "\"schema\":\"lockwire.native-live-preflight.v1\"," +
+  "\"run_status\":\"passed\"," +
+  "\"target\":\"native\"," +
+  "\"udp_loopback_smoke_included\":true," +
+  "\"pcap_artifact_check_requested\":true," +
+  "\"pcap_artifact_checker\":\"scripts/check-native-pcap-artifact.ps1\"," +
+  "\"pcap_tshark_check_requested\":true," +
+  "\"pcap_tshark_checker\":\"scripts/check-native-pcap-tshark.ps1\"," +
+  "\"live_attempt_permitted\":false," +
+  "\"command_count\":8," +
+  "\"executed_command_count\":8," +
+  "\"passed_command_count\":8," +
+  "\"failed_command_count\":0," +
+  "\"may_open_nic_command_count\":0," +
+  "\"commands\":[" +
+  file_fact_command_json(
+    1,
+    "udp loopback smoke",
+    "moon run lockwire/cmd/main -- udp-loopback-smoke",
+    "udp-loopback-smoke",
+    [],
+  ) +
+  "," +
+  file_fact_command_json(
+    2,
+    "npcap interface discovery",
+    "moon run lockwire/cmd/main -- npcap-list-ifaces",
+    "npcap-list-ifaces",
+    [],
+  ) +
+  "," +
+  file_fact_command_json(
+    3,
+    "npcap send dry-run without interface or allow flag",
+    "moon run lockwire/cmd/main -- npcap-send-smoke",
+    "npcap-send-smoke",
+    ["--timeout-ms", "100", "--ethertype", "0x88b5"],
+  ) +
+  "," +
+  file_fact_command_json(
+    4,
+    "npcap roundtrip dry-run without interface or allow flags",
+    "moon run lockwire/cmd/main -- npcap-roundtrip-smoke",
+    "npcap-roundtrip-smoke",
+    ["--timeout-ms", "100", "--attempts", "3"],
+  ) +
+  "," +
+  file_fact_command_json(
+    5,
+    "npcap capture artifact dry-run without interface or allow flag",
+    "moon run lockwire/cmd/main -- npcap-capture-pcap",
+    "npcap-capture-pcap",
+    ["--out", "capture.pcap", "--timeout-ms", "100"],
+  ) +
+  "," +
+  file_fact_command_json(
+    6,
+    "raw socket dry-run without interface or allow flags",
+    "moon run lockwire/cmd/main -- raw-socket-smoke",
+    "raw-socket-smoke",
+    ["--timeout-ms", "100", "--attempts", "3"],
+  ) +
+  "," +
+  file_fact_command_json(
+    7,
+    "pcap artifact checker",
+    "powershell -File scripts/check-native-pcap-artifact.ps1",
+    "powershell",
+    [
+      "-File", "scripts/check-native-pcap-artifact.ps1", "-PcapPath", "capture.pcap",
+      "-RequireEtherType", "0x88b5",
+    ],
+  ) +
+  "," +
+  file_fact_command_json(
+    8,
+    "pcap tshark checker",
+    "powershell -File scripts/check-native-pcap-tshark.ps1",
+    "powershell",
+    [
+      "-File", "scripts/check-native-pcap-tshark.ps1", "-PcapPath", "capture.pcap",
+      "-RequireEtherType", "0x88b5",
+    ],
+  ) +
+  "]" +
+  "}"
+}
+
+///|
 fn command_json(
   index : Int,
   name : String,
@@ -310,6 +475,30 @@ fn live_command_json(
   rest : Array[String],
 ) -> String {
   command_json_with_may_open(index, name, command, first_arg, rest, true)
+}
+
+///|
+fn file_fact_command_json(
+  index : Int,
+  name : String,
+  command : String,
+  first_arg : String,
+  rest : Array[String],
+) -> String {
+  "{\"index\":\{index}," +
+  "\"name\":\"\{name}\"," +
+  "\"may_open_nic\":false," +
+  "\"command\":\"\{command}\"," +
+  "\"args\":[\"\{first_arg}\"\{extra_args_json(rest)}]," +
+  "\"executed\":true," +
+  "\"exit_code\":0," +
+  "\"status\":\"passed\"," +
+  "\"stdout_path\":\"logs/\{index}.stdout.txt\"," +
+  "\"stdout_bytes\":100," +
+  "\"stdout_sha256\":\"stdout-sha\"," +
+  "\"stderr_path\":\"logs/\{index}.stderr.txt\"," +
+  "\"stderr_bytes\":0," +
+  "\"stderr_sha256\":\"stderr-sha\"}"
 }
 
 ///|
@@ -401,6 +590,93 @@ fn valid_stdout_records() -> Array[NativePreflightStdoutRecord] {
       "live_send_evidence=true",
     ),
   ]
+}
+
+///|
+fn native_preflight_file_facts(
+  stdout_bytes? : Int = 100,
+  stderr_sha256? : String = "stderr-sha",
+) -> NativePreflightFileFacts {
+  let facts : Array[NativePreflightCommandStreamFact] = []
+  add_preflight_stream_facts(
+    facts, 1, "udp loopback smoke", stdout_bytes, stderr_sha256,
+  )
+  add_preflight_stream_facts(
+    facts, 2, "npcap interface discovery", stdout_bytes, stderr_sha256,
+  )
+  add_preflight_stream_facts(
+    facts, 3, "npcap send dry-run without interface or allow flag", stdout_bytes,
+    stderr_sha256,
+  )
+  add_preflight_stream_facts(
+    facts, 4, "npcap roundtrip dry-run without interface or allow flags", stdout_bytes,
+    stderr_sha256,
+  )
+  add_preflight_stream_facts(
+    facts, 5, "npcap capture artifact dry-run without interface or allow flag", stdout_bytes,
+    stderr_sha256,
+  )
+  add_preflight_stream_facts(
+    facts, 6, "raw socket dry-run without interface or allow flags", stdout_bytes,
+    stderr_sha256,
+  )
+  add_preflight_stream_facts(
+    facts, 7, "pcap artifact checker", stdout_bytes, stderr_sha256,
+  )
+  add_preflight_stream_facts(
+    facts, 8, "pcap tshark checker", stdout_bytes, stderr_sha256,
+  )
+  { command_stream_facts: facts }
+}
+
+///|
+fn add_preflight_stream_facts(
+  facts : Array[NativePreflightCommandStreamFact],
+  index : Int,
+  name : String,
+  stdout_bytes : Int,
+  stderr_sha256 : String,
+) -> Unit {
+  facts.push(
+    preflight_stream_fact(
+      index,
+      name,
+      "stdout",
+      "logs/\{index}.stdout.txt",
+      stdout_bytes,
+      "stdout-sha",
+    ),
+  )
+  facts.push(
+    preflight_stream_fact(
+      index,
+      name,
+      "stderr",
+      "logs/\{index}.stderr.txt",
+      0,
+      stderr_sha256,
+    ),
+  )
+}
+
+///|
+fn preflight_stream_fact(
+  index : Int,
+  name : String,
+  stream : String,
+  path : String,
+  bytes : Int,
+  sha256 : String,
+) -> NativePreflightCommandStreamFact {
+  {
+    command_index: index,
+    command_name: name,
+    stream,
+    path,
+    present: true,
+    bytes,
+    sha256,
+  }
 }
 
 ///|

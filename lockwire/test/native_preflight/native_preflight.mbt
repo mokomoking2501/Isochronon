@@ -4,6 +4,8 @@
 /// This package owns correctness checks that used to live in
 /// `check-native-preflight-manifest.ps1`. It parses JSON text only; scripts
 /// still own process execution, artifact collection, file hashes, and live I/O.
+/// File-fact reports consume runner-supplied path/bytes/SHA256 facts; they do
+/// not read files or calculate hashes.
 
 ///|
 pub fn native_preflight_manifest_schema() -> String {
@@ -92,6 +94,50 @@ pub(all) struct NativePreflightStdoutTokenPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativePreflightFileFactRequirement {
+  require_pcap_artifact_checks : Bool
+  require_pcap_tshark_checks : Bool
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativePreflightCommandStreamFact {
+  command_index : Int
+  command_name : String
+  stream : String
+  path : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativePreflightFileFacts {
+  command_stream_facts : Array[NativePreflightCommandStreamFact]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct NativePreflightFileFactPolicyReport {
+  schema : String
+  manifest_schema : String
+  run_status : String
+  command_count : Int
+  executed_command_count : Int
+  expected_command_stream_fact_count : Int
+  command_stream_fact_count : Int
+  command_stream_fact_mismatch_count : Int
+  pcap_artifact_check_failure_count : Int
+  pcap_tshark_check_failure_count : Int
+  pcap_checker_command_shape_failure_count : Int
+  parse_error_count : Int
+  replaces_file_reading : Bool
+  replaces_stdout_file_read : Bool
+  replaces_file_sha256 : Bool
+  replaces_shell_execution : Bool
+  replaces_tshark_oracle : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_preflight_default_no_live_requirement() -> NativePreflightPolicyRequirement {
   {
     require_no_live_attempt: true,
@@ -109,6 +155,11 @@ pub fn native_preflight_stdout_token_policy_schema() -> String {
 }
 
 ///|
+pub fn native_preflight_file_fact_policy_schema() -> String {
+  "lockwire.native-live-preflight-file-fact-policy.v1"
+}
+
+///|
 pub fn native_preflight_stdout_default_requirement() -> NativePreflightStdoutPolicyRequirement {
   {
     require_udp_loopback_smoke: true,
@@ -123,12 +174,30 @@ pub fn native_preflight_stdout_default_requirement() -> NativePreflightStdoutPol
 }
 
 ///|
+pub fn native_preflight_file_fact_default_requirement() -> NativePreflightFileFactRequirement {
+  { require_pcap_artifact_checks: true, require_pcap_tshark_checks: true }
+}
+
+///|
 pub fn native_preflight_manifest_policy_report_from_json(
   text : String,
   requirement? : NativePreflightPolicyRequirement = native_preflight_default_no_live_requirement(),
 ) -> NativePreflightManifestPolicyReport {
   native_preflight_manifest_policy_report_from_json_unchecked(text, requirement) catch {
     _ => native_preflight_manifest_policy_error_report()
+  }
+}
+
+///|
+pub fn native_preflight_file_fact_policy_report_from_json(
+  text : String,
+  facts : NativePreflightFileFacts,
+  requirement? : NativePreflightFileFactRequirement = native_preflight_file_fact_default_requirement(),
+) -> NativePreflightFileFactPolicyReport {
+  native_preflight_file_fact_policy_report_from_json_unchecked(
+    text, facts, requirement,
+  ) catch {
+    _ => native_preflight_file_fact_policy_error_report()
   }
 }
 
@@ -198,6 +267,51 @@ fn native_preflight_manifest_policy_report_from_json_unchecked(
 }
 
 ///|
+fn native_preflight_file_fact_policy_report_from_json_unchecked(
+  text : String,
+  facts : NativePreflightFileFacts,
+  requirement : NativePreflightFileFactRequirement,
+) -> NativePreflightFileFactPolicyReport raise NativePreflightPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise NativePreflightPolicyError::ParseFailed(err.to_string())
+  }
+  let commands = json_required_array(parsed, "commands")
+  {
+    schema: native_preflight_file_fact_policy_schema(),
+    manifest_schema: json_required_string(parsed, "schema"),
+    run_status: json_required_string(parsed, "run_status"),
+    command_count: commands.length(),
+    executed_command_count: count_commands_where(commands, fn(command) {
+      json_bool_or_default(command, "executed", false)
+    }),
+    expected_command_stream_fact_count: count_expected_command_stream_facts(
+      commands,
+    ),
+    command_stream_fact_count: facts.command_stream_facts.length(),
+    command_stream_fact_mismatch_count: count_preflight_command_stream_fact_mismatches(
+      commands,
+      facts.command_stream_facts,
+    ),
+    pcap_artifact_check_failure_count: count_pcap_artifact_check_failures(
+      parsed, commands, requirement,
+    ),
+    pcap_tshark_check_failure_count: count_pcap_tshark_check_failures(
+      parsed, commands, requirement,
+    ),
+    pcap_checker_command_shape_failure_count: count_pcap_checker_command_shape_failures(
+      commands,
+    ),
+    parse_error_count: 0,
+    replaces_file_reading: false,
+    replaces_stdout_file_read: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn native_preflight_stdout_token_policy_report(
   records : ArrayView[NativePreflightStdoutRecord],
   requirement? : NativePreflightStdoutPolicyRequirement = native_preflight_stdout_default_requirement(),
@@ -260,6 +374,30 @@ pub fn native_preflight_manifest_policy_error_report() -> NativePreflightManifes
 }
 
 ///|
+pub fn native_preflight_file_fact_policy_error_report() -> NativePreflightFileFactPolicyReport {
+  {
+    schema: native_preflight_file_fact_policy_schema(),
+    manifest_schema: "",
+    run_status: "",
+    command_count: 0,
+    executed_command_count: 0,
+    expected_command_stream_fact_count: 0,
+    command_stream_fact_count: 0,
+    command_stream_fact_mismatch_count: 0,
+    pcap_artifact_check_failure_count: 0,
+    pcap_tshark_check_failure_count: 0,
+    pcap_checker_command_shape_failure_count: 0,
+    parse_error_count: 1,
+    replaces_file_reading: false,
+    replaces_stdout_file_read: false,
+    replaces_file_sha256: false,
+    replaces_shell_execution: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn NativePreflightStdoutTokenPolicyReport::passes(
   self : NativePreflightStdoutTokenPolicyReport,
 ) -> Bool {
@@ -271,6 +409,27 @@ pub fn NativePreflightStdoutTokenPolicyReport::passes(
   !self.replaces_stdout_file_read &&
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn NativePreflightFileFactPolicyReport::passes(
+  self : NativePreflightFileFactPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == native_preflight_file_fact_policy_schema() &&
+  self.manifest_schema == native_preflight_manifest_schema() &&
+  (self.run_status == "passed" || self.run_status == "failed") &&
+  self.expected_command_stream_fact_count == self.command_stream_fact_count &&
+  self.command_stream_fact_mismatch_count == 0 &&
+  self.pcap_artifact_check_failure_count == 0 &&
+  self.pcap_tshark_check_failure_count == 0 &&
+  self.pcap_checker_command_shape_failure_count == 0 &&
+  !self.replaces_file_reading &&
+  !self.replaces_stdout_file_read &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_shell_execution &&
+  !self.replaces_tshark_oracle &&
   !self.live_io_evidence
 }
 
@@ -605,6 +764,189 @@ fn count_stdout_records_where(
 }
 
 ///|
+fn count_expected_command_stream_facts(commands : ArrayView[Json]) -> Int {
+  let mut count = 0
+  for command in commands {
+    if json_bool_or_default(command, "executed", false) {
+      count += 2
+    }
+  }
+  count
+}
+
+///|
+fn count_preflight_command_stream_fact_mismatches(
+  commands : ArrayView[Json],
+  facts : ArrayView[NativePreflightCommandStreamFact],
+) -> Int {
+  let mut count = 0
+  for command in commands {
+    if json_bool_or_default(command, "executed", false) {
+      count += count_preflight_command_stream_fact_mismatch(
+        command, facts, "stdout",
+      )
+      count += count_preflight_command_stream_fact_mismatch(
+        command, facts, "stderr",
+      )
+    }
+  }
+  count
+}
+
+///|
+fn count_preflight_command_stream_fact_mismatch(
+  command : Json,
+  facts : ArrayView[NativePreflightCommandStreamFact],
+  stream : String,
+) -> Int {
+  let index = json_int_or_default(command, "index", -1)
+  let name = json_string_or_empty(command, "name")
+  if count_preflight_command_stream_fact(facts, index, name, stream) != 1 {
+    return 1
+  }
+  match preflight_command_stream_fact_by_index(facts, index, name, stream) {
+    Some(fact) => {
+      let path_field = if stream == "stdout" {
+        "stdout_path"
+      } else {
+        "stderr_path"
+      }
+      let bytes_field = if stream == "stdout" {
+        "stdout_bytes"
+      } else {
+        "stderr_bytes"
+      }
+      let sha_field = if stream == "stdout" {
+        "stdout_sha256"
+      } else {
+        "stderr_sha256"
+      }
+      let mut count = 0
+      if fact.path == "" ||
+        fact.path != json_string_or_empty(command, path_field) {
+        count += 1
+      }
+      if !fact.present {
+        count += 1
+      }
+      if fact.bytes != json_int_or_default(command, bytes_field, -1) {
+        count += 1
+      }
+      if fact.sha256 == "" ||
+        fact.sha256 != json_string_or_empty(command, sha_field) {
+        count += 1
+      }
+      count
+    }
+    None => 1
+  }
+}
+
+///|
+fn count_pcap_artifact_check_failures(
+  manifest : Json,
+  commands : ArrayView[Json],
+  requirement : NativePreflightFileFactRequirement,
+) -> Int {
+  if !requirement.require_pcap_artifact_checks {
+    return 0
+  }
+  bool_count(
+    !json_bool_or_default(manifest, "pcap_artifact_check_requested", false),
+  ) +
+  bool_count(json_string_or_empty(manifest, "pcap_artifact_checker") == "") +
+  bool_count(
+    count_pcap_checker_commands(commands, "check-native-pcap-artifact.ps1") == 0,
+  )
+}
+
+///|
+fn count_pcap_tshark_check_failures(
+  manifest : Json,
+  commands : ArrayView[Json],
+  requirement : NativePreflightFileFactRequirement,
+) -> Int {
+  if !requirement.require_pcap_tshark_checks {
+    return 0
+  }
+  bool_count(
+    !json_bool_or_default(manifest, "pcap_tshark_check_requested", false),
+  ) +
+  bool_count(json_string_or_empty(manifest, "pcap_tshark_checker") == "") +
+  bool_count(
+    count_pcap_checker_commands(commands, "check-native-pcap-tshark.ps1") == 0,
+  )
+}
+
+///|
+fn count_pcap_checker_command_shape_failures(commands : ArrayView[Json]) -> Int {
+  let mut count = 0
+  for command in commands {
+    if is_pcap_checker_command(command) {
+      let args = json_string_array_or_empty(command, "args")
+      if json_bool_or_default(command, "may_open_nic", false) ||
+        !args_contains(args, "-PcapPath") ||
+        !args_contains(args, "-RequireEtherType") {
+        count += 1
+      }
+    }
+  }
+  count
+}
+
+///|
+fn count_pcap_checker_commands(
+  commands : ArrayView[Json],
+  script_name : String,
+) -> Int {
+  count_commands_where(commands, fn(command) {
+    json_string_or_empty(command, "command").contains(script_name)
+  })
+}
+
+///|
+fn is_pcap_checker_command(command : Json) -> Bool {
+  let command_text = json_string_or_empty(command, "command")
+  command_text.contains("check-native-pcap-artifact.ps1") ||
+  command_text.contains("check-native-pcap-tshark.ps1")
+}
+
+///|
+fn count_preflight_command_stream_fact(
+  facts : ArrayView[NativePreflightCommandStreamFact],
+  index : Int,
+  command_name : String,
+  stream : String,
+) -> Int {
+  let mut count = 0
+  for fact in facts {
+    if fact.command_index == index &&
+      fact.command_name == command_name &&
+      fact.stream == stream {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn preflight_command_stream_fact_by_index(
+  facts : ArrayView[NativePreflightCommandStreamFact],
+  index : Int,
+  command_name : String,
+  stream : String,
+) -> NativePreflightCommandStreamFact? {
+  for fact in facts {
+    if fact.command_index == index &&
+      fact.command_name == command_name &&
+      fact.stream == stream {
+      return Some(fact)
+    }
+  }
+  None
+}
+
+///|
 fn count_no_live_policy_failures(
   requirement : NativePreflightPolicyRequirement,
   live_attempt_permitted : Bool,
@@ -913,6 +1255,18 @@ fn json_optional_string(
       Some(decode_json_string(value, field))
     ("status", { "status": value, .. }) =>
       Some(decode_json_string(value, field))
+    ("stdout_path", { "stdout_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_path", { "stderr_path": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stdout_sha256", { "stdout_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("stderr_sha256", { "stderr_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("pcap_artifact_checker", { "pcap_artifact_checker": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("pcap_tshark_checker", { "pcap_tshark_checker": value, .. }) =>
+      Some(decode_json_string(value, field))
     _ => None
   }
 }
@@ -947,6 +1301,10 @@ fn json_optional_int(
     ("index", { "index": value, .. }) => Some(decode_json_int(value, field))
     ("exit_code", { "exit_code": value, .. }) =>
       Some(decode_json_int(value, field))
+    ("stdout_bytes", { "stdout_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
+    ("stderr_bytes", { "stderr_bytes": value, .. }) =>
+      Some(decode_json_int(value, field))
     _ => None
   }
 }
@@ -975,6 +1333,12 @@ fn json_optional_bool(
     ("may_open_nic", { "may_open_nic": value, .. }) =>
       Some(decode_json_bool(value, field))
     ("udp_loopback_smoke_included", { "udp_loopback_smoke_included": value, .. }
+    ) => Some(decode_json_bool(value, field))
+    (
+      "pcap_artifact_check_requested",
+      { "pcap_artifact_check_requested": value, .. },
+    ) => Some(decode_json_bool(value, field))
+    ("pcap_tshark_check_requested", { "pcap_tshark_check_requested": value, .. }
     ) => Some(decode_json_bool(value, field))
     _ => None
   }
