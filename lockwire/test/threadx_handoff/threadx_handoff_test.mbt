@@ -241,6 +241,8 @@ test "threadx board evidence handoff file fact policy accepts blocked facts" {
   )
   assert_eq(report.target, "stm32-threadx")
   assert_eq(report.status, "blocked-template-ready")
+  assert_eq(report.command_count, 3)
+  assert_eq(report.commands_text_line_count, 3)
   assert_eq(report.check_count, 2)
   assert_eq(report.artifact_count, 6)
   assert_eq(report.expected_check_stream_fact_count, 4)
@@ -248,6 +250,7 @@ test "threadx board evidence handoff file fact policy accepts blocked facts" {
   assert_eq(report.artifact_fact_count, 6)
   assert_eq(report.source_summary_file_fact_mismatch_count, 0)
   assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
   assert_eq(report.check_stream_fact_mismatch_count, 0)
   assert_eq(report.checker_stdout_marker_failure_count, 0)
   assert_eq(report.artifact_file_fact_mismatch_count, 0)
@@ -279,6 +282,34 @@ test "threadx board evidence handoff file fact policy rejects commands text hash
   )
   assert_true(!report.passes())
   assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "threadx board evidence handoff file fact policy rejects commands text line drift" {
+  let lines = threadx_handoff_command_lines()
+  lines[1] = "powershell scripts\\check-threadx-board-evidence-summary-stale.ps1"
+  let report = threadx_board_evidence_handoff_file_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    file_facts(commands_text_lines=lines),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_count, 3)
+  assert_true(report.commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "threadx board evidence handoff file fact policy rejects commands text line count drift" {
+  let report = threadx_board_evidence_handoff_file_fact_policy_report_from_json(
+    threadx_handoff_json(status="blocked-template-ready"),
+    file_facts(commands_text_lines=[
+      "powershell scripts\\threadx-board-evidence-summary-template.ps1", "powershell scripts\\check-threadx-board-evidence-summary.ps1",
+    ]),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.command_count, 3)
+  assert_eq(report.commands_text_line_count, 2)
+  assert_true(report.commands_text_line_mismatch_count > 0)
 }
 
 ///|
@@ -426,6 +457,7 @@ fn file_facts(
   source_summary_digest? : String = "digest-summary",
   source_summary_live_evidence_present? : Bool = false,
   commands_text_sha256? : String = "sha-commands",
+  commands_text_lines? : Array[String] = threadx_handoff_command_lines(),
   template_stdout_sha256? : String = "sha-_build/template.stdout.txt",
   blocked_check_stdout? : String = "threadx_board_evidence_summary_check=PASS",
   artifact_sha256? : String = "",
@@ -435,6 +467,7 @@ fn file_facts(
       "threadx handoff commands text", "_build/threadx-handoff/commands.txt", true,
       1, commands_text_sha256,
     ),
+    commands_text_lines,
     source_summary_fact: source_summary_fact(
       source_summary_digest~,
       source_summary_live_evidence_present~,
@@ -488,6 +521,14 @@ fn file_fact(
   sha256 : String,
 ) -> ThreadxBoardEvidenceHandoffFileFact {
   { label, path, present, bytes, sha256 }
+}
+
+///|
+fn threadx_handoff_command_lines() -> Array[String] {
+  [
+    "powershell scripts\\threadx-board-evidence-summary-template.ps1", "powershell scripts\\check-threadx-board-evidence-summary.ps1",
+    "powershell scripts\\check-threadx-board-evidence-summary.ps1",
+  ]
 }
 
 ///|

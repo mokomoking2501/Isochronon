@@ -276,7 +276,10 @@ test "target handoff file fact policy accepts host plan facts" {
   assert_eq(report.plan_schema, target_handoff_policy_schema())
   assert_eq(report.target, "windows-npcap")
   assert_eq(report.status, "needs-interface")
+  assert_eq(report.command_count, 4)
+  assert_eq(report.commands_text_line_count, 4)
   assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
   assert_eq(report.checker_stdout_fact_mismatch_count, 0)
   assert_eq(report.checker_stdout_marker_failure_count, 0)
   assert_true(!report.replaces_file_reading)
@@ -291,6 +294,7 @@ test "target handoff file fact policy accepts embedded blocked facts" {
   let report = target_handoff_file_fact_policy_report_from_json(
     embedded_target_json(),
     file_facts(
+      commands_text_lines=[],
       checker_stdout=checker_stdout(
         target="stm32-threadx",
         status="blocked",
@@ -301,6 +305,9 @@ test "target handoff file fact policy accepts embedded blocked facts" {
   assert_true(report.passes())
   assert_eq(report.target, "stm32-threadx")
   assert_eq(report.status, "blocked")
+  assert_eq(report.command_count, 0)
+  assert_eq(report.commands_text_line_count, 0)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
 }
 
 ///|
@@ -315,6 +322,37 @@ test "target handoff file fact policy rejects commands text hash drift" {
   assert_true(!report.passes())
   assert_true(report.commands_text_file_fact_mismatch_count > 0)
   assert_eq(report.checker_stdout_marker_failure_count, 0)
+}
+
+///|
+test "target handoff file fact policy rejects commands text line drift" {
+  let lines = target_handoff_command_lines()
+  lines[2] = "powershell stale guarded live execution"
+  let report = target_handoff_file_fact_policy_report_from_json(
+    host_target_json("windows-npcap"),
+    file_facts(commands_text_lines=lines),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_count, 4)
+  assert_true(report.commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "target handoff file fact policy rejects commands text line count drift" {
+  let report = target_handoff_file_fact_policy_report_from_json(
+    host_target_json("linux-raw"),
+    file_facts(
+      commands_text_lines=[
+        "powershell target no-live readiness gate", "powershell target no-live evidence bundle",
+      ],
+      checker_stdout=checker_stdout(target="linux-raw"),
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.command_count, 4)
+  assert_eq(report.commands_text_line_count, 2)
+  assert_true(report.commands_text_line_mismatch_count > 0)
 }
 
 ///|
@@ -506,6 +544,7 @@ fn digest_facts() -> TargetHandoffDigestFacts {
 ///|
 fn file_facts(
   commands_text_sha256? : String = "sha",
+  commands_text_lines? : Array[String] = target_handoff_command_lines(),
   checker_stdout? : String = checker_stdout(),
   checker_stdout_present? : Bool = true,
 ) -> TargetHandoffFileFacts {
@@ -514,6 +553,7 @@ fn file_facts(
       "target handoff commands text", "_build/target/link-readiness-handoff-target.commands.txt",
       true, 1, commands_text_sha256,
     ),
+    commands_text_lines,
     checker_stdout_fact: checker_stdout_fact(
       "target handoff checker stdout", "_build/target/check-link-readiness-handoff-target-plan.stdout.txt",
       checker_stdout_present, 1, "checker-stdout-sha", checker_stdout,
@@ -530,6 +570,14 @@ fn file_fact(
   sha256 : String,
 ) -> TargetHandoffFileFact {
   { label, path, present, bytes, sha256 }
+}
+
+///|
+fn target_handoff_command_lines() -> Array[String] {
+  [
+    "powershell target no-live readiness gate", "powershell target no-live evidence bundle",
+    "powershell target guarded live execution", "powershell target guarded live summary checker",
+  ]
 }
 
 ///|

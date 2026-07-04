@@ -125,6 +125,7 @@ pub(all) struct ThreadxBoardEvidenceHandoffCheckStreamFact {
 ///|
 pub(all) struct ThreadxBoardEvidenceHandoffFileFacts {
   commands_text_fact : ThreadxBoardEvidenceHandoffFileFact
+  commands_text_lines : Array[String]
   source_summary_fact : ThreadxBoardEvidenceHandoffSourceSummaryFact
   check_stream_facts : Array[ThreadxBoardEvidenceHandoffCheckStreamFact]
   artifact_facts : Array[ThreadxBoardEvidenceHandoffFileFact]
@@ -136,6 +137,8 @@ pub(all) struct ThreadxBoardEvidenceHandoffFileFactPolicyReport {
   handoff_schema : String
   target : String
   status : String
+  command_count : Int
+  commands_text_line_count : Int
   check_count : Int
   artifact_count : Int
   expected_check_stream_fact_count : Int
@@ -143,6 +146,7 @@ pub(all) struct ThreadxBoardEvidenceHandoffFileFactPolicyReport {
   artifact_fact_count : Int
   source_summary_file_fact_mismatch_count : Int
   commands_text_file_fact_mismatch_count : Int
+  commands_text_line_mismatch_count : Int
   check_stream_fact_mismatch_count : Int
   checker_stdout_marker_failure_count : Int
   artifact_file_fact_mismatch_count : Int
@@ -320,6 +324,7 @@ fn threadx_board_evidence_handoff_file_fact_policy_report_from_json_unchecked(
   let parsed = @json.parse(text[:]) catch {
     err => raise ParseFailed(err.to_string())
   }
+  let commands = json_required_array(parsed, "commands")
   let checks = json_required_array(parsed, "checks")
   let artifacts = json_required_array(parsed, "artifacts")
   {
@@ -327,6 +332,8 @@ fn threadx_board_evidence_handoff_file_fact_policy_report_from_json_unchecked(
     handoff_schema: json_required_string(parsed, "schema"),
     target: json_required_string(parsed, "target"),
     status: json_required_string(parsed, "status"),
+    command_count: commands.length(),
+    commands_text_line_count: facts.commands_text_lines.length(),
     check_count: checks.length(),
     artifact_count: artifacts.length(),
     expected_check_stream_fact_count: checks.length() * 2,
@@ -339,6 +346,10 @@ fn threadx_board_evidence_handoff_file_fact_policy_report_from_json_unchecked(
     commands_text_file_fact_mismatch_count: count_commands_text_file_fact_mismatches(
       parsed,
       facts.commands_text_fact,
+    ),
+    commands_text_line_mismatch_count: count_commands_text_line_mismatches(
+      commands,
+      facts.commands_text_lines,
     ),
     check_stream_fact_mismatch_count: count_check_stream_fact_mismatches(
       checks,
@@ -428,6 +439,8 @@ pub fn threadx_board_evidence_handoff_file_fact_policy_error_report() -> Threadx
     handoff_schema: "",
     target: "",
     status: "",
+    command_count: 0,
+    commands_text_line_count: 0,
     check_count: 0,
     artifact_count: 0,
     expected_check_stream_fact_count: 0,
@@ -435,6 +448,7 @@ pub fn threadx_board_evidence_handoff_file_fact_policy_error_report() -> Threadx
     artifact_fact_count: 0,
     source_summary_file_fact_mismatch_count: 0,
     commands_text_file_fact_mismatch_count: 0,
+    commands_text_line_mismatch_count: 0,
     check_stream_fact_mismatch_count: 0,
     checker_stdout_marker_failure_count: 0,
     artifact_file_fact_mismatch_count: 0,
@@ -505,12 +519,15 @@ pub fn ThreadxBoardEvidenceHandoffFileFactPolicyReport::passes(
   self.handoff_schema == threadx_board_evidence_handoff_policy_schema() &&
   self.target == "stm32-threadx" &&
   is_valid_handoff_status(self.status) &&
+  self.command_count == 3 &&
+  self.command_count == self.commands_text_line_count &&
   self.check_count == 2 &&
   self.artifact_count == expected_artifact_labels().length() &&
   self.check_stream_fact_count == self.expected_check_stream_fact_count &&
   self.artifact_fact_count == expected_artifact_labels().length() &&
   self.source_summary_file_fact_mismatch_count == 0 &&
   self.commands_text_file_fact_mismatch_count == 0 &&
+  self.commands_text_line_mismatch_count == 0 &&
   self.check_stream_fact_mismatch_count == 0 &&
   self.checker_stdout_marker_failure_count == 0 &&
   self.artifact_file_fact_mismatch_count == 0 &&
@@ -699,6 +716,27 @@ fn count_commands_text_file_fact_mismatches(
   if fact.sha256 == "" ||
     fact.sha256 != json_string_or_empty(plan, "commands_text_sha256") {
     count += 1
+  }
+  count
+}
+
+///|
+fn count_commands_text_line_mismatches(
+  commands : ArrayView[Json],
+  lines : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  if commands.length() != lines.length() {
+    count += 1
+  }
+  for index in 0..<commands.length() {
+    if index < lines.length() {
+      if lines[index] != json_string_or_empty(commands[index], "command_line") {
+        count += 1
+      }
+    } else {
+      count += 1
+    }
   }
   count
 }

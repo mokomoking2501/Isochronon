@@ -105,6 +105,7 @@ pub(all) struct TargetHandoffCheckerStdoutFact {
 ///|
 pub(all) struct TargetHandoffFileFacts {
   commands_text_fact : TargetHandoffFileFact
+  commands_text_lines : Array[String]
   checker_stdout_fact : TargetHandoffCheckerStdoutFact
 } derive(Eq, Debug)
 
@@ -114,7 +115,10 @@ pub(all) struct TargetHandoffFileFactPolicyReport {
   plan_schema : String
   target : String
   status : String
+  command_count : Int
+  commands_text_line_count : Int
   commands_text_file_fact_mismatch_count : Int
+  commands_text_line_mismatch_count : Int
   checker_stdout_fact_mismatch_count : Int
   checker_stdout_marker_failure_count : Int
   parse_error_count : Int
@@ -285,14 +289,21 @@ fn target_handoff_file_fact_policy_report_from_json_unchecked(
   let parsed = @json.parse(text[:]) catch {
     err => raise TargetHandoffPolicyError::ParseFailed(err.to_string())
   }
+  let commands = json_required_array(parsed, "commands")
   {
     schema: target_handoff_file_fact_policy_schema(),
     plan_schema: json_required_string(parsed, "schema"),
     target: json_required_string(parsed, "target"),
     status: json_required_string(parsed, "status"),
+    command_count: commands.length(),
+    commands_text_line_count: facts.commands_text_lines.length(),
     commands_text_file_fact_mismatch_count: count_target_commands_text_file_fact_mismatches(
       parsed,
       facts.commands_text_fact,
+    ),
+    commands_text_line_mismatch_count: count_target_commands_text_line_mismatches(
+      commands,
+      facts.commands_text_lines,
     ),
     checker_stdout_fact_mismatch_count: count_target_checker_stdout_fact_mismatches(
       facts.checker_stdout_fact,
@@ -371,7 +382,10 @@ pub fn target_handoff_file_fact_policy_error_report() -> TargetHandoffFileFactPo
     plan_schema: "",
     target: "",
     status: "",
+    command_count: 0,
+    commands_text_line_count: 0,
     commands_text_file_fact_mismatch_count: 0,
+    commands_text_line_mismatch_count: 0,
     checker_stdout_fact_mismatch_count: 0,
     checker_stdout_marker_failure_count: 0,
     parse_error_count: 1,
@@ -434,7 +448,9 @@ pub fn TargetHandoffFileFactPolicyReport::passes(
   self.plan_schema == target_handoff_policy_schema() &&
   is_valid_target(self.target) &&
   is_valid_status(self.status) &&
+  self.command_count == self.commands_text_line_count &&
   self.commands_text_file_fact_mismatch_count == 0 &&
+  self.commands_text_line_mismatch_count == 0 &&
   self.checker_stdout_fact_mismatch_count == 0 &&
   self.checker_stdout_marker_failure_count == 0 &&
   !self.replaces_file_reading &&
@@ -494,6 +510,27 @@ fn count_target_commands_text_file_fact_mismatches(
   if fact.sha256 == "" ||
     fact.sha256 != json_string_or_empty(plan, "commands_text_sha256") {
     count += 1
+  }
+  count
+}
+
+///|
+fn count_target_commands_text_line_mismatches(
+  commands : ArrayView[Json],
+  lines : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  if commands.length() != lines.length() {
+    count += 1
+  }
+  for index in 0..<commands.length() {
+    if index < lines.length() {
+      if lines[index] != json_string_or_empty(commands[index], "command_line") {
+        count += 1
+      }
+    } else {
+      count += 1
+    }
   }
   count
 }
