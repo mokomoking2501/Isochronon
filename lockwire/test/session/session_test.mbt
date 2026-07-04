@@ -141,6 +141,19 @@ test "native session policy rejects invalid session status" {
 }
 
 ///|
+test "native session policy rejects required command exit failure" {
+  let report = native_session_policy_report_from_json(
+    valid_session_json().replace(
+      old="\"name\":\"native live evidence bundle checker\",\"exit_code\":0",
+      new="\"name\":\"native live evidence bundle checker\",\"exit_code\":1",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.command_count, 4)
+  assert_true(report.command_shape_failure_count > 0)
+}
+
+///|
 test "native session policy rejects missing required artifact label" {
   let report = native_session_policy_report_from_json(
     valid_session_json().replace(
