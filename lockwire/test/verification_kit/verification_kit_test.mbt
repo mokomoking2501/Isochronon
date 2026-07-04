@@ -290,10 +290,30 @@ test "bottom-layer verification kit file fact policy rejects commands text hash 
 }
 
 ///|
+test "bottom-layer verification kit file fact policy rejects commands text path drift" {
+  let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
+    ready_kit_json(),
+    kit_file_facts(commands_text_path="_build/stale-commands.txt"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
 test "bottom-layer verification kit file fact policy rejects multitarget digest drift" {
   let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
     ready_kit_json(),
     kit_file_facts(multitarget_digest="stale-digest"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.multitarget_suite_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer verification kit file fact policy rejects multitarget path drift" {
+  let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
+    ready_kit_json(),
+    kit_file_facts(multitarget_path="_build/stale-multitarget.json"),
   )
   assert_true(!report.passes())
   assert_true(report.multitarget_suite_file_fact_mismatch_count > 0)
@@ -310,10 +330,40 @@ test "bottom-layer verification kit file fact policy rejects multitarget live fl
 }
 
 ///|
+test "bottom-layer verification kit file fact policy rejects multitarget target count drift" {
+  let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
+    ready_kit_json(),
+    kit_file_facts(multitarget_target_count=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.multitarget_suite_file_fact_mismatch_count > 0)
+}
+
+///|
 test "bottom-layer verification kit file fact policy rejects provider hash drift" {
   let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
     ready_kit_json(),
     kit_file_facts(provider_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.provider_manifest_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer verification kit file fact policy rejects provider path drift" {
+  let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
+    ready_kit_json(),
+    kit_file_facts(provider_path="_build/stale-provider.json"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.provider_manifest_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer verification kit file fact policy rejects provider digest drift" {
+  let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
+    ready_kit_json(),
+    kit_file_facts(provider_digest="stale-digest"),
   )
   assert_true(!report.passes())
   assert_true(report.provider_manifest_file_fact_mismatch_count > 0)
@@ -330,6 +380,16 @@ test "bottom-layer verification kit file fact policy rejects provider dependency
 }
 
 ///|
+test "bottom-layer verification kit file fact policy rejects provider evidence count drift" {
+  let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
+    ready_kit_json(),
+    kit_file_facts(provider_evidence_slot_count=41),
+  )
+  assert_true(!report.passes())
+  assert_true(report.provider_manifest_file_fact_mismatch_count > 0)
+}
+
+///|
 test "bottom-layer verification kit file fact policy rejects command stream drift" {
   let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
     ready_kit_json(),
@@ -340,10 +400,30 @@ test "bottom-layer verification kit file fact policy rejects command stream drif
 }
 
 ///|
+test "bottom-layer verification kit file fact policy rejects command stream path drift" {
+  let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
+    ready_kit_json(),
+    kit_file_facts(command_stream_path="_build/stale-stream.txt"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.command_stream_fact_mismatch_count > 0)
+}
+
+///|
 test "bottom-layer verification kit file fact policy rejects artifact hash drift" {
   let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
     ready_kit_json(),
     kit_file_facts(artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer verification kit file fact policy rejects artifact path drift" {
+  let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
+    ready_kit_json(),
+    kit_file_facts(artifact_path="_build/stale-artifact"),
   )
   assert_true(!report.passes())
   assert_true(report.artifact_file_fact_mismatch_count > 0)
@@ -519,29 +599,37 @@ fn stdout_record(
 
 ///|
 fn kit_file_facts(
+  commands_text_path? : String = "_build/kit/commands.txt",
   commands_text_sha256? : String = "sha",
+  multitarget_path? : String = "_build/kit/multitarget.json",
   multitarget_sha256? : String = "sha",
   multitarget_digest? : String = "multitarget-digest",
   multitarget_status? : String = "handoff-suite-ready",
   multitarget_target_count? : Int = 3,
   multitarget_executes_live_io? : Bool = false,
+  multitarget_may_open_device_now? : Bool = false,
+  provider_path? : String = "_build/kit/provider.json",
   provider_sha256? : String = "sha",
   provider_digest? : String = "provider-digest",
   provider_status? : String = "handoff-manifest-ready",
   provider_count? : Int = 2,
   provider_handoff_count? : Int = 42,
   provider_evidence_slot_count? : Int = 42,
+  provider_executes_live_io? : Bool = false,
+  provider_may_open_device_now? : Bool = false,
   provider_protocol_stack_dependency? : String = "none",
   command_stdout_bytes? : Int = 1,
+  command_stream_path? : String = "",
   artifact_sha256? : String = "sha",
+  artifact_path? : String = "",
 ) -> BottomLayerVerificationKitFileFacts {
   {
     commands_text_fact: kit_file_fact(
-      "bottom-layer kit commands text", "_build/kit/commands.txt", true, 1, commands_text_sha256,
+      "bottom-layer kit commands text", commands_text_path, true, 1, commands_text_sha256,
     ),
     multitarget_suite_fact: {
       label: "multitarget handoff suite summary",
-      path: "_build/kit/multitarget.json",
+      path: multitarget_path,
       present: true,
       bytes: 1,
       sha256: multitarget_sha256,
@@ -549,11 +637,11 @@ fn kit_file_facts(
       status: multitarget_status,
       target_count: multitarget_target_count,
       executes_live_io: multitarget_executes_live_io,
-      may_open_device_now: false,
+      may_open_device_now: multitarget_may_open_device_now,
     },
     provider_manifest_fact: {
       label: "provider harness handoff manifest",
-      path: "_build/kit/provider.json",
+      path: provider_path,
       present: true,
       bytes: 1,
       sha256: provider_sha256,
@@ -562,14 +650,17 @@ fn kit_file_facts(
       provider_count,
       handoff_count: provider_handoff_count,
       evidence_slot_count: provider_evidence_slot_count,
-      executes_live_io: false,
-      may_open_device_now: false,
+      executes_live_io: provider_executes_live_io,
+      may_open_device_now: provider_may_open_device_now,
       protocol_stack_dependency: provider_protocol_stack_dependency,
     },
     command_stream_facts: [
       kit_command_stream_fact(
-        "multitarget link evidence handoff suite", "stdout", command_stdout_bytes,
+        "multitarget link evidence handoff suite",
+        "stdout",
+        command_stdout_bytes,
         "sha",
+        path=command_stream_path,
       ),
       kit_command_stream_fact(
         "multitarget link evidence handoff suite", "stderr", 0, "sha",
@@ -597,16 +688,37 @@ fn kit_file_facts(
     ],
     artifact_facts: [
       kit_file_fact(
-        "bottom-layer kit commands text", "_build/kit/bottom-layer kit commands text",
-        true, 1, artifact_sha256,
+        "bottom-layer kit commands text",
+        if artifact_path == "" {
+          "_build/kit/bottom-layer kit commands text"
+        } else {
+          artifact_path
+        },
+        true,
+        1,
+        artifact_sha256,
       ),
       kit_file_fact(
-        "multitarget handoff suite summary", "_build/kit/multitarget handoff suite summary",
-        true, 1, artifact_sha256,
+        "multitarget handoff suite summary",
+        if artifact_path == "" {
+          "_build/kit/multitarget handoff suite summary"
+        } else {
+          artifact_path
+        },
+        true,
+        1,
+        artifact_sha256,
       ),
       kit_file_fact(
-        "provider harness handoff manifest", "_build/kit/provider harness handoff manifest",
-        true, 1, artifact_sha256,
+        "provider harness handoff manifest",
+        if artifact_path == "" {
+          "_build/kit/provider harness handoff manifest"
+        } else {
+          artifact_path
+        },
+        true,
+        1,
+        artifact_sha256,
       ),
     ],
   }
@@ -629,11 +741,16 @@ fn kit_command_stream_fact(
   stream : String,
   bytes : Int,
   sha256 : String,
+  path? : String = "",
 ) -> BottomLayerVerificationKitCommandStreamFact {
   {
     command_name,
     stream,
-    path: "_build/kit/\{command_name}.\{stream}.txt",
+    path: if path == "" {
+      "_build/kit/\{command_name}.\{stream}.txt"
+    } else {
+      path
+    },
     present: true,
     bytes,
     sha256,
