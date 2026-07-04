@@ -26,6 +26,13 @@ replay/report evidence slots, keeps observer verdicts missing until an observer
 actually runs, carries wasm timeline artifact slots, and links live NIC,
 pcap/tshark, real-device, and certification evidence to locked blockers.
 
+`afate/isoproject/bottom_layer_operator_acceptance` composes the Lockwire
+bottom-layer acceptance report with the fieldbus provider operator package
+report. This keeps Lockwire provider-agnostic while giving the engineering
+project layer one gate for run/test substrate plus provider CLI handoff
+readiness. It still does not execute scripts, read artifacts, hash files, open
+interfaces, or claim live evidence.
+
 ```mbt check
 ///|
 test "isoproject fixture is lint clean" {
