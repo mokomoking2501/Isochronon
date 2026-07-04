@@ -42,6 +42,30 @@ test "native session policy rejects unready session when ready is required" {
 }
 
 ///|
+test "native session policy rejects negative npcap min interface requirement" {
+  let report = native_session_policy_report_from_json(
+    valid_session_json().replace(
+      old="\"min_npcap_interface_count\":1",
+      new="\"min_npcap_interface_count\":-1",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.ready_policy_failure_count, 1)
+}
+
+///|
+test "native session policy rejects negative raw socket min interface requirement" {
+  let report = native_session_policy_report_from_json(
+    valid_session_json().replace(
+      old="\"min_raw_socket_interface_count\":0",
+      new="\"min_raw_socket_interface_count\":-1",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.ready_policy_failure_count, 1)
+}
+
+///|
 test "native session policy can allow failed pipeline summary" {
   let requirement : NativeSessionPolicyRequirement = {
     allow_failed_pipeline: true,

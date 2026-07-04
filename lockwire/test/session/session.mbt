@@ -598,10 +598,22 @@ fn count_ready_policy_failures(
   requirement : NativeSessionPolicyRequirement,
 ) -> Int {
   let mut count = 0
+  let min_npcap_interface_count = json_int_or_default(
+    policy, "min_npcap_interface_count", 1,
+  )
+  let min_raw_socket_interface_count = json_int_or_default(
+    policy, "min_raw_socket_interface_count", 0,
+  )
+  if min_npcap_interface_count < 0 {
+    count += 1
+  }
+  if min_raw_socket_interface_count < 0 {
+    count += 1
+  }
   let min_interface_count = if adapter == "raw-socket" {
-    json_int_or_default(policy, "min_raw_socket_interface_count", 0)
+    min_raw_socket_interface_count
   } else {
-    json_int_or_default(policy, "min_npcap_interface_count", 1)
+    min_npcap_interface_count
   }
   if candidate_interface_count < min_interface_count {
     count += 1
