@@ -32,6 +32,19 @@ test "native session policy rejects live execution flag in command args" {
 }
 
 ///|
+test "native session policy rejects confirm interface in command args" {
+  let report = native_session_policy_report_from_json(
+    valid_session_json().replace(
+      old="\"-Adapter\",\"npcap\"",
+      new="\"-Adapter\",\"npcap\",\"-ConfirmInterfaceName\",\"npf0\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.no_live_policy_failure_count, 1)
+  assert_true(report.command_shape_failure_count > 0)
+}
+
+///|
 test "native session policy rejects unready session when ready is required" {
   let report = native_session_policy_report_from_json(
     valid_session_json(),
