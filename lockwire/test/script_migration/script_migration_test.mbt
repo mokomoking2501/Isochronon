@@ -21,6 +21,114 @@ test "D77 script migration ledger accepts thin wrapper boundary" {
 }
 
 ///|
+test "D77 script surface transition accepts current wrappers with retirement backlog" {
+  let report = d77_script_surface_transition_report(
+    d77_required_script_paths(),
+    d77_script_migration_descriptors(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, d77_script_surface_transition_schema())
+  assert_eq(report.supplied_script_count, 44)
+  assert_eq(report.descriptor_count, 44)
+  assert_eq(report.final_target_runner_count, 3)
+  assert_eq(report.retained_top_level_runner_count, 3)
+  assert_eq(report.transitional_wrapper_count, 41)
+  assert_eq(report.retirement_backlog_count, 41)
+  assert_eq(report.unexpected_script_count, 0)
+  assert_eq(report.duplicate_script_fact_count, 0)
+  assert_eq(report.missing_script_fact_count, 0)
+  assert_eq(report.missing_descriptor_for_script_count, 0)
+  assert_eq(report.missing_top_level_runner_count, 0)
+  assert_eq(report.transitional_owner_failure_count, 0)
+  assert_eq(report.transitional_oracle_failure_count, 0)
+  assert_eq(report.live_evidence_claim_count, 0)
+  assert_false(report.final_collapse_complete)
+}
+
+///|
+test "D77 script surface transition rejects unknown script fact" {
+  let paths = d77_required_script_paths()
+  paths.push("scripts/check-hidden-oracle.ps1")
+  let report = d77_script_surface_transition_report(
+    paths,
+    d77_script_migration_descriptors(),
+  )
+  assert_false(report.passes())
+  assert_eq(report.unexpected_script_count, 1)
+  assert_eq(report.missing_descriptor_for_script_count, 0)
+}
+
+///|
+test "D77 script surface transition rejects missing script fact" {
+  let paths = script_paths_without(
+    "scripts/check-bottom-layer-live-evidence-request.ps1",
+  )
+  let report = d77_script_surface_transition_report(
+    paths,
+    d77_script_migration_descriptors(),
+  )
+  assert_false(report.passes())
+  assert_eq(report.supplied_script_count, 43)
+  assert_eq(report.missing_script_fact_count, 1)
+}
+
+///|
+test "D77 script surface transition rejects duplicate script fact" {
+  let paths = d77_required_script_paths()
+  paths.push("scripts/run-native.ps1")
+  let report = d77_script_surface_transition_report(
+    paths,
+    d77_script_migration_descriptors(),
+  )
+  assert_false(report.passes())
+  assert_eq(report.duplicate_script_fact_count, 2)
+  assert_eq(report.missing_script_fact_count, 1)
+}
+
+///|
+test "D77 script surface transition rejects missing transitional owner" {
+  let descriptors = d77_script_migration_descriptors()
+  descriptors[5] = {
+    ..descriptors[5],
+    moonbit_owner_package: "",
+    moonbit_oracle_count: 0,
+  }
+  let report = d77_script_surface_transition_report(
+    d77_required_script_paths(),
+    descriptors,
+  )
+  assert_false(report.passes())
+  assert_eq(report.transitional_owner_failure_count, 1)
+}
+
+///|
+test "D77 script surface transition rejects transitional correctness oracle" {
+  let descriptors = d77_script_migration_descriptors()
+  descriptors[5] = {
+    ..descriptors[5],
+    residuals: [ReadFile, CorrectnessOracle],
+  }
+  let report = d77_script_surface_transition_report(
+    d77_required_script_paths(),
+    descriptors,
+  )
+  assert_false(report.passes())
+  assert_eq(report.transitional_oracle_failure_count, 1)
+}
+
+///|
+test "D77 script surface transition rejects top-level runner role drift" {
+  let descriptors = d77_script_migration_descriptors()
+  descriptors[1] = { ..descriptors[1], role: Checker }
+  let report = d77_script_surface_transition_report(
+    d77_required_script_paths(),
+    descriptors,
+  )
+  assert_false(report.passes())
+  assert_eq(report.retained_top_level_runner_count, 2)
+}
+
+///|
 test "D77 script migration ledger rejects missing required script" {
   let descriptors = Array::new()
   for descriptor in d77_script_migration_descriptors() {
@@ -120,6 +228,17 @@ test "D77 script migration ledger rejects script without residual execution role
   let report = d77_script_migration_report(descriptors)
   assert_true(!report.passes())
   assert_eq(report.empty_residual_count, 1)
+}
+
+///|
+fn script_paths_without(path : String) -> Array[String] {
+  let paths = Array::new()
+  for script in d77_required_script_paths() {
+    if script != path {
+      paths.push(script)
+    }
+  }
+  paths
 }
 
 ///|

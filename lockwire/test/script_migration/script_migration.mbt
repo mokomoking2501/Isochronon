@@ -57,6 +57,36 @@ pub(all) struct ScriptMigrationReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct ScriptSurfaceTransitionReport {
+  schema : String
+  supplied_script_count : Int
+  descriptor_count : Int
+  final_target_runner_count : Int
+  retained_top_level_runner_count : Int
+  transitional_wrapper_count : Int
+  retirement_backlog_count : Int
+  unexpected_script_count : Int
+  duplicate_script_fact_count : Int
+  missing_script_fact_count : Int
+  missing_descriptor_for_script_count : Int
+  missing_top_level_runner_count : Int
+  transitional_owner_failure_count : Int
+  transitional_oracle_failure_count : Int
+  live_evidence_claim_count : Int
+  final_collapse_complete : Bool
+  replaces_script_execution : Bool
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_external_tooling : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn d77_script_surface_transition_schema() -> String {
+  "lockwire.d77-script-surface-transition.v1"
+}
+
+///|
 pub fn d77_script_migration_report(
   descriptors : Array[ScriptMigrationDescriptor],
 ) -> ScriptMigrationReport {
@@ -81,6 +111,58 @@ pub fn d77_script_migration_report(
 }
 
 ///|
+pub fn d77_script_surface_transition_report(
+  supplied_script_paths : Array[String],
+  descriptors : Array[ScriptMigrationDescriptor],
+) -> ScriptSurfaceTransitionReport {
+  {
+    schema: d77_script_surface_transition_schema(),
+    supplied_script_count: supplied_script_paths.length(),
+    descriptor_count: descriptors.length(),
+    final_target_runner_count: d77_top_level_runner_paths().length(),
+    retained_top_level_runner_count: count_supplied_top_level_runners(
+      supplied_script_paths, descriptors,
+    ),
+    transitional_wrapper_count: count_supplied_transitional_wrappers(
+      supplied_script_paths,
+    ),
+    retirement_backlog_count: count_supplied_transitional_wrappers(
+      supplied_script_paths,
+    ),
+    unexpected_script_count: count_unexpected_script_facts(
+      supplied_script_paths,
+    ),
+    duplicate_script_fact_count: count_duplicate_script_facts(
+      supplied_script_paths,
+    ),
+    missing_script_fact_count: count_missing_script_facts(supplied_script_paths),
+    missing_descriptor_for_script_count: count_missing_descriptors_for_scripts(
+      supplied_script_paths, descriptors,
+    ),
+    missing_top_level_runner_count: count_missing_top_level_runner_facts(
+      supplied_script_paths,
+    ),
+    transitional_owner_failure_count: count_transitional_owner_failures(
+      supplied_script_paths, descriptors,
+    ),
+    transitional_oracle_failure_count: count_transitional_oracle_failures(
+      supplied_script_paths, descriptors,
+    ),
+    live_evidence_claim_count: count_supplied_live_evidence_claims(
+      supplied_script_paths, descriptors,
+    ),
+    final_collapse_complete: script_surface_final_collapse_complete(
+      supplied_script_paths,
+    ),
+    replaces_script_execution: false,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_external_tooling: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn ScriptMigrationReport::passes(self : ScriptMigrationReport) -> Bool {
   self.descriptor_count == self.required_script_count &&
   self.required_script_count > 0 &&
@@ -93,6 +175,30 @@ pub fn ScriptMigrationReport::passes(self : ScriptMigrationReport) -> Bool {
   self.empty_residual_count == 0 &&
   self.live_evidence_claim_count == 0 &&
   self.external_residual_count > 0 &&
+  !self.replaces_script_execution &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_external_tooling &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn ScriptSurfaceTransitionReport::passes(
+  self : ScriptSurfaceTransitionReport,
+) -> Bool {
+  self.schema == d77_script_surface_transition_schema() &&
+  self.supplied_script_count == self.descriptor_count &&
+  self.final_target_runner_count == d77_top_level_runner_paths().length() &&
+  self.retained_top_level_runner_count == self.final_target_runner_count &&
+  self.retirement_backlog_count == self.transitional_wrapper_count &&
+  self.unexpected_script_count == 0 &&
+  self.duplicate_script_fact_count == 0 &&
+  self.missing_script_fact_count == 0 &&
+  self.missing_descriptor_for_script_count == 0 &&
+  self.missing_top_level_runner_count == 0 &&
+  self.transitional_owner_failure_count == 0 &&
+  self.transitional_oracle_failure_count == 0 &&
+  self.live_evidence_claim_count == 0 &&
   !self.replaces_script_execution &&
   !self.replaces_file_reading &&
   !self.replaces_file_sha256 &&
@@ -468,4 +574,184 @@ fn count_script_path(
     }
   }
   count
+}
+
+///|
+fn count_supplied_script_path(paths : ArrayView[String], path : String) -> Int {
+  let mut count = 0
+  for supplied in paths {
+    if supplied == path {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_supplied_top_level_runners(
+  paths : ArrayView[String],
+  descriptors : ArrayView[ScriptMigrationDescriptor],
+) -> Int {
+  let mut count = 0
+  for path in paths {
+    if is_top_level_runner_path(path) &&
+      descriptor_role_for(descriptors, path) == Some(Runner) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_supplied_transitional_wrappers(paths : ArrayView[String]) -> Int {
+  let mut count = 0
+  for path in paths {
+    if is_required_script_path(path) && !is_top_level_runner_path(path) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_unexpected_script_facts(paths : ArrayView[String]) -> Int {
+  let mut count = 0
+  for path in paths {
+    if !is_required_script_path(path) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_duplicate_script_facts(paths : ArrayView[String]) -> Int {
+  let mut count = 0
+  for path in paths {
+    if count_supplied_script_path(paths, path) != 1 {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_missing_script_facts(paths : ArrayView[String]) -> Int {
+  let mut count = 0
+  for required in d77_required_script_paths() {
+    if count_supplied_script_path(paths, required) != 1 {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_missing_descriptors_for_scripts(
+  paths : ArrayView[String],
+  descriptors : ArrayView[ScriptMigrationDescriptor],
+) -> Int {
+  let mut count = 0
+  for path in paths {
+    if is_required_script_path(path) &&
+      count_script_path(descriptors, path) != 1 {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_missing_top_level_runner_facts(paths : ArrayView[String]) -> Int {
+  let mut count = 0
+  for required in d77_top_level_runner_paths() {
+    if count_supplied_script_path(paths, required) != 1 {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_transitional_owner_failures(
+  paths : ArrayView[String],
+  descriptors : ArrayView[ScriptMigrationDescriptor],
+) -> Int {
+  let mut count = 0
+  for descriptor in descriptors {
+    if is_supplied_transitional_descriptor(paths, descriptor) &&
+      (
+        descriptor.moonbit_owner_package == "" ||
+        descriptor.moonbit_oracle_count <= 0
+      ) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_transitional_oracle_failures(
+  paths : ArrayView[String],
+  descriptors : ArrayView[ScriptMigrationDescriptor],
+) -> Int {
+  let mut count = 0
+  for descriptor in descriptors {
+    if is_supplied_transitional_descriptor(paths, descriptor) &&
+      descriptor.residuals.any(fn(kind) { kind == CorrectnessOracle }) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_supplied_live_evidence_claims(
+  paths : ArrayView[String],
+  descriptors : ArrayView[ScriptMigrationDescriptor],
+) -> Int {
+  let mut count = 0
+  for descriptor in descriptors {
+    if count_supplied_script_path(paths, descriptor.script_path) > 0 &&
+      descriptor.claims_live_evidence {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn script_surface_final_collapse_complete(paths : ArrayView[String]) -> Bool {
+  paths.length() == d77_top_level_runner_paths().length() &&
+  d77_top_level_runner_paths().all(fn(required) {
+    count_supplied_script_path(paths, required) == 1
+  })
+}
+
+///|
+fn is_supplied_transitional_descriptor(
+  paths : ArrayView[String],
+  descriptor : ScriptMigrationDescriptor,
+) -> Bool {
+  count_supplied_script_path(paths, descriptor.script_path) > 0 &&
+  !is_top_level_runner_path(descriptor.script_path)
+}
+
+///|
+fn is_required_script_path(path : String) -> Bool {
+  d77_required_script_paths().any(fn(required) { required == path })
+}
+
+///|
+fn descriptor_role_for(
+  descriptors : ArrayView[ScriptMigrationDescriptor],
+  path : String,
+) -> ScriptMigrationRole? {
+  let mut role : ScriptMigrationRole? = None
+  for descriptor in descriptors {
+    if descriptor.script_path == path {
+      role = Some(descriptor.role)
+    }
+  }
+  role
 }
