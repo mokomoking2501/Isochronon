@@ -319,7 +319,9 @@ test "bottom-layer intake closeout file fact policy accepts blocked facts" {
   assert_eq(report.artifact_fact_count, 3)
   assert_eq(report.transcript_file_fact_mismatch_count, 0)
   assert_eq(report.completion_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_count, 2)
   assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
   assert_eq(report.command_stream_fact_mismatch_count, 0)
   assert_eq(report.artifact_file_fact_mismatch_count, 0)
   assert_true(!report.replaces_file_reading)
@@ -339,6 +341,8 @@ test "bottom-layer intake closeout file fact policy accepts complete facts" {
   assert_true(report.passes())
   assert_eq(report.closeout_status, "complete")
   assert_eq(report.command_stream_fact_count, 4)
+  assert_eq(report.commands_text_line_count, 2)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
 }
 
 ///|
@@ -419,6 +423,32 @@ test "bottom-layer intake closeout file fact policy rejects commands text path d
   )
   assert_true(!report.passes())
   assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout file fact policy rejects commands text line drift" {
+  let lines = intake_closeout_command_text_lines()
+  lines[1] = "powershell stale completion checker"
+  let report = bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+    blocked_closeout_json(),
+    intake_closeout_file_facts(commands_text_lines=lines),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_line_count, 2)
+  assert_true(report.commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer intake closeout file fact policy rejects commands text line count drift" {
+  let report = bottom_layer_live_intake_closeout_file_fact_policy_report_from_json(
+    blocked_closeout_json(),
+    intake_closeout_file_facts(
+      commands_text_lines=intake_closeout_command_text_lines_without_last(),
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_line_count, 1)
+  assert_true(report.commands_text_line_mismatch_count > 0)
 }
 
 ///|
@@ -697,6 +727,7 @@ fn intake_closeout_file_facts(
   completion_digest? : String = "completion-digest",
   commands_text_path? : String = "_build/intake-closeout/commands.txt",
   commands_text_sha256? : String = "sha",
+  commands_text_lines? : Array[String] = intake_closeout_command_text_lines(),
   command_stdout_bytes? : Int = 1,
   command_stream_path? : String = "",
   artifact_sha256? : String = "sha",
@@ -715,6 +746,7 @@ fn intake_closeout_file_facts(
     commands_text_fact: intake_closeout_file_fact(
       "intake closeout commands text", commands_text_path, true, 1, commands_text_sha256,
     ),
+    commands_text_lines,
     command_stream_facts: [
       intake_closeout_command_stream_fact(
         "bottom-layer live evidence transcript checker",
@@ -770,6 +802,23 @@ fn intake_closeout_file_facts(
       ),
     ],
   }
+}
+
+///|
+fn intake_closeout_command_text_lines() -> Array[String] {
+  [
+    "powershell bottom-layer live evidence transcript checker", "powershell bottom-layer live evidence completion checker",
+  ]
+}
+
+///|
+fn intake_closeout_command_text_lines_without_last() -> Array[String] {
+  let lines = intake_closeout_command_text_lines()
+  let trimmed : Array[String] = []
+  for index in 0..<1 {
+    trimmed.push(lines[index])
+  }
+  trimmed
 }
 
 ///|

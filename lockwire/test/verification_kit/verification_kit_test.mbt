@@ -266,7 +266,9 @@ test "bottom-layer verification kit file fact policy accepts ready facts" {
   assert_eq(report.expected_command_stream_fact_count, 8)
   assert_eq(report.command_stream_fact_count, 8)
   assert_eq(report.artifact_fact_count, 3)
+  assert_eq(report.commands_text_line_count, 4)
   assert_eq(report.commands_text_file_fact_mismatch_count, 0)
+  assert_eq(report.commands_text_line_mismatch_count, 0)
   assert_eq(report.multitarget_suite_file_fact_mismatch_count, 0)
   assert_eq(report.provider_manifest_file_fact_mismatch_count, 0)
   assert_eq(report.command_stream_fact_mismatch_count, 0)
@@ -297,6 +299,30 @@ test "bottom-layer verification kit file fact policy rejects commands text path 
   )
   assert_true(!report.passes())
   assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer verification kit file fact policy rejects commands text line drift" {
+  let lines = kit_command_text_lines()
+  lines[2] = "powershell provider harness stale manifest"
+  let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
+    ready_kit_json(),
+    kit_file_facts(commands_text_lines=lines),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_line_count, 4)
+  assert_true(report.commands_text_line_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer verification kit file fact policy rejects commands text line count drift" {
+  let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
+    ready_kit_json(),
+    kit_file_facts(commands_text_lines=kit_command_text_lines_without_last()),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.commands_text_line_count, 3)
+  assert_true(report.commands_text_line_mismatch_count > 0)
 }
 
 ///|
@@ -601,6 +627,7 @@ fn stdout_record(
 fn kit_file_facts(
   commands_text_path? : String = "_build/kit/commands.txt",
   commands_text_sha256? : String = "sha",
+  commands_text_lines? : Array[String] = kit_command_text_lines(),
   multitarget_path? : String = "_build/kit/multitarget.json",
   multitarget_sha256? : String = "sha",
   multitarget_digest? : String = "multitarget-digest",
@@ -627,6 +654,7 @@ fn kit_file_facts(
     commands_text_fact: kit_file_fact(
       "bottom-layer kit commands text", commands_text_path, true, 1, commands_text_sha256,
     ),
+    commands_text_lines,
     multitarget_suite_fact: {
       label: "multitarget handoff suite summary",
       path: multitarget_path,
@@ -722,6 +750,24 @@ fn kit_file_facts(
       ),
     ],
   }
+}
+
+///|
+fn kit_command_text_lines() -> Array[String] {
+  [
+    "powershell multitarget link evidence handoff suite", "powershell multitarget link evidence handoff suite checker",
+    "powershell provider harness handoff manifest", "powershell provider harness handoff manifest checker",
+  ]
+}
+
+///|
+fn kit_command_text_lines_without_last() -> Array[String] {
+  let lines = kit_command_text_lines()
+  let trimmed : Array[String] = []
+  for index in 0..<3 {
+    trimmed.push(lines[index])
+  }
+  trimmed
 }
 
 ///|

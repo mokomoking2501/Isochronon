@@ -137,6 +137,7 @@ pub(all) struct BottomLayerLiveIntakeCloseoutFileFacts {
   completion_fact : BottomLayerLiveIntakeCloseoutFileFact
   completion_digest : String
   commands_text_fact : BottomLayerLiveIntakeCloseoutFileFact
+  commands_text_lines : Array[String]
   command_stream_facts : Array[BottomLayerLiveIntakeCloseoutCommandStreamFact]
   artifact_facts : Array[BottomLayerLiveIntakeCloseoutFileFact]
 } derive(Eq, Debug)
@@ -153,7 +154,9 @@ pub(all) struct BottomLayerLiveIntakeCloseoutFileFactPolicyReport {
   artifact_fact_count : Int
   transcript_file_fact_mismatch_count : Int
   completion_file_fact_mismatch_count : Int
+  commands_text_line_count : Int
   commands_text_file_fact_mismatch_count : Int
+  commands_text_line_mismatch_count : Int
   command_stream_fact_mismatch_count : Int
   artifact_file_fact_mismatch_count : Int
   parse_error_count : Int
@@ -443,9 +446,14 @@ fn bottom_layer_live_intake_closeout_file_fact_policy_report_from_json_unchecked
       facts.completion_fact,
       facts.completion_digest,
     ),
+    commands_text_line_count: facts.commands_text_lines.length(),
     commands_text_file_fact_mismatch_count: count_intake_closeout_commands_text_file_fact_mismatches(
       parsed,
       facts.commands_text_fact,
+    ),
+    commands_text_line_mismatch_count: count_intake_closeout_commands_text_line_mismatches(
+      commands,
+      facts.commands_text_lines,
     ),
     command_stream_fact_mismatch_count: count_intake_closeout_command_stream_fact_mismatches(
       commands,
@@ -531,7 +539,9 @@ pub fn bottom_layer_live_intake_closeout_file_fact_policy_error_report() -> Bott
     artifact_fact_count: 0,
     transcript_file_fact_mismatch_count: 0,
     completion_file_fact_mismatch_count: 0,
+    commands_text_line_count: 0,
     commands_text_file_fact_mismatch_count: 0,
+    commands_text_line_mismatch_count: 0,
     command_stream_fact_mismatch_count: 0,
     artifact_file_fact_mismatch_count: 0,
     parse_error_count: 1,
@@ -580,7 +590,9 @@ pub fn BottomLayerLiveIntakeCloseoutFileFactPolicyReport::passes(
   self.artifact_fact_count == 3 &&
   self.transcript_file_fact_mismatch_count == 0 &&
   self.completion_file_fact_mismatch_count == 0 &&
+  self.commands_text_line_count == self.command_count &&
   self.commands_text_file_fact_mismatch_count == 0 &&
+  self.commands_text_line_mismatch_count == 0 &&
   self.command_stream_fact_mismatch_count == 0 &&
   self.artifact_file_fact_mismatch_count == 0 &&
   !self.replaces_file_reading &&
@@ -702,6 +714,28 @@ fn count_intake_closeout_commands_text_file_fact_mismatches(
   if fact.sha256 == "" ||
     fact.sha256 != json_string_or_empty(summary, "commands_text_sha256") {
     count += 1
+  }
+  count
+}
+
+///|
+fn count_intake_closeout_commands_text_line_mismatches(
+  commands : ArrayView[Json],
+  lines : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  if lines.length() != commands.length() {
+    count += 1
+  }
+  let limit = if lines.length() < commands.length() {
+    lines.length()
+  } else {
+    commands.length()
+  }
+  for index in 0..<limit {
+    if lines[index] != json_string_or_empty(commands[index], "command_text") {
+      count += 1
+    }
   }
   count
 }

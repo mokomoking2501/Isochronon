@@ -168,6 +168,7 @@ pub(all) struct BottomLayerVerificationKitCommandStreamFact {
 ///|
 pub(all) struct BottomLayerVerificationKitFileFacts {
   commands_text_fact : BottomLayerVerificationKitFileFact
+  commands_text_lines : Array[String]
   multitarget_suite_fact : BottomLayerVerificationKitMultitargetSuiteFact
   provider_manifest_fact : BottomLayerVerificationKitProviderManifestFact
   command_stream_facts : Array[BottomLayerVerificationKitCommandStreamFact]
@@ -184,7 +185,9 @@ pub(all) struct BottomLayerVerificationKitFileFactPolicyReport {
   expected_command_stream_fact_count : Int
   command_stream_fact_count : Int
   artifact_fact_count : Int
+  commands_text_line_count : Int
   commands_text_file_fact_mismatch_count : Int
+  commands_text_line_mismatch_count : Int
   multitarget_suite_file_fact_mismatch_count : Int
   provider_manifest_file_fact_mismatch_count : Int
   command_stream_fact_mismatch_count : Int
@@ -429,9 +432,14 @@ fn bottom_layer_verification_kit_file_fact_policy_report_from_json_unchecked(
     expected_command_stream_fact_count: commands.length() * 2,
     command_stream_fact_count: facts.command_stream_facts.length(),
     artifact_fact_count: facts.artifact_facts.length(),
+    commands_text_line_count: facts.commands_text_lines.length(),
     commands_text_file_fact_mismatch_count: count_kit_commands_text_file_fact_mismatches(
       parsed,
       facts.commands_text_fact,
+    ),
+    commands_text_line_mismatch_count: count_kit_commands_text_line_mismatches(
+      commands,
+      facts.commands_text_lines,
     ),
     multitarget_suite_file_fact_mismatch_count: count_kit_multitarget_suite_file_fact_mismatches(
       multitarget,
@@ -527,7 +535,9 @@ pub fn bottom_layer_verification_kit_file_fact_policy_error_report() -> BottomLa
     expected_command_stream_fact_count: 0,
     command_stream_fact_count: 0,
     artifact_fact_count: 0,
+    commands_text_line_count: 0,
     commands_text_file_fact_mismatch_count: 0,
+    commands_text_line_mismatch_count: 0,
     multitarget_suite_file_fact_mismatch_count: 0,
     provider_manifest_file_fact_mismatch_count: 0,
     command_stream_fact_mismatch_count: 0,
@@ -567,7 +577,9 @@ pub fn BottomLayerVerificationKitFileFactPolicyReport::passes(
   self.artifact_count == 3 &&
   self.command_stream_fact_count == self.expected_command_stream_fact_count &&
   self.artifact_fact_count == 3 &&
+  self.commands_text_line_count == self.command_count &&
   self.commands_text_file_fact_mismatch_count == 0 &&
+  self.commands_text_line_mismatch_count == 0 &&
   self.multitarget_suite_file_fact_mismatch_count == 0 &&
   self.provider_manifest_file_fact_mismatch_count == 0 &&
   self.command_stream_fact_mismatch_count == 0 &&
@@ -644,6 +656,28 @@ fn count_kit_commands_text_file_fact_mismatches(
   if fact.sha256 == "" ||
     fact.sha256 != json_string_or_empty(kit, "commands_text_sha256") {
     count += 1
+  }
+  count
+}
+
+///|
+fn count_kit_commands_text_line_mismatches(
+  commands : ArrayView[Json],
+  lines : ArrayView[String],
+) -> Int {
+  let mut count = 0
+  if lines.length() != commands.length() {
+    count += 1
+  }
+  let limit = if lines.length() < commands.length() {
+    lines.length()
+  } else {
+    commands.length()
+  }
+  for index in 0..<limit {
+    if lines[index] != json_string_or_empty(commands[index], "command_text") {
+      count += 1
+    }
   }
   count
 }
