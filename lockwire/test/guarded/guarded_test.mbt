@@ -72,6 +72,29 @@ test "native guarded run policy can allow refused summary" {
 }
 
 ///|
+test "native guarded run policy rejects refused summary without live authorization" {
+  let requirement : NativeGuardedRunPolicyRequirement = {
+    allow_refused: true,
+    allow_failed: false,
+    require_no_live_execution: true,
+    require_live_execution: false,
+    require_ready_bundle: true,
+    require_pcap_artifact_checks: true,
+    require_pcap_tshark_checks: true,
+    require_executed_live_commands: false,
+  }
+  let report = native_guarded_run_policy_report_from_json(
+    refused_json().replace(
+      old="\"allow_live_execution\":true",
+      new="\"allow_live_execution\":false",
+    ),
+    requirement~,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.status_policy_failure_count, 1)
+}
+
+///|
 test "native guarded run policy rejects ready requirement for unready bundle" {
   let report = native_guarded_run_policy_report_from_json(
     dry_run_json(),
