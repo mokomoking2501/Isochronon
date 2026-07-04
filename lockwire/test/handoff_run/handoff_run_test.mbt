@@ -66,6 +66,18 @@ test "native handoff run policy rejects dry-run with refusal reasons" {
 }
 
 ///|
+test "native handoff run policy rejects dry-run with validation errors" {
+  let report = native_handoff_run_policy_report_from_json(
+    dry_run_json().replace(
+      old="\"validation_errors\":[]",
+      new="\"validation_errors\":[\"unexpected validation error\"]",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.live_policy_failure_count, 1)
+}
+
+///|
 test "native handoff run policy rejects default refused summary" {
   let report = native_handoff_run_policy_report_from_json(refused_json())
   assert_true(!report.passes())
