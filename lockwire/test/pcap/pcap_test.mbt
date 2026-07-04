@@ -63,6 +63,36 @@ test "pcap artifact policy rejects linktype mismatch" {
 }
 
 ///|
+test "pcap artifact policy rejects negative min packet requirement" {
+  let pcap = classic_pcap_le(ethernet_frame(0x88b5), linktype=1, snaplen=65535)
+  let requirement : PcapArtifactRequirement = {
+    min_packets: -1,
+    expected_link_type: 1,
+    required_ether_type: -1,
+    allow_empty: false,
+  }
+  let report = pcap_artifact_policy_report_from_bytes(pcap, requirement~)
+  assert_true(!report.passes())
+  assert_eq(report.header_error_count, 1)
+  assert_eq(report.packet_count, 0)
+}
+
+///|
+test "pcap artifact policy rejects expected link type below sentinel" {
+  let pcap = classic_pcap_le(ethernet_frame(0x88b5), linktype=1, snaplen=65535)
+  let requirement : PcapArtifactRequirement = {
+    min_packets: 1,
+    expected_link_type: -2,
+    required_ether_type: -1,
+    allow_empty: false,
+  }
+  let report = pcap_artifact_policy_report_from_bytes(pcap, requirement~)
+  assert_true(!report.passes())
+  assert_eq(report.header_error_count, 1)
+  assert_eq(report.packet_count, 0)
+}
+
+///|
 test "pcap artifact policy rejects ethertype outside u16 range" {
   let pcap = classic_pcap_le(ethernet_frame(0x88b5), linktype=1, snaplen=65535)
   let report = pcap_artifact_policy_report_from_bytes(
