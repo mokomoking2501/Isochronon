@@ -359,10 +359,90 @@ test "native bundle file fact policy rejects readiness manifest live attempt" {
 }
 
 ///|
+test "native bundle file fact policy rejects readiness summary schema drift" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(readiness_summary_schema="stale.schema.v1"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.readiness_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native bundle file fact policy rejects readiness summary status drift" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(readiness_summary_status="failed"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.readiness_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native bundle file fact policy rejects readiness manifest schema drift" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(readiness_manifest_schema="stale.schema.v1"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.readiness_manifest_fact_mismatch_count > 0)
+}
+
+///|
+test "native bundle file fact policy rejects readiness manifest status drift" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(readiness_manifest_run_status="failed"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.readiness_manifest_fact_mismatch_count > 0)
+}
+
+///|
 test "native bundle file fact policy rejects live plan status drift" {
   let report = native_bundle_file_fact_policy_report_from_json(
     valid_bundle_json(),
     bundle_file_facts(live_plan_status="ready"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.live_plan_fact_mismatch_count > 0)
+}
+
+///|
+test "native bundle file fact policy rejects live plan live-io drift" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(live_plan_executes_live_io=true),
+  )
+  assert_true(!report.passes())
+  assert_true(report.live_plan_fact_mismatch_count > 0)
+}
+
+///|
+test "native bundle file fact policy rejects live plan adapter drift" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(live_plan_adapter="raw-socket"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.live_plan_fact_mismatch_count > 0)
+}
+
+///|
+test "native bundle file fact policy rejects live plan candidate count drift" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(live_plan_candidate_interface_count=2),
+  )
+  assert_true(!report.passes())
+  assert_true(report.live_plan_fact_mismatch_count > 0)
+}
+
+///|
+test "native bundle file fact policy rejects live plan selected interface drift" {
+  let report = native_bundle_file_fact_policy_report_from_json(
+    valid_bundle_json(),
+    bundle_file_facts(live_plan_selected_interface_known=true),
   )
   assert_true(!report.passes())
   assert_true(report.live_plan_fact_mismatch_count > 0)
@@ -492,8 +572,16 @@ fn bundle_file_facts(
   artifact_sha256? : String = "sha",
   command_stdout_bytes? : Int = 1,
   command_stdout_sha256? : String = "sha",
+  readiness_summary_schema? : String = "lockwire.native-readiness-gate.v1",
+  readiness_summary_status? : String = "passed",
+  readiness_manifest_schema? : String = "lockwire.native-live-preflight.v1",
+  readiness_manifest_run_status? : String = "passed",
   readiness_manifest_live_attempt_permitted? : Bool = false,
+  live_plan_executes_live_io? : Bool = false,
+  live_plan_adapter? : String = "npcap",
   live_plan_status? : String = "needs-interface",
+  live_plan_candidate_interface_count? : Int = 1,
+  live_plan_selected_interface_known? : Bool = false,
   plan_check_stdout_contains_pass? : Bool = true,
 ) -> NativeBundleFileFacts {
   {
@@ -501,17 +589,17 @@ fn bundle_file_facts(
     command_stream_facts: command_stream_facts(
       command_stdout_bytes, command_stdout_sha256,
     ),
-    readiness_summary_schema: "lockwire.native-readiness-gate.v1",
-    readiness_summary_status: "passed",
-    readiness_manifest_schema: "lockwire.native-live-preflight.v1",
-    readiness_manifest_run_status: "passed",
+    readiness_summary_schema,
+    readiness_summary_status,
+    readiness_manifest_schema,
+    readiness_manifest_run_status,
     readiness_manifest_live_attempt_permitted,
     live_plan_schema: "lockwire.native-live-evidence-plan.v1",
-    live_plan_executes_live_io: false,
-    live_plan_adapter: "npcap",
+    live_plan_executes_live_io,
+    live_plan_adapter,
     live_plan_status,
-    live_plan_candidate_interface_count: 1,
-    live_plan_selected_interface_known: false,
+    live_plan_candidate_interface_count,
+    live_plan_selected_interface_known,
     plan_check_stdout_contains_pass,
   }
 }
