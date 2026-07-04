@@ -66,6 +66,20 @@ test "native session policy rejects negative raw socket min interface requiremen
 }
 
 ///|
+test "native session policy rejects conflicting ready and unlisted flags" {
+  let report = native_session_policy_report_from_json(
+    valid_session_json()
+    .replace(old="\"require_ready\":false", new="\"require_ready\":true")
+    .replace(
+      old="\"allow_unlisted_interface\":false",
+      new="\"allow_unlisted_interface\":true",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.ready_policy_failure_count, 1)
+}
+
+///|
 test "native session policy can allow failed pipeline summary" {
   let requirement : NativeSessionPolicyRequirement = {
     allow_failed_pipeline: true,

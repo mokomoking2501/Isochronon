@@ -610,6 +610,10 @@ fn count_ready_policy_failures(
   if min_raw_socket_interface_count < 0 {
     count += 1
   }
+  if json_bool_or_default(session, "require_ready", false) &&
+    json_bool_or_default(session, "allow_unlisted_interface", false) {
+    count += 1
+  }
   let min_interface_count = if adapter == "raw-socket" {
     min_raw_socket_interface_count
   } else {
@@ -1197,6 +1201,8 @@ fn json_optional_bool(
     ("selected_interface_known", { "selected_interface_known": value, .. }) =>
       Some(decode_json_bool(value, field))
     ("ready_to_execute_live_plan", { "ready_to_execute_live_plan": value, .. }) =>
+      Some(decode_json_bool(value, field))
+    ("require_ready", { "require_ready": value, .. }) =>
       Some(decode_json_bool(value, field))
     (
       "require_pcap_artifact_checks",
