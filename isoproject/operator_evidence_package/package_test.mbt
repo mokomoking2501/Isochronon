@@ -14,9 +14,16 @@ test "operator evidence package accepts aligned project handoff chain" {
   assert_true(report.operator_handoff_report_passed)
   assert_true(report.package_artifact_facts_passed)
   assert_true(report.stdout_fact_passed)
+  assert_eq(report.run_plan_failure_count, 0)
+  assert_eq(report.commissioning_failure_count, 0)
+  assert_eq(report.operator_acceptance_failure_count, 0)
+  assert_eq(report.operator_handoff_report_failure_count, 0)
+  assert_eq(report.package_artifact_fact_failure_count, 0)
+  assert_eq(report.stdout_fact_failure_count, 0)
   assert_eq(report.chain_alignment_failure_count, 0)
   assert_eq(report.execution_boundary_failure_count, 0)
   assert_eq(report.live_evidence_claim_count, 0)
+  assert_eq(report.operator_evidence_package_failure_count, 0)
 }
 
 ///|
@@ -58,6 +65,26 @@ test "operator evidence package rejects operator acceptance drift" {
   assert_false(report.passes())
   assert_false(report.operator_acceptance_passed)
   assert_eq(report.chain_alignment_failure_count, 1)
+  assert_eq(report.operator_acceptance_failure_count, 1)
+  assert_true(report.operator_evidence_package_failure_count > 0)
+}
+
+///|
+test "operator evidence package preserves detailed operator acceptance failures" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let report = operator_evidence_package_policy_report({
+    ..evidence,
+    operator_acceptance: {
+      ..evidence.operator_acceptance,
+      passed_gate_count: 1,
+      failed_gate_count: 1,
+      provider_operator_package_failure_count: 5,
+    },
+  })
+  assert_false(report.passes())
+  assert_false(report.operator_acceptance_passed)
+  assert_eq(report.operator_acceptance_failure_count, 6)
+  assert_true(report.operator_evidence_package_failure_count >= 6)
 }
 
 ///|
@@ -72,6 +99,8 @@ test "operator evidence package rejects handoff report drift" {
   })
   assert_false(report.passes())
   assert_false(report.operator_handoff_report_passed)
+  assert_true(report.operator_handoff_report_failure_count > 0)
+  assert_true(report.operator_evidence_package_failure_count > 0)
 }
 
 ///|
@@ -89,6 +118,8 @@ test "operator evidence package rejects artifact fact drift" {
   })
   assert_false(report.passes())
   assert_false(report.package_artifact_facts_passed)
+  assert_eq(report.package_artifact_fact_failure_count, 1)
+  assert_true(report.operator_evidence_package_failure_count > 0)
 }
 
 ///|
@@ -100,6 +131,8 @@ test "operator evidence package rejects stdout fact drift" {
   })
   assert_false(report.passes())
   assert_false(report.stdout_fact_passed)
+  assert_eq(report.stdout_fact_failure_count, 1)
+  assert_true(report.operator_evidence_package_failure_count > 0)
 }
 
 ///|
@@ -135,6 +168,7 @@ test "operator runner intake accepts current three-runner package" {
   assert_true(report.provider_cli_coverage_artifact_passed)
   assert_true(report.provider_cli_coverage_stdout_passed)
   assert_eq(report.provider_cli_coverage_failure_count, 0)
+  assert_eq(report.operator_package_failure_count, 0)
   assert_eq(report.transition_alignment_failure_count, 0)
   assert_eq(report.execution_boundary_failure_count, 0)
   assert_eq(report.live_evidence_claim_count, 0)
@@ -180,6 +214,24 @@ test "operator runner intake rejects operator package drift" {
   })
   assert_false(report.passes())
   assert_false(report.operator_package_passed)
+  assert_eq(report.operator_package_failure_count, 1)
+  assert_false(report.stdout_fact_passed)
+}
+
+///|
+test "operator runner intake preserves detailed operator package failures" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    operator_package: {
+      ..evidence.operator_package,
+      operator_evidence_package_failure_count: 7,
+    },
+  })
+  assert_false(report.passes())
+  assert_false(report.operator_package_passed)
+  assert_eq(report.operator_package_failure_count, 7)
+  assert_false(report.stdout_fact_passed)
 }
 
 ///|
@@ -336,8 +388,8 @@ fn passing_operator_runner_intake_facts() -> OperatorRunnerIntakeFacts {
     stdout_lines: [
       "operator_runner_intake=PASS", "required_runner_count=3", "runner_artifact_count=3",
       "retirement_backlog_count=41", "final_collapse_complete=false", "script_surface_passed=true",
-      "runner_suite_passed=true", "operator_package_passed=true", "live_io_evidence=false",
-      "provider_cli_coverage=PASS", "provider_cli_coverage_schema=fieldbus_core.provider-live-cli-coverage.v1",
+      "runner_suite_passed=true", "operator_package_passed=true", "operator_package_failure_count=0",
+      "live_io_evidence=false", "provider_cli_coverage=PASS", "provider_cli_coverage_schema=fieldbus_core.provider-live-cli-coverage.v1",
       "provider_cli_coverage_case_count=84", "provider_cli_coverage_expected_case_count=84",
       "provider_cli_coverage_provider_count=2", "provider_cli_coverage_target_count=2",
       "provider_cli_coverage_handoff_count=42", "provider_cli_coverage_ready_count=68",
@@ -433,6 +485,7 @@ fn passing_operator_evidence_package_facts(
       "commissioning_passed=true",
       "operator_acceptance_passed=true",
       "operator_handoff_report_passed=true",
+      "operator_evidence_package_failure_count=0",
       "live_io_evidence=false",
     ],
   }

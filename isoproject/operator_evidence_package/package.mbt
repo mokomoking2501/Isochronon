@@ -56,9 +56,16 @@ pub(all) struct OperatorEvidencePackagePolicyReport {
   operator_handoff_report_passed : Bool
   package_artifact_facts_passed : Bool
   stdout_fact_passed : Bool
+  run_plan_failure_count : Int
+  commissioning_failure_count : Int
+  operator_acceptance_failure_count : Int
+  operator_handoff_report_failure_count : Int
+  package_artifact_fact_failure_count : Int
+  stdout_fact_failure_count : Int
   chain_alignment_failure_count : Int
   execution_boundary_failure_count : Int
   live_evidence_claim_count : Int
+  operator_evidence_package_failure_count : Int
   replaces_script_execution : Bool
   replaces_file_reading : Bool
   replaces_file_sha256 : Bool
@@ -98,6 +105,7 @@ pub(all) struct OperatorRunnerIntakePolicyReport {
   provider_cli_coverage_artifact_passed : Bool
   provider_cli_coverage_stdout_passed : Bool
   provider_cli_coverage_failure_count : Int
+  operator_package_failure_count : Int
   transition_alignment_failure_count : Int
   execution_boundary_failure_count : Int
   live_evidence_claim_count : Int
@@ -115,6 +123,24 @@ pub fn operator_evidence_package_policy_report(
   let run_plan_passed = evidence.run_plan.passes_offline_boundary() &&
     evidence.run_plan.bottom_layer_operator_artifact_count > 0
   let commissioning_passed = evidence.commissioning_report.passes_operator_handoff_acceptance()
+  let commissioning_failure_count = count_commissioning_failures(
+    evidence.commissioning_report,
+  )
+  let operator_acceptance_failure_count = count_operator_acceptance_failures(
+    evidence.operator_acceptance,
+  )
+  let operator_handoff_report_failure_count = count_operator_handoff_report_failures(
+    evidence.operator_handoff_report,
+  )
+  let package_artifact_fact_failure_count = count_package_artifact_fact_failures(
+    evidence.facts,
+  )
+  let stdout_fact_failure_count = bool_count(
+    !package_stdout_fact_passes(evidence),
+  )
+  let chain_alignment_failure_count = chain_alignment_failures(evidence)
+  let execution_boundary_failure_count = execution_boundary_failures(evidence)
+  let live_evidence_claim_count = live_evidence_claims(evidence)
   {
     schema: operator_evidence_package_policy_schema(),
     project_id: evidence.run_plan.project_id,
@@ -126,9 +152,24 @@ pub fn operator_evidence_package_policy_report(
     operator_handoff_report_passed: evidence.operator_handoff_report.passes(),
     package_artifact_facts_passed: package_artifact_facts_pass(evidence.facts),
     stdout_fact_passed: package_stdout_fact_passes(evidence),
-    chain_alignment_failure_count: chain_alignment_failures(evidence),
-    execution_boundary_failure_count: execution_boundary_failures(evidence),
-    live_evidence_claim_count: live_evidence_claims(evidence),
+    run_plan_failure_count: bool_count(!run_plan_passed),
+    commissioning_failure_count,
+    operator_acceptance_failure_count,
+    operator_handoff_report_failure_count,
+    package_artifact_fact_failure_count,
+    stdout_fact_failure_count,
+    chain_alignment_failure_count,
+    execution_boundary_failure_count,
+    live_evidence_claim_count,
+    operator_evidence_package_failure_count: bool_count(!run_plan_passed) +
+    commissioning_failure_count +
+    operator_acceptance_failure_count +
+    operator_handoff_report_failure_count +
+    package_artifact_fact_failure_count +
+    stdout_fact_failure_count +
+    chain_alignment_failure_count +
+    execution_boundary_failure_count +
+    live_evidence_claim_count,
     replaces_script_execution: false,
     replaces_file_reading: false,
     replaces_file_sha256: false,
@@ -163,6 +204,9 @@ pub fn operator_runner_intake_policy_report(
     provider_cli_coverage_failure_count: provider_cli_coverage_failure_count(
       evidence.facts,
     ),
+    operator_package_failure_count: count_operator_package_failures(
+      evidence.operator_package,
+    ),
     transition_alignment_failure_count: runner_intake_transition_alignment_failures(
       evidence,
     ),
@@ -192,9 +236,16 @@ pub fn OperatorEvidencePackagePolicyReport::passes(
   self.operator_handoff_report_passed &&
   self.package_artifact_facts_passed &&
   self.stdout_fact_passed &&
+  self.run_plan_failure_count == 0 &&
+  self.commissioning_failure_count == 0 &&
+  self.operator_acceptance_failure_count == 0 &&
+  self.operator_handoff_report_failure_count == 0 &&
+  self.package_artifact_fact_failure_count == 0 &&
+  self.stdout_fact_failure_count == 0 &&
   self.chain_alignment_failure_count == 0 &&
   self.execution_boundary_failure_count == 0 &&
   self.live_evidence_claim_count == 0 &&
+  self.operator_evidence_package_failure_count == 0 &&
   !self.replaces_script_execution &&
   !self.replaces_file_reading &&
   !self.replaces_file_sha256 &&
@@ -217,6 +268,7 @@ pub fn OperatorRunnerIntakePolicyReport::passes(
   self.provider_cli_coverage_artifact_passed &&
   self.provider_cli_coverage_stdout_passed &&
   self.provider_cli_coverage_failure_count == 0 &&
+  self.operator_package_failure_count == 0 &&
   self.transition_alignment_failure_count == 0 &&
   self.execution_boundary_failure_count == 0 &&
   self.live_evidence_claim_count == 0 &&
@@ -272,6 +324,113 @@ fn runner_intake_artifact_facts_pass(facts : OperatorRunnerIntakeFacts) -> Bool 
 }
 
 ///|
+fn count_package_artifact_fact_failures(
+  facts : OperatorEvidencePackageFacts,
+) -> Int {
+  bool_count(
+    !artifact_fact_passes(
+      facts.run_plan_artifact,
+      label="run test plan",
+      route="plan.run-test",
+      schema="isoproject.run-test-plan.v1",
+    ),
+  ) +
+  bool_count(
+    !artifact_fact_passes(
+      facts.commissioning_artifact,
+      label="commissioning report",
+      route="report.commissioning",
+      schema="isoproject.commissioning-report.v1",
+    ),
+  ) +
+  bool_count(
+    !artifact_fact_passes(
+      facts.operator_handoff_artifact,
+      label="operator handoff report",
+      route="report.operator-handoff",
+      schema=@handoff.operator_handoff_report_policy_schema(),
+    ),
+  )
+}
+
+///|
+fn count_commissioning_failures(
+  report : @commissioning.CommissioningReport,
+) -> Int {
+  if report.passes_operator_handoff_acceptance() {
+    0
+  } else {
+    let count = bool_count(!report.passes_offline_acceptance()) +
+      bool_count(!report.bottom_layer_operator_acceptance_present) +
+      bool_count(!report.bottom_layer_operator_acceptance_passed) +
+      report.bottom_layer_operator_acceptance_failure_count
+    if count > 0 {
+      count
+    } else {
+      1
+    }
+  }
+}
+
+///|
+fn count_operator_acceptance_failures(
+  report : @operator.BottomLayerOperatorAcceptancePolicyReport,
+) -> Int {
+  if report.passes() {
+    0
+  } else {
+    let count = report.failed_gate_count +
+      report.bottom_layer_acceptance_failure_count +
+      report.provider_operator_package_failure_count +
+      report.provider_catalog_failure_count +
+      report.provider_handoff_failure_count +
+      report.provider_cli_coverage_failure_count +
+      report.execution_boundary_failure_count +
+      report.live_evidence_claim_count
+    if count > 0 {
+      count
+    } else {
+      1
+    }
+  }
+}
+
+///|
+fn count_operator_handoff_report_failures(
+  report : @handoff.OperatorHandoffReportPolicyReport,
+) -> Int {
+  if report.passes() {
+    0
+  } else {
+    let count = bool_count(report.plan_operator_artifact_count < 1) +
+      bool_count(report.commissioning_operator_slot_count != 1) +
+      bool_count(!report.operator_acceptance_passed) +
+      bool_count(!report.commissioning_operator_acceptance_passed) +
+      bool_count(!report.plan_artifact_declared) +
+      bool_count(!report.artifact_fact_passed) +
+      bool_count(!report.stdout_fact_passed) +
+      report.execution_boundary_failure_count +
+      report.live_evidence_claim_count
+    if count > 0 {
+      count
+    } else {
+      1
+    }
+  }
+}
+
+///|
+fn count_operator_package_failures(
+  report : OperatorEvidencePackagePolicyReport,
+) -> Int {
+  if report.operator_evidence_package_failure_count > 0 {
+    report.operator_evidence_package_failure_count
+  } else {
+    bool_count(!report.passes())
+  }
+}
+
+///|
 fn provider_cli_coverage_artifact_fact_passes(
   facts : OperatorRunnerIntakeFacts,
 ) -> Bool {
@@ -320,6 +479,10 @@ fn runner_intake_stdout_fact_passes(
   contains_line(lines, "script_surface_passed=true") &&
   contains_line(lines, "runner_suite_passed=true") &&
   contains_line(lines, "operator_package_passed=true") &&
+  contains_line(
+    lines,
+    "operator_package_failure_count=\{count_operator_package_failures(evidence.operator_package)}",
+  ) &&
   contains_line(lines, "live_io_evidence=false")
 }
 
@@ -365,6 +528,7 @@ fn package_stdout_fact_passes(
   contains_line(lines, "commissioning_passed=true") &&
   contains_line(lines, "operator_acceptance_passed=true") &&
   contains_line(lines, "operator_handoff_report_passed=true") &&
+  contains_line(lines, "operator_evidence_package_failure_count=0") &&
   contains_line(lines, "live_io_evidence=false")
 }
 
