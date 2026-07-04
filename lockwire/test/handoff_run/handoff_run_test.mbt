@@ -30,6 +30,18 @@ test "native handoff run policy rejects dry-run with live execution flag" {
 }
 
 ///|
+test "native handoff run policy rejects dry-run with live authorization" {
+  let report = native_handoff_run_policy_report_from_json(
+    dry_run_json().replace(
+      old="\"allow_live_execution\":false",
+      new="\"allow_live_execution\":true",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.live_policy_failure_count, 1)
+}
+
+///|
 test "native handoff run policy rejects confirm name without live authorization" {
   let report = native_handoff_run_policy_report_from_json(
     dry_run_json().replace(
