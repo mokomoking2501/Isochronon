@@ -50,3 +50,73 @@ test "provider harness run plan command exposes exact live authorization" {
   assert_true(lines[2].contains("executes_live_io_now=false"))
   assert_true(lines[2].contains("may_open_device_when_run=true"))
 }
+
+///|
+test "provider harness run command emits moonecat argv template" {
+  let lines = provider_harness_run_command_lines(
+    "moonecat",
+    "scan",
+    "windows-npcap",
+    "\\Device\\NPF_{TEST}",
+    true,
+    "\\Device\\NPF_{TEST}",
+    "_build/provider-harness-live",
+    [],
+  )
+  assert_eq(lines.length(), 6)
+  assert_true(lines[0].contains("status=live-command-ready"))
+  assert_true(lines[1].contains("moon run MoonECAT/cmd/main"))
+  assert_true(lines[1].contains("--backend native-windows-npcap"))
+  assert_true(lines[1].contains("--if '\\Device\\NPF_{TEST}'"))
+  assert_true(lines[3].contains("executes_live_io_now=false"))
+  assert_true(lines[3].contains("may_open_device_when_run=true"))
+}
+
+///|
+test "provider harness run command requires profinet provider args when needed" {
+  let blocked = provider_harness_run_command_lines(
+    "profinet",
+    "rpc-b4",
+    "windows-npcap",
+    "\\Device\\NPF_{TEST}",
+    true,
+    "\\Device\\NPF_{TEST}",
+    "_build/provider-harness-live",
+    [],
+  )
+  assert_true(blocked[0].contains("status=blocked-missing-provider-args"))
+  assert_true(blocked[2].contains("provider_args_required=true"))
+  let ready = provider_harness_run_command_lines(
+    "profinet",
+    "rpc-b4",
+    "windows-npcap",
+    "\\Device\\NPF_{TEST}",
+    true,
+    "\\Device\\NPF_{TEST}",
+    "_build/provider-harness-live",
+    ["192.168.0.10"],
+  )
+  assert_true(ready[0].contains("status=live-command-ready"))
+  assert_true(ready[1].contains("moon run profinet_master/cmd/main"))
+  assert_true(ready[1].contains("--iface '\\Device\\NPF_{TEST}'"))
+  assert_true(ready[1].contains("192.168.0.10"))
+}
+
+///|
+test "provider harness run command keeps profinet udp helper argv provider owned" {
+  let lines = provider_harness_run_command_lines(
+    "profinet",
+    "rpc-probe",
+    "windows-npcap",
+    "\\Device\\NPF_{TEST}",
+    true,
+    "\\Device\\NPF_{TEST}",
+    "_build/provider-harness-live",
+    ["192.168.0.10"],
+  )
+  assert_true(lines[0].contains("status=live-command-ready"))
+  assert_true(lines[1].contains("moon run profinet_master/cmd/main"))
+  assert_true(lines[1].contains("rpc-probe 192.168.0.10"))
+  assert_true(!lines[1].contains("--iface"))
+  assert_true(lines[2].contains("interface_required=false"))
+}

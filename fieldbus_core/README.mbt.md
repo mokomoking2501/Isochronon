@@ -11,12 +11,16 @@ The migration cost is intentionally concentrated in those live CLI handoffs: pro
 `cmd/main` provides the no-live provider harness command entry:
 
 ```text
-moon run fieldbus_core/cmd/main -- harness-handoffs --provider all
-moon run fieldbus_core/cmd/main -- harness-handoffs --provider moonecat
-moon run fieldbus_core/cmd/main -- harness-handoffs --provider profinet
+moon run fieldbus_core/cmd/main harness-handoffs --provider all
+moon run fieldbus_core/cmd/main harness-handoffs --provider moonecat
+moon run fieldbus_core/cmd/main harness-handoffs --provider profinet
+moon run fieldbus_core/cmd/main harness-run-plan --provider moonecat --handoff scan --target windows-npcap
+moon run fieldbus_core/cmd/main harness-exec --provider moonecat --handoff scan --target windows-npcap --interface '\Device\NPF_{...}' --allow-live --confirm-interface '\Device\NPF_{...}'
+moon run fieldbus_core/cmd/main harness-exec --provider profinet --handoff rpc-b4 --target windows-npcap --interface '\Device\NPF_{...}' --allow-live --confirm-interface '\Device\NPF_{...}' --provider-arg 192.168.0.10
+moon run fieldbus_core/cmd/main harness-exec --provider profinet --handoff rpc-probe --target windows-npcap --interface '\Device\NPF_{...}' --allow-live --confirm-interface '\Device\NPF_{...}' --provider-arg 192.168.0.10
 ```
 
-These commands only print the handoff inventory, required binding ids, harness entry names, and manual evidence slots. They do not open a NIC or execute provider live I/O.
+These commands print the handoff inventory, run-plan authorization, and provider-owned CLI argv template. `harness-exec` may produce a command that can open a device when run by an external runner, but the Fieldbus Core command itself still does not open a NIC or execute provider live I/O. The generated argv is command-specific: raw/pcap commands carry `--if` or `--iface`, while UDP-only helpers such as `rpc-probe` keep the interface only as a Fieldbus Core authorization gate.
 
 ```mbt check
 ///|
