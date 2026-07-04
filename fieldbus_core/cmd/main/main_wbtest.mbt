@@ -26,6 +26,71 @@ test "unknown provider is rejected without fallback execution" {
 }
 
 ///|
+test "provider harness coverage exposes full windows linux command matrix" {
+  let lines = provider_live_cli_coverage_lines()
+  assert_eq(lines.length(), 88)
+  assert_true(
+    lines[0].contains("schema=fieldbus_core.provider-live-cli-coverage.v1"),
+  )
+  assert_true(lines[0].contains("status=pass"))
+  assert_true(lines[0].contains("case_count=84"))
+  assert_true(lines[0].contains("handoff_count=42"))
+  assert_true(lines[1].contains("ethercat=20"))
+  assert_true(lines[1].contains("profinet_root_facade=16"))
+  assert_true(lines[2].contains("live_command_ready=68"))
+  assert_true(lines[2].contains("blocked_provider_cli_unavailable=16"))
+  assert_true(lines[3].contains("executes_live_io_now=0"))
+  assert_true(lines[3].contains("live_evidence_claims=0"))
+}
+
+///|
+test "provider harness coverage emits executable templates without running them" {
+  let lines = provider_live_cli_coverage_lines()
+  assert_true(
+    lines.any(fn(line) {
+      line.contains("case provider=moonecat command=scan") &&
+      line.contains("target=windows-npcap") &&
+      line.contains("live_status=live-command-ready") &&
+      line.contains("moon run MoonECAT/cmd/main") &&
+      line.contains("--backend native-windows-npcap") &&
+      line.contains("--if '\\Device\\NPF_{ISOCHRONON_TEST}'") &&
+      line.contains("executes_live_io_now=false")
+    }),
+  )
+  assert_true(
+    lines.any(fn(line) {
+      line.contains("case provider=profinet command=rpc-b4") &&
+      line.contains("target=linux-raw") &&
+      line.contains("live_status=live-command-ready") &&
+      line.contains("moon run profinet_master/cmd/main") &&
+      line.contains("192.168.0.10") &&
+      line.contains("may_open_device_when_run=true") &&
+      line.contains("executes_live_io_now=false")
+    }),
+  )
+}
+
+///|
+test "provider harness coverage keeps profinet root facade blocked" {
+  let lines = provider_live_cli_coverage_lines()
+  assert_true(
+    lines.any(fn(line) {
+      line.contains("case provider=profinet command=scan_dcp_devices") &&
+      line.contains("target=windows-npcap") &&
+      line.contains("expected_cli_available=false") &&
+      line.contains("live_status=blocked-provider-cli-unavailable") &&
+      line.contains("may_open_device_when_run=false")
+    }),
+  )
+  assert_true(
+    lines.all(fn(line) {
+      !line.contains("executes_live_io_now=true") &&
+      !line.contains("live_evidence_claim=true")
+    }),
+  )
+}
+
+///|
 test "provider harness run plan command defaults to no live execution" {
   let lines = provider_harness_run_plan_lines(
     "moonecat", "scan", "windows-npcap", "", false, "", "_build/provider-harness-live",

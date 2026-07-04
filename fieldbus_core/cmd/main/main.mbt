@@ -8,6 +8,12 @@ fn main {
     }
     return
   }
+  if args.length() >= 2 && args[1] == "harness-coverage" {
+    for line in provider_live_cli_coverage_lines() {
+      println(line)
+    }
+    return
+  }
   if args.length() >= 2 && args[1] == "harness-run-plan" {
     let provider = parse_text_option(args, "--provider", default="")
     let handoff = parse_text_option(
@@ -85,6 +91,23 @@ fn main {
 }
 
 ///|
+pub fn provider_live_cli_coverage_lines() -> Array[String] {
+  let cases = @evidence.provider_live_cli_coverage_cases()
+  let report = @evidence.provider_live_cli_coverage_report(cases)
+  let status = if report.passes() { "pass" } else { "failed" }
+  let lines : Array[String] = [
+    "schema=\{report.schema} status=\{status} case_count=\{report.case_count} expected_case_count=\{report.expected_case_count} provider_count=\{report.provider_count} target_count=\{report.target_count} handoff_count=\{report.handoff_count}",
+    "families ethercat=\{report.ethercat_case_count} profinet_dcp=\{report.profinet_dcp_case_count} profinet_helper=\{report.profinet_helper_case_count} profinet_rt_pcap=\{report.profinet_rt_pcap_case_count} profinet_root_facade=\{report.profinet_root_facade_case_count}",
+    "readiness dry_run_ready=\{report.dry_run_ready_count} live_command_ready=\{report.live_command_ready_count} windows_live_ready=\{report.windows_live_ready_count} linux_live_ready=\{report.linux_live_ready_count} blocked_provider_cli_unavailable=\{report.blocked_provider_cli_unavailable_count} blocked_missing_provider_args=\{report.blocked_missing_provider_args_count}",
+    "boundary may_open_device_when_run=\{report.may_open_device_when_run_count} executes_live_io_now=\{report.executes_live_io_now_count} external_runner_failures=\{report.external_runner_failure_count} protocol_stack_dependency_failures=\{report.protocol_stack_dependency_failure_count} provider_harness_boundary_failures=\{report.provider_harness_boundary_failure_count} live_evidence_claims=\{report.live_evidence_claim_count} replaces_shell_execution=\{bool_text(report.replaces_shell_execution)} live_io_evidence=\{bool_text(report.live_io_evidence)}",
+  ]
+  for case_ in cases {
+    lines.push(provider_live_cli_coverage_case_line(case_))
+  }
+  lines
+}
+
+///|
 pub fn provider_handoff_lines(provider : String) -> Array[String] {
   let lines : Array[String] = []
   if provider == "all" || provider == "moonecat" {
@@ -141,6 +164,53 @@ pub fn provider_harness_run_command_lines(
       plan, provider_args,
     ),
   )
+}
+
+///|
+fn provider_live_cli_coverage_case_line(
+  case_ : @evidence.ProviderLiveCliCoverageCase,
+) -> String {
+  let dry = provider_live_cli_coverage_handoff_report(case_, false)
+  let live = provider_live_cli_coverage_handoff_report(case_, true)
+  "case provider=\{case_.provider} command=\{case_.command} family=\{case_.family} target=\{case_.target} expected_cli_available=\{bool_text(case_.expected_cli_available)} provider_arg_count=\{case_.provider_args.length()} dry_status=\{dry.status} live_status=\{live.status} cli_package=\{live.provider_cli_package} interface_required=\{bool_text(live.provider_interface_required)} may_open_device_when_run=\{bool_text(live.may_open_device_when_run)} executes_live_io_now=\{bool_text(live.executes_live_io_now)} requires_external_runner=\{bool_text(live.requires_external_runner)} live_evidence_claim=\{bool_text(live.live_evidence_claim)} command_text=\{live.command_text}"
+}
+
+///|
+fn provider_live_cli_coverage_handoff_report(
+  case_ : @evidence.ProviderLiveCliCoverageCase,
+  allow_live : Bool,
+) -> @evidence.ProviderHarnessLiveExecutionHandoffReport {
+  let iface = if allow_live {
+    provider_live_cli_coverage_interface(case_.target)
+  } else {
+    ""
+  }
+  let plan = @evidence.provider_harness_live_run_plan_report(
+    @evidence.provider_harness_live_run_request(
+      case_.provider,
+      case_.command,
+      case_.target,
+      iface,
+      allow_live,
+      iface,
+      "_build/provider-live-cli-coverage",
+    ),
+  )
+  @evidence.provider_harness_live_execution_handoff_report(
+    plan,
+    case_.provider_args,
+  )
+}
+
+///|
+fn provider_live_cli_coverage_interface(target : String) -> String {
+  if target == "windows-npcap" {
+    "\\Device\\NPF_{ISOCHRONON_TEST}"
+  } else if target == "linux-raw" {
+    "eth0"
+  } else {
+    "<INTERFACE_NAME>"
+  }
 }
 
 ///|
@@ -202,6 +272,7 @@ fn print_help() -> Unit {
   println("afate/fieldbus_core provider harness")
   println("commands:")
   println("  - harness-handoffs [--provider all|moonecat|profinet]")
+  println("  - harness-coverage")
   println(
     "  - harness-run-plan --provider moonecat|profinet --handoff <command> [--target windows-npcap|linux-raw] [--interface <name>] [--allow-live --confirm-interface <name>]",
   )
