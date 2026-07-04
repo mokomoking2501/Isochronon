@@ -21,6 +21,11 @@ pub fn thin_runner_summary_stdout_policy_schema() -> String {
 }
 
 ///|
+pub fn thin_runner_summary_suite_policy_schema() -> String {
+  "lockwire.thin-runner-suite-policy.v1"
+}
+
+///|
 pub(all) suberror ThinRunnerSummaryPolicyError {
   ParseFailed(String)
   MissingField(String)
@@ -100,6 +105,13 @@ pub(all) struct ThinRunnerSummaryFileFacts {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct ThinRunnerSummaryEvidence {
+  summary_json : String
+  stdout_lines : Array[String]
+  file_facts : ThinRunnerSummaryFileFacts
+} derive(Eq, Debug)
+
+///|
 pub(all) struct ThinRunnerSummaryFileFactPolicyReport {
   schema : String
   summary_schema : String
@@ -121,11 +133,59 @@ pub(all) struct ThinRunnerSummaryFileFactPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct ThinRunnerSummarySuitePolicyReport {
+  schema : String
+  evidence_count : Int
+  required_runner_count : Int
+  missing_runner_count : Int
+  duplicate_runner_count : Int
+  unexpected_runner_count : Int
+  summary_policy_failure_count : Int
+  stdout_policy_failure_count : Int
+  file_fact_policy_failure_count : Int
+  replaces_shell_execution : Bool
+  replaces_stdout_file_reading : Bool
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn thin_runner_summary_default_requirement() -> ThinRunnerSummaryPolicyRequirement {
   {
     require_passed: true,
     require_no_live_command: true,
     require_artifacts_present: true,
+  }
+}
+
+///|
+pub fn thin_runner_summary_suite_policy_report(
+  evidence : Array[ThinRunnerSummaryEvidence],
+) -> ThinRunnerSummarySuitePolicyReport {
+  {
+    schema: thin_runner_summary_suite_policy_schema(),
+    evidence_count: evidence.length(),
+    required_runner_count: required_thin_runner_suite_runner_count(),
+    missing_runner_count: count_missing_thin_runner_suite_runners(evidence),
+    duplicate_runner_count: count_duplicate_thin_runner_suite_runners(evidence),
+    unexpected_runner_count: count_unexpected_thin_runner_suite_runners(
+      evidence,
+    ),
+    summary_policy_failure_count: count_thin_runner_suite_summary_policy_failures(
+      evidence,
+    ),
+    stdout_policy_failure_count: count_thin_runner_suite_stdout_policy_failures(
+      evidence,
+    ),
+    file_fact_policy_failure_count: count_thin_runner_suite_file_fact_policy_failures(
+      evidence,
+    ),
+    replaces_shell_execution: false,
+    replaces_stdout_file_reading: false,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
   }
 }
 
@@ -159,6 +219,25 @@ pub fn thin_runner_summary_file_fact_policy_report_from_json(
   thin_runner_summary_file_fact_policy_report_from_json_unchecked(text, facts) catch {
     _ => thin_runner_summary_file_fact_policy_error_report()
   }
+}
+
+///|
+pub fn ThinRunnerSummarySuitePolicyReport::passes(
+  self : ThinRunnerSummarySuitePolicyReport,
+) -> Bool {
+  self.schema == thin_runner_summary_suite_policy_schema() &&
+  self.evidence_count == self.required_runner_count &&
+  self.missing_runner_count == 0 &&
+  self.duplicate_runner_count == 0 &&
+  self.unexpected_runner_count == 0 &&
+  self.summary_policy_failure_count == 0 &&
+  self.stdout_policy_failure_count == 0 &&
+  self.file_fact_policy_failure_count == 0 &&
+  !self.replaces_shell_execution &&
+  !self.replaces_stdout_file_reading &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.live_io_evidence
 }
 
 ///|
@@ -212,6 +291,126 @@ pub fn ThinRunnerSummaryFileFactPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_shell_execution &&
   !self.live_io_evidence
+}
+
+///|
+fn required_thin_runner_suite_runner_count() -> Int {
+  3
+}
+
+///|
+fn count_missing_thin_runner_suite_runners(
+  evidence : ArrayView[ThinRunnerSummaryEvidence],
+) -> Int {
+  let mut count = 0
+  if count_thin_runner_suite_runner(evidence, "run-native") == 0 {
+    count += 1
+  }
+  if count_thin_runner_suite_runner(evidence, "run-linux") == 0 {
+    count += 1
+  }
+  if count_thin_runner_suite_runner(evidence, "run-stm32") == 0 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_duplicate_thin_runner_suite_runners(
+  evidence : ArrayView[ThinRunnerSummaryEvidence],
+) -> Int {
+  let mut count = 0
+  let native_count = count_thin_runner_suite_runner(evidence, "run-native")
+  let linux_count = count_thin_runner_suite_runner(evidence, "run-linux")
+  let stm32_count = count_thin_runner_suite_runner(evidence, "run-stm32")
+  if native_count > 1 {
+    count += native_count
+  }
+  if linux_count > 1 {
+    count += linux_count
+  }
+  if stm32_count > 1 {
+    count += stm32_count
+  }
+  count
+}
+
+///|
+fn count_unexpected_thin_runner_suite_runners(
+  evidence : ArrayView[ThinRunnerSummaryEvidence],
+) -> Int {
+  let mut count = 0
+  for item in evidence {
+    let runner = thin_runner_suite_runner(item)
+    if !is_thin_runner_id(runner) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_thin_runner_suite_runner(
+  evidence : ArrayView[ThinRunnerSummaryEvidence],
+  runner : String,
+) -> Int {
+  let mut count = 0
+  for item in evidence {
+    if thin_runner_suite_runner(item) == runner {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn thin_runner_suite_runner(evidence : ThinRunnerSummaryEvidence) -> String {
+  thin_runner_summary_policy_report_from_json(evidence.summary_json).runner
+}
+
+///|
+fn count_thin_runner_suite_summary_policy_failures(
+  evidence : ArrayView[ThinRunnerSummaryEvidence],
+) -> Int {
+  let mut count = 0
+  for item in evidence {
+    if !thin_runner_summary_policy_report_from_json(item.summary_json).passes() {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_thin_runner_suite_stdout_policy_failures(
+  evidence : ArrayView[ThinRunnerSummaryEvidence],
+) -> Int {
+  let mut count = 0
+  for item in evidence {
+    if !thin_runner_summary_stdout_policy_report_from_json(
+        item.summary_json,
+        item.stdout_lines,
+      ).passes() {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_thin_runner_suite_file_fact_policy_failures(
+  evidence : ArrayView[ThinRunnerSummaryEvidence],
+) -> Int {
+  let mut count = 0
+  for item in evidence {
+    if !thin_runner_summary_file_fact_policy_report_from_json(
+        item.summary_json,
+        item.file_facts,
+      ).passes() {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|

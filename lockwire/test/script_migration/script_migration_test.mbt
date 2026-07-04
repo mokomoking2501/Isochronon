@@ -408,6 +408,221 @@ test "thin runner summary file fact policy rejects missing artifact fact" {
 }
 
 ///|
+test "thin runner summary suite policy accepts three top-level runners" {
+  let report = thin_runner_summary_suite_policy_report(
+    thin_runner_summary_suite_evidence(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, thin_runner_summary_suite_policy_schema())
+  assert_eq(report.evidence_count, 3)
+  assert_eq(report.required_runner_count, 3)
+  assert_eq(report.missing_runner_count, 0)
+  assert_eq(report.duplicate_runner_count, 0)
+  assert_eq(report.unexpected_runner_count, 0)
+  assert_eq(report.summary_policy_failure_count, 0)
+  assert_eq(report.stdout_policy_failure_count, 0)
+  assert_eq(report.file_fact_policy_failure_count, 0)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_stdout_file_reading)
+  assert_true(!report.replaces_file_reading)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "thin runner summary suite policy rejects missing runner" {
+  let report = thin_runner_summary_suite_policy_report([
+    thin_runner_summary_evidence(),
+    thin_runner_summary_evidence(
+      runner="run-linux",
+      profile="target-handoff",
+      command_name="linux raw target handoff plan",
+      artifact_label="linux raw target handoff plan",
+      artifact_path="_build/linux-raw/link-readiness-handoff-target-plan.json",
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.evidence_count, 2)
+  assert_eq(report.missing_runner_count, 1)
+}
+
+///|
+test "thin runner summary suite policy rejects duplicate runner" {
+  let report = thin_runner_summary_suite_policy_report([
+    thin_runner_summary_evidence(),
+    thin_runner_summary_evidence(),
+    thin_runner_summary_evidence(
+      runner="run-linux",
+      profile="target-handoff",
+      command_name="linux raw target handoff plan",
+      artifact_label="linux raw target handoff plan",
+      artifact_path="_build/linux-raw/link-readiness-handoff-target-plan.json",
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.duplicate_runner_count, 2)
+  assert_eq(report.missing_runner_count, 1)
+}
+
+///|
+test "thin runner summary suite policy rejects unexpected runner" {
+  let report = thin_runner_summary_suite_policy_report([
+    thin_runner_summary_evidence(),
+    thin_runner_summary_evidence(
+      runner="run-linux",
+      profile="target-handoff",
+      command_name="linux raw target handoff plan",
+      artifact_label="linux raw target handoff plan",
+      artifact_path="_build/linux-raw/link-readiness-handoff-target-plan.json",
+    ),
+    thin_runner_summary_evidence(
+      runner="run-profinet",
+      profile="target-handoff",
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.unexpected_runner_count, 1)
+  assert_eq(report.summary_policy_failure_count, 1)
+}
+
+///|
+test "thin runner summary suite policy rejects summary policy failure" {
+  let native = thin_runner_summary_evidence()
+  let report = thin_runner_summary_suite_policy_report([
+    { ..native, summary_json: thin_runner_json(adds_oracle=true) },
+    thin_runner_summary_evidence(
+      runner="run-linux",
+      profile="target-handoff",
+      command_name="linux raw target handoff plan",
+      artifact_label="linux raw target handoff plan",
+      artifact_path="_build/linux-raw/link-readiness-handoff-target-plan.json",
+    ),
+    thin_runner_summary_evidence(
+      runner="run-stm32",
+      profile="threadx-board-handoff",
+      command_name="stm32 threadx board evidence handoff plan",
+      artifact_label="stm32 threadx handoff plan",
+      artifact_path="_build/threadx-board-evidence-handoff-plan.json",
+      second_artifact=true,
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.summary_policy_failure_count, 1)
+  assert_eq(report.stdout_policy_failure_count, 0)
+  assert_eq(report.file_fact_policy_failure_count, 0)
+}
+
+///|
+test "thin runner summary suite policy rejects stdout policy failure" {
+  let native = thin_runner_summary_evidence()
+  let report = thin_runner_summary_suite_policy_report([
+    { ..native, stdout_lines: thin_runner_stdout_lines(include_status=false) },
+    thin_runner_summary_evidence(
+      runner="run-linux",
+      profile="target-handoff",
+      command_name="linux raw target handoff plan",
+      artifact_label="linux raw target handoff plan",
+      artifact_path="_build/linux-raw/link-readiness-handoff-target-plan.json",
+    ),
+    thin_runner_summary_evidence(
+      runner="run-stm32",
+      profile="threadx-board-handoff",
+      command_name="stm32 threadx board evidence handoff plan",
+      artifact_label="stm32 threadx handoff plan",
+      artifact_path="_build/threadx-board-evidence-handoff-plan.json",
+      second_artifact=true,
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.summary_policy_failure_count, 0)
+  assert_eq(report.stdout_policy_failure_count, 1)
+  assert_eq(report.file_fact_policy_failure_count, 0)
+}
+
+///|
+test "thin runner summary suite policy rejects file fact policy failure" {
+  let native = thin_runner_summary_evidence()
+  let report = thin_runner_summary_suite_policy_report([
+    {
+      ..native,
+      file_facts: thin_runner_summary_file_facts(
+        artifact_path="_build/stale-readiness-summary.json",
+        artifact_sha256="stale-sha",
+      ),
+    },
+    thin_runner_summary_evidence(
+      runner="run-linux",
+      profile="target-handoff",
+      command_name="linux raw target handoff plan",
+      artifact_label="linux raw target handoff plan",
+      artifact_path="_build/linux-raw/link-readiness-handoff-target-plan.json",
+    ),
+    thin_runner_summary_evidence(
+      runner="run-stm32",
+      profile="threadx-board-handoff",
+      command_name="stm32 threadx board evidence handoff plan",
+      artifact_label="stm32 threadx handoff plan",
+      artifact_path="_build/threadx-board-evidence-handoff-plan.json",
+      second_artifact=true,
+    ),
+  ])
+  assert_true(!report.passes())
+  assert_eq(report.summary_policy_failure_count, 0)
+  assert_eq(report.stdout_policy_failure_count, 0)
+  assert_eq(report.file_fact_policy_failure_count, 1)
+}
+
+///|
+fn thin_runner_summary_suite_evidence() -> Array[ThinRunnerSummaryEvidence] {
+  [
+    thin_runner_summary_evidence(),
+    thin_runner_summary_evidence(
+      runner="run-linux",
+      profile="target-handoff",
+      command_name="linux raw target handoff plan",
+      artifact_label="linux raw target handoff plan",
+      artifact_path="_build/linux-raw/link-readiness-handoff-target-plan.json",
+    ),
+    thin_runner_summary_evidence(
+      runner="run-stm32",
+      profile="threadx-board-handoff",
+      command_name="stm32 threadx board evidence handoff plan",
+      artifact_label="stm32 threadx handoff plan",
+      artifact_path="_build/threadx-board-evidence-handoff-plan.json",
+      second_artifact=true,
+    ),
+  ]
+}
+
+///|
+fn thin_runner_summary_evidence(
+  runner? : String = "run-native",
+  profile? : String = "readiness",
+  command_name? : String = "native readiness gate",
+  artifact_label? : String = "native readiness summary",
+  artifact_path? : String = "_build/readiness-summary.json",
+  second_artifact? : Bool = false,
+) -> ThinRunnerSummaryEvidence {
+  {
+    summary_json: thin_runner_json(
+      runner~,
+      profile~,
+      command_name~,
+      artifact_label~,
+      artifact_path~,
+      second_artifact~,
+    ),
+    stdout_lines: thin_runner_stdout_lines(runner~),
+    file_facts: thin_runner_summary_file_facts(
+      command_name~,
+      artifact_label~,
+      artifact_path~,
+      second_artifact~,
+    ),
+  }
+}
+
+///|
 fn thin_runner_json(
   runner? : String = "run-native",
   profile? : String = "readiness",
