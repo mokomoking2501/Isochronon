@@ -43,6 +43,12 @@ by the run plan and attached by commissioning. It consumes runner-supplied
 artifact facts and stdout line facts; file reads, SHA256 calculation, provider
 command execution, NIC access, and TShark remain outside the framework.
 
+`afate/isoproject/operator_evidence_package` is the package-level handoff gate
+above the run plan, commissioning report, operator acceptance report, and
+operator handoff report. It verifies the three package artifacts and outer
+stdout facts as a single engineering evidence package while keeping execution
+and artifact collection in external runners.
+
 ```mbt check
 ///|
 test "isoproject fixture is lint clean" {

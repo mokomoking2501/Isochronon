@@ -1,0 +1,6 @@
+import {
+  "afate/isoproject/bottom_layer_operator_acceptance" @operator,
+  "afate/isoproject/commissioning",
+  "afate/isoproject/operator_handoff_report" @handoff,
+  "afate/isoproject/plan",
+}

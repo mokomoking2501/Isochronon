@@ -1,0 +1,232 @@
+///|
+test "operator evidence package accepts aligned project handoff chain" {
+  let report = operator_evidence_package_policy_report(
+    passing_operator_evidence_package_evidence(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, operator_evidence_package_policy_schema())
+  assert_eq(report.project_id, "iso.demo.axis.plan")
+  assert_eq(report.plan_id, "iso.demo.axis.plan.run-test-plan")
+  assert_eq(report.package_artifact_count, 3)
+  assert_true(report.run_plan_passed)
+  assert_true(report.commissioning_passed)
+  assert_true(report.operator_acceptance_passed)
+  assert_true(report.operator_handoff_report_passed)
+  assert_true(report.package_artifact_facts_passed)
+  assert_true(report.stdout_fact_passed)
+  assert_eq(report.chain_alignment_failure_count, 0)
+  assert_eq(report.execution_boundary_failure_count, 0)
+  assert_eq(report.live_evidence_claim_count, 0)
+}
+
+///|
+test "operator evidence package rejects run plan boundary drift" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let report = operator_evidence_package_policy_report({
+    ..evidence,
+    run_plan: { ..evidence.run_plan, no_live_io: false },
+  })
+  assert_false(report.passes())
+  assert_false(report.run_plan_passed)
+  assert_eq(report.execution_boundary_failure_count, 1)
+}
+
+///|
+test "operator evidence package rejects commissioning gate drift" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let report = operator_evidence_package_policy_report({
+    ..evidence,
+    commissioning_report: @commissioning.iso_project_commissioning_report(
+      evidence.run_plan,
+    ),
+  })
+  assert_false(report.passes())
+  assert_false(report.commissioning_passed)
+  assert_eq(report.chain_alignment_failure_count, 1)
+}
+
+///|
+test "operator evidence package rejects operator acceptance drift" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let report = operator_evidence_package_policy_report({
+    ..evidence,
+    operator_acceptance: {
+      ..evidence.operator_acceptance,
+      failed_gate_count: 1,
+    },
+  })
+  assert_false(report.passes())
+  assert_false(report.operator_acceptance_passed)
+  assert_eq(report.chain_alignment_failure_count, 1)
+}
+
+///|
+test "operator evidence package rejects handoff report drift" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let report = operator_evidence_package_policy_report({
+    ..evidence,
+    operator_handoff_report: {
+      ..evidence.operator_handoff_report,
+      stdout_fact_passed: false,
+    },
+  })
+  assert_false(report.passes())
+  assert_false(report.operator_handoff_report_passed)
+}
+
+///|
+test "operator evidence package rejects artifact fact drift" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let report = operator_evidence_package_policy_report({
+    ..evidence,
+    facts: {
+      ..evidence.facts,
+      commissioning_artifact: {
+        ..evidence.facts.commissioning_artifact,
+        sha256: "",
+      },
+    },
+  })
+  assert_false(report.passes())
+  assert_false(report.package_artifact_facts_passed)
+}
+
+///|
+test "operator evidence package rejects stdout fact drift" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let report = operator_evidence_package_policy_report({
+    ..evidence,
+    facts: { ..evidence.facts, stdout_lines: [] },
+  })
+  assert_false(report.passes())
+  assert_false(report.stdout_fact_passed)
+}
+
+///|
+test "operator evidence package rejects live evidence claim" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let report = operator_evidence_package_policy_report({
+    ..evidence,
+    commissioning_report: {
+      ..evidence.commissioning_report,
+      pcap_tshark_evidence: true,
+    },
+  })
+  assert_false(report.passes())
+  assert_eq(report.live_evidence_claim_count, 1)
+}
+
+///|
+fn passing_operator_evidence_package_evidence() -> OperatorEvidencePackageEvidence {
+  let plan = @plan.iso_project_run_plan_fixture()
+  let acceptance = passing_bottom_layer_operator_acceptance_report()
+  let report = @commissioning.iso_project_commissioning_report(plan)
+  let commissioning = report.with_bottom_layer_operator_acceptance(acceptance)
+  let handoff = passing_operator_handoff_report(plan, commissioning, acceptance)
+  {
+    run_plan: plan,
+    commissioning_report: commissioning,
+    operator_acceptance: acceptance,
+    operator_handoff_report: handoff,
+    facts: passing_operator_evidence_package_facts(plan),
+  }
+}
+
+///|
+fn passing_operator_handoff_report(
+  plan : @plan.RunTestPlan,
+  commissioning : @commissioning.CommissioningReport,
+  acceptance : @operator.BottomLayerOperatorAcceptancePolicyReport,
+) -> @handoff.OperatorHandoffReportPolicyReport {
+  @handoff.operator_handoff_report_policy_report({
+    run_plan: plan,
+    commissioning_report: commissioning,
+    operator_acceptance: acceptance,
+    facts: {
+      artifact_fact: {
+        label: "bottom-layer operator acceptance report",
+        route: "bottom-layer.operator-acceptance",
+        schema: @operator.bottom_layer_operator_acceptance_policy_schema(),
+        present: true,
+        bytes: 256,
+        sha256: "sha-operator-handoff",
+      },
+      stdout_lines: [
+        "operator_handoff_report=PASS",
+        "project_id=\{plan.project_id}",
+        "plan_id=\{plan.plan_id}",
+        "operator_acceptance_schema=\{acceptance.schema}",
+        "operator_acceptance_passed=true",
+        "bottom_layer_operator_artifact_count=\{plan.bottom_layer_operator_artifact_count}",
+        "live_io_evidence=false",
+      ],
+    },
+  })
+}
+
+///|
+fn passing_operator_evidence_package_facts(
+  plan : @plan.RunTestPlan,
+) -> OperatorEvidencePackageFacts {
+  {
+    run_plan_artifact: {
+      label: "run test plan",
+      route: "plan.run-test",
+      schema: "isoproject.run-test-plan.v1",
+      present: true,
+      bytes: 512,
+      sha256: "sha-run-plan",
+    },
+    commissioning_artifact: {
+      label: "commissioning report",
+      route: "report.commissioning",
+      schema: "isoproject.commissioning-report.v1",
+      present: true,
+      bytes: 768,
+      sha256: "sha-commissioning",
+    },
+    operator_handoff_artifact: {
+      label: "operator handoff report",
+      route: "report.operator-handoff",
+      schema: @handoff.operator_handoff_report_policy_schema(),
+      present: true,
+      bytes: 384,
+      sha256: "sha-operator-handoff-report",
+    },
+    stdout_lines: [
+      "operator_evidence_package=PASS",
+      "project_id=\{plan.project_id}",
+      "plan_id=\{plan.plan_id}",
+      "package_artifact_count=3",
+      "run_plan_passed=true",
+      "commissioning_passed=true",
+      "operator_acceptance_passed=true",
+      "operator_handoff_report_passed=true",
+      "live_io_evidence=false",
+    ],
+  }
+}
+
+///|
+fn passing_bottom_layer_operator_acceptance_report() -> @operator.BottomLayerOperatorAcceptancePolicyReport {
+  {
+    schema: @operator.bottom_layer_operator_acceptance_policy_schema(),
+    required_gate_count: 2,
+    passed_gate_count: 2,
+    failed_gate_count: 0,
+    bottom_layer_acceptance_failure_count: 0,
+    provider_operator_package_failure_count: 0,
+    provider_catalog_failure_count: 0,
+    provider_handoff_failure_count: 0,
+    execution_boundary_failure_count: 0,
+    live_evidence_claim_count: 0,
+    replaces_script_execution: false,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_external_tooling: false,
+    replaces_cross_file_digest: false,
+    replaces_stdout_pass_tokens: false,
+    replaces_tshark_oracle: false,
+    live_io_evidence: false,
+  }
+}

@@ -1,0 +1,238 @@
+///|
+/// Project-level operator evidence package policy.
+///
+/// This package is the engineering handoff surface above the run plan,
+/// commissioning report, bottom-layer operator acceptance report, and operator
+/// handoff report. It verifies runner-supplied package artifact/stdout facts
+/// without reading files, hashing bytes, executing scripts, starting provider
+/// commands, opening NICs, or invoking TShark.
+
+///|
+pub fn operator_evidence_package_policy_schema() -> String {
+  "isoproject.operator-evidence-package.v1"
+}
+
+///|
+pub(all) struct OperatorEvidencePackageArtifactFact {
+  label : String
+  route : String
+  schema : String
+  present : Bool
+  bytes : Int
+  sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub(all) struct OperatorEvidencePackageFacts {
+  run_plan_artifact : OperatorEvidencePackageArtifactFact
+  commissioning_artifact : OperatorEvidencePackageArtifactFact
+  operator_handoff_artifact : OperatorEvidencePackageArtifactFact
+  stdout_lines : Array[String]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct OperatorEvidencePackageEvidence {
+  run_plan : @plan.RunTestPlan
+  commissioning_report : @commissioning.CommissioningReport
+  operator_acceptance : @operator.BottomLayerOperatorAcceptancePolicyReport
+  operator_handoff_report : @handoff.OperatorHandoffReportPolicyReport
+  facts : OperatorEvidencePackageFacts
+} derive(Eq, Debug)
+
+///|
+pub(all) struct OperatorEvidencePackagePolicyReport {
+  schema : String
+  project_id : String
+  plan_id : String
+  package_artifact_count : Int
+  run_plan_passed : Bool
+  commissioning_passed : Bool
+  operator_acceptance_passed : Bool
+  operator_handoff_report_passed : Bool
+  package_artifact_facts_passed : Bool
+  stdout_fact_passed : Bool
+  chain_alignment_failure_count : Int
+  execution_boundary_failure_count : Int
+  live_evidence_claim_count : Int
+  replaces_script_execution : Bool
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_external_tooling : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn operator_evidence_package_policy_report(
+  evidence : OperatorEvidencePackageEvidence,
+) -> OperatorEvidencePackagePolicyReport {
+  let run_plan_passed = evidence.run_plan.passes_offline_boundary() &&
+    evidence.run_plan.bottom_layer_operator_artifact_count > 0
+  let commissioning_passed = evidence.commissioning_report.passes_operator_handoff_acceptance()
+  {
+    schema: operator_evidence_package_policy_schema(),
+    project_id: evidence.run_plan.project_id,
+    plan_id: evidence.run_plan.plan_id,
+    package_artifact_count: 3,
+    run_plan_passed,
+    commissioning_passed,
+    operator_acceptance_passed: evidence.operator_acceptance.passes(),
+    operator_handoff_report_passed: evidence.operator_handoff_report.passes(),
+    package_artifact_facts_passed: package_artifact_facts_pass(evidence.facts),
+    stdout_fact_passed: package_stdout_fact_passes(evidence),
+    chain_alignment_failure_count: chain_alignment_failures(evidence),
+    execution_boundary_failure_count: execution_boundary_failures(evidence),
+    live_evidence_claim_count: live_evidence_claims(evidence),
+    replaces_script_execution: false,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_external_tooling: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+pub fn OperatorEvidencePackagePolicyReport::passes(
+  self : OperatorEvidencePackagePolicyReport,
+) -> Bool {
+  self.schema == operator_evidence_package_policy_schema() &&
+  self.project_id != "" &&
+  self.plan_id != "" &&
+  self.package_artifact_count == 3 &&
+  self.run_plan_passed &&
+  self.commissioning_passed &&
+  self.operator_acceptance_passed &&
+  self.operator_handoff_report_passed &&
+  self.package_artifact_facts_passed &&
+  self.stdout_fact_passed &&
+  self.chain_alignment_failure_count == 0 &&
+  self.execution_boundary_failure_count == 0 &&
+  self.live_evidence_claim_count == 0 &&
+  !self.replaces_script_execution &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_external_tooling &&
+  !self.live_io_evidence
+}
+
+///|
+fn package_artifact_facts_pass(facts : OperatorEvidencePackageFacts) -> Bool {
+  artifact_fact_passes(
+    facts.run_plan_artifact,
+    label="run test plan",
+    route="plan.run-test",
+    schema="isoproject.run-test-plan.v1",
+  ) &&
+  artifact_fact_passes(
+    facts.commissioning_artifact,
+    label="commissioning report",
+    route="report.commissioning",
+    schema="isoproject.commissioning-report.v1",
+  ) &&
+  artifact_fact_passes(
+    facts.operator_handoff_artifact,
+    label="operator handoff report",
+    route="report.operator-handoff",
+    schema=@handoff.operator_handoff_report_policy_schema(),
+  )
+}
+
+///|
+fn artifact_fact_passes(
+  fact : OperatorEvidencePackageArtifactFact,
+  label~ : String,
+  route~ : String,
+  schema~ : String,
+) -> Bool {
+  fact.label == label &&
+  fact.route == route &&
+  fact.schema == schema &&
+  fact.present &&
+  fact.bytes > 0 &&
+  fact.sha256 != ""
+}
+
+///|
+fn package_stdout_fact_passes(
+  evidence : OperatorEvidencePackageEvidence,
+) -> Bool {
+  let lines = evidence.facts.stdout_lines
+  contains_line(lines, "operator_evidence_package=PASS") &&
+  contains_line(lines, "project_id=\{evidence.run_plan.project_id}") &&
+  contains_line(lines, "plan_id=\{evidence.run_plan.plan_id}") &&
+  contains_line(lines, "package_artifact_count=3") &&
+  contains_line(lines, "run_plan_passed=true") &&
+  contains_line(lines, "commissioning_passed=true") &&
+  contains_line(lines, "operator_acceptance_passed=true") &&
+  contains_line(lines, "operator_handoff_report_passed=true") &&
+  contains_line(lines, "live_io_evidence=false")
+}
+
+///|
+fn chain_alignment_failures(evidence : OperatorEvidencePackageEvidence) -> Int {
+  bool_count(
+    evidence.run_plan.project_id != evidence.commissioning_report.project_id,
+  ) +
+  bool_count(
+    evidence.run_plan.project_id != evidence.operator_handoff_report.project_id,
+  ) +
+  bool_count(evidence.run_plan.plan_id != evidence.commissioning_report.plan_id) +
+  bool_count(
+    evidence.run_plan.plan_id != evidence.operator_handoff_report.plan_id,
+  ) +
+  bool_count(
+    evidence.run_plan.bottom_layer_operator_artifact_count !=
+    evidence.operator_handoff_report.plan_operator_artifact_count,
+  ) +
+  bool_count(
+    evidence.commissioning_report.bottom_layer_operator_acceptance_passed !=
+    evidence.operator_handoff_report.commissioning_operator_acceptance_passed,
+  ) +
+  bool_count(
+    evidence.operator_acceptance.passes() !=
+    evidence.operator_handoff_report.operator_acceptance_passed,
+  )
+}
+
+///|
+fn execution_boundary_failures(
+  evidence : OperatorEvidencePackageEvidence,
+) -> Int {
+  bool_count(!evidence.run_plan.passes_offline_boundary()) +
+  bool_count(!evidence.commissioning_report.no_live_io) +
+  bool_count(evidence.commissioning_report.live_execution_attempted) +
+  bool_count(evidence.operator_acceptance.replaces_script_execution) +
+  bool_count(evidence.operator_acceptance.replaces_file_reading) +
+  bool_count(evidence.operator_acceptance.replaces_file_sha256) +
+  bool_count(evidence.operator_acceptance.replaces_external_tooling) +
+  bool_count(evidence.operator_acceptance.replaces_cross_file_digest) +
+  bool_count(evidence.operator_acceptance.replaces_stdout_pass_tokens) +
+  bool_count(evidence.operator_acceptance.replaces_tshark_oracle) +
+  bool_count(evidence.operator_handoff_report.replaces_script_execution) +
+  bool_count(evidence.operator_handoff_report.replaces_file_reading) +
+  bool_count(evidence.operator_handoff_report.replaces_file_sha256) +
+  bool_count(evidence.operator_handoff_report.replaces_external_tooling)
+}
+
+///|
+fn live_evidence_claims(evidence : OperatorEvidencePackageEvidence) -> Int {
+  bool_count(evidence.commissioning_report.live_execution_attempted) +
+  bool_count(evidence.commissioning_report.pcap_tshark_evidence) +
+  bool_count(evidence.commissioning_report.device_interop_evidence) +
+  bool_count(evidence.commissioning_report.certification_evidence) +
+  bool_count(evidence.operator_acceptance.live_io_evidence) +
+  bool_count(evidence.operator_handoff_report.live_io_evidence)
+}
+
+///|
+fn contains_line(lines : ArrayView[String], line : String) -> Bool {
+  lines.any(fn(item) { item == line })
+}
+
+///|
+fn bool_count(value : Bool) -> Int {
+  if value {
+    1
+  } else {
+    0
+  }
+}
