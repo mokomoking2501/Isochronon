@@ -26,6 +26,12 @@ These commands print the handoff inventory, run-plan authorization, and provider
 
 `scripts/provider-harness-exec.ps1` is the thin execute/collect wrapper for that CLI. It writes `provider-harness-exec-summary.json` plus stdout/stderr artifacts, and deliberately records the provider command as not executed; MoonBit tests own the summary and file fact policies.
 
+`afate/fieldbus_core/provider_handoff_evidence` also owns the no-live command
+coverage gate for provider CLIs. It expands the MoonECAT/EtherCAT and PROFINET
+handoff inventory across `windows-npcap` and `linux-raw`, checks which commands
+produce external-runner argv templates, and keeps PROFINET root facade entries
+blocked until they have provider-owned CLI surfaces.
+
 ```mbt check
 ///|
 test "cia402 profile binding smoke" {
