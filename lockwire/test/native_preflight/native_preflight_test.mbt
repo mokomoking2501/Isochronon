@@ -6,12 +6,12 @@ test "native preflight manifest policy accepts no-live dry-run manifest" {
   assert_true(report.passes())
   assert_eq(report.schema, native_preflight_manifest_schema())
   assert_eq(report.target, "native")
-  assert_eq(report.command_count, 6)
-  assert_eq(report.command_array_count, 6)
-  assert_eq(report.executed_command_count, 6)
-  assert_eq(report.actual_executed_command_count, 6)
-  assert_eq(report.passed_command_count, 6)
-  assert_eq(report.actual_passed_command_count, 6)
+  assert_eq(report.command_count, 7)
+  assert_eq(report.command_array_count, 7)
+  assert_eq(report.executed_command_count, 7)
+  assert_eq(report.actual_executed_command_count, 7)
+  assert_eq(report.passed_command_count, 7)
+  assert_eq(report.actual_passed_command_count, 7)
   assert_eq(report.failed_command_count, 0)
   assert_eq(report.may_open_nic_command_count, 0)
   assert_eq(report.required_command_failure_count, 0)
@@ -37,13 +37,13 @@ test "native preflight manifest policy rejects live attempt under no-live requir
 test "native preflight manifest policy rejects command count mismatch" {
   let report = native_preflight_manifest_policy_report_from_json(
     valid_native_preflight_manifest_json().replace(
-      old="\"command_count\":6",
-      new="\"command_count\":5",
+      old="\"command_count\":7",
+      new="\"command_count\":6",
     ),
   )
   assert_true(!report.passes())
-  assert_eq(report.command_count, 5)
-  assert_eq(report.command_array_count, 6)
+  assert_eq(report.command_count, 6)
+  assert_eq(report.command_array_count, 7)
   assert_true(report.command_count_failure_count > 0)
 }
 
@@ -60,13 +60,64 @@ test "native preflight manifest policy rejects npcap dry-run allow flag" {
 }
 
 ///|
+test "native preflight manifest policy rejects missing raw interface discovery" {
+  let report = native_preflight_manifest_policy_report_from_json(
+    valid_native_preflight_manifest_json().replace(
+      old="\"name\":\"raw socket interface discovery\"",
+      new="\"name\":\"raw socket interface discovery stale\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.required_command_failure_count > 0)
+}
+
+///|
+test "native preflight manifest policy rejects planned discovery command" {
+  let report = native_preflight_manifest_policy_report_from_json(
+    valid_native_preflight_manifest_json().replace(
+      old=command_json(
+        2,
+        "npcap interface discovery",
+        "npcap-list-ifaces",
+        "npcap-list-ifaces",
+        [],
+      ),
+      new=planned_command_json(
+        2,
+        "npcap interface discovery",
+        "npcap-list-ifaces",
+        "npcap-list-ifaces",
+        [],
+      ),
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.required_command_failure_count > 0)
+  assert_eq(report.command_state_failure_count, 0)
+}
+
+///|
+test "native preflight manifest policy rejects discovery command shape drift" {
+  let report = native_preflight_manifest_policy_report_from_json(
+    valid_native_preflight_manifest_json().replace(
+      old="\"name\":\"raw socket interface discovery\",\"may_open_nic\":false",
+      new="\"name\":\"raw socket interface discovery\",\"may_open_nic\":true",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.command_shape_failure_count, 1)
+}
+
+///|
 test "native preflight manifest policy can require live attempt explicitly" {
   let requirement : NativePreflightPolicyRequirement = {
     require_no_live_attempt: false,
     require_live_attempt: true,
     allow_failed_commands: false,
     require_udp_loopback_smoke: false,
+    require_npcap_interface_discovery: false,
     require_npcap_no_live_dry_runs: false,
+    require_raw_socket_interface_discovery: false,
     require_raw_socket_no_live_dry_runs: false,
   }
   let report = native_preflight_manifest_policy_report_from_json(
@@ -356,9 +407,9 @@ fn valid_native_preflight_manifest_json() -> String {
   "\"target\":\"native\"," +
   "\"udp_loopback_smoke_included\":true," +
   "\"live_attempt_permitted\":false," +
-  "\"command_count\":6," +
-  "\"executed_command_count\":6," +
-  "\"passed_command_count\":6," +
+  "\"command_count\":7," +
+  "\"executed_command_count\":7," +
+  "\"passed_command_count\":7," +
   "\"failed_command_count\":0," +
   "\"may_open_nic_command_count\":0," +
   "\"commands\":[" +
@@ -404,6 +455,14 @@ fn valid_native_preflight_manifest_json() -> String {
   "," +
   command_json(
     6,
+    "raw socket interface discovery",
+    "raw-socket-list-ifaces",
+    "raw-socket-list-ifaces",
+    [],
+  ) +
+  "," +
+  command_json(
+    7,
     "raw socket dry-run without interface or allow flags",
     "raw-socket-smoke",
     "raw-socket-smoke",
@@ -582,6 +641,23 @@ fn live_command_json(
   rest : Array[String],
 ) -> String {
   command_json_with_may_open(index, name, command, first_arg, rest, true)
+}
+
+///|
+fn planned_command_json(
+  index : Int,
+  name : String,
+  command : String,
+  first_arg : String,
+  rest : Array[String],
+) -> String {
+  "{\"index\":\{index}," +
+  "\"name\":\"\{name}\"," +
+  "\"may_open_nic\":false," +
+  "\"command\":\"moon run lockwire/cmd/main -- \{command}\"," +
+  "\"args\":[\"\{first_arg}\"\{extra_args_json(rest)}]," +
+  "\"executed\":false," +
+  "\"status\":\"planned\"}"
 }
 
 ///|

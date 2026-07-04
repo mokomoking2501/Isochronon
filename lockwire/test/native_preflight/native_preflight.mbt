@@ -25,7 +25,9 @@ pub(all) struct NativePreflightPolicyRequirement {
   require_live_attempt : Bool
   allow_failed_commands : Bool
   require_udp_loopback_smoke : Bool
+  require_npcap_interface_discovery : Bool
   require_npcap_no_live_dry_runs : Bool
+  require_raw_socket_interface_discovery : Bool
   require_raw_socket_no_live_dry_runs : Bool
 } derive(Eq, Debug)
 
@@ -165,7 +167,9 @@ pub fn native_preflight_default_no_live_requirement() -> NativePreflightPolicyRe
     require_live_attempt: false,
     allow_failed_commands: false,
     require_udp_loopback_smoke: true,
+    require_npcap_interface_discovery: true,
     require_npcap_no_live_dry_runs: true,
+    require_raw_socket_interface_discovery: true,
     require_raw_socket_no_live_dry_runs: true,
   }
 }
@@ -1256,30 +1260,62 @@ fn count_required_command_failures(
       count += 1
     }
   }
-  if requirement.require_npcap_no_live_dry_runs {
-    if count_named_commands(
-        commands, "npcap send dry-run without interface or allow flag",
-      ) ==
-      0 ||
-      count_named_commands(
-        commands, "npcap roundtrip dry-run without interface or allow flags",
-      ) ==
-      0 ||
-      count_named_commands(
-        commands, "npcap capture artifact dry-run without interface or allow flag",
-      ) ==
-      0 {
+  if requirement.require_npcap_interface_discovery {
+    if target != "native" {
       count += 1
     }
+    count += count_required_executed_passed_command_failures(
+      commands, "npcap interface discovery",
+    )
   }
-  if requirement.require_raw_socket_no_live_dry_runs &&
-    count_named_commands(
+  if requirement.require_npcap_no_live_dry_runs {
+    count += count_required_executed_passed_command_failures(
+      commands, "npcap send dry-run without interface or allow flag",
+    )
+    count += count_required_executed_passed_command_failures(
+      commands, "npcap roundtrip dry-run without interface or allow flags",
+    )
+    count += count_required_executed_passed_command_failures(
+      commands, "npcap capture artifact dry-run without interface or allow flag",
+    )
+  }
+  if requirement.require_raw_socket_interface_discovery {
+    if target != "native" {
+      count += 1
+    }
+    count += count_required_executed_passed_command_failures(
+      commands, "raw socket interface discovery",
+    )
+  }
+  if requirement.require_raw_socket_no_live_dry_runs {
+    count += count_required_executed_passed_command_failures(
       commands, "raw socket dry-run without interface or allow flags",
-    ) ==
-    0 {
-    count += 1
+    )
   }
   count
+}
+
+///|
+fn count_required_executed_passed_command_failures(
+  commands : ArrayView[Json],
+  name : String,
+) -> Int {
+  let mut matched = 0
+  let mut failures = 0
+  for command in commands {
+    if json_string_or_empty(command, "name") == name {
+      matched += 1
+      if !json_bool_or_default(command, "executed", false) ||
+        json_string_or_empty(command, "status") != "passed" {
+        failures += 1
+      }
+    }
+  }
+  if matched == 0 {
+    failures + 1
+  } else {
+    failures
+  }
 }
 
 ///|
@@ -1291,6 +1327,10 @@ fn count_command_shape_failures(commands : ArrayView[Json]) -> Int {
     let may_open = json_bool_or_default(command, "may_open_nic", false)
     if name == "udp loopback smoke" {
       if may_open || !args_contains(args, "udp-loopback-smoke") {
+        count += 1
+      }
+    } else if name == "npcap interface discovery" {
+      if may_open || !args_contains(args, "npcap-list-ifaces") {
         count += 1
       }
     } else if name == "npcap send dry-run without interface or allow flag" {
@@ -1322,6 +1362,10 @@ fn count_command_shape_failures(commands : ArrayView[Json]) -> Int {
         args_contains(args, "--iface") ||
         args_contains(args, "--allow-send") ||
         args_contains(args, "--allow-capture") {
+        count += 1
+      }
+    } else if name == "raw socket interface discovery" {
+      if may_open || !args_contains(args, "raw-socket-list-ifaces") {
         count += 1
       }
     }
