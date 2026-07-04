@@ -471,7 +471,7 @@ fn passing_operator_handoff_report(
   commissioning : @commissioning.CommissioningReport,
   acceptance : @operator.BottomLayerOperatorAcceptancePolicyReport,
 ) -> @handoff.OperatorHandoffReportPolicyReport {
-  @handoff.operator_handoff_report_policy_report({
+  let evidence : @handoff.OperatorHandoffReportEvidence = {
     run_plan: plan,
     commissioning_report: commissioning,
     operator_acceptance: acceptance,
@@ -484,15 +484,16 @@ fn passing_operator_handoff_report(
         bytes: 256,
         sha256: "sha-operator-handoff",
       },
-      stdout_lines: [
-        "operator_handoff_report=PASS",
-        "project_id=\{plan.project_id}",
-        "plan_id=\{plan.plan_id}",
-        "operator_acceptance_schema=\{acceptance.schema}",
-        "operator_acceptance_passed=true",
-        "bottom_layer_operator_artifact_count=\{plan.bottom_layer_operator_artifact_count}",
-        "live_io_evidence=false",
-      ],
+      stdout_lines: [],
+    },
+  }
+  @handoff.operator_handoff_report_policy_report({
+    ..evidence,
+    facts: {
+      ..evidence.facts,
+      stdout_lines: @handoff.operator_handoff_report_required_stdout_lines(
+        evidence,
+      ),
     },
   })
 }

@@ -125,23 +125,29 @@ fn operator_handoff_artifact_fact_passes(
 }
 
 ///|
+pub fn operator_handoff_report_required_stdout_lines(
+  evidence : OperatorHandoffReportEvidence,
+) -> Array[String] {
+  [
+    "operator_handoff_report=PASS",
+    "project_id=\{evidence.run_plan.project_id}",
+    "plan_id=\{evidence.run_plan.plan_id}",
+    "operator_acceptance_schema=\{evidence.operator_acceptance.schema}",
+    "operator_acceptance_passed=true",
+    "bottom_layer_operator_artifact_count=\{evidence.run_plan.bottom_layer_operator_artifact_count}",
+    "live_io_evidence=false",
+  ]
+}
+
+///|
 fn operator_handoff_stdout_fact_passes(
   evidence : OperatorHandoffReportEvidence,
 ) -> Bool {
-  let lines = evidence.facts.stdout_lines
-  contains_line(lines, "operator_handoff_report=PASS") &&
-  contains_line(lines, "project_id=\{evidence.run_plan.project_id}") &&
-  contains_line(lines, "plan_id=\{evidence.run_plan.plan_id}") &&
-  contains_line(
-    lines,
-    "operator_acceptance_schema=\{evidence.operator_acceptance.schema}",
+  stdout_lines_match_required_set(
+    evidence.facts.stdout_lines,
+    operator_handoff_report_required_stdout_lines(evidence),
   ) &&
-  contains_line(lines, "operator_acceptance_passed=true") &&
-  contains_line(
-    lines,
-    "bottom_layer_operator_artifact_count=\{evidence.run_plan.bottom_layer_operator_artifact_count}",
-  ) &&
-  contains_line(lines, "live_io_evidence=false")
+  evidence.operator_acceptance.passes()
 }
 
 ///|
@@ -189,6 +195,17 @@ fn count_operator_acceptance_slots(
 ///|
 fn contains_line(lines : ArrayView[String], line : String) -> Bool {
   lines.any(fn(item) { item == line })
+}
+
+///|
+fn stdout_lines_match_required_set(
+  lines : ArrayView[String],
+  required : ArrayView[String],
+) -> Bool {
+  if lines.length() != required.length() {
+    return false
+  }
+  required.all(fn(line) { contains_line(lines, line) })
 }
 
 ///|

@@ -1,8 +1,11 @@
 ///|
 test "operator handoff report policy accepts runner supplied facts" {
-  let report = operator_handoff_report_policy_report(
-    passing_operator_handoff_report_evidence(),
+  let evidence = passing_operator_handoff_report_evidence()
+  assert_true(
+    evidence.facts.stdout_lines ==
+    operator_handoff_report_required_stdout_lines(evidence),
   )
+  let report = operator_handoff_report_policy_report(evidence)
   assert_true(report.passes())
   assert_eq(report.schema, operator_handoff_report_policy_schema())
   assert_eq(report.project_id, "iso.demo.axis.plan")
@@ -74,6 +77,19 @@ test "operator handoff report policy rejects stdout fact drift" {
 }
 
 ///|
+test "operator handoff report policy rejects extra stdout fact line" {
+  let evidence = passing_operator_handoff_report_evidence()
+  let lines = evidence.facts.stdout_lines
+  lines.push("operator_acceptance_passed=false")
+  let report = operator_handoff_report_policy_report({
+    ..evidence,
+    facts: { ..evidence.facts, stdout_lines: lines },
+  })
+  assert_false(report.passes())
+  assert_false(report.stdout_fact_passed)
+}
+
+///|
 test "operator handoff report policy rejects execution boundary drift" {
   let evidence = passing_operator_handoff_report_evidence()
   let report = operator_handoff_report_policy_report({
@@ -108,19 +124,23 @@ fn passing_operator_handoff_report_evidence() -> OperatorHandoffReportEvidence {
   let acceptance = passing_bottom_layer_operator_acceptance_report()
   let report = @commissioning.iso_project_commissioning_report(plan)
   let commissioning = report.with_bottom_layer_operator_acceptance(acceptance)
-  {
+  let evidence : OperatorHandoffReportEvidence = {
     run_plan: plan,
     commissioning_report: commissioning,
     operator_acceptance: acceptance,
-    facts: passing_operator_handoff_report_facts(plan, acceptance),
+    facts: passing_operator_handoff_report_facts(),
+  }
+  {
+    ..evidence,
+    facts: {
+      ..evidence.facts,
+      stdout_lines: operator_handoff_report_required_stdout_lines(evidence),
+    },
   }
 }
 
 ///|
-fn passing_operator_handoff_report_facts(
-  plan : @plan.RunTestPlan,
-  acceptance : @operator.BottomLayerOperatorAcceptancePolicyReport,
-) -> OperatorHandoffReportFacts {
+fn passing_operator_handoff_report_facts() -> OperatorHandoffReportFacts {
   {
     artifact_fact: {
       label: "bottom-layer operator acceptance report",
@@ -130,15 +150,7 @@ fn passing_operator_handoff_report_facts(
       bytes: 256,
       sha256: "sha-operator-handoff",
     },
-    stdout_lines: [
-      "operator_handoff_report=PASS",
-      "project_id=\{plan.project_id}",
-      "plan_id=\{plan.plan_id}",
-      "operator_acceptance_schema=\{acceptance.schema}",
-      "operator_acceptance_passed=true",
-      "bottom_layer_operator_artifact_count=\{plan.bottom_layer_operator_artifact_count}",
-      "live_io_evidence=false",
-    ],
+    stdout_lines: [],
   }
 }
 

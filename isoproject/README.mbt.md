@@ -42,8 +42,10 @@ artifacts, hash files, open interfaces, or claim live evidence.
 `afate/isoproject/operator_handoff_report` verifies the project-level operator
 handoff report policy for the bottom-layer operator acceptance artifact declared
 by the run plan and attached by commissioning. It consumes runner-supplied
-artifact facts and stdout line facts; file reads, SHA256 calculation, provider
-command execution, NIC access, and TShark remain outside the framework.
+artifact facts and an exact required stdout line set, so stale or contradictory
+machine-readable PASS lines are rejected before the handoff report is accepted.
+File reads, SHA256 calculation, provider command execution, NIC access, and
+TShark remain outside the framework.
 
 `afate/isoproject/operator_evidence_package` is the package-level handoff gate
 above the run plan, commissioning report, operator acceptance report, and
