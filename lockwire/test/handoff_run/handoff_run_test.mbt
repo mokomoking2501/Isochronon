@@ -148,6 +148,29 @@ test "native handoff run policy can allow failed summary" {
 }
 
 ///|
+test "native handoff run policy rejects failed summary without validation errors" {
+  let requirement : NativeHandoffRunPolicyRequirement = {
+    allow_refused: false,
+    allow_failed: true,
+    require_no_live_execution: true,
+    require_live_execution: false,
+    require_ready_handoff: false,
+    require_pcap_artifact_checks: false,
+    require_pcap_tshark_checks: false,
+    require_executed_live_commands: false,
+  }
+  let report = native_handoff_run_policy_report_from_json(
+    failed_json().replace(
+      old="\"validation_errors\":[\"handoff checker failed with exit code 1\"]",
+      new="\"validation_errors\":[]",
+    ),
+    requirement~,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.live_policy_failure_count, 1)
+}
+
+///|
 test "native handoff run policy accepts live execution summary when required" {
   let report = native_handoff_run_policy_report_from_json(
     live_execution_json(),
