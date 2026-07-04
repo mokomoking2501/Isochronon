@@ -5,6 +5,7 @@ test "run plan fixture covers four offline runtime profiles" {
   assert_eq(plan.profile_count(), 4)
   assert_true(plan.passes_offline_boundary())
   assert_eq(plan.live_profile_count, 0)
+  assert_eq(plan.bottom_layer_operator_artifact_count, 4)
   assert_true(plan.profile_for("sim-native") is Some(_))
   assert_true(plan.profile_for("sim-wasm") is Some(_))
   assert_true(plan.profile_for("replay") is Some(_))
@@ -19,6 +20,7 @@ test "sim wasm plan carries timeline event stream and viewer artifacts" {
   }
   assert_true(wasm_profile.has_artifact(WasmTimelineEventStream))
   assert_true(wasm_profile.has_artifact(WasmTimelineViewer))
+  assert_true(wasm_profile.has_artifact(BottomLayerOperatorAcceptanceReport))
   assert_true(wasm_profile.provider_slots == ["moonecat-provider"])
   assert_true(wasm_profile.task_ids == ["fast-cycle-wasm"])
   assert_eq(plan.wasm_timeline_artifact_count, 2)
@@ -38,6 +40,10 @@ test "run plan digest and text report are deterministic" {
   assert_true(first.digest != different_seed.digest)
   assert_true(first.to_text().contains("schema=isoproject.run-test-plan.v1"))
   assert_true(first.to_text().contains("no_live_io=true"))
+  assert_true(
+    first.to_text().contains("bottom_layer_operator_artifact_count=4"),
+  )
+  assert_true(first.to_text().contains("bottom-layer-operator-acceptance"))
 }
 
 ///|
@@ -56,6 +62,7 @@ test "plan from E1 fixture stays offline and includes wasm artifact" {
   }
   assert_true(wasm_profile.task_ids == ["fast-cycle"])
   assert_true(wasm_profile.provider_slots == ["moonecat-provider"])
+  assert_true(wasm_profile.has_artifact(BottomLayerOperatorAcceptanceReport))
 }
 
 ///|
@@ -114,4 +121,5 @@ test "real profile can be planned without live execution" {
   assert_true(real_profile.live_io_required)
   assert_false(real_profile.may_execute_live_io)
   assert_false(real_profile.has_artifact(WasmTimelineEventStream))
+  assert_true(real_profile.has_artifact(BottomLayerOperatorAcceptanceReport))
 }

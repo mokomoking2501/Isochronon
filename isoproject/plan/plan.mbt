@@ -13,6 +13,7 @@ pub(all) enum RunPlanArtifactKind {
   RunReport
   WasmTimelineEventStream
   WasmTimelineViewer
+  BottomLayerOperatorAcceptanceReport
 } derive(Eq, Debug)
 
 ///|
@@ -23,6 +24,7 @@ pub fn RunPlanArtifactKind::label(self : RunPlanArtifactKind) -> String {
     RunReport => "run-report"
     WasmTimelineEventStream => "wasm-timeline-event-stream"
     WasmTimelineViewer => "wasm-timeline-viewer"
+    BottomLayerOperatorAcceptanceReport => "bottom-layer-operator-acceptance"
   }
 }
 
@@ -83,6 +85,7 @@ pub(all) struct RunTestPlan {
   no_live_io : Bool
   live_profile_count : Int
   wasm_timeline_artifact_count : Int
+  bottom_layer_operator_artifact_count : Int
 } derive(Eq, Debug)
 
 ///|
@@ -133,6 +136,11 @@ pub fn RunTestPlan::to_text(self : RunTestPlan) -> String {
     self.wasm_timeline_artifact_count.to_string() +
     "\n",
   )
+  buf.write_string(
+    "bottom_layer_operator_artifact_count=" +
+    self.bottom_layer_operator_artifact_count.to_string() +
+    "\n",
+  )
   for profile in self.profile_plans {
     buf.write_string("profile=" + profile.to_text_line() + "\n")
     for artifact in profile.artifact_refs {
@@ -172,6 +180,10 @@ pub fn iso_project_run_test_plan(
       WasmTimelineEventStream,
     ) +
     count_artifacts(profile_plans, WasmTimelineViewer),
+    bottom_layer_operator_artifact_count: count_artifacts(
+      profile_plans,
+      BottomLayerOperatorAcceptanceReport,
+    ),
   }
 }
 
@@ -293,6 +305,9 @@ fn run_profile_plan(
   let provider_slots = provider_slots_for_applications(project, application_ids)
   let profile_id = project.id + "." + profile.id
   let artifact_refs = base_artifacts(profile, profile_id)
+  if !provider_slots.is_empty() {
+    artifact_refs.push(bottom_layer_operator_acceptance_artifact(profile_id))
+  }
   if profile.kind == SimWasm {
     artifact_refs.push(wasm_timeline_event_stream(profile, profile_id))
     artifact_refs.push(wasm_timeline_viewer(profile, profile_id))
@@ -355,6 +370,19 @@ fn wasm_timeline_event_stream(
     route=profile.trace_route + ".events.ndjson",
     schema="lockwire.wasm.timeline-event-stream.v1",
     consumer=@wasm.package_id(),
+  )
+}
+
+///|
+fn bottom_layer_operator_acceptance_artifact(
+  profile_plan_id : String,
+) -> RunPlanArtifact {
+  RunPlanArtifact::make(
+    id=profile_plan_id + ".bottom-layer-operator-acceptance",
+    kind=BottomLayerOperatorAcceptanceReport,
+    route="bottom-layer.operator-acceptance",
+    schema="isoproject.bottom-layer-operator-acceptance.v1",
+    consumer="isoproject/commissioning",
   )
 }
 

@@ -531,6 +531,7 @@ fn evidence_kind_for_artifact(
     "run-report" => CommissioningReportArtifact
     "wasm-timeline-event-stream" => WasmTimelineArtifact
     "wasm-timeline-viewer" => WasmTimelineArtifact
+    "bottom-layer-operator-acceptance" => BottomLayerOperatorAcceptanceEvidence
     _ => RecordingArtifact
   }
 }
@@ -540,7 +541,7 @@ fn evidence_status_for_artifact(
   kind : CommissioningEvidenceKind,
 ) -> CommissioningEvidenceStatus {
   match kind {
-    ObserverVerdict => Missing
+    ObserverVerdict | BottomLayerOperatorAcceptanceEvidence => Missing
     _ => Present
   }
 }
@@ -554,6 +555,8 @@ fn evidence_note_for_artifact(kind : CommissioningEvidenceKind) -> String {
     CommissioningReportArtifact => "profile report route is declared"
     WasmTimelineArtifact =>
       "offline wasm timeline artifact slot; browser UI is not executed"
+    BottomLayerOperatorAcceptanceEvidence =>
+      "bottom-layer operator gate slot is declared; attach an operator acceptance report to satisfy it"
     _ => "artifact slot is declared by the run plan"
   }
 }

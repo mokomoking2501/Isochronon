@@ -18,7 +18,9 @@ not a general project-file format or live import path.
 artifact. It records runtime profiles, Lockwire backend references,
 trace/observer/report routes, provider slots, a stable digest, and the
 `sim-wasm` timeline event stream/viewer artifact description without executing
-live I/O.
+live I/O. Profiles with provider slots also declare a bottom-layer operator
+acceptance artifact slot so commissioning can later attach the real operator
+gate report.
 
 `afate/isoproject/commissioning` turns a run/test plan into an offline
 commissioning report skeleton. It records scan/import/check/plan/run/record/

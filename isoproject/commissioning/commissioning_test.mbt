@@ -15,6 +15,12 @@ test "commissioning fixture reports offline plan evidence" {
   assert_false(report.certification_evidence)
   assert_false(report.bottom_layer_operator_acceptance_present)
   assert_false(report.passes_operator_handoff_acceptance())
+  assert_true(report.has_kind(BottomLayerOperatorAcceptanceEvidence))
+  assert_true(
+    report
+    .to_text()
+    .contains("kind=bottom-layer-operator-acceptance|status=missing"),
+  )
 }
 
 ///|
@@ -69,6 +75,8 @@ test "commissioning report text is deterministic" {
 ///|
 test "commissioning report accepts attached bottom-layer operator gate" {
   let report = iso_project_commissioning_fixture()
+  let original_missing_count = report.missing_count
+  let original_operator_slot_count = count_operator_acceptance_slots(report)
   let with_gate = report.with_bottom_layer_operator_acceptance(
     passing_bottom_layer_operator_acceptance_report(),
   )
@@ -77,6 +85,10 @@ test "commissioning report accepts attached bottom-layer operator gate" {
   assert_true(with_gate.bottom_layer_operator_acceptance_present)
   assert_true(with_gate.bottom_layer_operator_acceptance_passed)
   assert_eq(with_gate.bottom_layer_operator_acceptance_failure_count, 0)
+  assert_eq(
+    with_gate.missing_count,
+    original_missing_count - original_operator_slot_count,
+  )
   assert_true(with_gate.has_kind(BottomLayerOperatorAcceptanceEvidence))
   assert_true(
     with_gate
