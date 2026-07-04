@@ -117,6 +117,119 @@ test "operator evidence package rejects live evidence claim" {
 }
 
 ///|
+test "operator runner intake accepts current three-runner package" {
+  let report = operator_runner_intake_policy_report(
+    passing_operator_runner_intake_evidence(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, operator_runner_intake_policy_schema())
+  assert_eq(report.required_runner_count, 3)
+  assert_eq(report.runner_artifact_count, 3)
+  assert_eq(report.retirement_backlog_count, 41)
+  assert_false(report.final_collapse_complete)
+  assert_true(report.script_surface_passed)
+  assert_true(report.runner_suite_passed)
+  assert_true(report.operator_package_passed)
+  assert_true(report.runner_artifact_facts_passed)
+  assert_true(report.stdout_fact_passed)
+  assert_eq(report.transition_alignment_failure_count, 0)
+  assert_eq(report.execution_boundary_failure_count, 0)
+  assert_eq(report.live_evidence_claim_count, 0)
+}
+
+///|
+test "operator runner intake rejects script surface drift" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    script_surface: {
+      ..evidence.script_surface,
+      retained_top_level_runner_count: 2,
+    },
+  })
+  assert_false(report.passes())
+  assert_false(report.script_surface_passed)
+  assert_eq(report.transition_alignment_failure_count, 1)
+}
+
+///|
+test "operator runner intake rejects runner suite drift" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    runner_suite: {
+      ..evidence.runner_suite,
+      evidence_count: 2,
+      missing_runner_count: 1,
+    },
+  })
+  assert_false(report.passes())
+  assert_false(report.runner_suite_passed)
+  assert_eq(report.transition_alignment_failure_count, 1)
+}
+
+///|
+test "operator runner intake rejects operator package drift" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    operator_package: { ..evidence.operator_package, stdout_fact_passed: false },
+  })
+  assert_false(report.passes())
+  assert_false(report.operator_package_passed)
+}
+
+///|
+test "operator runner intake rejects runner artifact fact drift" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    facts: {
+      ..evidence.facts,
+      run_linux_summary: { ..evidence.facts.run_linux_summary, sha256: "" },
+    },
+  })
+  assert_false(report.passes())
+  assert_false(report.runner_artifact_facts_passed)
+}
+
+///|
+test "operator runner intake rejects stdout fact drift" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    facts: { ..evidence.facts, stdout_lines: [] },
+  })
+  assert_false(report.passes())
+  assert_false(report.stdout_fact_passed)
+}
+
+///|
+test "operator runner intake rejects execution boundary drift" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    runner_suite: { ..evidence.runner_suite, replaces_shell_execution: true },
+  })
+  assert_false(report.passes())
+  assert_eq(report.execution_boundary_failure_count, 1)
+}
+
+///|
+test "operator runner intake rejects live evidence claim" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    operator_package: {
+      ..evidence.operator_package,
+      live_evidence_claim_count: 1,
+    },
+  })
+  assert_false(report.passes())
+  assert_eq(report.live_evidence_claim_count, 1)
+}
+
+///|
 fn passing_operator_evidence_package_evidence() -> OperatorEvidencePackageEvidence {
   let plan = @plan.iso_project_run_plan_fixture()
   let acceptance = passing_bottom_layer_operator_acceptance_report()
@@ -129,6 +242,71 @@ fn passing_operator_evidence_package_evidence() -> OperatorEvidencePackageEviden
     operator_acceptance: acceptance,
     operator_handoff_report: handoff,
     facts: passing_operator_evidence_package_facts(plan),
+  }
+}
+
+///|
+fn passing_operator_runner_intake_evidence() -> OperatorRunnerIntakeEvidence {
+  {
+    script_surface: @script.d77_script_surface_transition_report(
+      @script.d77_required_script_paths(),
+      @script.d77_script_migration_descriptors(),
+    ),
+    runner_suite: passing_thin_runner_suite_report(),
+    operator_package: operator_evidence_package_policy_report(
+      passing_operator_evidence_package_evidence(),
+    ),
+    facts: passing_operator_runner_intake_facts(),
+  }
+}
+
+///|
+fn passing_thin_runner_suite_report() -> @script.ThinRunnerSummarySuitePolicyReport {
+  {
+    schema: @script.thin_runner_summary_suite_policy_schema(),
+    evidence_count: 3,
+    required_runner_count: 3,
+    missing_runner_count: 0,
+    duplicate_runner_count: 0,
+    unexpected_runner_count: 0,
+    summary_policy_failure_count: 0,
+    stdout_policy_failure_count: 0,
+    file_fact_policy_failure_count: 0,
+    replaces_shell_execution: false,
+    replaces_stdout_file_reading: false,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+fn passing_operator_runner_intake_facts() -> OperatorRunnerIntakeFacts {
+  {
+    run_native_summary: runner_summary_fact("run-native", 1024, "sha-native"),
+    run_linux_summary: runner_summary_fact("run-linux", 768, "sha-linux"),
+    run_stm32_summary: runner_summary_fact("run-stm32", 640, "sha-stm32"),
+    stdout_lines: [
+      "operator_runner_intake=PASS", "required_runner_count=3", "runner_artifact_count=3",
+      "retirement_backlog_count=41", "final_collapse_complete=false", "script_surface_passed=true",
+      "runner_suite_passed=true", "operator_package_passed=true", "live_io_evidence=false",
+    ],
+  }
+}
+
+///|
+fn runner_summary_fact(
+  runner : String,
+  bytes : Int,
+  sha256 : String,
+) -> OperatorEvidencePackageArtifactFact {
+  {
+    label: "\{runner} summary",
+    route: "runner.\{runner}",
+    schema: @script.thin_runner_summary_policy_schema(),
+    present: true,
+    bytes,
+    sha256,
   }
 }
 

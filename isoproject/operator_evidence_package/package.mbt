@@ -13,6 +13,11 @@ pub fn operator_evidence_package_policy_schema() -> String {
 }
 
 ///|
+pub fn operator_runner_intake_policy_schema() -> String {
+  "isoproject.operator-runner-intake.v1"
+}
+
+///|
 pub(all) struct OperatorEvidencePackageArtifactFact {
   label : String
   route : String
@@ -62,6 +67,44 @@ pub(all) struct OperatorEvidencePackagePolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct OperatorRunnerIntakeFacts {
+  run_native_summary : OperatorEvidencePackageArtifactFact
+  run_linux_summary : OperatorEvidencePackageArtifactFact
+  run_stm32_summary : OperatorEvidencePackageArtifactFact
+  stdout_lines : Array[String]
+} derive(Eq, Debug)
+
+///|
+pub(all) struct OperatorRunnerIntakeEvidence {
+  script_surface : @script.ScriptSurfaceTransitionReport
+  runner_suite : @script.ThinRunnerSummarySuitePolicyReport
+  operator_package : OperatorEvidencePackagePolicyReport
+  facts : OperatorRunnerIntakeFacts
+} derive(Eq, Debug)
+
+///|
+pub(all) struct OperatorRunnerIntakePolicyReport {
+  schema : String
+  required_runner_count : Int
+  runner_artifact_count : Int
+  retirement_backlog_count : Int
+  final_collapse_complete : Bool
+  script_surface_passed : Bool
+  runner_suite_passed : Bool
+  operator_package_passed : Bool
+  runner_artifact_facts_passed : Bool
+  stdout_fact_passed : Bool
+  transition_alignment_failure_count : Int
+  execution_boundary_failure_count : Int
+  live_evidence_claim_count : Int
+  replaces_script_execution : Bool
+  replaces_file_reading : Bool
+  replaces_file_sha256 : Bool
+  replaces_external_tooling : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn operator_evidence_package_policy_report(
   evidence : OperatorEvidencePackageEvidence,
 ) -> OperatorEvidencePackagePolicyReport {
@@ -82,6 +125,38 @@ pub fn operator_evidence_package_policy_report(
     chain_alignment_failure_count: chain_alignment_failures(evidence),
     execution_boundary_failure_count: execution_boundary_failures(evidence),
     live_evidence_claim_count: live_evidence_claims(evidence),
+    replaces_script_execution: false,
+    replaces_file_reading: false,
+    replaces_file_sha256: false,
+    replaces_external_tooling: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+pub fn operator_runner_intake_policy_report(
+  evidence : OperatorRunnerIntakeEvidence,
+) -> OperatorRunnerIntakePolicyReport {
+  {
+    schema: operator_runner_intake_policy_schema(),
+    required_runner_count: evidence.runner_suite.required_runner_count,
+    runner_artifact_count: 3,
+    retirement_backlog_count: evidence.script_surface.retirement_backlog_count,
+    final_collapse_complete: evidence.script_surface.final_collapse_complete,
+    script_surface_passed: evidence.script_surface.passes(),
+    runner_suite_passed: evidence.runner_suite.passes(),
+    operator_package_passed: evidence.operator_package.passes(),
+    runner_artifact_facts_passed: runner_intake_artifact_facts_pass(
+      evidence.facts,
+    ),
+    stdout_fact_passed: runner_intake_stdout_fact_passes(evidence),
+    transition_alignment_failure_count: runner_intake_transition_alignment_failures(
+      evidence,
+    ),
+    execution_boundary_failure_count: runner_intake_execution_boundary_failures(
+      evidence,
+    ),
+    live_evidence_claim_count: runner_intake_live_evidence_claims(evidence),
     replaces_script_execution: false,
     replaces_file_reading: false,
     replaces_file_sha256: false,
@@ -115,6 +190,28 @@ pub fn OperatorEvidencePackagePolicyReport::passes(
 }
 
 ///|
+pub fn OperatorRunnerIntakePolicyReport::passes(
+  self : OperatorRunnerIntakePolicyReport,
+) -> Bool {
+  self.schema == operator_runner_intake_policy_schema() &&
+  self.required_runner_count == 3 &&
+  self.runner_artifact_count == 3 &&
+  self.script_surface_passed &&
+  self.runner_suite_passed &&
+  self.operator_package_passed &&
+  self.runner_artifact_facts_passed &&
+  self.stdout_fact_passed &&
+  self.transition_alignment_failure_count == 0 &&
+  self.execution_boundary_failure_count == 0 &&
+  self.live_evidence_claim_count == 0 &&
+  !self.replaces_script_execution &&
+  !self.replaces_file_reading &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_external_tooling &&
+  !self.live_io_evidence
+}
+
+///|
 fn package_artifact_facts_pass(facts : OperatorEvidencePackageFacts) -> Bool {
   artifact_fact_passes(
     facts.run_plan_artifact,
@@ -137,6 +234,28 @@ fn package_artifact_facts_pass(facts : OperatorEvidencePackageFacts) -> Bool {
 }
 
 ///|
+fn runner_intake_artifact_facts_pass(facts : OperatorRunnerIntakeFacts) -> Bool {
+  artifact_fact_passes(
+    facts.run_native_summary,
+    label="run-native summary",
+    route="runner.run-native",
+    schema=@script.thin_runner_summary_policy_schema(),
+  ) &&
+  artifact_fact_passes(
+    facts.run_linux_summary,
+    label="run-linux summary",
+    route="runner.run-linux",
+    schema=@script.thin_runner_summary_policy_schema(),
+  ) &&
+  artifact_fact_passes(
+    facts.run_stm32_summary,
+    label="run-stm32 summary",
+    route="runner.run-stm32",
+    schema=@script.thin_runner_summary_policy_schema(),
+  )
+}
+
+///|
 fn artifact_fact_passes(
   fact : OperatorEvidencePackageArtifactFact,
   label~ : String,
@@ -149,6 +268,31 @@ fn artifact_fact_passes(
   fact.present &&
   fact.bytes > 0 &&
   fact.sha256 != ""
+}
+
+///|
+fn runner_intake_stdout_fact_passes(
+  evidence : OperatorRunnerIntakeEvidence,
+) -> Bool {
+  let lines = evidence.facts.stdout_lines
+  contains_line(lines, "operator_runner_intake=PASS") &&
+  contains_line(
+    lines,
+    "required_runner_count=\{evidence.runner_suite.required_runner_count}",
+  ) &&
+  contains_line(lines, "runner_artifact_count=3") &&
+  contains_line(
+    lines,
+    "retirement_backlog_count=\{evidence.script_surface.retirement_backlog_count}",
+  ) &&
+  contains_line(
+    lines,
+    "final_collapse_complete=\{bool_text(evidence.script_surface.final_collapse_complete)}",
+  ) &&
+  contains_line(lines, "script_surface_passed=true") &&
+  contains_line(lines, "runner_suite_passed=true") &&
+  contains_line(lines, "operator_package_passed=true") &&
+  contains_line(lines, "live_io_evidence=false")
 }
 
 ///|
@@ -165,6 +309,26 @@ fn package_stdout_fact_passes(
   contains_line(lines, "operator_acceptance_passed=true") &&
   contains_line(lines, "operator_handoff_report_passed=true") &&
   contains_line(lines, "live_io_evidence=false")
+}
+
+///|
+fn runner_intake_transition_alignment_failures(
+  evidence : OperatorRunnerIntakeEvidence,
+) -> Int {
+  bool_count(
+    evidence.script_surface.final_target_runner_count !=
+    evidence.runner_suite.required_runner_count,
+  ) +
+  bool_count(
+    evidence.script_surface.retained_top_level_runner_count !=
+    evidence.runner_suite.required_runner_count,
+  ) +
+  bool_count(evidence.script_surface.missing_top_level_runner_count != 0) +
+  bool_count(
+    evidence.runner_suite.evidence_count !=
+    evidence.runner_suite.required_runner_count,
+  ) +
+  bool_count(evidence.script_surface.final_target_runner_count != 3)
 }
 
 ///|
@@ -194,6 +358,25 @@ fn chain_alignment_failures(evidence : OperatorEvidencePackageEvidence) -> Int {
 }
 
 ///|
+fn runner_intake_execution_boundary_failures(
+  evidence : OperatorRunnerIntakeEvidence,
+) -> Int {
+  bool_count(evidence.script_surface.replaces_script_execution) +
+  bool_count(evidence.script_surface.replaces_file_reading) +
+  bool_count(evidence.script_surface.replaces_file_sha256) +
+  bool_count(evidence.script_surface.replaces_external_tooling) +
+  bool_count(evidence.runner_suite.replaces_shell_execution) +
+  bool_count(evidence.runner_suite.replaces_stdout_file_reading) +
+  bool_count(evidence.runner_suite.replaces_file_reading) +
+  bool_count(evidence.runner_suite.replaces_file_sha256) +
+  bool_count(evidence.operator_package.replaces_script_execution) +
+  bool_count(evidence.operator_package.replaces_file_reading) +
+  bool_count(evidence.operator_package.replaces_file_sha256) +
+  bool_count(evidence.operator_package.replaces_external_tooling) +
+  evidence.operator_package.execution_boundary_failure_count
+}
+
+///|
 fn execution_boundary_failures(
   evidence : OperatorEvidencePackageEvidence,
 ) -> Int {
@@ -214,6 +397,17 @@ fn execution_boundary_failures(
 }
 
 ///|
+fn runner_intake_live_evidence_claims(
+  evidence : OperatorRunnerIntakeEvidence,
+) -> Int {
+  bool_count(evidence.script_surface.live_io_evidence) +
+  evidence.script_surface.live_evidence_claim_count +
+  bool_count(evidence.runner_suite.live_io_evidence) +
+  bool_count(evidence.operator_package.live_io_evidence) +
+  evidence.operator_package.live_evidence_claim_count
+}
+
+///|
 fn live_evidence_claims(evidence : OperatorEvidencePackageEvidence) -> Int {
   bool_count(evidence.commissioning_report.live_execution_attempted) +
   bool_count(evidence.commissioning_report.pcap_tshark_evidence) +
@@ -226,6 +420,15 @@ fn live_evidence_claims(evidence : OperatorEvidencePackageEvidence) -> Int {
 ///|
 fn contains_line(lines : ArrayView[String], line : String) -> Bool {
   lines.any(fn(item) { item == line })
+}
+
+///|
+fn bool_text(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
+  }
 }
 
 ///|

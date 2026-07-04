@@ -3,4 +3,5 @@ import {
   "afate/isoproject/commissioning",
   "afate/isoproject/operator_handoff_report" @handoff,
   "afate/isoproject/plan",
+  "afate/lockwire/test/script_migration" @script,
 }

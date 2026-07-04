@@ -49,6 +49,12 @@ operator handoff report. It verifies the three package artifacts and outer
 stdout facts as a single engineering evidence package while keeping execution
 and artifact collection in external runners.
 
+The same package also exposes the project-level runner intake gate for the
+three retained top-level scripts: `run-native.ps1`, `run-linux.ps1`, and
+`run-stm32.ps1`. It consumes D77 script-transition and thin-runner suite
+reports plus runner-supplied summary artifact/stdout facts, so MoonBit owns the
+intake oracle while PowerShell remains limited to execution and collection.
+
 ```mbt check
 ///|
 test "isoproject fixture is lint clean" {
