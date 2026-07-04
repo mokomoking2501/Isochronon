@@ -305,6 +305,86 @@ test "native guarded run file fact policy rejects bundle summary drift" {
 }
 
 ///|
+test "native guarded run file fact policy rejects bundle schema drift" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(bundle_schema="stale.schema.v1"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native guarded run file fact policy rejects bundle pipeline drift" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(bundle_pipeline_status="failed"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native guarded run file fact policy rejects bundle readiness drift" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(bundle_ready_to_execute_live_plan=Some(true)),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native guarded run file fact policy rejects bundle selected interface drift" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(bundle_selected_interface="npf0"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native guarded run file fact policy rejects bundle adapter drift" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(bundle_adapter="raw-socket"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native guarded run file fact policy rejects bundle selected-known drift" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(bundle_selected_interface_known=Some(true)),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native guarded run file fact policy rejects bundle pcap policy drift" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(bundle_policy_requires_pcap_artifact_checks=Some(true)),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
+test "native guarded run file fact policy rejects bundle tshark policy drift" {
+  let report = native_guarded_run_file_fact_policy_report_from_json(
+    dry_run_json(),
+    guarded_file_facts(bundle_policy_requires_pcap_tshark_checks=Some(true)),
+  )
+  assert_true(!report.passes())
+  assert_true(report.bundle_summary_fact_mismatch_count > 0)
+}
+
+///|
 test "native guarded run file fact policy rejects unexecuted command streams" {
   let report = native_guarded_run_file_fact_policy_report_from_json(
     dry_run_json(),
@@ -553,6 +633,14 @@ fn guarded_file_facts(
   command_stdout_bytes? : Int = 1,
   command_stdout_sha256? : String = "sha",
   bundle_status? : String = "",
+  bundle_schema? : String = "lockwire.native-live-evidence-bundle.v1",
+  bundle_pipeline_status? : String = "passed",
+  bundle_ready_to_execute_live_plan? : Bool? = None,
+  bundle_selected_interface? : String = "",
+  bundle_adapter? : String = "npcap",
+  bundle_selected_interface_known? : Bool? = None,
+  bundle_policy_requires_pcap_artifact_checks? : Bool? = None,
+  bundle_policy_requires_pcap_tshark_checks? : Bool? = None,
   ready? : Bool = false,
   live? : Bool = false,
   pcap? : Bool = false,
@@ -567,6 +655,31 @@ fn guarded_file_facts(
   } else {
     bundle_status
   }
+  let actual_bundle_ready = match bundle_ready_to_execute_live_plan {
+    Some(value) => value
+    None => ready
+  }
+  let actual_bundle_selected_interface = if bundle_selected_interface == "" {
+    if ready {
+      "npf0"
+    } else {
+      "npf-placeholder"
+    }
+  } else {
+    bundle_selected_interface
+  }
+  let actual_bundle_selected_known = match bundle_selected_interface_known {
+    Some(value) => value
+    None => ready
+  }
+  let actual_bundle_pcap = match bundle_policy_requires_pcap_artifact_checks {
+    Some(value) => value
+    None => pcap
+  }
+  let actual_bundle_tshark = match bundle_policy_requires_pcap_tshark_checks {
+    Some(value) => value
+    None => tshark
+  }
   {
     bundle_summary_fact: {
       path: "_build/bundle/bundle-summary.json",
@@ -577,19 +690,15 @@ fn guarded_file_facts(
     command_stream_facts: guarded_command_stream_facts(
       live, command_stdout_bytes, command_stdout_sha256,
     ),
-    bundle_schema: "lockwire.native-live-evidence-bundle.v1",
+    bundle_schema,
     bundle_status: actual_bundle_status,
-    bundle_pipeline_status: "passed",
-    bundle_ready_to_execute_live_plan: ready,
-    bundle_selected_interface: if ready {
-      "npf0"
-    } else {
-      "npf-placeholder"
-    },
-    bundle_adapter: "npcap",
-    bundle_selected_interface_known: ready,
-    bundle_policy_requires_pcap_artifact_checks: pcap,
-    bundle_policy_requires_pcap_tshark_checks: tshark,
+    bundle_pipeline_status,
+    bundle_ready_to_execute_live_plan: actual_bundle_ready,
+    bundle_selected_interface: actual_bundle_selected_interface,
+    bundle_adapter,
+    bundle_selected_interface_known: actual_bundle_selected_known,
+    bundle_policy_requires_pcap_artifact_checks: actual_bundle_pcap,
+    bundle_policy_requires_pcap_tshark_checks: actual_bundle_tshark,
   }
 }
 
