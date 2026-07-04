@@ -198,6 +198,7 @@ fn passing_bottom_layer_operator_acceptance_report() -> @operator.BottomLayerOpe
     provider_operator_package_failure_count: 0,
     provider_catalog_failure_count: 0,
     provider_handoff_failure_count: 0,
+    provider_cli_coverage_failure_count: 0,
     execution_boundary_failure_count: 0,
     live_evidence_claim_count: 0,
     replaces_script_execution: false,
@@ -219,6 +220,7 @@ fn failed_bottom_layer_operator_acceptance_report() -> @operator.BottomLayerOper
     failed_gate_count: 1,
     provider_operator_package_failure_count: 1,
     provider_handoff_failure_count: 1,
+    provider_cli_coverage_failure_count: 0,
   }
 }
 

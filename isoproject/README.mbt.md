@@ -34,8 +34,10 @@ gate to the commissioning report without changing the offline-only baseline.
 bottom-layer acceptance report with the fieldbus provider operator package
 report. This keeps Lockwire provider-agnostic while giving the engineering
 project layer one gate for run/test substrate plus provider CLI handoff
-readiness. It still does not execute scripts, read artifacts, hash files, open
-interfaces, or claim live evidence.
+readiness. Provider CLI coverage failures are surfaced here, so the
+commissioning/operator package path cannot pass with only a partial
+MoonECAT/PROFINET command matrix. It still does not execute scripts, read
+artifacts, hash files, open interfaces, or claim live evidence.
 
 `afate/isoproject/operator_handoff_report` verifies the project-level operator
 handoff report policy for the bottom-layer operator acceptance artifact declared

@@ -12,6 +12,7 @@ test "bottom-layer operator acceptance accepts wired lockwire and provider gates
   assert_eq(report.provider_operator_package_failure_count, 0)
   assert_eq(report.provider_catalog_failure_count, 0)
   assert_eq(report.provider_handoff_failure_count, 0)
+  assert_eq(report.provider_cli_coverage_failure_count, 0)
   assert_eq(report.execution_boundary_failure_count, 0)
   assert_eq(report.live_evidence_claim_count, 0)
 }
@@ -74,6 +75,22 @@ test "bottom-layer operator acceptance rejects provider handoff coverage gap" {
   assert_true(!report.passes())
   assert_eq(report.provider_operator_package_failure_count, 1)
   assert_eq(report.provider_handoff_failure_count, 1)
+}
+
+///|
+test "bottom-layer operator acceptance rejects provider cli coverage drift" {
+  let suite = passing_operator_acceptance_suite()
+  let report = bottom_layer_operator_acceptance_policy_report({
+    ..suite,
+    provider_operator_package: {
+      ..suite.provider_operator_package,
+      live_cli_ready_count: 67,
+      live_cli_coverage_failure_count: 1,
+    },
+  })
+  assert_true(!report.passes())
+  assert_eq(report.provider_operator_package_failure_count, 1)
+  assert_eq(report.provider_cli_coverage_failure_count, 2)
 }
 
 ///|
@@ -152,6 +169,14 @@ fn passing_provider_operator_package_report() -> @provider.ProviderHarnessOperat
     manifest_digest_fact_passed: true,
     manifest_file_fact_passed: true,
     runner_suite_passed: true,
+    live_cli_coverage_passed: true,
+    live_cli_coverage_provider_count: 2,
+    live_cli_coverage_handoff_count: 42,
+    live_cli_coverage_case_count: 84,
+    live_cli_ready_count: 68,
+    live_cli_blocked_provider_cli_unavailable_count: 16,
+    live_cli_coverage_failure_count: 0,
+    inventory_alignment_failure_count: 0,
     provider_manifest_coverage_count: 1,
     handoff_manifest_coverage_count: 1,
     manifest_no_live_boundary_passed: true,

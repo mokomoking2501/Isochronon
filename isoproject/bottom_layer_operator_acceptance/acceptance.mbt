@@ -27,6 +27,7 @@ pub(all) struct BottomLayerOperatorAcceptancePolicyReport {
   provider_operator_package_failure_count : Int
   provider_catalog_failure_count : Int
   provider_handoff_failure_count : Int
+  provider_cli_coverage_failure_count : Int
   execution_boundary_failure_count : Int
   live_evidence_claim_count : Int
   replaces_script_execution : Bool
@@ -58,6 +59,9 @@ pub fn bottom_layer_operator_acceptance_policy_report(
     ),
     provider_catalog_failure_count: count_provider_catalog_failures(suite),
     provider_handoff_failure_count: count_provider_handoff_failures(suite),
+    provider_cli_coverage_failure_count: count_provider_cli_coverage_failures(
+      suite,
+    ),
     execution_boundary_failure_count: count_execution_boundary_failures(suite),
     live_evidence_claim_count: count_live_evidence_claims(suite),
     replaces_script_execution: false,
@@ -83,6 +87,7 @@ pub fn BottomLayerOperatorAcceptancePolicyReport::passes(
   self.provider_operator_package_failure_count == 0 &&
   self.provider_catalog_failure_count == 0 &&
   self.provider_handoff_failure_count == 0 &&
+  self.provider_cli_coverage_failure_count == 0 &&
   self.execution_boundary_failure_count == 0 &&
   self.live_evidence_claim_count == 0 &&
   !self.replaces_script_execution &&
@@ -125,6 +130,21 @@ fn count_provider_handoff_failures(
   bool_count(
     suite.provider_operator_package.handoff_manifest_coverage_count < 1,
   )
+}
+
+///|
+fn count_provider_cli_coverage_failures(
+  suite : BottomLayerOperatorAcceptanceSuite,
+) -> Int {
+  bool_count(!suite.provider_operator_package.live_cli_coverage_passed) +
+  bool_count(suite.provider_operator_package.live_cli_coverage_case_count != 84) +
+  bool_count(suite.provider_operator_package.live_cli_ready_count != 68) +
+  bool_count(
+    suite.provider_operator_package.live_cli_blocked_provider_cli_unavailable_count !=
+    16,
+  ) +
+  suite.provider_operator_package.live_cli_coverage_failure_count +
+  suite.provider_operator_package.inventory_alignment_failure_count
 }
 
 ///|

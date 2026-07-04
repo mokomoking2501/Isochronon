@@ -516,6 +516,7 @@ fn bottom_layer_operator_acceptance_failure_count(
     acceptance.provider_operator_package_failure_count +
     acceptance.provider_catalog_failure_count +
     acceptance.provider_handoff_failure_count +
+    acceptance.provider_cli_coverage_failure_count +
     acceptance.execution_boundary_failure_count +
     acceptance.live_evidence_claim_count
   }

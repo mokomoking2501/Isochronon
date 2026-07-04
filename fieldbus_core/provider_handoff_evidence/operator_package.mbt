@@ -17,6 +17,7 @@ pub(all) struct ProviderHarnessOperatorPackageEvidence {
   manifest_digest_facts : ProviderHandoffManifestDigestFacts
   manifest_file_facts : ProviderHandoffManifestFileFacts
   runner_suite_evidence : ProviderHarnessRunnerSuiteEvidence
+  live_cli_coverage : ProviderLiveCliCoverageReport
 } derive(Eq, Debug)
 
 ///|
@@ -31,6 +32,14 @@ pub(all) struct ProviderHarnessOperatorPackagePolicyReport {
   manifest_digest_fact_passed : Bool
   manifest_file_fact_passed : Bool
   runner_suite_passed : Bool
+  live_cli_coverage_passed : Bool
+  live_cli_coverage_provider_count : Int
+  live_cli_coverage_handoff_count : Int
+  live_cli_coverage_case_count : Int
+  live_cli_ready_count : Int
+  live_cli_blocked_provider_cli_unavailable_count : Int
+  live_cli_coverage_failure_count : Int
+  inventory_alignment_failure_count : Int
   provider_manifest_coverage_count : Int
   handoff_manifest_coverage_count : Int
   manifest_no_live_boundary_passed : Bool
@@ -59,6 +68,7 @@ pub fn provider_harness_operator_package_policy_report(
   let runner = provider_harness_runner_suite_policy_report(
     evidence.runner_suite_evidence,
   )
+  let coverage = evidence.live_cli_coverage
   {
     schema: provider_harness_operator_package_schema(),
     provider: runner.provider,
@@ -70,6 +80,18 @@ pub fn provider_harness_operator_package_policy_report(
     manifest_digest_fact_passed: manifest_digest.passes(),
     manifest_file_fact_passed: manifest_file.passes(),
     runner_suite_passed: runner.passes(),
+    live_cli_coverage_passed: coverage.passes(),
+    live_cli_coverage_provider_count: coverage.provider_count,
+    live_cli_coverage_handoff_count: coverage.handoff_count,
+    live_cli_coverage_case_count: coverage.case_count,
+    live_cli_ready_count: coverage.live_command_ready_count,
+    live_cli_blocked_provider_cli_unavailable_count: coverage.blocked_provider_cli_unavailable_count,
+    live_cli_coverage_failure_count: operator_package_live_cli_coverage_failures(
+      coverage,
+    ),
+    inventory_alignment_failure_count: operator_package_inventory_alignment_failures(
+      manifest, coverage,
+    ),
     provider_manifest_coverage_count: operator_package_provider_coverage_count(
       evidence.manifest_text,
       runner.provider,
@@ -103,6 +125,14 @@ pub fn ProviderHarnessOperatorPackagePolicyReport::passes(
   self.manifest_digest_fact_passed &&
   self.manifest_file_fact_passed &&
   self.runner_suite_passed &&
+  self.live_cli_coverage_passed &&
+  self.live_cli_coverage_provider_count == 2 &&
+  self.live_cli_coverage_handoff_count == 42 &&
+  self.live_cli_coverage_case_count == 84 &&
+  self.live_cli_ready_count == 68 &&
+  self.live_cli_blocked_provider_cli_unavailable_count == 16 &&
+  self.live_cli_coverage_failure_count == 0 &&
+  self.inventory_alignment_failure_count == 0 &&
   self.provider_manifest_coverage_count >= 1 &&
   self.handoff_manifest_coverage_count >= 1 &&
   self.manifest_no_live_boundary_passed &&
@@ -111,6 +141,32 @@ pub fn ProviderHarnessOperatorPackagePolicyReport::passes(
   !self.replaces_file_reading &&
   !self.replaces_file_sha256 &&
   !self.live_io_evidence
+}
+
+///|
+fn operator_package_inventory_alignment_failures(
+  manifest : ProviderHandoffManifestPolicyReport,
+  coverage : ProviderLiveCliCoverageReport,
+) -> Int {
+  bool_count(manifest.provider_count != coverage.provider_count) +
+  bool_count(manifest.handoff_count != coverage.handoff_count)
+}
+
+///|
+fn operator_package_live_cli_coverage_failures(
+  coverage : ProviderLiveCliCoverageReport,
+) -> Int {
+  bool_count(!coverage.passes()) +
+  bool_count(coverage.case_count != 84) +
+  bool_count(coverage.live_command_ready_count != 68) +
+  bool_count(coverage.blocked_provider_cli_unavailable_count != 16) +
+  coverage.unexpected_policy_failure_count +
+  coverage.expected_block_failure_count +
+  coverage.target_pair_failure_count +
+  coverage.external_runner_failure_count +
+  coverage.protocol_stack_dependency_failure_count +
+  coverage.provider_harness_boundary_failure_count +
+  coverage.live_evidence_claim_count
 }
 
 ///|

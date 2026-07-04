@@ -32,6 +32,14 @@ handoff inventory across `windows-npcap` and `linux-raw`, checks which commands
 produce external-runner argv templates, and keeps PROFINET root facade entries
 blocked until they have provider-owned CLI surfaces.
 
+The same coverage gate is part of the provider operator package policy. A
+provider package only passes when manifest facts, run-plan/harness-exec runner
+facts, and the full Windows/Linux CLI template matrix all pass. The manifest
+handoff inventory must align with the coverage inventory, so a partial manifest
+cannot borrow a passing full-matrix coverage report. This still does not execute
+provider CLIs; it makes missing CLI coverage visible before the package is
+handed to an operator.
+
 ```mbt check
 ///|
 test "cia402 profile binding smoke" {

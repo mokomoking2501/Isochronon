@@ -8,11 +8,19 @@ test "provider harness operator package accepts moonecat no-live chain" {
   assert_eq(report.provider, "moonecat")
   assert_eq(report.handoff_command, "scan")
   assert_eq(report.manifest_provider_count, 2)
-  assert_eq(report.manifest_handoff_count, 2)
+  assert_eq(report.manifest_handoff_count, 42)
   assert_true(report.manifest_policy_passed)
   assert_true(report.manifest_digest_fact_passed)
   assert_true(report.manifest_file_fact_passed)
   assert_true(report.runner_suite_passed)
+  assert_true(report.live_cli_coverage_passed)
+  assert_eq(report.live_cli_coverage_provider_count, 2)
+  assert_eq(report.live_cli_coverage_handoff_count, 42)
+  assert_eq(report.live_cli_coverage_case_count, 84)
+  assert_eq(report.live_cli_ready_count, 68)
+  assert_eq(report.live_cli_blocked_provider_cli_unavailable_count, 16)
+  assert_eq(report.live_cli_coverage_failure_count, 0)
+  assert_eq(report.inventory_alignment_failure_count, 0)
   assert_eq(report.provider_manifest_coverage_count, 1)
   assert_eq(report.handoff_manifest_coverage_count, 1)
   assert_true(report.manifest_no_live_boundary_passed)
@@ -43,6 +51,7 @@ test "provider harness operator package accepts profinet authorized chain" {
   assert_true(report.passes())
   assert_eq(report.provider, "profinet")
   assert_eq(report.handoff_command, "rpc-b4")
+  assert_eq(report.manifest_handoff_count, 42)
   assert_eq(report.provider_manifest_coverage_count, 1)
   assert_eq(report.handoff_manifest_coverage_count, 1)
 }
@@ -72,6 +81,7 @@ test "provider harness operator package rejects missing handoff in manifest" {
   assert_true(!report.passes())
   assert_true(report.manifest_policy_passed)
   assert_true(report.runner_suite_passed)
+  assert_eq(report.manifest_handoff_count, 42)
   assert_eq(report.provider_manifest_coverage_count, 1)
   assert_eq(report.handoff_manifest_coverage_count, 0)
 }
@@ -111,6 +121,42 @@ test "provider harness operator package rejects manifest live boundary drift" {
 }
 
 ///|
+test "provider harness operator package rejects live cli coverage drift" {
+  let base_coverage = provider_live_cli_coverage_report(
+    provider_live_cli_coverage_cases(),
+  )
+  let report = provider_harness_operator_package_policy_report(
+    provider_operator_package_evidence(live_cli_coverage={
+      ..base_coverage,
+      live_command_ready_count: 67,
+    }),
+  )
+  assert_true(!report.passes())
+  assert_true(!report.live_cli_coverage_passed)
+  assert_eq(report.live_cli_coverage_case_count, 84)
+  assert_eq(report.live_cli_ready_count, 67)
+  assert_eq(report.inventory_alignment_failure_count, 0)
+  assert_true(report.live_cli_coverage_failure_count > 0)
+}
+
+///|
+test "provider harness operator package rejects manifest coverage inventory drift" {
+  let base_coverage = provider_live_cli_coverage_report(
+    provider_live_cli_coverage_cases(),
+  )
+  let report = provider_harness_operator_package_policy_report(
+    provider_operator_package_evidence(live_cli_coverage={
+      ..base_coverage,
+      handoff_count: 41,
+    }),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.manifest_handoff_count, 42)
+  assert_eq(report.live_cli_coverage_handoff_count, 41)
+  assert_eq(report.inventory_alignment_failure_count, 1)
+}
+
+///|
 fn provider_operator_package_evidence(
   manifest_moonecat_handoff? : String = "scan",
   manifest_profinet_handoff? : String = "rpc-b4",
@@ -132,6 +178,9 @@ fn provider_operator_package_evidence(
   provider_args_required? : Bool = false,
   command_text? : String = "moon run MoonECAT/cmd/main -- scan --backend native-windows-npcap --if '<INTERFACE_NAME>'",
   run_plan_stdout_sha256? : String = "sha",
+  live_cli_coverage? : ProviderLiveCliCoverageReport = provider_live_cli_coverage_report(
+    provider_live_cli_coverage_cases(),
+  ),
 ) -> ProviderHarnessOperatorPackageEvidence {
   {
     manifest_text: provider_operator_manifest_json(
@@ -166,6 +215,7 @@ fn provider_operator_package_evidence(
       command_text~,
       run_plan_stdout_sha256~,
     ),
+    live_cli_coverage,
   }
 }
 
@@ -175,6 +225,10 @@ fn provider_operator_manifest_json(
   manifest_profinet_handoff : String,
   executes_live_io? : Bool = false,
 ) -> String {
+  let handoffs = provider_operator_manifest_handoff_jsons(
+    manifest_moonecat_handoff, manifest_profinet_handoff,
+  )
+  let handoff_count = handoffs.length()
   "{" +
   "\"schema\":\"fieldbus_core.provider-harness-handoff-manifest.v1\"," +
   "\"status\":\"handoff-manifest-ready\"," +
@@ -196,31 +250,15 @@ fn provider_operator_manifest_json(
   "\"commands_text_path\":\"_build/provider/commands.txt\"," +
   "\"commands_text_sha256\":\"sha-commands\"," +
   "\"provider_count\":2," +
-  "\"handoff_count\":2," +
-  "\"evidence_slot_count\":2," +
+  "\"handoff_count\":\{handoff_count}," +
+  "\"evidence_slot_count\":\{handoff_count}," +
   "\"providers\":[" +
   provider_operator_manifest_provider_json("moonecat") +
   "," +
   provider_operator_manifest_provider_json("profinet") +
   "]," +
   "\"handoffs\":[" +
-  provider_operator_manifest_handoff_json(
-    "moonecat",
-    manifest_moonecat_handoff,
-    "ethercat-live-cli",
-    "windows-npcap",
-    "moonecat-\{manifest_moonecat_handoff}.stdout",
-    "fieldbus_core/moonecat_master_harness",
-  ) +
-  "," +
-  provider_operator_manifest_handoff_json(
-    "profinet",
-    manifest_profinet_handoff,
-    "profinet-live-cli",
-    "windows-npcap",
-    "profinet-\{manifest_profinet_handoff}.stdout",
-    "fieldbus_core/profinet_master_harness",
-  ) +
+  handoffs.join(",") +
   "]," +
   "\"artifacts\":[" +
   provider_operator_manifest_artifact_json(
@@ -243,10 +281,55 @@ fn provider_operator_manifest_json(
 ///|
 fn provider_operator_manifest_provider_json(provider : String) -> String {
   "{\"provider\":\"\{provider}\"," +
-  "\"summary_line\":\"provider=\{provider} handoffs=1\"," +
+  "\"summary_line\":\"provider=\{provider} handoffs=\{provider_operator_manifest_provider_handoff_count(provider)}\"," +
   "\"live_default_open_allowed_count\":0," +
   "\"lockwire_dependency_count\":0," +
   "\"live_evidence_present\":\"false\"}"
+}
+
+///|
+fn provider_operator_manifest_handoff_jsons(
+  manifest_moonecat_handoff : String,
+  manifest_profinet_handoff : String,
+) -> Array[String] {
+  let handoffs : Array[String] = []
+  for case_ in provider_live_cli_coverage_cases() {
+    if case_.target == "windows-npcap" {
+      let command = provider_operator_manifest_command_for_case(
+        case_, manifest_moonecat_handoff, manifest_profinet_handoff,
+      )
+      handoffs.push(
+        provider_operator_manifest_handoff_json(
+          case_.provider,
+          command,
+          case_.family,
+          case_.target,
+          "\{case_.provider}-\{command}.stdout",
+          if case_.provider == "moonecat" {
+            "fieldbus_core/moonecat_master_harness"
+          } else {
+            "fieldbus_core/profinet_master_harness"
+          },
+        ),
+      )
+    }
+  }
+  handoffs
+}
+
+///|
+fn provider_operator_manifest_command_for_case(
+  case_ : ProviderLiveCliCoverageCase,
+  manifest_moonecat_handoff : String,
+  manifest_profinet_handoff : String,
+) -> String {
+  if case_.provider == "moonecat" && case_.command == "scan" {
+    manifest_moonecat_handoff
+  } else if case_.provider == "profinet" && case_.command == "rpc-b4" {
+    manifest_profinet_handoff
+  } else {
+    case_.command
+  }
 }
 
 ///|
@@ -272,17 +355,20 @@ fn provider_operator_manifest_digest_source_json(
   manifest_moonecat_handoff : String,
   manifest_profinet_handoff : String,
 ) -> String {
+  let handoff_lines = provider_operator_manifest_handoff_lines(
+    manifest_moonecat_handoff, manifest_profinet_handoff,
+  )
   "{" +
   "\"schema\":\"fieldbus_core.provider-harness-handoff-manifest.v1\"," +
   "\"provider_filter\":\"all\"," +
   "\"target\":\"wasm-gc\"," +
   "\"provider_count\":2," +
-  "\"handoff_count\":2," +
-  "\"evidence_slot_count\":2," +
+  "\"handoff_count\":\{handoff_lines.length()}," +
+  "\"evidence_slot_count\":\{handoff_lines.length()}," +
   "\"stdout_sha256\":\"sha-stdout\"," +
   "\"commands_text_sha256\":\"sha-commands\"," +
-  "\"provider_lines\":[\"provider=moonecat handoffs=1\",\"provider=profinet handoffs=1\"]," +
-  "\"handoff_lines\":[\"handoff provider=moonecat command=\{manifest_moonecat_handoff}\",\"handoff provider=profinet command=\{manifest_profinet_handoff}\"]" +
+  "\"provider_lines\":\{provider_operator_manifest_provider_lines_json()}," +
+  "\"handoff_lines\":\{provider_operator_manifest_string_array_json(handoff_lines)}" +
   "}"
 }
 
@@ -334,17 +420,72 @@ fn provider_operator_manifest_stdout_lines(
   manifest_profinet_handoff : String,
   include_all_stdout_lines : Bool,
 ) -> Array[String] {
-  let lines = [
-    "provider=moonecat handoffs=1",
-    "provider=profinet handoffs=1",
-    "handoff provider=moonecat command=\{manifest_moonecat_handoff}",
-    "handoff provider=profinet command=\{manifest_profinet_handoff}",
-  ]
+  let lines = provider_operator_manifest_provider_lines()
+  for
+    line in provider_operator_manifest_handoff_lines(
+      manifest_moonecat_handoff, manifest_profinet_handoff,
+    ) {
+    lines.push(line)
+  }
   if include_all_stdout_lines {
     lines
   } else {
     lines[:3].to_owned()
   }
+}
+
+///|
+fn provider_operator_manifest_provider_lines() -> Array[String] {
+  [
+    "provider=moonecat handoffs=\{provider_operator_manifest_provider_handoff_count("moonecat")}",
+    "provider=profinet handoffs=\{provider_operator_manifest_provider_handoff_count("profinet")}",
+  ]
+}
+
+///|
+fn provider_operator_manifest_provider_lines_json() -> String {
+  provider_operator_manifest_string_array_json(
+    provider_operator_manifest_provider_lines(),
+  )
+}
+
+///|
+fn provider_operator_manifest_handoff_lines(
+  manifest_moonecat_handoff : String,
+  manifest_profinet_handoff : String,
+) -> Array[String] {
+  let lines : Array[String] = []
+  for case_ in provider_live_cli_coverage_cases() {
+    if case_.target == "windows-npcap" {
+      let command = provider_operator_manifest_command_for_case(
+        case_, manifest_moonecat_handoff, manifest_profinet_handoff,
+      )
+      lines.push("handoff provider=\{case_.provider} command=\{command}")
+    }
+  }
+  lines
+}
+
+///|
+fn provider_operator_manifest_string_array_json(
+  lines : ArrayView[String],
+) -> String {
+  let encoded : Array[String] = []
+  for line in lines {
+    encoded.push("\"\{line}\"")
+  }
+  "[" + encoded.join(",") + "]"
+}
+
+///|
+fn provider_operator_manifest_provider_handoff_count(provider : String) -> Int {
+  let mut count = 0
+  for case_ in provider_live_cli_coverage_cases() {
+    if case_.provider == provider && case_.target == "windows-npcap" {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|
