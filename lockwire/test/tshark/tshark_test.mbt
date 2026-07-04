@@ -78,6 +78,22 @@ test "tshark fields policy rejects packet count below minimum" {
 }
 
 ///|
+test "tshark fields policy rejects negative min packet requirement" {
+  let requirement : TSharkFieldsRequirement = {
+    min_packets: -1,
+    required_ether_type: -1,
+    allow_empty: false,
+  }
+  let report = tshark_fields_policy_report_from_text(
+    "1|64|0x88b5\n",
+    requirement~,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.frame_count, 1)
+  assert_eq(report.requirement_error_count, 1)
+}
+
+///|
 test "tshark fields policy accepts empty output only when allowed" {
   let requirement : TSharkFieldsRequirement = {
     min_packets: 0,
@@ -87,6 +103,21 @@ test "tshark fields policy accepts empty output only when allowed" {
   let report = tshark_fields_policy_report_from_text("", requirement~)
   assert_true(report.passes())
   assert_eq(report.frame_count, 0)
+}
+
+///|
+test "tshark fields policy rejects ethertype requirement below sentinel" {
+  let requirement : TSharkFieldsRequirement = {
+    min_packets: 1,
+    required_ether_type: -2,
+    allow_empty: false,
+  }
+  let report = tshark_fields_policy_report_from_text(
+    "1|64|0x88b5\n",
+    requirement~,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.requirement_error_count, 1)
 }
 
 ///|
