@@ -31,6 +31,18 @@ test "native guarded run policy rejects dry-run with live execution flag" {
 }
 
 ///|
+test "native guarded run policy rejects dry-run with live authorization" {
+  let report = native_guarded_run_policy_report_from_json(
+    dry_run_json().replace(
+      old="\"allow_live_execution\":false",
+      new="\"allow_live_execution\":true",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.status_policy_failure_count, 1)
+}
+
+///|
 test "native guarded run policy rejects default refused summary" {
   let report = native_guarded_run_policy_report_from_json(refused_json())
   assert_true(!report.passes())
