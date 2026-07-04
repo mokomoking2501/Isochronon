@@ -55,6 +55,9 @@ pub(all) struct ThinRunnerSummaryPolicyReport {
   boundary_policy_failure_count : Int
   command_shape_failure_count : Int
   artifact_shape_failure_count : Int
+  provider_cli_coverage_command_count : Int
+  provider_cli_coverage_artifact_count : Int
+  provider_cli_coverage_failure_count : Int
   parse_error_count : Int
   replaces_shell_execution : Bool
   replaces_file_reading : Bool
@@ -250,6 +253,7 @@ pub fn ThinRunnerSummaryPolicyReport::passes(
   self.boundary_policy_failure_count == 0 &&
   self.command_shape_failure_count == 0 &&
   self.artifact_shape_failure_count == 0 &&
+  self.provider_cli_coverage_failure_count == 0 &&
   !self.replaces_shell_execution &&
   !self.replaces_file_reading &&
   !self.replaces_file_sha256 &&
@@ -449,6 +453,17 @@ fn thin_runner_summary_policy_report_from_json_unchecked(
     artifact_shape_failure_count: count_thin_runner_artifact_shape_failures(
       artifacts, requirement,
     ),
+    provider_cli_coverage_command_count: count_thin_runner_command_name(
+      commands,
+      provider_cli_coverage_command_name(),
+    ),
+    provider_cli_coverage_artifact_count: count_thin_runner_artifact_label(
+      artifacts,
+      provider_cli_coverage_artifact_label(),
+    ),
+    provider_cli_coverage_failure_count: count_thin_runner_provider_cli_coverage_failures(
+      runner, commands, artifacts,
+    ),
     parse_error_count: 0,
     replaces_shell_execution: false,
     replaces_file_reading: false,
@@ -548,6 +563,9 @@ fn thin_runner_summary_policy_error_report() -> ThinRunnerSummaryPolicyReport {
     boundary_policy_failure_count: 0,
     command_shape_failure_count: 0,
     artifact_shape_failure_count: 0,
+    provider_cli_coverage_command_count: 0,
+    provider_cli_coverage_artifact_count: 0,
+    provider_cli_coverage_failure_count: 0,
     parse_error_count: 1,
     replaces_shell_execution: false,
     replaces_file_reading: false,
@@ -728,6 +746,55 @@ fn count_thin_runner_artifact_shape_failures(
 }
 
 ///|
+fn count_thin_runner_provider_cli_coverage_failures(
+  runner : String,
+  commands : ArrayView[Json],
+  artifacts : ArrayView[Json],
+) -> Int {
+  let command_count = count_thin_runner_command_name(
+    commands,
+    provider_cli_coverage_command_name(),
+  )
+  let artifact_count = count_thin_runner_artifact_label(
+    artifacts,
+    provider_cli_coverage_artifact_label(),
+  )
+  if runner == "run-native" {
+    bool_count(command_count != 1) + bool_count(artifact_count != 1)
+  } else {
+    bool_count(command_count != 0) + bool_count(artifact_count != 0)
+  }
+}
+
+///|
+fn count_thin_runner_command_name(
+  commands : ArrayView[Json],
+  name : String,
+) -> Int {
+  let mut count = 0
+  for command in commands {
+    if json_string_or_empty(command, "name") == name {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_thin_runner_artifact_label(
+  artifacts : ArrayView[Json],
+  label : String,
+) -> Int {
+  let mut count = 0
+  for artifact in artifacts {
+    if json_string_or_empty(artifact, "label") == label {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
 fn count_expected_stdout_line_mismatches(
   lines : ArrayView[String],
   expected : String,
@@ -804,6 +871,25 @@ fn thin_runner_summary_filename(runner : String) -> String {
     "run-linux" => "run-linux-summary.json"
     "run-stm32" => "run-stm32-summary.json"
     _ => ""
+  }
+}
+
+///|
+fn provider_cli_coverage_command_name() -> String {
+  "provider CLI coverage matrix"
+}
+
+///|
+fn provider_cli_coverage_artifact_label() -> String {
+  "provider CLI coverage report"
+}
+
+///|
+fn bool_count(value : Bool) -> Int {
+  if value {
+    1
+  } else {
+    0
   }
 }
 

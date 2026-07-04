@@ -26,6 +26,10 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 
 Run from the workspace root:
 
+The retained D77 top-level runners are thin execution/collection shells. For
+Windows native readiness, `run-native.ps1` now also collects the no-live provider
+CLI coverage matrix as an artifact; MoonBit tests own the oracle and policy.
+
 ```bash
 moon check
 moon test
@@ -41,6 +45,7 @@ moon run --target wasm-gc lockwire/cmd/main -- cl7-pcapng-hex --seed 42
 moon run --target native lockwire/cmd/main -- udp-loopback-smoke --timeout-ms 100
 moon run --target native lockwire/cmd/main -- npcap-list-ifaces
 moon run --target native lockwire/cmd/main -- raw-socket-list-ifaces
+powershell -ExecutionPolicy Bypass -File scripts/run-native.ps1 -Profile readiness -OutDir "_build\lockwire-run-native"
 powershell -ExecutionPolicy Bypass -File scripts/native-live-preflight.ps1 -PlanOnly
 powershell -ExecutionPolicy Bypass -File scripts/native-live-evidence-session.ps1 -OutDir "_build\lockwire-live-evidence-session"
 powershell -ExecutionPolicy Bypass -File scripts/check-native-live-evidence-session.ps1 -SessionSummaryPath "_build\lockwire-live-evidence-session\native-live-evidence-session-summary.json" -RequireNoLiveExecution

@@ -249,11 +249,14 @@ test "thin runner summary policy accepts native no-live readiness summary" {
   assert_eq(report.runner, "run-native")
   assert_eq(report.profile, "readiness")
   assert_eq(report.status, "passed")
-  assert_eq(report.command_count, 1)
-  assert_eq(report.artifact_count, 1)
-  assert_eq(report.present_artifact_count, 1)
+  assert_eq(report.command_count, 2)
+  assert_eq(report.artifact_count, 2)
+  assert_eq(report.present_artifact_count, 2)
   assert_eq(report.live_command_count, 0)
   assert_eq(report.live_device_command_count, 0)
+  assert_eq(report.provider_cli_coverage_command_count, 1)
+  assert_eq(report.provider_cli_coverage_artifact_count, 1)
+  assert_eq(report.provider_cli_coverage_failure_count, 0)
   assert_true(!report.replaces_shell_execution)
   assert_true(!report.replaces_file_reading)
   assert_true(!report.replaces_file_sha256)
@@ -278,6 +281,10 @@ test "thin runner summary policy accepts linux and stm32 runner profiles" {
   )
   assert_true(linux.passes())
   assert_true(stm32.passes())
+  assert_eq(linux.provider_cli_coverage_command_count, 0)
+  assert_eq(linux.provider_cli_coverage_artifact_count, 0)
+  assert_eq(stm32.provider_cli_coverage_command_count, 0)
+  assert_eq(stm32.provider_cli_coverage_artifact_count, 0)
   assert_eq(stm32.live_device_command_count, 1)
 }
 
@@ -329,8 +336,19 @@ test "thin runner summary policy rejects missing artifact presence" {
     thin_runner_json(artifact_present=false),
   )
   assert_true(!report.passes())
-  assert_eq(report.present_artifact_count, 0)
+  assert_eq(report.present_artifact_count, 1)
   assert_eq(report.artifact_shape_failure_count, 1)
+}
+
+///|
+test "thin runner summary policy rejects native summary without provider CLI coverage" {
+  let report = thin_runner_summary_policy_report_from_json(
+    thin_runner_json(provider_coverage=false),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.provider_cli_coverage_command_count, 0)
+  assert_eq(report.provider_cli_coverage_artifact_count, 0)
+  assert_eq(report.provider_cli_coverage_failure_count, 2)
 }
 
 ///|
@@ -420,11 +438,11 @@ test "thin runner summary file fact policy accepts native runner facts" {
   assert_eq(report.runner, "run-native")
   assert_eq(report.profile, "readiness")
   assert_eq(report.status, "passed")
-  assert_eq(report.command_count, 1)
-  assert_eq(report.expected_command_stream_fact_count, 2)
-  assert_eq(report.command_stream_fact_count, 2)
-  assert_eq(report.artifact_count, 1)
-  assert_eq(report.artifact_fact_count, 1)
+  assert_eq(report.command_count, 2)
+  assert_eq(report.expected_command_stream_fact_count, 4)
+  assert_eq(report.command_stream_fact_count, 4)
+  assert_eq(report.artifact_count, 2)
+  assert_eq(report.artifact_fact_count, 2)
   assert_eq(report.command_stream_fact_mismatch_count, 0)
   assert_eq(report.artifact_file_fact_mismatch_count, 0)
   assert_true(!report.replaces_file_reading)
@@ -498,7 +516,7 @@ test "thin runner summary file fact policy rejects missing stream fact" {
     thin_runner_summary_file_facts(include_stderr_fact=false),
   )
   assert_true(!report.passes())
-  assert_eq(report.command_stream_fact_count, 1)
+  assert_eq(report.command_stream_fact_count, 3)
   assert_true(report.command_stream_fact_mismatch_count > 0)
 }
 
@@ -522,7 +540,7 @@ test "thin runner summary file fact policy rejects missing artifact fact" {
     thin_runner_summary_file_facts(include_artifact_fact=false),
   )
   assert_true(!report.passes())
-  assert_eq(report.artifact_fact_count, 0)
+  assert_eq(report.artifact_fact_count, 1)
   assert_true(report.artifact_file_fact_mismatch_count > 0)
 }
 
@@ -758,6 +776,7 @@ fn thin_runner_json(
   out_dir? : String = "_build/thin-runner",
   second_artifact? : Bool = false,
   error? : String = "",
+  provider_coverage? : Bool = true,
 ) -> String {
   "{" +
   "\"schema\":\"lockwire.thin-runner.v1\"," +
@@ -770,15 +789,8 @@ fn thin_runner_json(
   "\"out_dir\":\"\{out_dir}\"," +
   "\"status\":\"\{status}\"," +
   "\"error\":\"\{error}\"," +
-  "\"commands\":[\{thin_runner_command_json(command_name~, command_live~, device_live~)}]," +
-  "\"artifacts\":[" +
-  thin_runner_artifact_json(
-    artifact_present~,
-    label=artifact_label,
-    path=artifact_path,
-  ) +
-  thin_runner_second_artifact_json(second_artifact, artifact_present) +
-  "]" +
+  "\"commands\":[\{thin_runner_commands_json(runner, provider_coverage, command_name, command_live, device_live)}]," +
+  "\"artifacts\":[\{thin_runner_artifacts_json(runner, provider_coverage, artifact_present, artifact_label, artifact_path, second_artifact)}]" +
   "}"
 }
 
@@ -832,6 +844,43 @@ fn thin_runner_command_json(
 }
 
 ///|
+fn thin_runner_provider_cli_coverage_command_json() -> String {
+  "{" +
+  "\"name\":\"provider CLI coverage matrix\"," +
+  "\"exit_code\":0," +
+  "\"may_open_nic_when_run\":false," +
+  "\"may_open_device_when_run\":false," +
+  "\"args\":[\"-NoProfile\",\"-Command\",\"moon run fieldbus_core/cmd/main harness-coverage\"]," +
+  "\"stdout_path\":\"_build/provider-cli-coverage.stdout.txt\"," +
+  "\"stdout_bytes\":4096," +
+  "\"stdout_sha256\":\"sha-provider-coverage-stdout\"," +
+  "\"stderr_path\":\"_build/provider-cli-coverage.stderr.txt\"," +
+  "\"stderr_bytes\":0," +
+  "\"stderr_sha256\":\"sha-provider-coverage-stderr\"" +
+  "}"
+}
+
+///|
+fn thin_runner_commands_json(
+  runner : String,
+  provider_coverage : Bool,
+  command_name : String,
+  command_live : Bool,
+  device_live : Bool,
+) -> String {
+  let primary = thin_runner_command_json(
+    command_name~,
+    command_live~,
+    device_live~,
+  )
+  if runner == "run-native" && provider_coverage {
+    thin_runner_provider_cli_coverage_command_json() + "," + primary
+  } else {
+    primary
+  }
+}
+
+///|
 fn thin_runner_artifact_json(
   artifact_present? : Bool = true,
   label? : String = "native readiness summary",
@@ -845,6 +894,38 @@ fn thin_runner_artifact_json(
   "\"bytes\":64," +
   "\"sha256\":\"\{sha256}\"" +
   "}"
+}
+
+///|
+fn thin_runner_provider_cli_coverage_artifact_json() -> String {
+  thin_runner_artifact_json(
+    artifact_present=true,
+    label="provider CLI coverage report",
+    path="_build/provider-cli-coverage.stdout.txt",
+    sha256="sha-provider-coverage-stdout",
+  )
+}
+
+///|
+fn thin_runner_artifacts_json(
+  runner : String,
+  provider_coverage : Bool,
+  artifact_present : Bool,
+  artifact_label : String,
+  artifact_path : String,
+  second_artifact : Bool,
+) -> String {
+  let primary = thin_runner_artifact_json(
+      artifact_present~,
+      label=artifact_label,
+      path=artifact_path,
+    ) +
+    thin_runner_second_artifact_json(second_artifact, artifact_present)
+  if runner == "run-native" && provider_coverage {
+    thin_runner_provider_cli_coverage_artifact_json() + "," + primary
+  } else {
+    primary
+  }
 }
 
 ///|
@@ -883,16 +964,56 @@ fn thin_runner_summary_file_facts(
   include_artifact_fact? : Bool = true,
   second_artifact? : Bool = false,
 ) -> ThinRunnerSummaryFileFacts {
+  let include_provider_coverage = command_name.contains("native")
   {
-    command_stream_facts: thin_runner_command_stream_facts(
-      command_name, stdout_path, stdout_bytes, stdout_sha256, stdout_present, stderr_path,
-      stderr_bytes, stderr_sha256, stderr_present, include_stderr_fact,
+    command_stream_facts: thin_runner_all_command_stream_facts(
+      include_provider_coverage, command_name, stdout_path, stdout_bytes, stdout_sha256,
+      stdout_present, stderr_path, stderr_bytes, stderr_sha256, stderr_present, include_stderr_fact,
     ),
-    artifact_facts: thin_runner_artifact_facts(
-      artifact_label, artifact_path, artifact_bytes, artifact_sha256, include_artifact_fact,
-      second_artifact,
+    artifact_facts: thin_runner_all_artifact_facts(
+      include_provider_coverage, artifact_label, artifact_path, artifact_bytes, artifact_sha256,
+      include_artifact_fact, second_artifact,
     ),
   }
+}
+
+///|
+fn thin_runner_all_command_stream_facts(
+  include_provider_coverage : Bool,
+  command_name : String,
+  stdout_path : String,
+  stdout_bytes : Int,
+  stdout_sha256 : String,
+  stdout_present : Bool,
+  stderr_path : String,
+  stderr_bytes : Int,
+  stderr_sha256 : String,
+  stderr_present : Bool,
+  include_stderr_fact : Bool,
+) -> Array[ThinRunnerSummaryCommandStreamFact] {
+  let facts = Array::new()
+  if include_provider_coverage {
+    facts.push(
+      thin_runner_command_stream_fact(
+        "provider CLI coverage matrix", "stdout", "_build/provider-cli-coverage.stdout.txt",
+        true, 4096, "sha-provider-coverage-stdout",
+      ),
+    )
+    facts.push(
+      thin_runner_command_stream_fact(
+        "provider CLI coverage matrix", "stderr", "_build/provider-cli-coverage.stderr.txt",
+        true, 0, "sha-provider-coverage-stderr",
+      ),
+    )
+  }
+  for
+    fact in thin_runner_command_stream_facts(
+      command_name, stdout_path, stdout_bytes, stdout_sha256, stdout_present, stderr_path,
+      stderr_bytes, stderr_sha256, stderr_present, include_stderr_fact,
+    ) {
+    facts.push(fact)
+  }
+  facts
 }
 
 ///|
@@ -931,6 +1052,35 @@ fn thin_runner_command_stream_fact(
   sha256 : String,
 ) -> ThinRunnerSummaryCommandStreamFact {
   { command_name, stream, path, present, bytes, sha256 }
+}
+
+///|
+fn thin_runner_all_artifact_facts(
+  include_provider_coverage : Bool,
+  artifact_label : String,
+  artifact_path : String,
+  artifact_bytes : Int,
+  artifact_sha256 : String,
+  include_artifact_fact : Bool,
+  second_artifact : Bool,
+) -> Array[ThinRunnerSummaryFileFact] {
+  let facts = Array::new()
+  if include_provider_coverage {
+    facts.push(
+      thin_runner_artifact_fact(
+        "provider CLI coverage report", "_build/provider-cli-coverage.stdout.txt",
+        64, "sha-provider-coverage-stdout",
+      ),
+    )
+  }
+  for
+    fact in thin_runner_artifact_facts(
+      artifact_label, artifact_path, artifact_bytes, artifact_sha256, include_artifact_fact,
+      second_artifact,
+    ) {
+    facts.push(fact)
+  }
+  facts
 }
 
 ///|

@@ -114,6 +114,19 @@ $errorText = ''
 try {
   Push-Location $repoRoot
 
+  $coverageArgs = @(
+    '-NoProfile',
+    '-Command',
+    'moon run fieldbus_core\cmd\main harness-coverage'
+  )
+  $coverageStdoutPath = Join-Path $logsDir 'provider-cli-coverage.stdout.txt'
+  $coverageRecord = Invoke-ThinRunnerPowerShell 'provider CLI coverage matrix' $coverageArgs $coverageStdoutPath (Join-Path $logsDir 'provider-cli-coverage.stderr.txt') $false
+  $commands += $coverageRecord
+  $artifacts += New-ThinRunnerArtifact 'provider CLI coverage report' $coverageStdoutPath
+  if ($coverageRecord.exit_code -ne 0) {
+    throw 'provider CLI coverage matrix failed'
+  }
+
   if ($Profile -eq 'readiness') {
     $readinessOutDir = Join-Path $resolvedOutDir 'readiness'
     $args = @(
