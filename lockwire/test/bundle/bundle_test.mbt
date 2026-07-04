@@ -154,6 +154,19 @@ test "native bundle policy rejects missing required artifact label" {
 }
 
 ///|
+test "native bundle policy rejects missing required artifact record" {
+  let report = native_bundle_policy_report_from_json(
+    valid_bundle_json().replace(
+      old="{\"label\":\"readiness_manifest\",\"path\":\"_build/bundle/readiness_manifest\",\"present\":true,\"bytes\":1,\"sha256\":\"sha\"},",
+      new="",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.artifact_count, 9)
+  assert_true(report.artifact_shape_failure_count > 0)
+}
+
+///|
 test "native bundle policy accepts ready bundle with pcap and tshark gates" {
   let requirement : NativeBundlePolicyRequirement = {
     allow_failed_pipeline: false,
