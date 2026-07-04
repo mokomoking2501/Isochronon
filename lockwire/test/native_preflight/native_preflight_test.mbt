@@ -275,6 +275,80 @@ test "native preflight file fact policy rejects pcap checker command shape drift
 }
 
 ///|
+test "native preflight environment policy accepts matching snapshot facts" {
+  let report = native_preflight_environment_policy_report_from_json(
+    valid_native_preflight_environment_manifest_json(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.schema, native_preflight_environment_policy_schema())
+  assert_eq(report.manifest_schema, native_preflight_manifest_schema())
+  assert_eq(
+    report.snapshot_schema,
+    native_preflight_environment_snapshot_schema(),
+  )
+  assert_eq(report.tool_command_count, 3)
+  assert_eq(report.git_status_line_count, 2)
+  assert_eq(report.actual_git_status_line_count, 2)
+  assert_true(report.git_dirty)
+  assert_true(report.actual_git_dirty)
+  assert_eq(report.required_field_failure_count, 0)
+  assert_eq(report.git_status_fact_mismatch_count, 0)
+  assert_eq(report.snapshot_error_count, 0)
+  assert_eq(report.tool_command_failure_count, 0)
+  assert_true(!report.replaces_shell_execution)
+  assert_true(!report.replaces_file_sha256)
+  assert_true(!report.live_io_evidence)
+}
+
+///|
+test "native preflight environment policy rejects snapshot schema drift" {
+  let report = native_preflight_environment_policy_report_from_json(
+    valid_native_preflight_environment_manifest_json().replace(
+      old="\"snapshot_schema\":\"lockwire.native-live-preflight.environment.v1\"",
+      new="\"snapshot_schema\":\"stale.environment.v1\"",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.required_field_failure_count > 0)
+}
+
+///|
+test "native preflight environment policy rejects git dirty drift" {
+  let report = native_preflight_environment_policy_report_from_json(
+    valid_native_preflight_environment_manifest_json().replace(
+      old="\"git_dirty\":true",
+      new="\"git_dirty\":false",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.git_status_fact_mismatch_count, 1)
+}
+
+///|
+test "native preflight environment policy rejects snapshot errors" {
+  let report = native_preflight_environment_policy_report_from_json(
+    valid_native_preflight_environment_manifest_json().replace(
+      old="\"snapshot_errors\":[]",
+      new="\"snapshot_errors\":[\"moon version failed\"]",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.snapshot_error_count, 1)
+}
+
+///|
+test "native preflight environment policy rejects failed tool command" {
+  let report = native_preflight_environment_policy_report_from_json(
+    valid_native_preflight_environment_manifest_json().replace(
+      old="\"exit_code\":0",
+      new="\"exit_code\":1",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.tool_command_failure_count > 0)
+}
+
+///|
 fn valid_native_preflight_manifest_json() -> String {
   "{" +
   "\"schema\":\"lockwire.native-live-preflight.v1\"," +
@@ -453,6 +527,39 @@ fn valid_native_preflight_file_fact_manifest_json() -> String {
   ) +
   "]" +
   "}"
+}
+
+///|
+fn valid_native_preflight_environment_manifest_json() -> String {
+  "{" +
+  "\"schema\":\"lockwire.native-live-preflight.v1\"," +
+  "\"run_status\":\"passed\"," +
+  "\"environment\":{" +
+  "\"snapshot_schema\":\"lockwire.native-live-preflight.environment.v1\"," +
+  "\"workspace_root\":\"C:/Users/afate/Repos/Isochronon\"," +
+  "\"host_os\":\"Windows\"," +
+  "\"powershell_version\":\"7.5.0\"," +
+  "\"git_commit\":\"bdc238d\"," +
+  "\"git_status_sha256\":\"git-status-sha\"," +
+  "\"moon_version\":\"moon 0.1.0\"," +
+  "\"git_dirty\":true," +
+  "\"git_status_line_count\":2," +
+  "\"git_status_short\":[\" M TASKS.md\",\"?? MoonECAT/\"]," +
+  "\"snapshot_errors\":[]," +
+  "\"tool_commands\":[" +
+  environment_tool_command_json("git commit", "git rev-parse HEAD") +
+  "," +
+  environment_tool_command_json("git status", "git status --short") +
+  "," +
+  environment_tool_command_json("moon version", "moon --version") +
+  "]" +
+  "}" +
+  "}"
+}
+
+///|
+fn environment_tool_command_json(name : String, command : String) -> String {
+  "{\"name\":\"\{name}\",\"command\":\"\{command}\",\"exit_code\":0}"
 }
 
 ///|

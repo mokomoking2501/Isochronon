@@ -138,6 +138,27 @@ pub(all) struct NativePreflightFileFactPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct NativePreflightEnvironmentPolicyReport {
+  schema : String
+  manifest_schema : String
+  run_status : String
+  snapshot_schema : String
+  tool_command_count : Int
+  git_status_line_count : Int
+  actual_git_status_line_count : Int
+  git_dirty : Bool
+  actual_git_dirty : Bool
+  required_field_failure_count : Int
+  git_status_fact_mismatch_count : Int
+  snapshot_error_count : Int
+  tool_command_failure_count : Int
+  parse_error_count : Int
+  replaces_shell_execution : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn native_preflight_default_no_live_requirement() -> NativePreflightPolicyRequirement {
   {
     require_no_live_attempt: true,
@@ -157,6 +178,16 @@ pub fn native_preflight_stdout_token_policy_schema() -> String {
 ///|
 pub fn native_preflight_file_fact_policy_schema() -> String {
   "lockwire.native-live-preflight-file-fact-policy.v1"
+}
+
+///|
+pub fn native_preflight_environment_policy_schema() -> String {
+  "lockwire.native-live-preflight-environment-policy.v1"
+}
+
+///|
+pub fn native_preflight_environment_snapshot_schema() -> String {
+  "lockwire.native-live-preflight.environment.v1"
 }
 
 ///|
@@ -198,6 +229,15 @@ pub fn native_preflight_file_fact_policy_report_from_json(
     text, facts, requirement,
   ) catch {
     _ => native_preflight_file_fact_policy_error_report()
+  }
+}
+
+///|
+pub fn native_preflight_environment_policy_report_from_json(
+  text : String,
+) -> NativePreflightEnvironmentPolicyReport {
+  native_preflight_environment_policy_report_from_json_unchecked(text) catch {
+    _ => native_preflight_environment_policy_error_report()
   }
 }
 
@@ -259,6 +299,52 @@ fn native_preflight_manifest_policy_report_from_json_unchecked(
       parsed, commands, requirement,
     ),
     command_shape_failure_count: count_command_shape_failures(commands),
+    parse_error_count: 0,
+    replaces_shell_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
+fn native_preflight_environment_policy_report_from_json_unchecked(
+  text : String,
+) -> NativePreflightEnvironmentPolicyReport raise NativePreflightPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    err => raise NativePreflightPolicyError::ParseFailed(err.to_string())
+  }
+  let environment = json_required_object(parsed, "environment")
+  let git_status_short = json_string_array_or_empty(
+    environment, "git_status_short",
+  )
+  let snapshot_errors = json_string_array_or_empty(
+    environment, "snapshot_errors",
+  )
+  let tool_commands = json_required_array(environment, "tool_commands")
+  let git_status_line_count = json_int_or_default(
+    environment, "git_status_line_count", -1,
+  )
+  let git_dirty = json_bool_or_default(environment, "git_dirty", false)
+  {
+    schema: native_preflight_environment_policy_schema(),
+    manifest_schema: json_required_string(parsed, "schema"),
+    run_status: json_required_string(parsed, "run_status"),
+    snapshot_schema: json_string_or_empty(environment, "snapshot_schema"),
+    tool_command_count: tool_commands.length(),
+    git_status_line_count,
+    actual_git_status_line_count: git_status_short.length(),
+    git_dirty,
+    actual_git_dirty: git_status_short.length() != 0,
+    required_field_failure_count: count_environment_required_field_failures(
+      environment,
+    ),
+    git_status_fact_mismatch_count: count_environment_git_status_fact_mismatches(
+      environment, git_status_short,
+    ),
+    snapshot_error_count: snapshot_errors.length(),
+    tool_command_failure_count: count_environment_tool_command_failures(
+      tool_commands,
+    ),
     parse_error_count: 0,
     replaces_shell_execution: false,
     replaces_file_sha256: false,
@@ -398,6 +484,29 @@ pub fn native_preflight_file_fact_policy_error_report() -> NativePreflightFileFa
 }
 
 ///|
+pub fn native_preflight_environment_policy_error_report() -> NativePreflightEnvironmentPolicyReport {
+  {
+    schema: native_preflight_environment_policy_schema(),
+    manifest_schema: "",
+    run_status: "",
+    snapshot_schema: "",
+    tool_command_count: 0,
+    git_status_line_count: 0,
+    actual_git_status_line_count: 0,
+    git_dirty: false,
+    actual_git_dirty: false,
+    required_field_failure_count: 0,
+    git_status_fact_mismatch_count: 0,
+    snapshot_error_count: 0,
+    tool_command_failure_count: 0,
+    parse_error_count: 1,
+    replaces_shell_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn NativePreflightStdoutTokenPolicyReport::passes(
   self : NativePreflightStdoutTokenPolicyReport,
 ) -> Bool {
@@ -407,6 +516,27 @@ pub fn NativePreflightStdoutTokenPolicyReport::passes(
   self.interface_count_policy_failure_count == 0 &&
   self.live_evidence_policy_failure_count == 0 &&
   !self.replaces_stdout_file_read &&
+  !self.replaces_shell_execution &&
+  !self.replaces_file_sha256 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn NativePreflightEnvironmentPolicyReport::passes(
+  self : NativePreflightEnvironmentPolicyReport,
+) -> Bool {
+  self.parse_error_count == 0 &&
+  self.schema == native_preflight_environment_policy_schema() &&
+  self.manifest_schema == native_preflight_manifest_schema() &&
+  (self.run_status == "passed" || self.run_status == "failed") &&
+  self.snapshot_schema == native_preflight_environment_snapshot_schema() &&
+  self.tool_command_count >= 3 &&
+  self.git_status_line_count == self.actual_git_status_line_count &&
+  self.git_dirty == self.actual_git_dirty &&
+  self.required_field_failure_count == 0 &&
+  self.git_status_fact_mismatch_count == 0 &&
+  self.snapshot_error_count == 0 &&
+  self.tool_command_failure_count == 0 &&
   !self.replaces_shell_execution &&
   !self.replaces_file_sha256 &&
   !self.live_io_evidence
@@ -758,6 +888,60 @@ fn count_stdout_records_where(
   for record in records {
     if predicate(record) {
       count += 1
+    }
+  }
+  count
+}
+
+///|
+fn count_environment_required_field_failures(environment : Json) -> Int {
+  bool_count(
+    json_string_or_empty(environment, "snapshot_schema") !=
+    native_preflight_environment_snapshot_schema(),
+  ) +
+  bool_count(json_string_or_empty(environment, "workspace_root") == "") +
+  bool_count(json_string_or_empty(environment, "host_os") == "") +
+  bool_count(json_string_or_empty(environment, "powershell_version") == "") +
+  bool_count(json_string_or_empty(environment, "git_commit") == "") +
+  bool_count(json_string_or_empty(environment, "git_status_sha256") == "") +
+  bool_count(json_string_or_empty(environment, "moon_version") == "") +
+  bool_count(
+    (json_optional_bool(environment, "git_dirty") catch { _ => None }) is None,
+  ) +
+  bool_count(
+    (json_optional_int(environment, "git_status_line_count") catch {
+      _ => None
+    })
+    is None,
+  )
+}
+
+///|
+fn count_environment_git_status_fact_mismatches(
+  environment : Json,
+  git_status_short : ArrayView[String],
+) -> Int {
+  let git_status_line_count = json_int_or_default(
+    environment, "git_status_line_count", -1,
+  )
+  let git_dirty = json_bool_or_default(environment, "git_dirty", false)
+  bool_count(git_status_line_count != git_status_short.length()) +
+  bool_count(git_dirty != (git_status_short.length() != 0))
+}
+
+///|
+fn count_environment_tool_command_failures(
+  tool_commands : ArrayView[Json],
+) -> Int {
+  let mut count = bool_count(tool_commands.length() < 3)
+  for command in tool_commands {
+    if json_string_or_empty(command, "name") == "" ||
+      json_string_or_empty(command, "command") == "" {
+      count += 1
+    }
+    match (json_optional_int(command, "exit_code") catch { _ => None }) {
+      None => count += 1
+      Some(code) => if code != 0 { count += 1 }
     }
   }
   count
@@ -1223,6 +1407,18 @@ fn json_required_array(
 ) -> Array[Json] raise NativePreflightPolicyError {
   match (field, json) {
     ("commands", { "commands": Array(values), .. }) => values
+    ("tool_commands", { "tool_commands": Array(values), .. }) => values
+    _ => raise NativePreflightPolicyError::MissingField(field)
+  }
+}
+
+///|
+fn json_required_object(
+  json : Json,
+  field : String,
+) -> Json raise NativePreflightPolicyError {
+  match (field, json) {
+    ("environment", { "environment": value, .. }) => value
     _ => raise NativePreflightPolicyError::MissingField(field)
   }
 }
@@ -1249,6 +1445,20 @@ fn json_optional_string(
     ("run_status", { "run_status": value, .. }) =>
       Some(decode_json_string(value, field))
     ("target", { "target": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("snapshot_schema", { "snapshot_schema": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("workspace_root", { "workspace_root": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("host_os", { "host_os": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("powershell_version", { "powershell_version": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("git_commit", { "git_commit": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("git_status_sha256", { "git_status_sha256": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("moon_version", { "moon_version": value, .. }) =>
       Some(decode_json_string(value, field))
     ("name", { "name": value, .. }) => Some(decode_json_string(value, field))
     ("command", { "command": value, .. }) =>
@@ -1305,6 +1515,8 @@ fn json_optional_int(
       Some(decode_json_int(value, field))
     ("stderr_bytes", { "stderr_bytes": value, .. }) =>
       Some(decode_json_int(value, field))
+    ("git_status_line_count", { "git_status_line_count": value, .. }) =>
+      Some(decode_json_int(value, field))
     _ => None
   }
 }
@@ -1332,6 +1544,8 @@ fn json_optional_bool(
       Some(decode_json_bool(value, field))
     ("may_open_nic", { "may_open_nic": value, .. }) =>
       Some(decode_json_bool(value, field))
+    ("git_dirty", { "git_dirty": value, .. }) =>
+      Some(decode_json_bool(value, field))
     ("udp_loopback_smoke_included", { "udp_loopback_smoke_included": value, .. }
     ) => Some(decode_json_bool(value, field))
     (
@@ -1351,6 +1565,10 @@ fn json_optional_string_array(
 ) -> Array[String]? raise NativePreflightPolicyError {
   match (field, json) {
     ("args", { "args": Array(values), .. }) =>
+      Some(decode_json_string_array(values, field))
+    ("git_status_short", { "git_status_short": Array(values), .. }) =>
+      Some(decode_json_string_array(values, field))
+    ("snapshot_errors", { "snapshot_errors": Array(values), .. }) =>
       Some(decode_json_string_array(values, field))
     _ => None
   }
