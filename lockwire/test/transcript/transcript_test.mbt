@@ -334,6 +334,26 @@ test "bottom-layer transcript file fact policy rejects request file hash mismatc
 }
 
 ///|
+test "bottom-layer transcript file fact policy rejects request file path mismatch" {
+  let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
+    transcript_json(complete=false),
+    file_facts(complete=false, request_path="_build/stale-request.json"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.request_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer transcript file fact policy rejects request digest mismatch" {
+  let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
+    transcript_json(complete=false),
+    file_facts(complete=false, request_digest="stale-digest"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.request_file_fact_mismatch_count > 0)
+}
+
+///|
 test "bottom-layer transcript file fact policy rejects request commands text hash mismatch" {
   let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
     transcript_json(complete=false),
@@ -344,6 +364,19 @@ test "bottom-layer transcript file fact policy rejects request commands text has
 }
 
 ///|
+test "bottom-layer transcript file fact policy rejects request commands text path mismatch" {
+  let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
+    transcript_json(complete=false),
+    file_facts(
+      complete=false,
+      request_commands_text_path="_build/stale-request-commands.txt",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.request_commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
 test "bottom-layer transcript file fact policy rejects transcript commands text hash mismatch" {
   let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
     transcript_json(complete=false),
@@ -351,6 +384,19 @@ test "bottom-layer transcript file fact policy rejects transcript commands text 
   )
   assert_true(!report.passes())
   assert_eq(report.transcript_commands_text_file_fact_mismatch_count, 1)
+}
+
+///|
+test "bottom-layer transcript file fact policy rejects transcript commands text path mismatch" {
+  let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
+    transcript_json(complete=false),
+    file_facts(
+      complete=false,
+      transcript_commands_text_path="_build/stale-transcript-commands.txt",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.transcript_commands_text_file_fact_mismatch_count > 0)
 }
 
 ///|
@@ -375,6 +421,16 @@ test "bottom-layer transcript file fact policy rejects produced artifact hash mi
 }
 
 ///|
+test "bottom-layer transcript file fact policy rejects produced artifact path mismatch" {
+  let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
+    transcript_json(complete=true),
+    file_facts(complete=true, produced_artifact_path="_build/stale-produced"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.produced_artifact_file_fact_mismatch_count > 0)
+}
+
+///|
 test "bottom-layer transcript file fact policy rejects stream facts on pending template" {
   let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
     transcript_json(complete=false),
@@ -384,6 +440,26 @@ test "bottom-layer transcript file fact policy rejects stream facts on pending t
   assert_eq(report.expected_command_stream_fact_count, 0)
   assert_eq(report.command_stream_fact_count, 1)
   assert_eq(report.command_stream_fact_mismatch_count, 1)
+}
+
+///|
+test "bottom-layer transcript file fact policy rejects artifact hash mismatch" {
+  let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
+    transcript_json(complete=false),
+    file_facts(complete=false, artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer transcript file fact policy rejects artifact path mismatch" {
+  let report = bottom_layer_live_transcript_file_fact_policy_report_from_json(
+    transcript_json(complete=false),
+    file_facts(complete=false, artifact_path="_build/stale-artifact"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
 }
 
 ///|
@@ -631,11 +707,18 @@ fn ps_bool_digest_text(value : Bool) -> String {
 ///|
 fn file_facts(
   complete~ : Bool,
+  request_path? : String = "_build/request/request.json",
   request_sha256? : String = "sha",
+  request_digest? : String = "digest",
+  request_commands_text_path? : String = "_build/request/commands.txt",
   request_commands_text_sha256? : String = "sha",
+  transcript_commands_text_path? : String = "_build/transcript/commands.txt",
   transcript_commands_text_sha256? : String = "sha",
   drop_last_stream_fact? : Bool = false,
   produced_artifact_sha256? : String = "sha",
+  produced_artifact_path? : String = "",
+  artifact_sha256? : String = "sha",
+  artifact_path? : String = "",
   extra_pending_stream_fact? : Bool = false,
 ) -> BottomLayerLiveTranscriptFileFacts {
   let streams : Array[BottomLayerLiveTranscriptCommandStreamFact] = []
@@ -643,41 +726,43 @@ fn file_facts(
   if complete {
     push_slot_file_facts(
       streams, produced, 0, "windows npcap live evidence bundle", "native live evidence bundle summary",
-      produced_artifact_sha256,
+      produced_artifact_sha256, produced_artifact_path,
     )
     push_slot_file_facts(
       streams, produced, 1, "windows npcap guarded live run", "windows-npcap guarded live run summary",
-      "sha",
+      "sha", "",
     )
     push_slot_file_facts(
       streams, produced, 2, "windows npcap guarded live evidence checker", "", "sha",
+      "",
     )
     push_slot_file_facts(
       streams, produced, 3, "linux raw live evidence bundle", "native live evidence bundle summary",
-      "sha",
+      "sha", "",
     )
     push_slot_file_facts(
       streams, produced, 4, "linux raw guarded live run", "linux-raw guarded live run summary",
-      "sha",
+      "sha", "",
     )
     push_slot_file_facts(
       streams, produced, 5, "linux raw guarded live evidence checker", "", "sha",
+      "",
     )
     push_slot_file_facts(
       streams, produced, 6, "stm32 threadx blocked evidence template", "stm32-threadx board evidence summary",
-      "sha",
+      "sha", "",
     )
     push_slot_file_facts(
       streams, produced, 7, "stm32 threadx complete board evidence checker", "",
-      "sha",
+      "sha", "",
     )
     push_slot_file_facts(
       streams, produced, 8, "bottom layer live evidence completion", "bottom-layer live evidence completion summary",
-      "sha",
+      "sha", "",
     )
     push_slot_file_facts(
       streams, produced, 9, "bottom layer live evidence completion checker", "",
-      "sha",
+      "sha", "",
     )
     if drop_last_stream_fact && streams.length() > 0 {
       ignore(streams.remove(streams.length() - 1))
@@ -695,22 +780,22 @@ fn file_facts(
   {
     request_fact: transcript_file_fact(
       "bottom-layer live evidence request",
-      "_build/request/request.json",
+      request_path,
       present=true,
       bytes=1,
       sha256=request_sha256,
     ),
-    request_digest: "digest",
+    request_digest,
     request_commands_text_fact: transcript_file_fact(
       "request commands text",
-      "_build/request/commands.txt",
+      request_commands_text_path,
       present=true,
       bytes=1,
       sha256=request_commands_text_sha256,
     ),
     transcript_commands_text_fact: transcript_file_fact(
       "transcript commands text",
-      "_build/transcript/commands.txt",
+      transcript_commands_text_path,
       present=true,
       bytes=1,
       sha256=transcript_commands_text_sha256,
@@ -720,17 +805,25 @@ fn file_facts(
     artifact_facts: [
       transcript_file_fact(
         "bottom-layer live evidence request",
-        "_build/transcript/bottom-layer live evidence request",
+        if artifact_path == "" {
+          "_build/transcript/bottom-layer live evidence request"
+        } else {
+          artifact_path
+        },
         present=true,
         bytes=1,
-        sha256="sha",
+        sha256=artifact_sha256,
       ),
       transcript_file_fact(
         "transcript commands text",
-        "_build/transcript/transcript commands text",
+        if artifact_path == "" {
+          "_build/transcript/transcript commands text"
+        } else {
+          artifact_path
+        },
         present=true,
         bytes=1,
-        sha256="sha",
+        sha256=artifact_sha256,
       ),
     ],
   }
@@ -744,6 +837,7 @@ fn push_slot_file_facts(
   command_name : String,
   artifact_label : String,
   artifact_sha256 : String,
+  artifact_path : String,
 ) -> Unit {
   streams.push(
     transcript_stream_fact(
@@ -766,7 +860,11 @@ fn push_slot_file_facts(
       transcript_produced_artifact_fact(
         command_name,
         artifact_label,
-        "_build/transcript/\{artifact_label}",
+        if artifact_path == "" {
+          "_build/transcript/\{artifact_label}"
+        } else {
+          artifact_path
+        },
         present=true,
         bytes=1,
         sha256=artifact_sha256,

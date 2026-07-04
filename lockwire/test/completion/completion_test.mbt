@@ -351,6 +351,16 @@ test "bottom-layer completion file fact policy rejects verification kit digest d
 }
 
 ///|
+test "bottom-layer completion file fact policy rejects complete verification kit path drift" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    complete_completion_json(),
+    completion_file_facts(verification_kit_path="_build/stale-kit.json"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.verification_kit_file_fact_mismatch_count > 0)
+}
+
+///|
 test "bottom-layer completion file fact policy rejects blocked verification kit path drift" {
   let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
     blocked_completion_json(),
@@ -368,6 +378,16 @@ test "bottom-layer completion file fact policy rejects target hash drift" {
   let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
     complete_completion_json(),
     completion_file_facts(target_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.target_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects complete target path drift" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    complete_completion_json(),
+    completion_file_facts(target_path="_build/stale-target.json"),
   )
   assert_true(!report.passes())
   assert_true(report.target_file_fact_mismatch_count > 0)
@@ -412,6 +432,16 @@ test "bottom-layer completion file fact policy rejects artifact hash drift" {
   let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
     complete_completion_json(),
     completion_file_facts(artifact_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.artifact_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer completion file fact policy rejects artifact path drift" {
+  let report = bottom_layer_live_completion_file_fact_policy_report_from_json(
+    complete_completion_json(),
+    completion_file_facts(artifact_path="_build/stale-artifact"),
   )
   assert_true(!report.passes())
   assert_true(report.artifact_file_fact_mismatch_count > 0)
@@ -667,6 +697,7 @@ fn completion_file_facts(
   target_sha256? : String = "sha",
   command_stdout_bytes? : Int = 1,
   artifact_sha256? : String = "sha",
+  artifact_path? : String = "",
   extra_command_stream_fact? : Bool = false,
 ) -> BottomLayerLiveCompletionFileFacts {
   let command_facts : Array[BottomLayerLiveCompletionCommandStreamFact] = []
@@ -756,7 +787,11 @@ fn completion_file_facts(
       ),
       completion_file_fact(
         "bottom-layer verification kit",
-        "_build/completion/bottom-layer verification kit",
+        if artifact_path == "" {
+          "_build/completion/bottom-layer verification kit"
+        } else {
+          artifact_path
+        },
         complete,
         if complete {
           1
@@ -771,7 +806,11 @@ fn completion_file_facts(
       ),
       completion_file_fact(
         "windows-npcap guarded run summary",
-        "_build/completion/windows-npcap guarded run summary",
+        if artifact_path == "" {
+          "_build/completion/windows-npcap guarded run summary"
+        } else {
+          artifact_path
+        },
         complete,
         if complete {
           1
@@ -786,7 +825,11 @@ fn completion_file_facts(
       ),
       completion_file_fact(
         "linux-raw guarded run summary",
-        "_build/completion/linux-raw guarded run summary",
+        if artifact_path == "" {
+          "_build/completion/linux-raw guarded run summary"
+        } else {
+          artifact_path
+        },
         complete,
         if complete {
           1
@@ -801,7 +844,11 @@ fn completion_file_facts(
       ),
       completion_file_fact(
         "stm32-threadx board evidence summary",
-        "_build/completion/stm32-threadx board evidence summary",
+        if artifact_path == "" {
+          "_build/completion/stm32-threadx board evidence summary"
+        } else {
+          artifact_path
+        },
         complete,
         if complete {
           1

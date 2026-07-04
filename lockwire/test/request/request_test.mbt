@@ -241,10 +241,46 @@ test "bottom-layer request file fact policy rejects commands text hash drift" {
 }
 
 ///|
+test "bottom-layer request file fact policy rejects commands text path drift" {
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    request_file_facts(
+      kit_present=true,
+      commands_text_path="_build/stale-commands.txt",
+    ),
+  )
+  assert_true(!report.passes())
+  assert_true(report.commands_text_file_fact_mismatch_count > 0)
+}
+
+///|
 test "bottom-layer request file fact policy rejects verification kit digest drift" {
   let report = bottom_layer_live_request_file_fact_policy_report_from_json(
     request_json(kit_present=true),
     request_file_facts(kit_present=true, verification_kit_digest="stale-digest"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.verification_kit_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer request file fact policy rejects verification kit hash drift" {
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    request_file_facts(kit_present=true, verification_kit_sha256="stale-sha"),
+  )
+  assert_true(!report.passes())
+  assert_true(report.verification_kit_file_fact_mismatch_count > 0)
+}
+
+///|
+test "bottom-layer request file fact policy rejects present kit path drift" {
+  let report = bottom_layer_live_request_file_fact_policy_report_from_json(
+    request_json(kit_present=true),
+    request_file_facts(
+      kit_present=true,
+      verification_kit_path="_build/stale-kit.json",
+    ),
   )
   assert_true(!report.passes())
   assert_true(report.verification_kit_file_fact_mismatch_count > 0)
@@ -430,15 +466,17 @@ fn digest_facts() -> BottomLayerLiveRequestDigestFacts {
 ///|
 fn request_file_facts(
   kit_present~ : Bool,
+  commands_text_path? : String = "_build/request/commands.txt",
   commands_text_sha256? : String = "sha",
   verification_kit_path? : String = "_build/kit/kit.json",
+  verification_kit_sha256? : String = "sha",
   verification_kit_digest? : String = "digest",
   artifact_sha256? : String = "sha",
   artifact_path? : String = "",
 ) -> BottomLayerLiveRequestFileFacts {
   {
     commands_text_fact: request_file_fact(
-      "request commands text", "_build/request/commands.txt", true, 1, commands_text_sha256,
+      "request commands text", commands_text_path, true, 1, commands_text_sha256,
     ),
     verification_kit_fact: request_file_fact(
       "bottom-layer verification kit",
@@ -450,7 +488,7 @@ fn request_file_facts(
         0
       },
       if kit_present {
-        "sha"
+        verification_kit_sha256
       } else {
         ""
       },
