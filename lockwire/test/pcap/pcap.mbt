@@ -32,6 +32,7 @@ pub(all) struct PcapArtifactPolicyReport {
   linktype : Int
   packet_count : Int
   captured_bytes : Int
+  original_bytes : Int
   ether_type_matches : Int
   header_error_count : Int
   packet_error_count : Int
@@ -96,6 +97,7 @@ pub fn pcap_artifact_policy_report_from_bytes(
     {
       packet_count: 0,
       captured_bytes: 0,
+      original_bytes: 0,
       ether_type_matches: 0,
       packet_error_count: 0,
     }
@@ -119,6 +121,7 @@ pub fn pcap_artifact_policy_report_from_bytes(
     linktype,
     packet_count: packets.packet_count,
     captured_bytes: packets.captured_bytes,
+    original_bytes: packets.original_bytes,
     ether_type_matches: packets.ether_type_matches,
     header_error_count,
     packet_error_count: packets.packet_error_count,
@@ -168,6 +171,7 @@ priv struct PcapMagic {
 priv struct PcapPacketParseReport {
   packet_count : Int
   captured_bytes : Int
+  original_bytes : Int
   ether_type_matches : Int
   packet_error_count : Int
 }
@@ -281,6 +285,7 @@ fn parse_packet_records(
   let mut offset = 24
   let mut packet_count = 0
   let mut captured_bytes = 0
+  let mut original_bytes = 0
   let mut ether_type_matches = 0
   let mut packet_error_count = 0
   while packet_error_count == 0 && offset < bytes.length() {
@@ -307,9 +312,16 @@ fn parse_packet_records(
     }
     packet_count += 1
     captured_bytes += included_length
+    original_bytes += original_length
     offset = next_offset
   }
-  { packet_count, captured_bytes, ether_type_matches, packet_error_count }
+  {
+    packet_count,
+    captured_bytes,
+    original_bytes,
+    ether_type_matches,
+    packet_error_count,
+  }
 }
 
 ///|

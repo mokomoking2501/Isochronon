@@ -1,4 +1,5 @@
 import {
+  "afate/lockwire/test/pcap",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/string",
 }

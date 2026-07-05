@@ -60,8 +60,39 @@ pub(all) struct TSharkCheckerStdoutPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct PcapTSharkOraclePolicyReport {
+  schema : String
+  pcap_schema : String
+  fields_schema : String
+  checker_schema : String
+  pcap_packet_count : Int
+  tshark_frame_count : Int
+  pcap_captured_bytes : Int
+  pcap_original_bytes : Int
+  tshark_total_frame_bytes : Int
+  pcap_ether_type_matches : Int
+  tshark_ether_type_matches : Int
+  required_ether_type : Int
+  pcap_policy_failure_count : Int
+  fields_policy_failure_count : Int
+  checker_stdout_policy_failure_count : Int
+  count_alignment_failure_count : Int
+  byte_alignment_failure_count : Int
+  ether_type_alignment_failure_count : Int
+  replaces_pcap_file_read : Bool
+  replaces_tshark_execution : Bool
+  replaces_file_sha256 : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn tshark_fields_default_requirement() -> TSharkFieldsRequirement {
   { min_packets: 1, required_ether_type: -1, allow_empty: false }
+}
+
+///|
+pub fn pcap_tshark_oracle_policy_schema() -> String {
+  "lockwire.pcap-tshark-oracle-policy.v1"
 }
 
 ///|
@@ -136,6 +167,44 @@ pub fn tshark_checker_stdout_policy_report(
 }
 
 ///|
+pub fn pcap_tshark_oracle_policy_report(
+  pcap_report : @pcap.PcapArtifactPolicyReport,
+  fields_report : TSharkFieldsPolicyReport,
+  checker_report : TSharkCheckerStdoutPolicyReport,
+) -> PcapTSharkOraclePolicyReport {
+  {
+    schema: pcap_tshark_oracle_policy_schema(),
+    pcap_schema: pcap_report.schema,
+    fields_schema: fields_report.schema,
+    checker_schema: checker_report.schema,
+    pcap_packet_count: pcap_report.packet_count,
+    tshark_frame_count: fields_report.frame_count,
+    pcap_captured_bytes: pcap_report.captured_bytes,
+    pcap_original_bytes: pcap_report.original_bytes,
+    tshark_total_frame_bytes: fields_report.total_frame_bytes,
+    pcap_ether_type_matches: pcap_report.ether_type_matches,
+    tshark_ether_type_matches: fields_report.ether_type_matches,
+    required_ether_type: fields_report.required_ether_type,
+    pcap_policy_failure_count: bool_count(!pcap_report.passes()),
+    fields_policy_failure_count: bool_count(!fields_report.passes()),
+    checker_stdout_policy_failure_count: bool_count(!checker_report.passes()),
+    count_alignment_failure_count: bool_count(
+      pcap_report.packet_count != fields_report.frame_count,
+    ),
+    byte_alignment_failure_count: bool_count(
+      pcap_report.original_bytes != fields_report.total_frame_bytes,
+    ),
+    ether_type_alignment_failure_count: count_pcap_tshark_ether_type_alignment_failures(
+      pcap_report, fields_report, checker_report,
+    ),
+    replaces_pcap_file_read: false,
+    replaces_tshark_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn TSharkFieldsPolicyReport::passes(
   self : TSharkFieldsPolicyReport,
 ) -> Bool {
@@ -145,6 +214,26 @@ pub fn TSharkFieldsPolicyReport::passes(
   !self.replaces_tshark_execution &&
   !self.replaces_file_sha256 &&
   !self.replaces_pcap_bytes_policy &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn PcapTSharkOraclePolicyReport::passes(
+  self : PcapTSharkOraclePolicyReport,
+) -> Bool {
+  self.schema == pcap_tshark_oracle_policy_schema() &&
+  self.pcap_schema == @pcap.pcap_artifact_policy_schema() &&
+  self.fields_schema == tshark_fields_policy_schema() &&
+  self.checker_schema == tshark_checker_stdout_policy_schema() &&
+  self.pcap_policy_failure_count == 0 &&
+  self.fields_policy_failure_count == 0 &&
+  self.checker_stdout_policy_failure_count == 0 &&
+  self.count_alignment_failure_count == 0 &&
+  self.byte_alignment_failure_count == 0 &&
+  self.ether_type_alignment_failure_count == 0 &&
+  !self.replaces_pcap_file_read &&
+  !self.replaces_tshark_execution &&
+  !self.replaces_file_sha256 &&
   !self.live_io_evidence
 }
 
@@ -161,6 +250,27 @@ pub fn TSharkCheckerStdoutPolicyReport::passes(
   !self.replaces_file_sha256 &&
   !self.replaces_pcap_file_read &&
   !self.live_io_evidence
+}
+
+///|
+fn count_pcap_tshark_ether_type_alignment_failures(
+  pcap_report : @pcap.PcapArtifactPolicyReport,
+  fields_report : TSharkFieldsPolicyReport,
+  checker_report : TSharkCheckerStdoutPolicyReport,
+) -> Int {
+  let mut count = 0
+  if fields_report.required_ether_type != checker_report.required_ether_type {
+    count += 1
+  }
+  if fields_report.required_ether_type >= 0 &&
+    pcap_report.ether_type_matches != fields_report.ether_type_matches {
+    count += 1
+  }
+  if fields_report.required_ether_type >= 0 &&
+    fields_report.ether_type_matches != checker_report.ether_type_matches {
+    count += 1
+  }
+  count
 }
 
 ///|

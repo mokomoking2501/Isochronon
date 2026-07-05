@@ -14,6 +14,7 @@ test "pcap artifact policy accepts classic little endian ethernet packet" {
   assert_eq(report.linktype, 1)
   assert_eq(report.packet_count, 1)
   assert_eq(report.captured_bytes, frame.length())
+  assert_eq(report.original_bytes, frame.length())
   assert_eq(report.ether_type_matches, 1)
   assert_true(!report.replaces_file_sha256)
   assert_true(!report.replaces_shell_execution)
