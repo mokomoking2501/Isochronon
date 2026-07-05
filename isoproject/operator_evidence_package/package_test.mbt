@@ -187,7 +187,10 @@ test "operator runner intake accepts current three-runner package" {
   assert_true(report.stdout_fact_passed)
   assert_true(report.provider_cli_coverage_artifact_passed)
   assert_true(report.provider_cli_coverage_stdout_passed)
+  assert_eq(report.provider_harness_artifact_count, 4)
+  assert_true(report.provider_harness_artifact_passed)
   assert_eq(report.provider_cli_coverage_failure_count, 0)
+  assert_eq(report.provider_harness_failure_count, 0)
   assert_eq(report.operator_package_failure_count, 0)
   assert_eq(report.transition_alignment_failure_count, 0)
   assert_eq(report.execution_boundary_failure_count, 0)
@@ -329,6 +332,36 @@ test "operator runner intake rejects provider CLI coverage stdout drift" {
 }
 
 ///|
+test "operator runner intake rejects provider harness artifact drift" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let artifacts = evidence.facts.provider_harness_artifacts
+  artifacts[1] = { ..artifacts[1], schema: "" }
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    facts: { ..evidence.facts, provider_harness_artifacts: artifacts },
+  })
+  assert_false(report.passes())
+  assert_false(report.provider_harness_artifact_passed)
+  assert_eq(report.provider_harness_failure_count, 1)
+}
+
+///|
+test "operator runner intake rejects duplicate provider harness artifact" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let artifacts = passing_provider_harness_artifacts()
+  artifacts[2] = provider_harness_artifact_fact(
+    "run-plan", "moonecat", 1200, "sha-run-plan-moonecat-duplicate",
+  )
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    facts: { ..evidence.facts, provider_harness_artifacts: artifacts },
+  })
+  assert_false(report.passes())
+  assert_false(report.provider_harness_artifact_passed)
+  assert_eq(report.provider_harness_failure_count, 2)
+}
+
+///|
 test "operator runner intake rejects extra provider CLI coverage stdout line" {
   let evidence = passing_operator_runner_intake_evidence()
   let lines = evidence.facts.provider_cli_coverage_stdout_lines
@@ -432,11 +465,12 @@ fn passing_operator_runner_intake_facts() -> OperatorRunnerIntakeFacts {
       bytes: 4096,
       sha256: "sha-provider-cli-coverage",
     },
+    provider_harness_artifacts: passing_provider_harness_artifacts(),
     runner_stdout_lines: [
       "operator_runner_intake=PASS", "required_runner_count=3", "runner_artifact_count=3",
-      "retirement_backlog_count=41", "final_collapse_complete=false", "script_surface_passed=true",
-      "runner_suite_passed=true", "operator_package_passed=true", "operator_package_failure_count=0",
-      "live_io_evidence=false",
+      "provider_harness_artifact_count=4", "retirement_backlog_count=41", "final_collapse_complete=false",
+      "script_surface_passed=true", "runner_suite_passed=true", "operator_package_passed=true",
+      "provider_harness_failure_count=0", "operator_package_failure_count=0", "live_io_evidence=false",
     ],
     provider_cli_coverage_stdout_lines: [
       "provider_cli_coverage=PASS", "provider_cli_coverage_schema=fieldbus_core.provider-live-cli-coverage.v1",
@@ -446,6 +480,48 @@ fn passing_operator_runner_intake_facts() -> OperatorRunnerIntakeFacts {
       "provider_cli_coverage_blocked_root_facade_count=16", "provider_cli_coverage_executes_live_io_now=0",
       "provider_cli_coverage_live_io_evidence=false",
     ],
+  }
+}
+
+///|
+fn passing_provider_harness_artifacts() -> Array[
+  OperatorEvidencePackageArtifactFact,
+] {
+  [
+    provider_harness_artifact_fact(
+      "run-plan", "moonecat", 1024, "sha-run-plan-moonecat",
+    ),
+    provider_harness_artifact_fact("exec", "moonecat", 768, "sha-exec-moonecat"),
+    provider_harness_artifact_fact(
+      "run-plan", "profinet", 1200, "sha-run-plan-profinet",
+    ),
+    provider_harness_artifact_fact("exec", "profinet", 896, "sha-exec-profinet"),
+  ]
+}
+
+///|
+fn provider_harness_artifact_fact(
+  mode : String,
+  provider : String,
+  bytes : Int,
+  sha256 : String,
+) -> OperatorEvidencePackageArtifactFact {
+  {
+    label: "provider harness \{mode} \{provider} scan summary",
+    route: "fieldbus.provider-harness.\{mode}.\{provider}.scan",
+    schema: provider_harness_artifact_schema(mode),
+    present: true,
+    bytes,
+    sha256,
+  }
+}
+
+///|
+fn provider_harness_artifact_schema(mode : String) -> String {
+  match mode {
+    "run-plan" => "fieldbus_core.provider-harness-run-plan-summary.v1"
+    "exec" => "fieldbus_core.provider-harness-exec-summary.v1"
+    _ => ""
   }
 }
 

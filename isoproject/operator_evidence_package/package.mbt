@@ -79,6 +79,7 @@ pub(all) struct OperatorRunnerIntakeFacts {
   run_linux_summary : OperatorEvidencePackageArtifactFact
   run_stm32_summary : OperatorEvidencePackageArtifactFact
   provider_cli_coverage_artifact : OperatorEvidencePackageArtifactFact
+  provider_harness_artifacts : Array[OperatorEvidencePackageArtifactFact]
   runner_stdout_lines : Array[String]
   provider_cli_coverage_stdout_lines : Array[String]
 } derive(Eq, Debug)
@@ -105,7 +106,10 @@ pub(all) struct OperatorRunnerIntakePolicyReport {
   stdout_fact_passed : Bool
   provider_cli_coverage_artifact_passed : Bool
   provider_cli_coverage_stdout_passed : Bool
+  provider_harness_artifact_count : Int
+  provider_harness_artifact_passed : Bool
   provider_cli_coverage_failure_count : Int
+  provider_harness_failure_count : Int
   operator_package_failure_count : Int
   transition_alignment_failure_count : Int
   execution_boundary_failure_count : Int
@@ -202,7 +206,14 @@ pub fn operator_runner_intake_policy_report(
     provider_cli_coverage_stdout_passed: provider_cli_coverage_stdout_fact_passes(
       evidence.facts,
     ),
+    provider_harness_artifact_count: evidence.facts.provider_harness_artifacts.length(),
+    provider_harness_artifact_passed: provider_harness_artifact_facts_pass(
+      evidence.facts,
+    ),
     provider_cli_coverage_failure_count: provider_cli_coverage_failure_count(
+      evidence.facts,
+    ),
+    provider_harness_failure_count: provider_harness_failure_count(
       evidence.facts,
     ),
     operator_package_failure_count: count_operator_package_failures(
@@ -249,11 +260,13 @@ pub fn operator_runner_intake_required_stdout_lines(
     "operator_runner_intake=PASS",
     "required_runner_count=\{evidence.runner_suite.required_runner_count}",
     "runner_artifact_count=3",
+    "provider_harness_artifact_count=4",
     "retirement_backlog_count=\{evidence.script_surface.retirement_backlog_count}",
     "final_collapse_complete=\{bool_text(evidence.script_surface.final_collapse_complete)}",
     "script_surface_passed=true",
     "runner_suite_passed=true",
     "operator_package_passed=true",
+    "provider_harness_failure_count=0",
     "operator_package_failure_count=\{count_operator_package_failures(evidence.operator_package)}",
     "live_io_evidence=false",
   ]
@@ -304,7 +317,10 @@ pub fn OperatorRunnerIntakePolicyReport::passes(
   self.stdout_fact_passed &&
   self.provider_cli_coverage_artifact_passed &&
   self.provider_cli_coverage_stdout_passed &&
+  self.provider_harness_artifact_count == 4 &&
+  self.provider_harness_artifact_passed &&
   self.provider_cli_coverage_failure_count == 0 &&
+  self.provider_harness_failure_count == 0 &&
   self.operator_package_failure_count == 0 &&
   self.transition_alignment_failure_count == 0 &&
   self.execution_boundary_failure_count == 0 &&
@@ -477,6 +493,71 @@ fn provider_cli_coverage_artifact_fact_passes(
     route="fieldbus.provider-cli-coverage",
     schema=provider_cli_coverage_schema(),
   )
+}
+
+///|
+fn provider_harness_artifact_facts_pass(
+  facts : OperatorRunnerIntakeFacts,
+) -> Bool {
+  provider_harness_failure_count(facts) == 0
+}
+
+///|
+fn provider_harness_failure_count(facts : OperatorRunnerIntakeFacts) -> Int {
+  bool_count(facts.provider_harness_artifacts.length() != 4) +
+  provider_harness_artifact_fact_failure(
+    facts.provider_harness_artifacts,
+    "run-plan",
+    "moonecat",
+  ) +
+  provider_harness_artifact_fact_failure(
+    facts.provider_harness_artifacts,
+    "exec",
+    "moonecat",
+  ) +
+  provider_harness_artifact_fact_failure(
+    facts.provider_harness_artifacts,
+    "run-plan",
+    "profinet",
+  ) +
+  provider_harness_artifact_fact_failure(
+    facts.provider_harness_artifacts,
+    "exec",
+    "profinet",
+  )
+}
+
+///|
+fn provider_harness_artifact_fact_failure(
+  artifacts : ArrayView[OperatorEvidencePackageArtifactFact],
+  mode : String,
+  provider : String,
+) -> Int {
+  if count_provider_harness_artifact_fact(artifacts, mode, provider) == 1 {
+    0
+  } else {
+    1
+  }
+}
+
+///|
+fn count_provider_harness_artifact_fact(
+  artifacts : ArrayView[OperatorEvidencePackageArtifactFact],
+  mode : String,
+  provider : String,
+) -> Int {
+  let mut count = 0
+  for artifact in artifacts {
+    if artifact_fact_passes(
+        artifact,
+        label="provider harness \{mode} \{provider} scan summary",
+        route="fieldbus.provider-harness.\{mode}.\{provider}.scan",
+        schema=provider_harness_summary_schema(mode),
+      ) {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|
@@ -683,6 +764,15 @@ fn bool_text(value : Bool) -> String {
 ///|
 fn provider_cli_coverage_schema() -> String {
   "fieldbus_core.provider-live-cli-coverage.v1"
+}
+
+///|
+fn provider_harness_summary_schema(mode : String) -> String {
+  match mode {
+    "run-plan" => "fieldbus_core.provider-harness-run-plan-summary.v1"
+    "exec" => "fieldbus_core.provider-harness-exec-summary.v1"
+    _ => ""
+  }
 }
 
 ///|

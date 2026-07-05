@@ -66,6 +66,11 @@ intake oracle while PowerShell remains limited to execution and collection. The
 intake gate also requires the no-live `fieldbus_core/cmd/main harness-coverage`
 artifact/stdout facts, keeping provider CLI coverage in the same project
 handoff path without importing `fieldbus_core` or executing provider commands.
+It additionally requires the four provider handoff summary artifacts that
+`run-native.ps1` now collects for MoonECAT and PROFINET `scan`: one run-plan
+summary and one exec summary per provider. This keeps the final project intake
+gate aware of the provider handoff chain while the scripts remain execute/collect
+wrappers and the summary correctness oracles stay in MoonBit tests.
 
 ```mbt check
 ///|
