@@ -183,6 +183,14 @@ test "operator runner intake accepts current three-runner package" {
   assert_true(report.script_surface_passed)
   assert_true(report.runner_suite_passed)
   assert_true(report.operator_package_passed)
+  assert_eq(report.runner_evidence_count, 3)
+  assert_eq(report.missing_runner_count, 0)
+  assert_eq(report.duplicate_runner_count, 0)
+  assert_eq(report.unexpected_runner_count, 0)
+  assert_eq(report.runner_summary_policy_failure_count, 0)
+  assert_eq(report.runner_stdout_policy_failure_count, 0)
+  assert_eq(report.runner_file_fact_policy_failure_count, 0)
+  assert_eq(report.runner_suite_failure_count, 0)
   assert_true(report.runner_artifact_facts_passed)
   assert_true(report.stdout_fact_passed)
   assert_true(report.provider_cli_coverage_artifact_passed)
@@ -225,7 +233,39 @@ test "operator runner intake rejects runner suite drift" {
   })
   assert_false(report.passes())
   assert_false(report.runner_suite_passed)
+  assert_eq(report.runner_evidence_count, 2)
+  assert_eq(report.missing_runner_count, 1)
+  assert_eq(report.runner_suite_failure_count, 1)
+  assert_false(report.stdout_fact_passed)
   assert_eq(report.transition_alignment_failure_count, 1)
+}
+
+///|
+test "operator runner intake preserves runner stdout policy failure" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    runner_suite: { ..evidence.runner_suite, stdout_policy_failure_count: 2 },
+  })
+  assert_false(report.passes())
+  assert_false(report.runner_suite_passed)
+  assert_eq(report.runner_stdout_policy_failure_count, 2)
+  assert_eq(report.runner_suite_failure_count, 2)
+  assert_false(report.stdout_fact_passed)
+}
+
+///|
+test "operator runner intake preserves runner file fact policy failure" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let report = operator_runner_intake_policy_report({
+    ..evidence,
+    runner_suite: { ..evidence.runner_suite, file_fact_policy_failure_count: 3 },
+  })
+  assert_false(report.passes())
+  assert_false(report.runner_suite_passed)
+  assert_eq(report.runner_file_fact_policy_failure_count, 3)
+  assert_eq(report.runner_suite_failure_count, 3)
+  assert_false(report.stdout_fact_passed)
 }
 
 ///|
@@ -469,8 +509,9 @@ fn passing_operator_runner_intake_facts() -> OperatorRunnerIntakeFacts {
     runner_stdout_lines: [
       "operator_runner_intake=PASS", "required_runner_count=3", "runner_artifact_count=3",
       "provider_harness_artifact_count=4", "retirement_backlog_count=41", "final_collapse_complete=false",
-      "script_surface_passed=true", "runner_suite_passed=true", "operator_package_passed=true",
-      "provider_harness_failure_count=0", "operator_package_failure_count=0", "live_io_evidence=false",
+      "script_surface_passed=true", "runner_suite_passed=true", "runner_suite_failure_count=0",
+      "operator_package_passed=true", "provider_harness_failure_count=0", "operator_package_failure_count=0",
+      "live_io_evidence=false",
     ],
     provider_cli_coverage_stdout_lines: [
       "provider_cli_coverage=PASS", "provider_cli_coverage_schema=fieldbus_core.provider-live-cli-coverage.v1",

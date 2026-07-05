@@ -102,6 +102,14 @@ pub(all) struct OperatorRunnerIntakePolicyReport {
   script_surface_passed : Bool
   runner_suite_passed : Bool
   operator_package_passed : Bool
+  runner_evidence_count : Int
+  missing_runner_count : Int
+  duplicate_runner_count : Int
+  unexpected_runner_count : Int
+  runner_summary_policy_failure_count : Int
+  runner_stdout_policy_failure_count : Int
+  runner_file_fact_policy_failure_count : Int
+  runner_suite_failure_count : Int
   runner_artifact_facts_passed : Bool
   stdout_fact_passed : Bool
   provider_cli_coverage_artifact_passed : Bool
@@ -196,6 +204,16 @@ pub fn operator_runner_intake_policy_report(
     script_surface_passed: evidence.script_surface.passes(),
     runner_suite_passed: evidence.runner_suite.passes(),
     operator_package_passed: evidence.operator_package.passes(),
+    runner_evidence_count: evidence.runner_suite.evidence_count,
+    missing_runner_count: evidence.runner_suite.missing_runner_count,
+    duplicate_runner_count: evidence.runner_suite.duplicate_runner_count,
+    unexpected_runner_count: evidence.runner_suite.unexpected_runner_count,
+    runner_summary_policy_failure_count: evidence.runner_suite.summary_policy_failure_count,
+    runner_stdout_policy_failure_count: evidence.runner_suite.stdout_policy_failure_count,
+    runner_file_fact_policy_failure_count: evidence.runner_suite.file_fact_policy_failure_count,
+    runner_suite_failure_count: count_runner_suite_failures(
+      evidence.runner_suite,
+    ),
     runner_artifact_facts_passed: runner_intake_artifact_facts_pass(
       evidence.facts,
     ),
@@ -265,6 +283,7 @@ pub fn operator_runner_intake_required_stdout_lines(
     "final_collapse_complete=\{bool_text(evidence.script_surface.final_collapse_complete)}",
     "script_surface_passed=true",
     "runner_suite_passed=true",
+    "runner_suite_failure_count=\{count_runner_suite_failures(evidence.runner_suite)}",
     "operator_package_passed=true",
     "provider_harness_failure_count=0",
     "operator_package_failure_count=\{count_operator_package_failures(evidence.operator_package)}",
@@ -313,6 +332,14 @@ pub fn OperatorRunnerIntakePolicyReport::passes(
   self.script_surface_passed &&
   self.runner_suite_passed &&
   self.operator_package_passed &&
+  self.runner_evidence_count == self.required_runner_count &&
+  self.missing_runner_count == 0 &&
+  self.duplicate_runner_count == 0 &&
+  self.unexpected_runner_count == 0 &&
+  self.runner_summary_policy_failure_count == 0 &&
+  self.runner_stdout_policy_failure_count == 0 &&
+  self.runner_file_fact_policy_failure_count == 0 &&
+  self.runner_suite_failure_count == 0 &&
   self.runner_artifact_facts_passed &&
   self.stdout_fact_passed &&
   self.provider_cli_coverage_artifact_passed &&
@@ -481,6 +508,23 @@ fn count_operator_package_failures(
   } else {
     bool_count(!report.passes())
   }
+}
+
+///|
+fn count_runner_suite_failures(
+  report : @script.ThinRunnerSummarySuitePolicyReport,
+) -> Int {
+  report.missing_runner_count +
+  report.duplicate_runner_count +
+  report.unexpected_runner_count +
+  report.summary_policy_failure_count +
+  report.stdout_policy_failure_count +
+  report.file_fact_policy_failure_count +
+  bool_count(report.replaces_shell_execution) +
+  bool_count(report.replaces_stdout_file_reading) +
+  bool_count(report.replaces_file_reading) +
+  bool_count(report.replaces_file_sha256) +
+  bool_count(report.live_io_evidence)
 }
 
 ///|
