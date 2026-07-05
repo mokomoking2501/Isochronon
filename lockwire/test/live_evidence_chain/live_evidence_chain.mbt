@@ -29,6 +29,10 @@ pub(all) struct BottomLayerLiveEvidenceChainPolicyReport {
   complete_status_failure_count : Int
   evidence_link_failure_count : Int
   target_coverage_failure_count : Int
+  command_flow_failure_count : Int
+  artifact_intake_failure_count : Int
+  provider_composition_failure_count : Int
+  pcap_tshark_gate_failure_count : Int
   execution_boundary_failure_count : Int
   operator_delegation_failure_count : Int
   live_verified_failure_count : Int
@@ -55,6 +59,12 @@ pub fn bottom_layer_live_evidence_chain_policy_report(
     complete_status_failure_count: count_complete_status_failures(chain),
     evidence_link_failure_count: count_evidence_link_failures(chain),
     target_coverage_failure_count: count_target_coverage_failures(chain),
+    command_flow_failure_count: count_command_flow_failures(chain),
+    artifact_intake_failure_count: count_artifact_intake_failures(chain),
+    provider_composition_failure_count: count_provider_composition_failures(
+      chain,
+    ),
+    pcap_tshark_gate_failure_count: count_pcap_tshark_gate_failures(chain),
     execution_boundary_failure_count: count_execution_boundary_failures(chain),
     operator_delegation_failure_count: count_operator_delegation_failures(chain),
     live_verified_failure_count: count_live_verified_failures(chain),
@@ -79,6 +89,10 @@ pub fn BottomLayerLiveEvidenceChainPolicyReport::passes(
   self.complete_status_failure_count == 0 &&
   self.evidence_link_failure_count == 0 &&
   self.target_coverage_failure_count == 0 &&
+  self.command_flow_failure_count == 0 &&
+  self.artifact_intake_failure_count == 0 &&
+  self.provider_composition_failure_count == 0 &&
+  self.pcap_tshark_gate_failure_count == 0 &&
   self.execution_boundary_failure_count == 0 &&
   self.operator_delegation_failure_count == 0 &&
   self.live_verified_failure_count == 0 &&
@@ -143,6 +157,52 @@ fn count_target_coverage_failures(chain : BottomLayerLiveEvidenceChain) -> Int {
   bool_count(chain.completion.missing_target_count != 0) +
   bool_count(chain.completion.failed_target_count != 0) +
   bool_count(chain.completion.not_checked_target_count != 0)
+}
+
+///|
+fn count_command_flow_failures(chain : BottomLayerLiveEvidenceChain) -> Int {
+  bool_count(chain.verification_kit.command_count != 4) +
+  bool_count(chain.request.command_count != 10) +
+  bool_count(chain.request.live_command_count != 3) +
+  bool_count(chain.transcript.command_slot_count != chain.request.command_count) +
+  bool_count(
+    chain.transcript.executed_slot_count != chain.request.command_count,
+  ) +
+  bool_count(
+    chain.transcript.live_expected_slot_count !=
+    chain.request.live_command_count,
+  ) +
+  bool_count(chain.completion.command_count != 4) +
+  bool_count(chain.closeout.command_count != 2)
+}
+
+///|
+fn count_artifact_intake_failures(chain : BottomLayerLiveEvidenceChain) -> Int {
+  bool_count(chain.verification_kit.artifact_count != 3) +
+  bool_count(chain.request.artifact_count != 2) +
+  bool_count(chain.transcript.artifact_count != chain.request.artifact_count) +
+  bool_count(chain.transcript.expected_artifact_count != 3) +
+  bool_count(chain.transcript.produced_artifact_count != 3) +
+  bool_count(chain.completion.artifact_count != 5) +
+  bool_count(chain.closeout.artifact_count != 3)
+}
+
+///|
+fn count_provider_composition_failures(
+  chain : BottomLayerLiveEvidenceChain,
+) -> Int {
+  bool_count(chain.verification_kit.provider_manifest_provider_count != 2) +
+  bool_count(chain.verification_kit.provider_manifest_handoff_count != 8) +
+  bool_count(chain.verification_kit.provider_manifest_evidence_slot_count != 8) +
+  bool_count(chain.verification_kit.blocked_live_evidence_count != 3) +
+  bool_count(chain.verification_kit.provider_live_cli_migration_count != 2)
+}
+
+///|
+fn count_pcap_tshark_gate_failures(chain : BottomLayerLiveEvidenceChain) -> Int {
+  bool_count(!chain.completion.policy_requires_pcap_artifact_checks) +
+  bool_count(!chain.completion.policy_requires_pcap_tshark_checks) +
+  bool_count(chain.completion.pcap_policy_failure_count != 0)
 }
 
 ///|

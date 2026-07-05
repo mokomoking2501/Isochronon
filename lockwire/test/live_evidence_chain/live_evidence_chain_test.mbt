@@ -9,6 +9,10 @@ test "bottom-layer live evidence chain policy accepts complete intake fixture" {
   assert_eq(report.complete_status_failure_count, 0)
   assert_eq(report.evidence_link_failure_count, 0)
   assert_eq(report.target_coverage_failure_count, 0)
+  assert_eq(report.command_flow_failure_count, 0)
+  assert_eq(report.artifact_intake_failure_count, 0)
+  assert_eq(report.provider_composition_failure_count, 0)
+  assert_eq(report.pcap_tshark_gate_failure_count, 0)
   assert_eq(report.execution_boundary_failure_count, 0)
   assert_eq(report.operator_delegation_failure_count, 0)
   assert_eq(report.live_verified_failure_count, 0)
@@ -71,6 +75,56 @@ test "bottom-layer live evidence chain policy rejects target coverage gap" {
   })
   assert_true(!report.passes())
   assert_true(report.target_coverage_failure_count > 0)
+}
+
+///|
+test "bottom-layer live evidence chain policy rejects command flow drift" {
+  let chain = complete_chain()
+  let report = bottom_layer_live_evidence_chain_policy_report({
+    ..chain,
+    transcript: { ..chain.transcript, executed_slot_count: 9 },
+  })
+  assert_true(!report.passes())
+  assert_eq(report.command_flow_failure_count, 1)
+}
+
+///|
+test "bottom-layer live evidence chain policy rejects artifact intake drift" {
+  let chain = complete_chain()
+  let report = bottom_layer_live_evidence_chain_policy_report({
+    ..chain,
+    transcript: { ..chain.transcript, produced_artifact_count: 2 },
+  })
+  assert_true(!report.passes())
+  assert_eq(report.artifact_intake_failure_count, 1)
+}
+
+///|
+test "bottom-layer live evidence chain policy rejects provider composition drift" {
+  let chain = complete_chain()
+  let report = bottom_layer_live_evidence_chain_policy_report({
+    ..chain,
+    verification_kit: {
+      ..chain.verification_kit,
+      provider_manifest_provider_count: 1,
+    },
+  })
+  assert_true(!report.passes())
+  assert_eq(report.provider_composition_failure_count, 1)
+}
+
+///|
+test "bottom-layer live evidence chain policy rejects missing pcap tshark gate" {
+  let chain = complete_chain()
+  let report = bottom_layer_live_evidence_chain_policy_report({
+    ..chain,
+    completion: {
+      ..chain.completion,
+      policy_requires_pcap_tshark_checks: false,
+    },
+  })
+  assert_true(!report.passes())
+  assert_eq(report.pcap_tshark_gate_failure_count, 1)
 }
 
 ///|

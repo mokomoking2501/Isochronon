@@ -12,6 +12,10 @@ test "bottom-layer acceptance policy accepts wired D77 evidence surface" {
   assert_eq(report.missing_runner_or_script_count, 0)
   assert_eq(report.script_thinness_failure_count, 0)
   assert_eq(report.evidence_chain_integrity_failure_count, 0)
+  assert_eq(report.evidence_chain_command_flow_failure_count, 0)
+  assert_eq(report.evidence_chain_artifact_intake_failure_count, 0)
+  assert_eq(report.evidence_chain_provider_composition_failure_count, 0)
+  assert_eq(report.evidence_chain_pcap_tshark_failure_count, 0)
   assert_eq(report.execution_boundary_failure_count, 0)
   assert_true(!report.replaces_script_execution)
   assert_true(!report.replaces_file_reading)
@@ -86,6 +90,53 @@ test "bottom-layer acceptance policy rejects live evidence chain failure" {
 }
 
 ///|
+test "bottom-layer acceptance policy rolls up chain command flow failure" {
+  let suite = passing_acceptance_suite()
+  let report = bottom_layer_acceptance_policy_report({
+    ..suite,
+    live_evidence_chain: {
+      ..suite.live_evidence_chain,
+      command_flow_failure_count: 1,
+    },
+  })
+  assert_true(!report.passes())
+  assert_eq(report.evidence_chain_integrity_failure_count, 1)
+  assert_eq(report.evidence_chain_command_flow_failure_count, 1)
+}
+
+///|
+test "bottom-layer acceptance policy rolls up chain artifact and provider failures" {
+  let suite = passing_acceptance_suite()
+  let report = bottom_layer_acceptance_policy_report({
+    ..suite,
+    live_evidence_chain: {
+      ..suite.live_evidence_chain,
+      artifact_intake_failure_count: 1,
+      provider_composition_failure_count: 1,
+    },
+  })
+  assert_true(!report.passes())
+  assert_eq(report.evidence_chain_integrity_failure_count, 2)
+  assert_eq(report.evidence_chain_artifact_intake_failure_count, 1)
+  assert_eq(report.evidence_chain_provider_composition_failure_count, 1)
+}
+
+///|
+test "bottom-layer acceptance policy rolls up pcap tshark gate failure" {
+  let suite = passing_acceptance_suite()
+  let report = bottom_layer_acceptance_policy_report({
+    ..suite,
+    live_evidence_chain: {
+      ..suite.live_evidence_chain,
+      pcap_tshark_gate_failure_count: 1,
+    },
+  })
+  assert_true(!report.passes())
+  assert_eq(report.evidence_chain_integrity_failure_count, 1)
+  assert_eq(report.evidence_chain_pcap_tshark_failure_count, 1)
+}
+
+///|
 test "bottom-layer acceptance policy rejects execution boundary drift" {
   let suite = passing_acceptance_suite()
   let report = bottom_layer_acceptance_policy_report({
@@ -151,6 +202,10 @@ fn passing_live_evidence_chain_report() -> @chain.BottomLayerLiveEvidenceChainPo
     complete_status_failure_count: 0,
     evidence_link_failure_count: 0,
     target_coverage_failure_count: 0,
+    command_flow_failure_count: 0,
+    artifact_intake_failure_count: 0,
+    provider_composition_failure_count: 0,
+    pcap_tshark_gate_failure_count: 0,
     execution_boundary_failure_count: 0,
     operator_delegation_failure_count: 0,
     live_verified_failure_count: 0,

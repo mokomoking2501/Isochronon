@@ -31,6 +31,10 @@ pub(all) struct BottomLayerAcceptancePolicyReport {
   missing_runner_or_script_count : Int
   script_thinness_failure_count : Int
   evidence_chain_integrity_failure_count : Int
+  evidence_chain_command_flow_failure_count : Int
+  evidence_chain_artifact_intake_failure_count : Int
+  evidence_chain_provider_composition_failure_count : Int
+  evidence_chain_pcap_tshark_failure_count : Int
   execution_boundary_failure_count : Int
   replaces_script_execution : Bool
   replaces_file_reading : Bool
@@ -67,6 +71,10 @@ pub fn bottom_layer_acceptance_policy_report(
     evidence_chain_integrity_failure_count: count_evidence_chain_integrity_failures(
       suite,
     ),
+    evidence_chain_command_flow_failure_count: suite.live_evidence_chain.command_flow_failure_count,
+    evidence_chain_artifact_intake_failure_count: suite.live_evidence_chain.artifact_intake_failure_count,
+    evidence_chain_provider_composition_failure_count: suite.live_evidence_chain.provider_composition_failure_count,
+    evidence_chain_pcap_tshark_failure_count: suite.live_evidence_chain.pcap_tshark_gate_failure_count,
     execution_boundary_failure_count: count_execution_boundary_failures(suite),
     replaces_script_execution: false,
     replaces_file_reading: false,
@@ -93,6 +101,10 @@ pub fn BottomLayerAcceptancePolicyReport::passes(
   self.missing_runner_or_script_count == 0 &&
   self.script_thinness_failure_count == 0 &&
   self.evidence_chain_integrity_failure_count == 0 &&
+  self.evidence_chain_command_flow_failure_count == 0 &&
+  self.evidence_chain_artifact_intake_failure_count == 0 &&
+  self.evidence_chain_provider_composition_failure_count == 0 &&
+  self.evidence_chain_pcap_tshark_failure_count == 0 &&
   self.execution_boundary_failure_count == 0 &&
   !self.replaces_script_execution &&
   !self.replaces_file_reading &&
@@ -146,6 +158,10 @@ fn count_evidence_chain_integrity_failures(
   suite.live_evidence_chain.complete_status_failure_count +
   suite.live_evidence_chain.evidence_link_failure_count +
   suite.live_evidence_chain.target_coverage_failure_count +
+  suite.live_evidence_chain.command_flow_failure_count +
+  suite.live_evidence_chain.artifact_intake_failure_count +
+  suite.live_evidence_chain.provider_composition_failure_count +
+  suite.live_evidence_chain.pcap_tshark_gate_failure_count +
   suite.live_evidence_chain.operator_delegation_failure_count +
   suite.live_evidence_chain.live_verified_failure_count
 }
