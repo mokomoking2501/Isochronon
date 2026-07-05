@@ -3,8 +3,9 @@
 ///
 /// This package owns the text oracle that used to live inside
 /// `check-native-pcap-tshark.ps1`: parsing `frame.number|frame.len|eth.type`,
-/// packet-count policy, frame-byte accounting, and EtherType matching. It does
-/// not locate or execute TShark, read pcap files, hash files, or prove live I/O.
+/// packet-count policy, frame-byte accounting, EtherType matching, and the
+/// checker stdout summary oracle. It does not locate or execute TShark, read
+/// pcap files, hash files, or prove live I/O.
 
 ///|
 pub fn tshark_fields_policy_schema() -> String {
@@ -38,8 +39,34 @@ pub(all) struct TSharkFieldsPolicyReport {
 } derive(Eq, Debug)
 
 ///|
+pub(all) struct TSharkCheckerStdoutPolicyReport {
+  schema : String
+  summary_line_count : Int
+  pass_marker_count : Int
+  frame_count : Int
+  total_frame_bytes : Int
+  ether_type_matches : Int
+  required_ether_type : Int
+  pcap_sha256 : String
+  fields_sha256 : String
+  summary_shape_failure_count : Int
+  fields_report_mismatch_count : Int
+  hash_fact_mismatch_count : Int
+  pass_marker_failure_count : Int
+  replaces_tshark_execution : Bool
+  replaces_file_sha256 : Bool
+  replaces_pcap_file_read : Bool
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
 pub fn tshark_fields_default_requirement() -> TSharkFieldsRequirement {
   { min_packets: 1, required_ether_type: -1, allow_empty: false }
+}
+
+///|
+pub fn tshark_checker_stdout_policy_schema() -> String {
+  "lockwire.tshark-checker-stdout-policy.v1"
 }
 
 ///|
@@ -76,6 +103,39 @@ pub fn tshark_fields_policy_report_from_text(
 }
 
 ///|
+pub fn tshark_checker_stdout_policy_report(
+  stdout : String,
+  fields_report : TSharkFieldsPolicyReport,
+  expected_pcap_sha256? : String = "",
+  expected_fields_sha256? : String = "",
+) -> TSharkCheckerStdoutPolicyReport {
+  let summary = parse_tshark_checker_stdout(stdout)
+  {
+    schema: tshark_checker_stdout_policy_schema(),
+    summary_line_count: summary.summary_line_count,
+    pass_marker_count: summary.pass_marker_count,
+    frame_count: summary.frame_count,
+    total_frame_bytes: summary.total_frame_bytes,
+    ether_type_matches: summary.ether_type_matches,
+    required_ether_type: summary.required_ether_type,
+    pcap_sha256: summary.pcap_sha256,
+    fields_sha256: summary.fields_sha256,
+    summary_shape_failure_count: summary.summary_shape_failure_count,
+    fields_report_mismatch_count: count_fields_report_mismatches(
+      summary, fields_report,
+    ),
+    hash_fact_mismatch_count: count_hash_fact_mismatches(
+      summary, expected_pcap_sha256, expected_fields_sha256,
+    ),
+    pass_marker_failure_count: bool_count(summary.pass_marker_count != 1),
+    replaces_tshark_execution: false,
+    replaces_file_sha256: false,
+    replaces_pcap_file_read: false,
+    live_io_evidence: false,
+  }
+}
+
+///|
 pub fn TSharkFieldsPolicyReport::passes(
   self : TSharkFieldsPolicyReport,
 ) -> Bool {
@@ -89,12 +149,40 @@ pub fn TSharkFieldsPolicyReport::passes(
 }
 
 ///|
+pub fn TSharkCheckerStdoutPolicyReport::passes(
+  self : TSharkCheckerStdoutPolicyReport,
+) -> Bool {
+  self.schema == tshark_checker_stdout_policy_schema() &&
+  self.summary_shape_failure_count == 0 &&
+  self.fields_report_mismatch_count == 0 &&
+  self.hash_fact_mismatch_count == 0 &&
+  self.pass_marker_failure_count == 0 &&
+  !self.replaces_tshark_execution &&
+  !self.replaces_file_sha256 &&
+  !self.replaces_pcap_file_read &&
+  !self.live_io_evidence
+}
+
+///|
 priv struct TSharkFieldsParseState {
   line_count : Int
   frame_count : Int
   total_frame_bytes : Int
   ether_type_matches : Int
   parse_error_count : Int
+}
+
+///|
+priv struct TSharkCheckerStdoutParseState {
+  summary_line_count : Int
+  pass_marker_count : Int
+  frame_count : Int
+  total_frame_bytes : Int
+  ether_type_matches : Int
+  required_ether_type : Int
+  pcap_sha256 : String
+  fields_sha256 : String
+  summary_shape_failure_count : Int
 }
 
 ///|
@@ -172,9 +260,149 @@ fn count_requirement_errors(
 }
 
 ///|
+fn parse_tshark_checker_stdout(
+  stdout : String,
+) -> TSharkCheckerStdoutParseState {
+  let mut summary_line_count = 0
+  let mut pass_marker_count = 0
+  let mut frame_count = -1
+  let mut total_frame_bytes = -1
+  let mut ether_type_matches = -1
+  let mut required_ether_type = -1
+  let mut pcap_sha256 = ""
+  let mut fields_sha256 = ""
+  let mut shape_failures = 0
+  for raw_line in stdout.split("\n") {
+    let line = raw_line.trim().to_owned()
+    if line.has_prefix("native-pcap-tshark-check ") {
+      summary_line_count += 1
+      frame_count = summary_int_value(line, "frames")
+      total_frame_bytes = summary_int_value(line, "frame_bytes")
+      ether_type_matches = summary_int_value(line, "ether_type_matches")
+      required_ether_type = parse_summary_ether_type(
+        summary_string_value(line, "required_ether_type"),
+      )
+      pcap_sha256 = summary_string_value(line, "pcap_sha256")
+      fields_sha256 = summary_string_value(line, "fields_sha256")
+      shape_failures += bool_count(!line.contains(" path="))
+      shape_failures += bool_count(!line.contains(" tshark="))
+      shape_failures += bool_count(!line.contains(" version=\""))
+    } else if line == "tshark_check=PASS" ||
+      line.has_prefix("tshark_check=PASS ") {
+      pass_marker_count += 1
+    }
+  }
+  shape_failures += bool_count(summary_line_count != 1)
+  shape_failures += bool_count(frame_count < 0)
+  shape_failures += bool_count(total_frame_bytes < 0)
+  shape_failures += bool_count(pcap_sha256 == "")
+  shape_failures += bool_count(fields_sha256 == "")
+  {
+    summary_line_count,
+    pass_marker_count,
+    frame_count,
+    total_frame_bytes,
+    ether_type_matches,
+    required_ether_type,
+    pcap_sha256,
+    fields_sha256,
+    summary_shape_failure_count: shape_failures,
+  }
+}
+
+///|
+fn count_fields_report_mismatches(
+  summary : TSharkCheckerStdoutParseState,
+  fields_report : TSharkFieldsPolicyReport,
+) -> Int {
+  let mut count = 0
+  if !fields_report.passes() {
+    count += 1
+  }
+  if summary.frame_count != fields_report.frame_count {
+    count += 1
+  }
+  if summary.total_frame_bytes != fields_report.total_frame_bytes {
+    count += 1
+  }
+  if summary.required_ether_type != fields_report.required_ether_type {
+    count += 1
+  }
+  if fields_report.required_ether_type >= 0 &&
+    summary.ether_type_matches != fields_report.ether_type_matches {
+    count += 1
+  }
+  count
+}
+
+///|
+fn count_hash_fact_mismatches(
+  summary : TSharkCheckerStdoutParseState,
+  expected_pcap_sha256 : String,
+  expected_fields_sha256 : String,
+) -> Int {
+  let mut count = 0
+  if expected_pcap_sha256 != "" && summary.pcap_sha256 != expected_pcap_sha256 {
+    count += 1
+  }
+  if expected_fields_sha256 != "" &&
+    summary.fields_sha256 != expected_fields_sha256 {
+    count += 1
+  }
+  count
+}
+
+///|
+fn summary_int_value(line : String, key : String) -> Int {
+  @string.parse_int(summary_string_value(line, key)[:]) catch {
+    _ => -1
+  }
+}
+
+///|
+fn summary_string_value(line : String, key : String) -> String {
+  let prefix = key + "="
+  for token in line.split(" ") {
+    let trimmed = token.trim().to_owned()
+    if trimmed.has_prefix(prefix) {
+      let value = trimmed[prefix.length():].to_owned()
+      return strip_summary_quotes(value)
+    }
+  }
+  ""
+}
+
+///|
+fn strip_summary_quotes(value : String) -> String {
+  if value.length() >= 2 && value[0] == '"' && value[value.length() - 1] == '"' {
+    value[1:value.length() - 1].to_owned()
+  } else {
+    value
+  }
+}
+
+///|
+fn parse_summary_ether_type(text : String) -> Int {
+  if text == "" {
+    -1
+  } else {
+    parse_ether_type_text(text)
+  }
+}
+
+///|
 fn parse_positive_int(text : String) -> Int {
   @string.parse_int(text[:]) catch {
     _ => -1
+  }
+}
+
+///|
+fn bool_count(value : Bool) -> Int {
+  if value {
+    1
+  } else {
+    0
   }
 }
 
