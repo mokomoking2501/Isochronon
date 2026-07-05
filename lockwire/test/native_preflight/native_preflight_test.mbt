@@ -439,6 +439,8 @@ test "native preflight file fact policy accepts matching stream and checker fact
   assert_eq(report.command_stream_fact_mismatch_count, 0)
   assert_eq(report.pcap_artifact_check_failure_count, 0)
   assert_eq(report.pcap_tshark_check_failure_count, 0)
+  assert_eq(report.pcap_tshark_oracle_report_count, 1)
+  assert_eq(report.pcap_tshark_oracle_policy_failure_count, 0)
   assert_eq(report.pcap_checker_command_shape_failure_count, 0)
   assert_true(!report.replaces_file_reading)
   assert_true(!report.replaces_stdout_file_read)
@@ -462,7 +464,7 @@ test "native preflight file fact policy rejects command stream fact drift" {
 test "native preflight file fact policy rejects missing command stream facts" {
   let report = native_preflight_file_fact_policy_report_from_json(
     valid_native_preflight_file_fact_manifest_json(),
-    { command_stream_facts: [] },
+    { command_stream_facts: [], pcap_tshark_oracle_reports: [] },
   )
   assert_true(!report.passes())
   assert_eq(report.expected_command_stream_fact_count, 16)
@@ -520,6 +522,45 @@ test "native preflight file fact policy rejects failed pcap tshark checker" {
   )
   assert_true(!report.passes())
   assert_true(report.pcap_tshark_check_failure_count > 0)
+}
+
+///|
+test "native preflight file fact policy rejects missing pcap tshark oracle report" {
+  let report = native_preflight_file_fact_policy_report_from_json(
+    valid_native_preflight_file_fact_manifest_json(),
+    native_preflight_file_facts_with_oracle_reports([]),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.pcap_tshark_oracle_report_count, 0)
+  assert_eq(report.pcap_tshark_oracle_policy_failure_count, 1)
+}
+
+///|
+test "native preflight file fact policy rejects failing pcap tshark oracle report" {
+  let reports = [failing_pcap_tshark_oracle_report()]
+  let report = native_preflight_file_fact_policy_report_from_json(
+    valid_native_preflight_file_fact_manifest_json(),
+    native_preflight_file_facts_with_oracle_reports(reports),
+  )
+  assert_true(!report.passes())
+  assert_eq(report.pcap_tshark_oracle_report_count, 1)
+  assert_eq(report.pcap_tshark_oracle_policy_failure_count, 1)
+}
+
+///|
+test "native preflight file fact policy allows missing pcap tshark oracle when not required" {
+  let requirement : NativePreflightFileFactRequirement = {
+    require_pcap_artifact_checks: true,
+    require_pcap_tshark_checks: false,
+  }
+  let report = native_preflight_file_fact_policy_report_from_json(
+    valid_native_preflight_file_fact_manifest_json(),
+    native_preflight_file_facts_with_oracle_reports([]),
+    requirement~,
+  )
+  assert_true(report.passes())
+  assert_eq(report.pcap_tshark_oracle_report_count, 0)
+  assert_eq(report.pcap_tshark_oracle_policy_failure_count, 0)
 }
 
 ///|
@@ -977,6 +1018,19 @@ fn native_preflight_file_facts(
   stdout_bytes? : Int = 100,
   stderr_sha256? : String = "stderr-sha",
 ) -> NativePreflightFileFacts {
+  native_preflight_file_facts_with_oracle_reports(
+    [valid_pcap_tshark_oracle_report()],
+    stdout_bytes~,
+    stderr_sha256~,
+  )
+}
+
+///|
+fn native_preflight_file_facts_with_oracle_reports(
+  reports : Array[@tshark.PcapTSharkOraclePolicyReport],
+  stdout_bytes? : Int = 100,
+  stderr_sha256? : String = "stderr-sha",
+) -> NativePreflightFileFacts {
   let facts : Array[NativePreflightCommandStreamFact] = []
   add_preflight_stream_facts(
     facts, 1, "udp loopback smoke", stdout_bytes, stderr_sha256,
@@ -1006,7 +1060,51 @@ fn native_preflight_file_facts(
   add_preflight_stream_facts(
     facts, 8, "pcap tshark checker", stdout_bytes, stderr_sha256,
   )
-  { command_stream_facts: facts }
+  { command_stream_facts: facts, pcap_tshark_oracle_reports: reports }
+}
+
+///|
+fn valid_pcap_tshark_oracle_report() -> @tshark.PcapTSharkOraclePolicyReport {
+  pcap_tshark_oracle_report_with_frame_bytes(16)
+}
+
+///|
+fn failing_pcap_tshark_oracle_report() -> @tshark.PcapTSharkOraclePolicyReport {
+  pcap_tshark_oracle_report_with_frame_bytes(18)
+}
+
+///|
+fn pcap_tshark_oracle_report_with_frame_bytes(
+  frame_bytes : Int,
+) -> @tshark.PcapTSharkOraclePolicyReport {
+  {
+    schema: @tshark.pcap_tshark_oracle_policy_schema(),
+    pcap_schema: "lockwire.pcap-artifact-policy.v1",
+    fields_schema: @tshark.tshark_fields_policy_schema(),
+    checker_schema: @tshark.tshark_checker_stdout_policy_schema(),
+    pcap_packet_count: 1,
+    tshark_frame_count: 1,
+    pcap_captured_bytes: 16,
+    pcap_original_bytes: 16,
+    tshark_total_frame_bytes: frame_bytes,
+    pcap_ether_type_matches: 1,
+    tshark_ether_type_matches: 1,
+    required_ether_type: 0x88b5,
+    pcap_policy_failure_count: 0,
+    fields_policy_failure_count: 0,
+    checker_stdout_policy_failure_count: 0,
+    count_alignment_failure_count: 0,
+    byte_alignment_failure_count: if frame_bytes == 16 {
+      0
+    } else {
+      1
+    },
+    ether_type_alignment_failure_count: 0,
+    replaces_pcap_file_read: false,
+    replaces_tshark_execution: false,
+    replaces_file_sha256: false,
+    live_io_evidence: false,
+  }
 }
 
 ///|

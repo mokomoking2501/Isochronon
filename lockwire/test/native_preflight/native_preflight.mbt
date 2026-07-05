@@ -115,6 +115,7 @@ pub(all) struct NativePreflightCommandStreamFact {
 ///|
 pub(all) struct NativePreflightFileFacts {
   command_stream_facts : Array[NativePreflightCommandStreamFact]
+  pcap_tshark_oracle_reports : Array[@tshark.PcapTSharkOraclePolicyReport]
 } derive(Eq, Debug)
 
 ///|
@@ -129,6 +130,8 @@ pub(all) struct NativePreflightFileFactPolicyReport {
   command_stream_fact_mismatch_count : Int
   pcap_artifact_check_failure_count : Int
   pcap_tshark_check_failure_count : Int
+  pcap_tshark_oracle_report_count : Int
+  pcap_tshark_oracle_policy_failure_count : Int
   pcap_checker_command_shape_failure_count : Int
   parse_error_count : Int
   replaces_file_reading : Bool
@@ -388,6 +391,10 @@ fn native_preflight_file_fact_policy_report_from_json_unchecked(
     pcap_tshark_check_failure_count: count_pcap_tshark_check_failures(
       parsed, commands, requirement,
     ),
+    pcap_tshark_oracle_report_count: facts.pcap_tshark_oracle_reports.length(),
+    pcap_tshark_oracle_policy_failure_count: count_pcap_tshark_oracle_policy_failures(
+      facts, requirement,
+    ),
     pcap_checker_command_shape_failure_count: count_pcap_checker_command_shape_failures(
       commands,
     ),
@@ -476,6 +483,8 @@ pub fn native_preflight_file_fact_policy_error_report() -> NativePreflightFileFa
     command_stream_fact_mismatch_count: 0,
     pcap_artifact_check_failure_count: 0,
     pcap_tshark_check_failure_count: 0,
+    pcap_tshark_oracle_report_count: 0,
+    pcap_tshark_oracle_policy_failure_count: 0,
     pcap_checker_command_shape_failure_count: 0,
     parse_error_count: 1,
     replaces_file_reading: false,
@@ -558,6 +567,7 @@ pub fn NativePreflightFileFactPolicyReport::passes(
   self.command_stream_fact_mismatch_count == 0 &&
   self.pcap_artifact_check_failure_count == 0 &&
   self.pcap_tshark_check_failure_count == 0 &&
+  self.pcap_tshark_oracle_policy_failure_count == 0 &&
   self.pcap_checker_command_shape_failure_count == 0 &&
   !self.replaces_file_reading &&
   !self.replaces_stdout_file_read &&
@@ -1075,6 +1085,23 @@ fn count_pcap_tshark_check_failures(
     ) ==
     0,
   )
+}
+
+///|
+fn count_pcap_tshark_oracle_policy_failures(
+  facts : NativePreflightFileFacts,
+  requirement : NativePreflightFileFactRequirement,
+) -> Int {
+  if !requirement.require_pcap_tshark_checks {
+    return 0
+  }
+  let mut count = bool_count(facts.pcap_tshark_oracle_reports.length() == 0)
+  for report in facts.pcap_tshark_oracle_reports {
+    if !report.passes() {
+      count += 1
+    }
+  }
+  count
 }
 
 ///|
