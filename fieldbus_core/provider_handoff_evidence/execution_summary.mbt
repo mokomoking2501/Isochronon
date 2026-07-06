@@ -114,6 +114,7 @@ pub(all) struct ProviderHarnessExecSummaryStdoutPolicyReport {
   summary_path_line_mismatch_count : Int
   handoff_status_line_mismatch_count : Int
   provider_command_line_mismatch_count : Int
+  unexpected_stdout_line_count : Int
   parse_error_count : Int
   replaces_stdout_file_reading : Bool
   replaces_shell_execution : Bool
@@ -204,11 +205,13 @@ pub fn ProviderHarnessExecSummaryStdoutPolicyReport::passes(
     self.handoff_status == "live-command-ready"
   ) &&
   !self.provider_command_executed &&
+  self.stdout_line_count == self.expected_line_count &&
   self.missing_pass_line_count == 0 &&
   self.missing_status_line_count == 0 &&
   self.summary_path_line_mismatch_count == 0 &&
   self.handoff_status_line_mismatch_count == 0 &&
   self.provider_command_line_mismatch_count == 0 &&
+  self.unexpected_stdout_line_count == 0 &&
   self.parse_error_count == 0 &&
   !self.replaces_stdout_file_reading &&
   !self.replaces_shell_execution &&
@@ -280,6 +283,13 @@ fn provider_harness_exec_summary_stdout_policy_report_from_json_unchecked(
     provider_command_line_mismatch_count: exec_summary_count_stdout_exact_line_mismatches(
       stdout_lines,
       "provider_command_executed=\{exec_summary_bool_text(provider_command_executed)}",
+    ),
+    unexpected_stdout_line_count: exec_summary_count_unexpected_script_stdout_lines(
+      stdout_lines,
+      status,
+      exec_summary_required_string(parsed, "out_dir"),
+      handoff_status,
+      provider_command_executed,
     ),
     parse_error_count: 0,
     replaces_stdout_file_reading: false,
@@ -510,6 +520,7 @@ pub fn provider_harness_exec_summary_stdout_policy_error_report() -> ProviderHar
     summary_path_line_mismatch_count: 0,
     handoff_status_line_mismatch_count: 0,
     provider_command_line_mismatch_count: 0,
+    unexpected_stdout_line_count: 0,
     parse_error_count: 1,
     replaces_stdout_file_reading: false,
     replaces_shell_execution: false,
@@ -567,6 +578,51 @@ fn exec_summary_count_summary_path_line_mismatches(
     0
   } else {
     1
+  }
+}
+
+///|
+fn exec_summary_count_unexpected_script_stdout_lines(
+  stdout_lines : ArrayView[String],
+  status : String,
+  out_dir : String,
+  handoff_status : String,
+  provider_command_executed : Bool,
+) -> Int {
+  let mut count = 0
+  for line in stdout_lines {
+    if !exec_summary_script_stdout_line_expected(
+        line, status, out_dir, handoff_status, provider_command_executed,
+      ) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn exec_summary_script_stdout_line_expected(
+  line : String,
+  status : String,
+  out_dir : String,
+  handoff_status : String,
+  provider_command_executed : Bool,
+) -> Bool {
+  line == "provider_harness_exec=PASS" ||
+  line == "status=\{status}" ||
+  line == "handoff_status=\{handoff_status}" ||
+  line ==
+  "provider_command_executed=\{exec_summary_bool_text(provider_command_executed)}" ||
+  exec_summary_path_line_matches(line, out_dir)
+}
+
+///|
+fn exec_summary_path_line_matches(line : String, out_dir : String) -> Bool {
+  if out_dir == "" {
+    false
+  } else {
+    line == "summary_path=\{out_dir}\\provider-harness-exec-summary.json" ||
+    line == "summary_path=\{out_dir}/provider-harness-exec-summary.json"
   }
 }
 

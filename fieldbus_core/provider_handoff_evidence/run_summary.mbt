@@ -128,6 +128,7 @@ pub(all) struct ProviderHarnessRunPlanSummaryStdoutPolicyReport {
   summary_path_line_mismatch_count : Int
   plan_status_line_mismatch_count : Int
   live_authorized_line_mismatch_count : Int
+  unexpected_stdout_line_count : Int
   authorization_policy_failure_count : Int
   parse_error_count : Int
   replaces_stdout_file_reading : Bool
@@ -196,11 +197,13 @@ pub fn ProviderHarnessRunPlanSummaryStdoutPolicyReport::passes(
     self.plan_status == "dry-run-plan-ready" ||
     self.plan_status == "live-run-authorized"
   ) &&
+  self.stdout_line_count == self.expected_line_count &&
   self.missing_pass_line_count == 0 &&
   self.missing_status_line_count == 0 &&
   self.summary_path_line_mismatch_count == 0 &&
   self.plan_status_line_mismatch_count == 0 &&
   self.live_authorized_line_mismatch_count == 0 &&
+  self.unexpected_stdout_line_count == 0 &&
   self.authorization_policy_failure_count == 0 &&
   self.parse_error_count == 0 &&
   !self.replaces_stdout_file_reading &&
@@ -272,6 +275,13 @@ fn provider_harness_run_plan_summary_stdout_policy_report_from_json_unchecked(
     live_authorized_line_mismatch_count: summary_count_stdout_exact_line_mismatches(
       stdout_lines,
       "live_authorized=\{summary_powershell_bool_text(live_authorized)}",
+    ),
+    unexpected_stdout_line_count: summary_count_unexpected_run_plan_stdout_lines(
+      stdout_lines,
+      status,
+      summary_json_required_string(parsed, "out_dir"),
+      plan_status,
+      live_authorized,
     ),
     authorization_policy_failure_count: summary_count_stdout_authorization_failures(
       plan_status, live_authorized,
@@ -474,6 +484,7 @@ pub fn provider_harness_run_plan_summary_stdout_policy_error_report() -> Provide
     summary_path_line_mismatch_count: 0,
     plan_status_line_mismatch_count: 0,
     live_authorized_line_mismatch_count: 0,
+    unexpected_stdout_line_count: 0,
     authorization_policy_failure_count: 0,
     parse_error_count: 1,
     replaces_stdout_file_reading: false,
@@ -532,6 +543,53 @@ fn summary_count_run_plan_summary_path_line_mismatches(
     0
   } else {
     1
+  }
+}
+
+///|
+fn summary_count_unexpected_run_plan_stdout_lines(
+  stdout_lines : ArrayView[String],
+  status : String,
+  out_dir : String,
+  plan_status : String,
+  live_authorized : Bool,
+) -> Int {
+  let mut count = 0
+  for line in stdout_lines {
+    if !summary_run_plan_stdout_line_expected(
+        line, status, out_dir, plan_status, live_authorized,
+      ) {
+      count += 1
+    }
+  }
+  count
+}
+
+///|
+fn summary_run_plan_stdout_line_expected(
+  line : String,
+  status : String,
+  out_dir : String,
+  plan_status : String,
+  live_authorized : Bool,
+) -> Bool {
+  line == "provider_harness_run_plan=PASS" ||
+  line == "status=\{status}" ||
+  line == "plan_status=\{plan_status}" ||
+  line == "live_authorized=\{summary_powershell_bool_text(live_authorized)}" ||
+  summary_run_plan_summary_path_line_matches(line, out_dir)
+}
+
+///|
+fn summary_run_plan_summary_path_line_matches(
+  line : String,
+  out_dir : String,
+) -> Bool {
+  if out_dir == "" {
+    false
+  } else {
+    line == "summary_path=\{out_dir}\\provider-harness-run-plan-summary.json" ||
+    line == "summary_path=\{out_dir}/provider-harness-run-plan-summary.json"
   }
 }
 

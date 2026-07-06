@@ -199,6 +199,7 @@ test "provider harness run-plan summary stdout policy accepts no-live runner lin
   assert_eq(report.expected_line_count, 5)
   assert_eq(report.stdout_line_count, 5)
   assert_true(!report.live_execution_authorized)
+  assert_eq(report.unexpected_stdout_line_count, 0)
 }
 
 ///|
@@ -235,6 +236,19 @@ test "provider harness run-plan summary stdout policy rejects status drift" {
   )
   assert_true(!report.passes())
   assert_eq(report.missing_status_line_count, 1)
+}
+
+///|
+test "provider harness run-plan summary stdout policy rejects extra stale line" {
+  let lines = provider_run_plan_script_stdout_lines()
+  lines.push("status=failed")
+  let report = provider_harness_run_plan_summary_stdout_policy_report_from_json(
+    provider_run_plan_summary_json(),
+    lines,
+  )
+  assert_true(!report.passes())
+  assert_eq(report.stdout_line_count, 6)
+  assert_eq(report.unexpected_stdout_line_count, 1)
 }
 
 ///|

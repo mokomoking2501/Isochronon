@@ -26,6 +26,9 @@ powershell -ExecutionPolicy Bypass -File scripts\provider-harness-exec.ps1 -Prov
 These commands print the handoff inventory, coverage matrix, run-plan authorization, and provider-owned CLI argv template. `harness-coverage` expands all 42 provider handoffs across `windows-npcap` and `linux-raw` into 84 cases, including the provider command template status and blocked PROFINET root facade entries. `harness-exec` may produce a command that can open a device when run by an external runner, but the Fieldbus Core command itself still does not open a NIC or execute provider live I/O. The generated argv is command-specific: raw/pcap commands carry `--if` or `--iface`, while UDP-only helpers such as `rpc-probe` keep the interface only as a Fieldbus Core authorization gate.
 
 `scripts/provider-harness-exec.ps1` is the thin execute/collect wrapper for that CLI. It writes `provider-harness-exec-summary.json` plus stdout/stderr artifacts, and deliberately records the provider command as not executed; MoonBit tests own the summary and file fact policies.
+The provider run-plan and exec runner stdout policies require an exact
+machine-readable line set, so stale status or provider execution lines cannot be
+mixed into an otherwise passing evidence stream.
 
 `afate/fieldbus_core/provider_handoff_evidence` also owns the no-live command
 coverage gate for provider CLIs. It expands the MoonECAT/EtherCAT and PROFINET
