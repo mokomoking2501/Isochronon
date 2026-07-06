@@ -36,7 +36,10 @@ report. This keeps Lockwire provider-agnostic while giving the engineering
 project layer one gate for run/test substrate plus provider CLI handoff
 readiness. Provider CLI coverage failures are surfaced here, so the
 commissioning/operator package path cannot pass with only a partial
-MoonECAT/PROFINET command matrix. It still does not execute scripts, read
+MoonECAT/PROFINET command matrix. Bottom-layer script, runner, live-chain,
+command-flow, artifact-intake, provider-composition, and pcap/TShark gate
+failures are surfaced here as distinct counts rather than a single boolean. It
+still does not execute scripts, read
 artifacts, hash files, open interfaces, or claim live evidence.
 
 `afate/isoproject/operator_handoff_report` verifies the project-level operator
@@ -53,7 +56,8 @@ operator handoff report. It verifies the three package artifacts and outer
 stdout facts as a single engineering evidence package while keeping execution
 and artifact collection in external runners. The package and runner intake
 reports also preserve detailed operator package failure counts, so the final
-intake gate does not collapse provider/operator failures to a single boolean.
+intake gate does not collapse provider/operator or bottom-layer chain failures
+to a single boolean.
 Runner intake stdout facts and provider CLI coverage stdout facts are kept as
 separate exact line sets, which prevents external runners from mixing stale or
 contradictory machine-readable PASS lines into the same evidence stream.

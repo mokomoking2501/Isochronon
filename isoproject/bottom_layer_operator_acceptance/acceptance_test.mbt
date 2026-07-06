@@ -9,6 +9,13 @@ test "bottom-layer operator acceptance accepts wired lockwire and provider gates
   assert_eq(report.passed_gate_count, 2)
   assert_eq(report.failed_gate_count, 0)
   assert_eq(report.bottom_layer_acceptance_failure_count, 0)
+  assert_eq(report.bottom_layer_script_migration_failure_count, 0)
+  assert_eq(report.bottom_layer_runner_failure_count, 0)
+  assert_eq(report.bottom_layer_live_chain_failure_count, 0)
+  assert_eq(report.bottom_layer_chain_command_flow_failure_count, 0)
+  assert_eq(report.bottom_layer_chain_artifact_intake_failure_count, 0)
+  assert_eq(report.bottom_layer_chain_provider_composition_failure_count, 0)
+  assert_eq(report.bottom_layer_chain_pcap_tshark_failure_count, 0)
   assert_eq(report.provider_operator_package_failure_count, 0)
   assert_eq(report.provider_catalog_failure_count, 0)
   assert_eq(report.provider_handoff_failure_count, 0)
@@ -29,7 +36,30 @@ test "bottom-layer operator acceptance rejects bottom layer gate failure" {
   })
   assert_true(!report.passes())
   assert_eq(report.bottom_layer_acceptance_failure_count, 1)
+  assert_eq(report.bottom_layer_runner_failure_count, 1)
   assert_eq(report.provider_operator_package_failure_count, 0)
+}
+
+///|
+test "bottom-layer operator acceptance rolls up chain detail failures" {
+  let suite = passing_operator_acceptance_suite()
+  let report = bottom_layer_operator_acceptance_policy_report({
+    ..suite,
+    bottom_layer_acceptance: {
+      ..suite.bottom_layer_acceptance,
+      evidence_chain_integrity_failure_count: 4,
+      evidence_chain_command_flow_failure_count: 1,
+      evidence_chain_artifact_intake_failure_count: 1,
+      evidence_chain_provider_composition_failure_count: 1,
+      evidence_chain_pcap_tshark_failure_count: 1,
+    },
+  })
+  assert_true(!report.passes())
+  assert_eq(report.bottom_layer_acceptance_failure_count, 1)
+  assert_eq(report.bottom_layer_chain_command_flow_failure_count, 1)
+  assert_eq(report.bottom_layer_chain_artifact_intake_failure_count, 1)
+  assert_eq(report.bottom_layer_chain_provider_composition_failure_count, 1)
+  assert_eq(report.bottom_layer_chain_pcap_tshark_failure_count, 1)
 }
 
 ///|

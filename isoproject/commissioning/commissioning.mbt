@@ -513,6 +513,13 @@ fn bottom_layer_operator_acceptance_failure_count(
   } else {
     acceptance.failed_gate_count +
     acceptance.bottom_layer_acceptance_failure_count +
+    acceptance.bottom_layer_script_migration_failure_count +
+    acceptance.bottom_layer_runner_failure_count +
+    acceptance.bottom_layer_live_chain_failure_count +
+    acceptance.bottom_layer_chain_command_flow_failure_count +
+    acceptance.bottom_layer_chain_artifact_intake_failure_count +
+    acceptance.bottom_layer_chain_provider_composition_failure_count +
+    acceptance.bottom_layer_chain_pcap_tshark_failure_count +
     acceptance.provider_operator_package_failure_count +
     acceptance.provider_catalog_failure_count +
     acceptance.provider_handoff_failure_count +

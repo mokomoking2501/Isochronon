@@ -150,6 +150,22 @@ test "commissioning report preserves detailed operator gate failure count" {
 }
 
 ///|
+test "commissioning report preserves bottom-layer chain detail failure count" {
+  let report = iso_project_commissioning_fixture()
+  let with_gate = report.with_bottom_layer_operator_acceptance({
+    ..passing_bottom_layer_operator_acceptance_report(),
+    failed_gate_count: 1,
+    bottom_layer_acceptance_failure_count: 1,
+    bottom_layer_chain_command_flow_failure_count: 1,
+    bottom_layer_chain_artifact_intake_failure_count: 1,
+    bottom_layer_chain_provider_composition_failure_count: 1,
+    bottom_layer_chain_pcap_tshark_failure_count: 1,
+  })
+  assert_false(with_gate.passes_operator_handoff_acceptance())
+  assert_eq(with_gate.bottom_layer_operator_acceptance_failure_count, 6)
+}
+
+///|
 test "real linux profile stays no-live and blocked" {
   let project = @project.IsoProject::make(
     id="iso.real.report",
@@ -208,6 +224,13 @@ fn passing_bottom_layer_operator_acceptance_report() -> @operator.BottomLayerOpe
     passed_gate_count: 2,
     failed_gate_count: 0,
     bottom_layer_acceptance_failure_count: 0,
+    bottom_layer_script_migration_failure_count: 0,
+    bottom_layer_runner_failure_count: 0,
+    bottom_layer_live_chain_failure_count: 0,
+    bottom_layer_chain_command_flow_failure_count: 0,
+    bottom_layer_chain_artifact_intake_failure_count: 0,
+    bottom_layer_chain_provider_composition_failure_count: 0,
+    bottom_layer_chain_pcap_tshark_failure_count: 0,
     provider_operator_package_failure_count: 0,
     provider_catalog_failure_count: 0,
     provider_handoff_failure_count: 0,

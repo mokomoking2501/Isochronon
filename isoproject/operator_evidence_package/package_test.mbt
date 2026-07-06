@@ -91,6 +91,27 @@ test "operator evidence package preserves detailed operator acceptance failures"
 }
 
 ///|
+test "operator evidence package preserves bottom-layer chain detail failures" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let report = operator_evidence_package_policy_report({
+    ..evidence,
+    operator_acceptance: {
+      ..evidence.operator_acceptance,
+      failed_gate_count: 1,
+      bottom_layer_acceptance_failure_count: 1,
+      bottom_layer_chain_command_flow_failure_count: 1,
+      bottom_layer_chain_artifact_intake_failure_count: 1,
+      bottom_layer_chain_provider_composition_failure_count: 1,
+      bottom_layer_chain_pcap_tshark_failure_count: 1,
+    },
+  })
+  assert_false(report.passes())
+  assert_false(report.operator_acceptance_passed)
+  assert_eq(report.operator_acceptance_failure_count, 6)
+  assert_true(report.operator_evidence_package_failure_count >= 6)
+}
+
+///|
 test "operator evidence package rejects handoff report drift" {
   let evidence = passing_operator_evidence_package_evidence()
   let report = operator_evidence_package_policy_report({
@@ -667,6 +688,13 @@ fn passing_bottom_layer_operator_acceptance_report() -> @operator.BottomLayerOpe
     passed_gate_count: 2,
     failed_gate_count: 0,
     bottom_layer_acceptance_failure_count: 0,
+    bottom_layer_script_migration_failure_count: 0,
+    bottom_layer_runner_failure_count: 0,
+    bottom_layer_live_chain_failure_count: 0,
+    bottom_layer_chain_command_flow_failure_count: 0,
+    bottom_layer_chain_artifact_intake_failure_count: 0,
+    bottom_layer_chain_provider_composition_failure_count: 0,
+    bottom_layer_chain_pcap_tshark_failure_count: 0,
     provider_operator_package_failure_count: 0,
     provider_catalog_failure_count: 0,
     provider_handoff_failure_count: 0,

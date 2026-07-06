@@ -24,6 +24,13 @@ pub(all) struct BottomLayerOperatorAcceptancePolicyReport {
   passed_gate_count : Int
   failed_gate_count : Int
   bottom_layer_acceptance_failure_count : Int
+  bottom_layer_script_migration_failure_count : Int
+  bottom_layer_runner_failure_count : Int
+  bottom_layer_live_chain_failure_count : Int
+  bottom_layer_chain_command_flow_failure_count : Int
+  bottom_layer_chain_artifact_intake_failure_count : Int
+  bottom_layer_chain_provider_composition_failure_count : Int
+  bottom_layer_chain_pcap_tshark_failure_count : Int
   provider_operator_package_failure_count : Int
   provider_catalog_failure_count : Int
   provider_handoff_failure_count : Int
@@ -54,6 +61,13 @@ pub fn bottom_layer_operator_acceptance_policy_report(
     bottom_layer_acceptance_failure_count: bool_count(
       !suite.bottom_layer_acceptance.passes(),
     ),
+    bottom_layer_script_migration_failure_count: suite.bottom_layer_acceptance.script_migration_failure_count,
+    bottom_layer_runner_failure_count: suite.bottom_layer_acceptance.top_level_runner_failure_count,
+    bottom_layer_live_chain_failure_count: suite.bottom_layer_acceptance.live_evidence_chain_failure_count,
+    bottom_layer_chain_command_flow_failure_count: suite.bottom_layer_acceptance.evidence_chain_command_flow_failure_count,
+    bottom_layer_chain_artifact_intake_failure_count: suite.bottom_layer_acceptance.evidence_chain_artifact_intake_failure_count,
+    bottom_layer_chain_provider_composition_failure_count: suite.bottom_layer_acceptance.evidence_chain_provider_composition_failure_count,
+    bottom_layer_chain_pcap_tshark_failure_count: suite.bottom_layer_acceptance.evidence_chain_pcap_tshark_failure_count,
     provider_operator_package_failure_count: provider_operator_package_failure_count(
       suite.provider_operator_package,
     ),
@@ -84,6 +98,13 @@ pub fn BottomLayerOperatorAcceptancePolicyReport::passes(
   self.passed_gate_count == self.required_gate_count &&
   self.failed_gate_count == 0 &&
   self.bottom_layer_acceptance_failure_count == 0 &&
+  self.bottom_layer_script_migration_failure_count == 0 &&
+  self.bottom_layer_runner_failure_count == 0 &&
+  self.bottom_layer_live_chain_failure_count == 0 &&
+  self.bottom_layer_chain_command_flow_failure_count == 0 &&
+  self.bottom_layer_chain_artifact_intake_failure_count == 0 &&
+  self.bottom_layer_chain_provider_composition_failure_count == 0 &&
+  self.bottom_layer_chain_pcap_tshark_failure_count == 0 &&
   self.provider_operator_package_failure_count == 0 &&
   self.provider_catalog_failure_count == 0 &&
   self.provider_handoff_failure_count == 0 &&
