@@ -1,0 +1,3 @@
+import {
+  "afate/lockwire/live_transport" @live,
+}

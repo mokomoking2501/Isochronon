@@ -12,6 +12,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `driver/native` | Native driver stubs | Split Lockwire-owned C ABI and MoonBit FFI shim catalog for common state, highres clock, local pcap writer smoke, UDP loopback smoke, local FramePool smoke, Npcap runtime probe, Npcap live adapter ABI surface, and Linux raw socket ABI surface |
 | `os` | OS capability gates | Profile-gated OS descriptors for virtual clocks/timers, native stubs, UDP sockets, raw NIC, pcap writer, and event-loop boundaries |
 | `hal` | HAL capability gates | Profile-gated HAL descriptors for virtual link ports, native/embedded FramePool, embedded clock/IRQ/DMA/MAC/CAN-FD/UART boundaries, and ThreadX BSP hook skeletons |
+| `hal/embedded` | STM32/ThreadX backend | `LiveTransportKind::Stm32EthKind` extenum backend (open/send/receive/close via `@live` dispatch), embedded C stub catalog (7 BSP hooks), and cross-compile-plan reference stubs; host mock + board-level deferred |
 | `reactor` | Reactor backend gates | Descriptor-only backend profiles for `reactor_sim`, `reactor_epoll`, `reactor_iocp`, and `reactor_threadx` |
 | `sim` | Simulation | Deterministic P2P, segment toy, minimal fabric partition/heal runners, offline switched-fabric queue/load/QoS/IRT reports, offline arbitrated-bus medium reports, and local benchmark reports |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
