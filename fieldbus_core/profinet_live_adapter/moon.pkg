@@ -1,0 +1,7 @@
+import {
+  "afate/lockwire/driver/native",
+  "Afate2023/profinet_master" @profinet,
+  "Afate2023/profinet_master/dcp",
+  "Afate2023/profinet_master/frame",
+  "moonbitlang/core/encoding/utf8",
+}

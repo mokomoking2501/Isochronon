@@ -87,6 +87,29 @@ fn main {
     }
     return
   }
+  if args.length() >= 2 && args[1] == "profinet-live-scan" {
+    let iface = parse_text_option(args, "--iface", default="")
+    let backend_label = parse_text_option(args, "--backend", default="npcap")
+    let allow_live = has_flag(args, "--allow-live")
+    let timeout = parse_int_option(args, "--timeout-ms", 3000)
+    let xid = parse_int_option(args, "--xid", 16909060)
+    let backend = if backend_label == "raw-socket" {
+      @live.ProfinetBackendRawSocket
+    } else {
+      @live.ProfinetBackendNpcap
+    }
+    let report = @live.live_scan_dcp_report(
+      backend,
+      iface,
+      allow_live,
+      timeout_ms=timeout,
+      xid~,
+    )
+    for line in @live.profinet_live_scan_report_lines(report) {
+      println(line)
+    }
+    return
+  }
   print_help()
 }
 
@@ -280,8 +303,37 @@ fn print_help() -> Unit {
     "  - harness-exec --provider moonecat|profinet --handoff <command> [--target windows-npcap|linux-raw] [--interface <name>] [--allow-live --confirm-interface <name>] [--provider-arg <arg> ...]",
   )
   println(
+    "  - profinet-live-scan --iface <name> [--backend npcap|raw-socket] [--timeout-ms <ms>] [--xid <n>] [--allow-live]",
+  )
+  println(
     "default: no-live inventory/plan/command template only; does not open NIC",
   )
+}
+
+///|
+fn parse_int_option(args : Array[String], name : String, default : Int) -> Int {
+  for i in 0..<args.length() {
+    if args[i] == name && i + 1 < args.length() {
+      return parse_positive_int_text(args[i + 1])
+    }
+  }
+  default
+}
+
+///|
+fn parse_positive_int_text(text : String) -> Int {
+  if text == "" {
+    return 0
+  }
+  let bytes = @utf8.encode(text)
+  let mut value = 0
+  for ch in bytes {
+    if ch < b'0' || ch > b'9' {
+      return 0
+    }
+    value = value * 10 + ch.to_int() - b'0'.to_int()
+  }
+  value
 }
 
 ///|
