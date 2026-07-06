@@ -195,6 +195,36 @@ test "operator evidence package rejects extra stdout fact line" {
 }
 
 ///|
+test "operator evidence package required stdout exposes detail failures" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let failed_evidence = {
+    ..evidence,
+    operator_handoff_report: {
+      ..evidence.operator_handoff_report,
+      operator_acceptance_passed: false,
+      operator_acceptance_failure_count: 6,
+      bottom_layer_chain_command_flow_failure_count: 1,
+      bottom_layer_chain_artifact_intake_failure_count: 1,
+      bottom_layer_chain_provider_composition_failure_count: 1,
+      bottom_layer_chain_pcap_tshark_failure_count: 1,
+    },
+  }
+  let lines = operator_evidence_package_required_stdout_lines(failed_evidence)
+  assert_true(
+    lines.any(fn(line) { line == "operator_handoff_report_passed=false" }),
+  )
+  assert_true(
+    lines.any(fn(line) { line == "operator_handoff_report_failure_count=11" }),
+  )
+  assert_true(
+    lines.any(fn(line) { line == "operator_evidence_package_failure_count=12" }),
+  )
+  let report = operator_evidence_package_policy_report(failed_evidence)
+  assert_false(report.passes())
+  assert_false(report.stdout_fact_passed)
+}
+
+///|
 test "operator evidence package rejects live evidence claim" {
   let evidence = passing_operator_evidence_package_evidence()
   let report = operator_evidence_package_policy_report({
@@ -378,6 +408,43 @@ test "operator runner intake rejects extra runner stdout fact line" {
 }
 
 ///|
+test "operator runner intake required stdout exposes detail failures" {
+  let evidence = passing_operator_runner_intake_evidence()
+  let failed_evidence = {
+    ..evidence,
+    runner_suite: {
+      ..evidence.runner_suite,
+      missing_runner_count: 1,
+      file_fact_policy_failure_count: 3,
+    },
+    operator_package: {
+      ..evidence.operator_package,
+      operator_evidence_package_failure_count: 7,
+    },
+    facts: {
+      ..evidence.facts,
+      provider_cli_coverage_artifact: {
+        ..evidence.facts.provider_cli_coverage_artifact,
+        sha256: "",
+      },
+    },
+  }
+  let lines = operator_runner_intake_required_stdout_lines(failed_evidence)
+  assert_true(lines.any(fn(line) { line == "runner_suite_passed=false" }))
+  assert_true(lines.any(fn(line) { line == "runner_suite_failure_count=4" }))
+  assert_true(lines.any(fn(line) { line == "operator_package_passed=false" }))
+  assert_true(
+    lines.any(fn(line) { line == "provider_cli_coverage_failure_count=1" }),
+  )
+  assert_true(
+    lines.any(fn(line) { line == "operator_package_failure_count=7" }),
+  )
+  let report = operator_runner_intake_policy_report(failed_evidence)
+  assert_false(report.passes())
+  assert_false(report.stdout_fact_passed)
+}
+
+///|
 test "operator runner intake rejects provider CLI coverage artifact drift" {
   let evidence = passing_operator_runner_intake_evidence()
   let report = operator_runner_intake_policy_report({
@@ -552,8 +619,8 @@ fn passing_operator_runner_intake_facts() -> OperatorRunnerIntakeFacts {
       "operator_runner_intake=PASS", "required_runner_count=3", "runner_artifact_count=3",
       "provider_harness_artifact_count=4", "retirement_backlog_count=41", "final_collapse_complete=false",
       "script_surface_passed=true", "runner_suite_passed=true", "runner_suite_failure_count=0",
-      "operator_package_passed=true", "provider_harness_failure_count=0", "operator_package_failure_count=0",
-      "live_io_evidence=false",
+      "operator_package_passed=true", "provider_cli_coverage_failure_count=0", "provider_harness_failure_count=0",
+      "operator_package_failure_count=0", "live_io_evidence=false",
     ],
     provider_cli_coverage_stdout_lines: [
       "provider_cli_coverage=PASS", "provider_cli_coverage_schema=fieldbus_core.provider-live-cli-coverage.v1",
@@ -692,9 +759,13 @@ fn passing_operator_evidence_package_facts(
       "plan_id=\{plan.plan_id}",
       "package_artifact_count=3",
       "run_plan_passed=true",
+      "run_plan_failure_count=0",
       "commissioning_passed=true",
+      "commissioning_failure_count=0",
       "operator_acceptance_passed=true",
+      "operator_acceptance_failure_count=0",
       "operator_handoff_report_passed=true",
+      "operator_handoff_report_failure_count=0",
       "operator_evidence_package_failure_count=0",
       "live_io_evidence=false",
     ],

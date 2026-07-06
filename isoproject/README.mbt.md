@@ -64,6 +64,10 @@ to a single boolean.
 Runner intake stdout facts and provider CLI coverage stdout facts are kept as
 separate exact line sets, which prevents external runners from mixing stale or
 contradictory machine-readable PASS lines into the same evidence stream.
+Those required stdout line builders now expose dynamic sub-gate pass/failure
+counts for run plan, commissioning, operator acceptance, operator handoff,
+runner suite, provider CLI coverage, provider harness artifacts, and operator
+package status; scripts only collect the resulting lines.
 
 The same package also exposes the project-level runner intake gate for the
 three retained top-level scripts: `run-native.ps1`, `run-linux.ps1`, and
