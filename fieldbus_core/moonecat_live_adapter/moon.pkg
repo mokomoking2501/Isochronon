@@ -1,0 +1,9 @@
+import {
+  "afate/lockwire/live_transport" @live,
+  "mokomoking2501/MoonECAT/hal",
+  "mokomoking2501/MoonECAT/runtime",
+}
+
+import {
+  "afate/lockwire/driver/native",
+} for "test"

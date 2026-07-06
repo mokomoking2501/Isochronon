@@ -93,19 +93,40 @@ fn main {
     let allow_live = has_flag(args, "--allow-live")
     let timeout = parse_int_option(args, "--timeout-ms", 3000)
     let xid = parse_int_option(args, "--xid", 16909060)
-    let backend = if backend_label == "raw-socket" {
-      @live.ProfinetBackendRawSocket
+    let kind = if backend_label == "raw-socket" {
+      @native.RawSocketKind
     } else {
-      @live.ProfinetBackendNpcap
+      @native.NpcapKind
     }
     let report = @live.live_scan_dcp_report(
-      backend,
+      kind,
       iface,
       allow_live,
       timeout_ms=timeout,
       xid~,
     )
     for line in @live.profinet_live_scan_report_lines(report) {
+      println(line)
+    }
+    return
+  }
+  if args.length() >= 2 && args[1] == "moonecat-live-scan" {
+    let iface = parse_text_option(args, "--iface", default="")
+    let backend_label = parse_text_option(args, "--backend", default="npcap")
+    let allow_live = has_flag(args, "--allow-live")
+    let timeout_ms = parse_int_option(args, "--timeout-ms", 1000)
+    let kind = if backend_label == "raw-socket" {
+      @native.RawSocketKind
+    } else {
+      @native.NpcapKind
+    }
+    let report = @mcat.moonecat_live_scan_report(
+      kind,
+      iface,
+      allow_live,
+      timeout_ns=timeout_ms.to_int64() * 1_000_000L,
+    )
+    for line in @mcat.moonecat_live_scan_report_lines(report) {
       println(line)
     }
     return
@@ -304,6 +325,9 @@ fn print_help() -> Unit {
   )
   println(
     "  - profinet-live-scan --iface <name> [--backend npcap|raw-socket] [--timeout-ms <ms>] [--xid <n>] [--allow-live]",
+  )
+  println(
+    "  - moonecat-live-scan --iface <name> [--backend npcap|raw-socket] [--timeout-ms <ms>] [--allow-live]",
   )
   println(
     "default: no-live inventory/plan/command template only; does not open NIC",

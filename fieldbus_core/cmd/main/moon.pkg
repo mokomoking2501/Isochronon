@@ -1,8 +1,10 @@
 import {
+  "afate/fieldbus_core/moonecat_live_adapter" @mcat,
   "afate/fieldbus_core/moonecat_master_harness" @moonecat,
   "afate/fieldbus_core/profinet_live_adapter" @live,
   "afate/fieldbus_core/profinet_master_harness" @profinet,
   "afate/fieldbus_core/provider_handoff_evidence" @evidence,
+  "afate/lockwire/driver/native",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
 }

@@ -1,173 +1,111 @@
 ///|
 /// PROFINET raw-Ethernet adapter bridging profinet_master protocol frames to a
-/// lockwire native link session. Owns the live NIC handle and local MAC; the
-/// protocol stack stays in profinet_master and only emits/decodes bytes.
+/// **pluggable** live transport. The adapter holds an opaque
+/// `@live.LiveTransport` handle (an open extenum) and operates on it only
+/// through the master `live_*` functions in `afate/lockwire/live_transport`.
 ///
-/// `allow_live_open=false` (the default) makes every open path raise, so the
-/// wasm-gc fallback proves the no-live contract without touching a NIC.
-pub(all) enum ProfinetLiveBackend {
-  ProfinetBackendNpcap
-  ProfinetBackendRawSocket
-} derive(Eq, Debug)
+/// It never imports `afate/lockwire/driver/native`: the concrete backend
+/// (Windows npcap, Linux raw socket, STM32/ThreadX ETH, ...) is selected by the
+/// caller passing a `LiveTransportKind` tag and is dispatched at runtime by the
+/// handler chain the backend plugin registered in its `init`. This is the
+/// extenum plugin boundary — see `lockwire/live_transport`.
+///
+/// `allow_live=false` (default) makes the open path raise on wasm-gc (no live
+/// backend linked), proving the no-live contract without touching a NIC.
 
 ///|
-pub fn ProfinetLiveBackend::label(self : ProfinetLiveBackend) -> String {
-  match self {
-    ProfinetBackendNpcap => "npcap"
-    ProfinetBackendRawSocket => "raw-socket"
-  }
-}
-
-///|
+/// Live PROFINET raw-Ethernet adapter. `transport` is the opaque backend
+/// handle; `backend_label` is the kind label captured at open time for reports.
 pub(all) struct ProfinetLockwireRawEthernetAdapter {
-  backend : ProfinetLiveBackend
+  transport : @live.LiveTransport
   interface_name : String
-  npcap_session : @native.NativeNpcapLinkSession?
-  raw_session : @native.NativeRawSocketLinkSession?
-  local_mac : Bytes
-  live_opened : Bool
-} derive(Debug)
-
-///|
-/// Builds a session config with the PROFINET ethertype and promiscuous capture.
-fn profinet_raw_session_config(
-  backend : ProfinetLiveBackend,
-  interface_name : String,
-  allow_live : Bool,
-) -> @native.NativeLinkSessionConfig {
-  let kind = match backend {
-    ProfinetBackendNpcap => @native.NativeSessionNpcap
-    ProfinetBackendRawSocket => @native.NativeSessionRawSocket
-  }
-  let base = @native.native_link_session_config(kind)
-  {
-    ..base,
-    interface_name,
-    ethertype: @dcp.ether_type_profinet,
-    promiscuous: true,
-    allow_live_open: allow_live,
-  }
+  backend_label : String
 }
 
 ///|
-pub fn ProfinetLockwireRawEthernetAdapter::open_windows_npcap(
+/// Opens a PROFINET raw-Ethernet adapter for the given transport `kind`. The
+/// caller (CLI / composition root) picks the backend by passing the extenum
+/// kind tag (e.g. `@native.NpcapKind`); this package stays backend-agnostic.
+pub fn ProfinetLockwireRawEthernetAdapter::open(
+  kind : @live.LiveTransportKind,
   interface_name : String,
   allow_live? : Bool = false,
   open_timeout_ms? : Int = 50,
   snaplen? : Int = 65_535,
-) -> ProfinetLockwireRawEthernetAdapter raise @native.NativeLinkError {
-  let base = profinet_raw_session_config(
-    ProfinetBackendNpcap,
-    interface_name,
-    allow_live,
+) -> ProfinetLockwireRawEthernetAdapter raise @live.LiveTransportError {
+  let open = @live.LiveTransportOpen::make(
+    kind~,
+    interface_name~,
+    ethertype=@dcp.ether_type_profinet,
+    promiscuous=true,
+    allow_live~,
+    open_timeout_ms~,
+    snaplen~,
   )
-  let config = { ..base, open_timeout_ms, snaplen }
-  let session = @native.NativeNpcapLinkSession::open(config)
-  let mac = @native.native_npcap_local_mac(interface_name)
+  let transport = @live.open_live_transport(open)
   {
-    backend: ProfinetBackendNpcap,
+    transport,
     interface_name,
-    npcap_session: Some(session),
-    raw_session: None,
-    local_mac: if mac.length() == 6 {
-      mac
-    } else {
-      profinet_default_local_mac()
-    },
-    live_opened: allow_live,
+    backend_label: @live.live_transport_kind_label(kind),
   }
 }
 
 ///|
-pub fn ProfinetLockwireRawEthernetAdapter::open_linux_raw_socket(
-  interface_name : String,
-  allow_live? : Bool = false,
-  open_timeout_ms? : Int = 50,
-) -> ProfinetLockwireRawEthernetAdapter raise @native.NativeLinkError {
-  let base = profinet_raw_session_config(
-    ProfinetBackendRawSocket,
-    interface_name,
-    allow_live,
-  )
-  let config = { ..base, open_timeout_ms, }
-  let session = @native.NativeRawSocketLinkSession::open(config)
-  let mac = @native.native_raw_socket_local_mac(interface_name)
-  {
-    backend: ProfinetBackendRawSocket,
-    interface_name,
-    npcap_session: None,
-    raw_session: Some(session),
-    local_mac: if mac.length() == 6 {
-      mac
-    } else {
-      profinet_default_local_mac()
-    },
-    live_opened: allow_live,
-  }
+pub fn ProfinetLockwireRawEthernetAdapter::transport(
+  self : ProfinetLockwireRawEthernetAdapter,
+) -> @live.LiveTransport {
+  self.transport
+}
+
+///|
+pub fn ProfinetLockwireRawEthernetAdapter::backend(
+  self : ProfinetLockwireRawEthernetAdapter,
+) -> String {
+  self.backend_label
+}
+
+///|
+pub fn ProfinetLockwireRawEthernetAdapter::interface_name(
+  self : ProfinetLockwireRawEthernetAdapter,
+) -> String {
+  self.interface_name
 }
 
 ///|
 pub fn ProfinetLockwireRawEthernetAdapter::local_mac(
   self : ProfinetLockwireRawEthernetAdapter,
 ) -> Bytes {
-  self.local_mac
+  @live.live_local_mac(self.transport)
 }
 
 ///|
 pub fn ProfinetLockwireRawEthernetAdapter::live_opened(
   self : ProfinetLockwireRawEthernetAdapter,
 ) -> Bool {
-  self.live_opened
+  @live.live_live_opened(self.transport)
 }
 
 ///|
 pub fn ProfinetLockwireRawEthernetAdapter::send_ethernet(
   self : ProfinetLockwireRawEthernetAdapter,
   frame : Bytes,
-) -> Int raise @native.NativeLinkError {
-  match self.npcap_session {
-    Some(session) => session.send_frame(frame)
-    None =>
-      match self.raw_session {
-        Some(session) => session.send_frame(frame)
-        None =>
-          raise @native.NativeLinkError::SystemError(
-            "profinet_send", -1, "no live session",
-          )
-      }
-  }
+) -> Int raise @live.LiveTransportError {
+  @live.live_send(self.transport, frame)
 }
 
 ///|
 pub fn ProfinetLockwireRawEthernetAdapter::receive_ethernet(
   self : ProfinetLockwireRawEthernetAdapter,
   timeout_ms? : Int = 50,
-) -> Bytes raise @native.NativeLinkError {
-  match self.npcap_session {
-    Some(session) => session.receive_frame(timeout_ms~)
-    None =>
-      match self.raw_session {
-        Some(session) => session.receive_frame(timeout_ms~)
-        None =>
-          raise @native.NativeLinkError::SystemError(
-            "profinet_receive", -1, "no live session",
-          )
-      }
-  }
+) -> Bytes raise @live.LiveTransportError {
+  @live.live_receive(self.transport, timeout_ms)
 }
 
 ///|
 pub fn ProfinetLockwireRawEthernetAdapter::close(
   self : ProfinetLockwireRawEthernetAdapter,
-) -> Unit raise @native.NativeLinkError {
-  match self.npcap_session {
-    Some(session) => session.close()
-    None =>
-      match self.raw_session {
-        Some(session) => session.close()
-        None => ()
-      }
-  }
+) -> Unit raise @live.LiveTransportError {
+  @live.live_close(self.transport)
 }
 
 ///|
