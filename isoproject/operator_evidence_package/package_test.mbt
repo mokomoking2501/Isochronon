@@ -128,6 +128,27 @@ test "operator evidence package rejects handoff report drift" {
 }
 
 ///|
+test "operator evidence package preserves handoff report detail failures" {
+  let evidence = passing_operator_evidence_package_evidence()
+  let report = operator_evidence_package_policy_report({
+    ..evidence,
+    operator_handoff_report: {
+      ..evidence.operator_handoff_report,
+      operator_acceptance_passed: false,
+      operator_acceptance_failure_count: 6,
+      bottom_layer_chain_command_flow_failure_count: 1,
+      bottom_layer_chain_artifact_intake_failure_count: 1,
+      bottom_layer_chain_provider_composition_failure_count: 1,
+      bottom_layer_chain_pcap_tshark_failure_count: 1,
+    },
+  })
+  assert_false(report.passes())
+  assert_false(report.operator_handoff_report_passed)
+  assert_true(report.operator_handoff_report_failure_count >= 10)
+  assert_true(report.operator_evidence_package_failure_count >= 10)
+}
+
+///|
 test "operator evidence package rejects artifact fact drift" {
   let evidence = passing_operator_evidence_package_evidence()
   let report = operator_evidence_package_policy_report({

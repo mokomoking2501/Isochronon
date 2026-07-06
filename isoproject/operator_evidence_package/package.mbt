@@ -493,6 +493,18 @@ fn count_operator_handoff_report_failures(
       bool_count(report.commissioning_operator_slot_count != 1) +
       bool_count(!report.operator_acceptance_passed) +
       bool_count(!report.commissioning_operator_acceptance_passed) +
+      report.operator_acceptance_failure_count +
+      report.bottom_layer_script_migration_failure_count +
+      report.bottom_layer_runner_failure_count +
+      report.bottom_layer_live_chain_failure_count +
+      report.bottom_layer_chain_command_flow_failure_count +
+      report.bottom_layer_chain_artifact_intake_failure_count +
+      report.bottom_layer_chain_provider_composition_failure_count +
+      report.bottom_layer_chain_pcap_tshark_failure_count +
+      report.provider_operator_package_failure_count +
+      report.provider_catalog_failure_count +
+      report.provider_handoff_failure_count +
+      report.provider_cli_coverage_failure_count +
       bool_count(!report.plan_artifact_declared) +
       bool_count(!report.artifact_fact_passed) +
       bool_count(!report.stdout_fact_passed) +

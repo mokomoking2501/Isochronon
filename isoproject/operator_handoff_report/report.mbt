@@ -44,6 +44,18 @@ pub(all) struct OperatorHandoffReportPolicyReport {
   commissioning_operator_slot_count : Int
   operator_acceptance_passed : Bool
   commissioning_operator_acceptance_passed : Bool
+  operator_acceptance_failure_count : Int
+  bottom_layer_script_migration_failure_count : Int
+  bottom_layer_runner_failure_count : Int
+  bottom_layer_live_chain_failure_count : Int
+  bottom_layer_chain_command_flow_failure_count : Int
+  bottom_layer_chain_artifact_intake_failure_count : Int
+  bottom_layer_chain_provider_composition_failure_count : Int
+  bottom_layer_chain_pcap_tshark_failure_count : Int
+  provider_operator_package_failure_count : Int
+  provider_catalog_failure_count : Int
+  provider_handoff_failure_count : Int
+  provider_cli_coverage_failure_count : Int
   plan_artifact_declared : Bool
   artifact_fact_passed : Bool
   stdout_fact_passed : Bool
@@ -72,6 +84,20 @@ pub fn operator_handoff_report_policy_report(
     ),
     operator_acceptance_passed: evidence.operator_acceptance.passes(),
     commissioning_operator_acceptance_passed: commissioning_passed,
+    operator_acceptance_failure_count: operator_acceptance_failure_count(
+      evidence.operator_acceptance,
+    ),
+    bottom_layer_script_migration_failure_count: evidence.operator_acceptance.bottom_layer_script_migration_failure_count,
+    bottom_layer_runner_failure_count: evidence.operator_acceptance.bottom_layer_runner_failure_count,
+    bottom_layer_live_chain_failure_count: evidence.operator_acceptance.bottom_layer_live_chain_failure_count,
+    bottom_layer_chain_command_flow_failure_count: evidence.operator_acceptance.bottom_layer_chain_command_flow_failure_count,
+    bottom_layer_chain_artifact_intake_failure_count: evidence.operator_acceptance.bottom_layer_chain_artifact_intake_failure_count,
+    bottom_layer_chain_provider_composition_failure_count: evidence.operator_acceptance.bottom_layer_chain_provider_composition_failure_count,
+    bottom_layer_chain_pcap_tshark_failure_count: evidence.operator_acceptance.bottom_layer_chain_pcap_tshark_failure_count,
+    provider_operator_package_failure_count: evidence.operator_acceptance.provider_operator_package_failure_count,
+    provider_catalog_failure_count: evidence.operator_acceptance.provider_catalog_failure_count,
+    provider_handoff_failure_count: evidence.operator_acceptance.provider_handoff_failure_count,
+    provider_cli_coverage_failure_count: evidence.operator_acceptance.provider_cli_coverage_failure_count,
     plan_artifact_declared: artifact_count > 0,
     artifact_fact_passed: operator_handoff_artifact_fact_passes(
       evidence.facts.artifact_fact,
@@ -100,6 +126,18 @@ pub fn OperatorHandoffReportPolicyReport::passes(
   self.commissioning_operator_slot_count == 1 &&
   self.operator_acceptance_passed &&
   self.commissioning_operator_acceptance_passed &&
+  self.operator_acceptance_failure_count == 0 &&
+  self.bottom_layer_script_migration_failure_count == 0 &&
+  self.bottom_layer_runner_failure_count == 0 &&
+  self.bottom_layer_live_chain_failure_count == 0 &&
+  self.bottom_layer_chain_command_flow_failure_count == 0 &&
+  self.bottom_layer_chain_artifact_intake_failure_count == 0 &&
+  self.bottom_layer_chain_provider_composition_failure_count == 0 &&
+  self.bottom_layer_chain_pcap_tshark_failure_count == 0 &&
+  self.provider_operator_package_failure_count == 0 &&
+  self.provider_catalog_failure_count == 0 &&
+  self.provider_handoff_failure_count == 0 &&
+  self.provider_cli_coverage_failure_count == 0 &&
   self.plan_artifact_declared &&
   self.artifact_fact_passed &&
   self.stdout_fact_passed &&
@@ -133,7 +171,12 @@ pub fn operator_handoff_report_required_stdout_lines(
     "project_id=\{evidence.run_plan.project_id}",
     "plan_id=\{evidence.run_plan.plan_id}",
     "operator_acceptance_schema=\{evidence.operator_acceptance.schema}",
-    "operator_acceptance_passed=true",
+    "operator_acceptance_passed=\{bool_text(evidence.operator_acceptance.passes())}",
+    "operator_acceptance_failure_count=\{operator_acceptance_failure_count(evidence.operator_acceptance)}",
+    "bottom_layer_chain_command_flow_failure_count=\{evidence.operator_acceptance.bottom_layer_chain_command_flow_failure_count}",
+    "bottom_layer_chain_artifact_intake_failure_count=\{evidence.operator_acceptance.bottom_layer_chain_artifact_intake_failure_count}",
+    "bottom_layer_chain_provider_composition_failure_count=\{evidence.operator_acceptance.bottom_layer_chain_provider_composition_failure_count}",
+    "bottom_layer_chain_pcap_tshark_failure_count=\{evidence.operator_acceptance.bottom_layer_chain_pcap_tshark_failure_count}",
     "bottom_layer_operator_artifact_count=\{evidence.run_plan.bottom_layer_operator_artifact_count}",
     "live_io_evidence=false",
   ]
@@ -177,6 +220,45 @@ fn operator_handoff_live_evidence_claims(
   bool_count(evidence.commissioning_report.pcap_tshark_evidence) +
   bool_count(evidence.commissioning_report.device_interop_evidence) +
   bool_count(evidence.commissioning_report.certification_evidence)
+}
+
+///|
+fn operator_acceptance_failure_count(
+  report : @operator.BottomLayerOperatorAcceptancePolicyReport,
+) -> Int {
+  if report.passes() {
+    0
+  } else {
+    let count = report.failed_gate_count +
+      report.bottom_layer_acceptance_failure_count +
+      report.bottom_layer_script_migration_failure_count +
+      report.bottom_layer_runner_failure_count +
+      report.bottom_layer_live_chain_failure_count +
+      report.bottom_layer_chain_command_flow_failure_count +
+      report.bottom_layer_chain_artifact_intake_failure_count +
+      report.bottom_layer_chain_provider_composition_failure_count +
+      report.bottom_layer_chain_pcap_tshark_failure_count +
+      report.provider_operator_package_failure_count +
+      report.provider_catalog_failure_count +
+      report.provider_handoff_failure_count +
+      report.provider_cli_coverage_failure_count +
+      report.execution_boundary_failure_count +
+      report.live_evidence_claim_count
+    if count > 0 {
+      count
+    } else {
+      1
+    }
+  }
+}
+
+///|
+fn bool_text(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
+  }
 }
 
 ///|

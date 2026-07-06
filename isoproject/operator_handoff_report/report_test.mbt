@@ -14,6 +14,18 @@ test "operator handoff report policy accepts runner supplied facts" {
   assert_eq(report.commissioning_operator_slot_count, 1)
   assert_true(report.operator_acceptance_passed)
   assert_true(report.commissioning_operator_acceptance_passed)
+  assert_eq(report.operator_acceptance_failure_count, 0)
+  assert_eq(report.bottom_layer_script_migration_failure_count, 0)
+  assert_eq(report.bottom_layer_runner_failure_count, 0)
+  assert_eq(report.bottom_layer_live_chain_failure_count, 0)
+  assert_eq(report.bottom_layer_chain_command_flow_failure_count, 0)
+  assert_eq(report.bottom_layer_chain_artifact_intake_failure_count, 0)
+  assert_eq(report.bottom_layer_chain_provider_composition_failure_count, 0)
+  assert_eq(report.bottom_layer_chain_pcap_tshark_failure_count, 0)
+  assert_eq(report.provider_operator_package_failure_count, 0)
+  assert_eq(report.provider_catalog_failure_count, 0)
+  assert_eq(report.provider_handoff_failure_count, 0)
+  assert_eq(report.provider_cli_coverage_failure_count, 0)
   assert_true(report.plan_artifact_declared)
   assert_true(report.artifact_fact_passed)
   assert_true(report.stdout_fact_passed)
@@ -101,6 +113,31 @@ test "operator handoff report policy rejects execution boundary drift" {
   })
   assert_false(report.passes())
   assert_eq(report.execution_boundary_failure_count, 1)
+}
+
+///|
+test "operator handoff report policy preserves operator acceptance detail failures" {
+  let evidence = passing_operator_handoff_report_evidence()
+  let report = operator_handoff_report_policy_report({
+    ..evidence,
+    operator_acceptance: {
+      ..evidence.operator_acceptance,
+      failed_gate_count: 1,
+      bottom_layer_acceptance_failure_count: 1,
+      bottom_layer_chain_command_flow_failure_count: 1,
+      bottom_layer_chain_artifact_intake_failure_count: 1,
+      bottom_layer_chain_provider_composition_failure_count: 1,
+      bottom_layer_chain_pcap_tshark_failure_count: 1,
+    },
+  })
+  assert_false(report.passes())
+  assert_false(report.operator_acceptance_passed)
+  assert_false(report.stdout_fact_passed)
+  assert_eq(report.operator_acceptance_failure_count, 6)
+  assert_eq(report.bottom_layer_chain_command_flow_failure_count, 1)
+  assert_eq(report.bottom_layer_chain_artifact_intake_failure_count, 1)
+  assert_eq(report.bottom_layer_chain_provider_composition_failure_count, 1)
+  assert_eq(report.bottom_layer_chain_pcap_tshark_failure_count, 1)
 }
 
 ///|
