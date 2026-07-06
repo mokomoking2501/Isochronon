@@ -57,3 +57,28 @@ fn ffi_raw_socket_capture_one(fd : Int, timeout_ms : Int) -> Bytes {
 fn ffi_raw_socket_close(fd : Int) -> Int {
   raw_socket_close_ffi(fd)
 }
+
+///|
+#borrow(name)
+extern "c" fn raw_socket_local_mac_ffi(name : Bytes) -> Bytes = "lockwire_native_raw_socket_local_mac"
+
+///|
+extern "c" fn raw_socket_last_capture_micros_ffi() -> Int64 = "lockwire_native_raw_socket_last_capture_micros"
+
+///|
+extern "c" fn raw_socket_set_nonblock_ffi(fd : Int, enable : Int) -> Int = "lockwire_native_raw_socket_set_nonblock"
+
+///|
+fn ffi_raw_socket_local_mac(name : Bytes) -> Bytes {
+  raw_socket_local_mac_ffi(name)
+}
+
+///|
+fn ffi_raw_socket_last_capture_micros() -> Int64 {
+  raw_socket_last_capture_micros_ffi()
+}
+
+///|
+fn ffi_raw_socket_set_nonblock(fd : Int, enable : Int) -> Int {
+  raw_socket_set_nonblock_ffi(fd, enable)
+}

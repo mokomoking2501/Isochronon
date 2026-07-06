@@ -92,3 +92,28 @@ fn ffi_npcap_capture_one(fd : Int, timeout_ms : Int) -> Bytes {
 fn ffi_npcap_close_live(fd : Int) -> Int {
   npcap_close_live_ffi(fd)
 }
+
+///|
+#borrow(name)
+extern "c" fn npcap_local_mac_ffi(name : Bytes) -> Bytes = "lockwire_native_npcap_local_mac"
+
+///|
+extern "c" fn npcap_last_capture_micros_ffi() -> Int64 = "lockwire_native_npcap_last_capture_micros"
+
+///|
+extern "c" fn npcap_set_nonblock_ffi(fd : Int, enable : Int) -> Int = "lockwire_native_npcap_set_nonblock"
+
+///|
+fn ffi_npcap_local_mac(name : Bytes) -> Bytes {
+  npcap_local_mac_ffi(name)
+}
+
+///|
+fn ffi_npcap_last_capture_micros() -> Int64 {
+  npcap_last_capture_micros_ffi()
+}
+
+///|
+fn ffi_npcap_set_nonblock(fd : Int, enable : Int) -> Int {
+  npcap_set_nonblock_ffi(fd, enable)
+}

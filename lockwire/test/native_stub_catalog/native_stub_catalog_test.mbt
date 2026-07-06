@@ -14,7 +14,7 @@ test "native stub catalog policy accepts current public catalog reports" {
     report.required_capability_family_count,
   )
   assert_eq(report.helper_only_count, 8)
-  assert_eq(report.fallback_mirror_count, 4)
+  assert_eq(report.fallback_mirror_count, 9)
   assert_eq(report.raw_roster_count, 6)
   assert_eq(report.udp_roster_count, 5)
   assert_true(!report.replaces_moon_pkg_file_parsing)

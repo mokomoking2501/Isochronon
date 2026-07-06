@@ -105,6 +105,78 @@ pub fn native_stub_source_function_rules() -> Array[
   rules.push(
     source_function_rule("stub_udp_posix_common.c", udp_posix_helper_symbols()),
   )
+  rules.push(
+    source_function_rule("stub_clock_millis_windows.c", [
+      "lockwire_native_monotonic_millis",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_clock_millis_posix.c", [
+      "lockwire_native_monotonic_millis",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_clock_millis_unsupported.c", [
+      "lockwire_native_monotonic_millis",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_sleep_windows.c", [
+      "lockwire_native_sleep_until_micros",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_sleep_posix.c", [
+      "lockwire_native_sleep_until_micros",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_sleep_unsupported.c", [
+      "lockwire_native_sleep_until_micros",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_rt_affinity_windows.c", [
+      "lockwire_native_win_rt_set_affinity", "lockwire_native_win_rt_supported",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_rt_affinity_unsupported.c", [
+      "lockwire_native_win_rt_set_affinity", "lockwire_native_win_rt_supported",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_npcap_windows_local_mac.c", [
+      "lockwire_native_npcap_local_mac",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_npcap_windows_nonblock.c", [
+      "lockwire_native_npcap_set_nonblock",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_npcap_unsupported_live_ext.c", [
+      "lockwire_native_npcap_local_mac", "lockwire_native_npcap_last_capture_micros",
+      "lockwire_native_npcap_set_nonblock",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_raw_socket_linux_local_mac.c", [
+      "lockwire_native_raw_socket_local_mac",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_raw_socket_linux_nonblock.c", [
+      "lockwire_native_raw_socket_set_nonblock",
+    ]),
+  )
+  rules.push(
+    source_function_rule("stub_raw_socket_unsupported_live_ext.c", [
+      "lockwire_native_raw_socket_local_mac", "lockwire_native_raw_socket_last_capture_micros",
+      "lockwire_native_raw_socket_set_nonblock",
+    ]),
+  )
   rules
 }
 

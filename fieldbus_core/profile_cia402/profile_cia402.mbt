@@ -79,12 +79,7 @@ pub fn decode_statusword(statusword : UInt) -> Cia402State? {
     0x0027U => Some(OperationEnabled)
     0x0007U => Some(QuickStopActive)
     0x000FU => Some(FaultReactionActive)
-    _ =>
-      if (statusword & 0x0008U) != 0U {
-        Some(Fault)
-      } else {
-        None
-      }
+    _ => if (statusword & 0x0008U) != 0U { Some(Fault) } else { None }
   }
 }
 
@@ -151,8 +146,7 @@ pub fn transition(
 ) -> Cia402Transition {
   let next = next_state(from, command)
   match next {
-    Some(to) =>
-      { from, command, to, accepted: true, reason: "" }
+    Some(to) => { from, command, to, accepted: true, reason: "" }
     None =>
       {
         from,
@@ -165,10 +159,7 @@ pub fn transition(
 }
 
 ///|
-fn next_state(
-  from : Cia402State,
-  command : ControlwordCommand,
-) -> Cia402State? {
+fn next_state(from : Cia402State, command : ControlwordCommand) -> Cia402State? {
   match (from, command) {
     (_, FaultDetected) => Some(Fault)
     (SwitchOnDisabled, Shutdown) => Some(ReadyToSwitchOn)
@@ -388,7 +379,9 @@ fn contract_for_binding(
         kind=@isocontract.Event,
         schema=@isocontract.Bool,
         timing=@isocontract.TimingContract::make(max_age_ns=5_000_000L),
-        safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
+        safety=@isocontract.SafetyContract::make(
+          authority=@isocontract.ReadOnly,
+        ),
       ).with_binding(binding)
     _ =>
       @isocontract.ObjectContract::make(
@@ -430,10 +423,7 @@ fn signal_contract(
     id=binding.object_id,
     kind=@isocontract.Signal,
     schema~,
-    timing=@isocontract.TimingContract::make(
-      period_ns=1_000_000L,
-      max_age_ns~,
-    ),
+    timing=@isocontract.TimingContract::make(period_ns=1_000_000L, max_age_ns~),
     safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
   ).with_binding(binding)
 }

@@ -8,6 +8,11 @@
 #include <stdint.h>
 #include <string.h>
 
+/* Side-channel for the receive timestamp of the last capture_one call.
+ * Set during capture so the timestamp getter can report it without re-running
+ * capture. Reset to 0 when no frame has been captured yet. */
+int64_t g_lockwire_npcap_last_capture_micros = 0;
+
 MOONBIT_FFI_EXPORT
 moonbit_bytes_t lockwire_native_npcap_capture_one(int32_t fd,
                                                   int32_t timeout_ms)
@@ -39,6 +44,8 @@ moonbit_bytes_t lockwire_native_npcap_capture_one(int32_t fd,
         lockwire_native_set_error(-78, "Npcap live captured frame too large");
         return moonbit_make_bytes(0, 0);
       }
+      g_lockwire_npcap_last_capture_micros =
+          (int64_t)header->ts.tv_sec * 1000000LL + (int64_t)header->ts.tv_usec;
       bytes = moonbit_make_bytes(len, 0);
       memcpy(bytes, packet, (size_t)len);
       lockwire_native_set_error(LOCKWIRE_NATIVE_OK, "ok");
@@ -58,6 +65,13 @@ moonbit_bytes_t lockwire_native_npcap_capture_one(int32_t fd,
         -79, lockwire_native_npcap_geterr_handle(handle));
     return moonbit_make_bytes(0, 0);
   }
+}
+
+MOONBIT_FFI_EXPORT
+int64_t lockwire_native_npcap_last_capture_micros(void)
+{
+  lockwire_native_set_error(LOCKWIRE_NATIVE_OK, "ok");
+  return g_lockwire_npcap_last_capture_micros;
 }
 
 #endif

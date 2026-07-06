@@ -112,26 +112,12 @@ pub fn moonecat_cia402_observer_backend() -> @protocol_ast.ObserverBackend {
 pub fn moonecat_cia402_trace_fixture() -> @trace.TraceLog {
   let log = @trace.TraceLog::new()
   log.append(
-    adapter_event(
-      1,
-      "cia402.controlword.write",
-      @trace.Tx,
-      0L,
-      Some(0x0006),
-    ),
+    adapter_event(1, "cia402.controlword.write", @trace.Tx, 0L, Some(0x0006)),
   )
   log.append(
-    adapter_event(
-      2,
-      "cia402.statusword.read",
-      @trace.Rx,
-      10L,
-      Some(0x0021),
-    ),
+    adapter_event(2, "cia402.statusword.read", @trace.Rx, 10L, Some(0x0021)),
   )
-  log.append(
-    adapter_event(3, "cia402.mode.write", @trace.Tx, 20L, Some(0x08)),
-  )
+  log.append(adapter_event(3, "cia402.mode.write", @trace.Tx, 20L, Some(0x08)))
   log.append(
     adapter_event(
       4,
@@ -150,33 +136,21 @@ pub fn moonecat_cia402_trace_fixture() -> @trace.TraceLog {
       Some(606_400),
     ),
   )
+  log.append(adapter_event(6, "cia402.fault.detected", @trace.Rx, 50L, Some(1)))
   log.append(
-    adapter_event(6, "cia402.fault.detected", @trace.Rx, 50L, Some(1)),
+    adapter_event(7, "cia402.controlword.write", @trace.Tx, 60L, Some(0x0080)),
   )
   log.append(
-    adapter_event(
-      7,
-      "cia402.controlword.write",
-      @trace.Tx,
-      60L,
-      Some(0x0080),
-    ),
-  )
-  log.append(
-    adapter_event(
-      8,
-      "cia402.statusword.read",
-      @trace.Rx,
-      70L,
-      Some(0x0040),
-    ),
+    adapter_event(8, "cia402.statusword.read", @trace.Rx, 70L, Some(0x0040)),
   )
   log
 }
 
 ///|
 pub fn moonecat_cia402_observer_report() -> @protocol_ast.ConformanceReport {
-  moonecat_cia402_observer_backend().check_trace(moonecat_cia402_trace_fixture())
+  moonecat_cia402_observer_backend().check_trace(
+    moonecat_cia402_trace_fixture(),
+  )
 }
 
 ///|

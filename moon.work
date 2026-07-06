@@ -5,5 +5,5 @@ members = [
   "./fieldbus_core",
   "./isoproject",
   "./MoonECAT",
-  "./profinet_master"
+  "./profinet_master",
 ]

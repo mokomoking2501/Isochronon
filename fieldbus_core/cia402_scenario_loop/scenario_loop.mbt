@@ -126,7 +126,14 @@ pub fn run_cia402_scenario(
   match variant {
     OutOfOrderStatus => {
       emit_status_read(env, recording, seed, backend, event_id=1, delay_ns=0L)
-      emit_shutdown_write(env, recording, seed, backend, event_id=2, delay_ns=10L)
+      emit_shutdown_write(
+        env,
+        recording,
+        seed,
+        backend,
+        event_id=2,
+        delay_ns=10L,
+      )
     }
     _ => {
       emit_shutdown_write(
@@ -136,7 +143,7 @@ pub fn run_cia402_scenario(
         backend,
         event_id=1,
         delay_ns=0L,
-        raw_offset_ns=(if variant is StaleCommand { 2_000_001L } else { 0L }),
+        raw_offset_ns=if variant is StaleCommand { 2_000_001L } else { 0L },
       )
       emit_status_read(env, recording, seed, backend, event_id=2, delay_ns=10L)
     }
@@ -166,7 +173,14 @@ pub fn run_cia402_scenario(
   } else {
     7
   }
-  emit_fault_reset(env, recording, seed, backend, event_id=next_id, delay_ns=10L)
+  emit_fault_reset(
+    env,
+    recording,
+    seed,
+    backend,
+    event_id=next_id,
+    delay_ns=10L,
+  )
   emit_reset_status(
     env,
     recording,
@@ -190,8 +204,9 @@ pub fn run_cia402_scenario(
     replay_digest,
     portable_digest,
     fault_report: fault_plan.report(),
-    conformance: @moonecat_cia402_adapter.moonecat_cia402_observer_backend()
-    .check_trace(trace),
+    conformance: @moonecat_cia402_adapter.moonecat_cia402_observer_backend().check_trace(
+      trace,
+    ),
   }
 }
 
@@ -387,7 +402,9 @@ fn emit_profile_event(
   payload_digest~ : Int?,
 ) -> Unit {
   ignore(
-    env.run_until_event(@scenario.timeout(env, @core.Duration::from_ns(delay_ns))),
+    env.run_until_event(
+      @scenario.timeout(env, @core.Duration::from_ns(delay_ns)),
+    ),
   )
   let time_ns = env.now().ns()
   recording.record(

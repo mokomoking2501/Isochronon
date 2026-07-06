@@ -30,13 +30,37 @@ fn trace_event(
 fn cia402_trace() -> @trace.TraceLog {
   let log = @trace.TraceLog::new()
   log.append(
-    trace_event(1, "cia402.controlword.write", "controller", @trace.Tx, 0L, 0L, Some(0x0006)),
+    trace_event(
+      1,
+      "cia402.controlword.write",
+      "controller",
+      @trace.Tx,
+      0L,
+      0L,
+      Some(0x0006),
+    ),
   )
   log.append(
-    trace_event(2, "cia402.statusword.read", "controller", @trace.Rx, 10L, 10L, Some(0x0021)),
+    trace_event(
+      2,
+      "cia402.statusword.read",
+      "controller",
+      @trace.Rx,
+      10L,
+      10L,
+      Some(0x0021),
+    ),
   )
   log.append(
-    trace_event(3, "cia402.mode.write", "controller", @trace.Tx, 20L, 20L, Some(8)),
+    trace_event(
+      3,
+      "cia402.mode.write",
+      "controller",
+      @trace.Tx,
+      20L,
+      20L,
+      Some(8),
+    ),
   )
   log.append(
     trace_event(
@@ -61,13 +85,37 @@ fn cia402_trace() -> @trace.TraceLog {
     ),
   )
   log.append(
-    trace_event(6, "cia402.fault.detected", "controller", @trace.Rx, 50L, 50L, Some(1)),
+    trace_event(
+      6,
+      "cia402.fault.detected",
+      "controller",
+      @trace.Rx,
+      50L,
+      50L,
+      Some(1),
+    ),
   )
   log.append(
-    trace_event(7, "cia402.controlword.write", "controller", @trace.Tx, 60L, 60L, Some(0x0080)),
+    trace_event(
+      7,
+      "cia402.controlword.write",
+      "controller",
+      @trace.Tx,
+      60L,
+      60L,
+      Some(0x0080),
+    ),
   )
   log.append(
-    trace_event(8, "cia402.statusword.read", "controller", @trace.Rx, 70L, 70L, Some(0x0040)),
+    trace_event(
+      8,
+      "cia402.statusword.read",
+      "controller",
+      @trace.Rx,
+      70L,
+      70L,
+      Some(0x0040),
+    ),
   )
   log
 }
@@ -103,19 +151,19 @@ test "statusword decode and controlword constants match cia402 assets" {
   assert_eq(@profile_cia402.cia402_target_position_index, 0x607AU)
   assert_eq(@profile_cia402.cia402_actual_position_index, 0x6064U)
   assert_true(
-    @profile_cia402.decode_statusword(0x0027U) is
-    Some(@profile_cia402.OperationEnabled),
+    @profile_cia402.decode_statusword(0x0027U)
+    is Some(@profile_cia402.OperationEnabled),
   )
   assert_true(
-    @profile_cia402.decode_statusword(0x000FU) is
-    Some(@profile_cia402.FaultReactionActive),
+    @profile_cia402.decode_statusword(0x000FU)
+    is Some(@profile_cia402.FaultReactionActive),
   )
   assert_true(
     @profile_cia402.decode_statusword(0x0008U) is Some(@profile_cia402.Fault),
   )
   assert_true(
-    @profile_cia402.ControlwordCommand::EnableOperation.controlword_value() is
-    Some(0x000FU),
+    @profile_cia402.ControlwordCommand::EnableOperation.controlword_value()
+    is Some(0x000FU),
   )
 }
 
@@ -137,7 +185,9 @@ test "cia402 object contracts and protocol lint" {
 test "cia402 trace passes object and protocol monitors" {
   let trace = cia402_trace()
   let registry = @profile_cia402.cia402_object_contracts()
-  let object_report = @isocontract.ObjectMonitor::new(registry~).check_trace(trace)
+  let object_report = @isocontract.ObjectMonitor::new(registry~).check_trace(
+    trace,
+  )
   assert_true(object_report.passes())
   assert_eq(object_report.checked_events, 8)
   let projection = @profile_cia402.cia402_enable_fault_reset_protocol().project(
@@ -174,54 +224,54 @@ test "cia402 object monitor rejects stale controlword" {
 fn cia402_contracts_yaml_fixture() -> String {
   let text =
     #|object: axis.controlword
-  #|kind: command
-  #|schema: u16
-  #|max_age_ns: 1000000
-  #|valid_for_ns: 1000000
-  #|authority: controller
-  #|timeout_action: hold_last
-  #|binding: coe.24640.write,cia402.controlword.write,trace,tx,controller,coe_sdo,index=24640,subindex=0,channel=sdo
-  #|---
-  #|object: axis.statusword
-  #|kind: signal
-  #|schema: u16
-  #|period_ns: 1000000
-  #|max_age_ns: 2000000
-  #|authority: read_only
-  #|binding: coe.24641.read,cia402.statusword.read,trace,rx,controller,coe_sdo,index=24641,subindex=0,channel=sdo
-  #|---
-  #|object: axis.mode
-  #|kind: command
-  #|schema: i8
-  #|max_age_ns: 10000000
-  #|valid_for_ns: 10000000
-  #|authority: controller
-  #|timeout_action: hold_last
-  #|binding: coe.24672.write,cia402.mode.write,trace,tx,controller,coe_sdo,index=24672,subindex=0,channel=sdo
-  #|---
-  #|object: axis.target_position
-  #|kind: command
-  #|schema: i32
-  #|max_age_ns: 1000000
-  #|valid_for_ns: 1000000
-  #|authority: controller
-  #|timeout_action: hold_last
-  #|binding: coe.24698.write,cia402.target_position.write,trace,tx,controller,ethercat_pdo,index=24698,subindex=0,channel=rxpdo
-  #|---
-  #|object: axis.actual_position
-  #|kind: signal
-  #|schema: i32
-  #|period_ns: 1000000
-  #|max_age_ns: 2000000
-  #|authority: read_only
-  #|binding: coe.24676.read,cia402.actual_position.read,trace,rx,controller,ethercat_pdo,index=24676,subindex=0,channel=txpdo
-  #|---
-  #|object: axis.fault
-  #|kind: event
-  #|schema: bool
-  #|max_age_ns: 5000000
-  #|authority: read_only
-  #|binding: coe.24639.detected,cia402.fault.detected,trace,rx,controller,coe_sdo,index=24639,subindex=0,channel=sdo
+    #|kind: command
+    #|schema: u16
+    #|max_age_ns: 1000000
+    #|valid_for_ns: 1000000
+    #|authority: controller
+    #|timeout_action: hold_last
+    #|binding: coe.24640.write,cia402.controlword.write,trace,tx,controller,coe_sdo,index=24640,subindex=0,channel=sdo
+    #|---
+    #|object: axis.statusword
+    #|kind: signal
+    #|schema: u16
+    #|period_ns: 1000000
+    #|max_age_ns: 2000000
+    #|authority: read_only
+    #|binding: coe.24641.read,cia402.statusword.read,trace,rx,controller,coe_sdo,index=24641,subindex=0,channel=sdo
+    #|---
+    #|object: axis.mode
+    #|kind: command
+    #|schema: i8
+    #|max_age_ns: 10000000
+    #|valid_for_ns: 10000000
+    #|authority: controller
+    #|timeout_action: hold_last
+    #|binding: coe.24672.write,cia402.mode.write,trace,tx,controller,coe_sdo,index=24672,subindex=0,channel=sdo
+    #|---
+    #|object: axis.target_position
+    #|kind: command
+    #|schema: i32
+    #|max_age_ns: 1000000
+    #|valid_for_ns: 1000000
+    #|authority: controller
+    #|timeout_action: hold_last
+    #|binding: coe.24698.write,cia402.target_position.write,trace,tx,controller,ethercat_pdo,index=24698,subindex=0,channel=rxpdo
+    #|---
+    #|object: axis.actual_position
+    #|kind: signal
+    #|schema: i32
+    #|period_ns: 1000000
+    #|max_age_ns: 2000000
+    #|authority: read_only
+    #|binding: coe.24676.read,cia402.actual_position.read,trace,rx,controller,ethercat_pdo,index=24676,subindex=0,channel=txpdo
+    #|---
+    #|object: axis.fault
+    #|kind: event
+    #|schema: bool
+    #|max_age_ns: 5000000
+    #|authority: read_only
+    #|binding: coe.24639.detected,cia402.fault.detected,trace,rx,controller,coe_sdo,index=24639,subindex=0,channel=sdo
   text
 }
 
@@ -229,58 +279,58 @@ fn cia402_contracts_yaml_fixture() -> String {
 fn cia402_protocol_json_fixture() -> String {
   let text =
     #|{
-  #|  "protocol_id": "CiA402EnableFaultReset",
-  #|  "messages": [
-  #|    {
-  #|      "from": "controller",
-  #|      "to": "drive",
-  #|      "label": "cia402.controlword.write",
-  #|      "object_id": "axis.controlword"
-  #|    },
-  #|    {
-  #|      "from": "drive",
-  #|      "to": "controller",
-  #|      "label": "cia402.statusword.read",
-  #|      "object_id": "axis.statusword"
-  #|    },
-  #|    {
-  #|      "from": "controller",
-  #|      "to": "drive",
-  #|      "label": "cia402.mode.write",
-  #|      "object_id": "axis.mode"
-  #|    },
-  #|    {
-  #|      "from": "controller",
-  #|      "to": "drive",
-  #|      "label": "cia402.target_position.write",
-  #|      "object_id": "axis.target_position"
-  #|    },
-  #|    {
-  #|      "from": "drive",
-  #|      "to": "controller",
-  #|      "label": "cia402.actual_position.read",
-  #|      "object_id": "axis.actual_position"
-  #|    },
-  #|    {
-  #|      "from": "drive",
-  #|      "to": "controller",
-  #|      "label": "cia402.fault.detected",
-  #|      "object_id": "axis.fault"
-  #|    },
-  #|    {
-  #|      "from": "controller",
-  #|      "to": "drive",
-  #|      "label": "cia402.controlword.write",
-  #|      "object_id": "axis.controlword"
-  #|    },
-  #|    {
-  #|      "from": "drive",
-  #|      "to": "controller",
-  #|      "label": "cia402.statusword.read",
-  #|      "object_id": "axis.statusword"
-  #|    }
-  #|  ]
-  #|}
+    #|  "protocol_id": "CiA402EnableFaultReset",
+    #|  "messages": [
+    #|    {
+    #|      "from": "controller",
+    #|      "to": "drive",
+    #|      "label": "cia402.controlword.write",
+    #|      "object_id": "axis.controlword"
+    #|    },
+    #|    {
+    #|      "from": "drive",
+    #|      "to": "controller",
+    #|      "label": "cia402.statusword.read",
+    #|      "object_id": "axis.statusword"
+    #|    },
+    #|    {
+    #|      "from": "controller",
+    #|      "to": "drive",
+    #|      "label": "cia402.mode.write",
+    #|      "object_id": "axis.mode"
+    #|    },
+    #|    {
+    #|      "from": "controller",
+    #|      "to": "drive",
+    #|      "label": "cia402.target_position.write",
+    #|      "object_id": "axis.target_position"
+    #|    },
+    #|    {
+    #|      "from": "drive",
+    #|      "to": "controller",
+    #|      "label": "cia402.actual_position.read",
+    #|      "object_id": "axis.actual_position"
+    #|    },
+    #|    {
+    #|      "from": "drive",
+    #|      "to": "controller",
+    #|      "label": "cia402.fault.detected",
+    #|      "object_id": "axis.fault"
+    #|    },
+    #|    {
+    #|      "from": "controller",
+    #|      "to": "drive",
+    #|      "label": "cia402.controlword.write",
+    #|      "object_id": "axis.controlword"
+    #|    },
+    #|    {
+    #|      "from": "drive",
+    #|      "to": "controller",
+    #|      "label": "cia402.statusword.read",
+    #|      "object_id": "axis.statusword"
+    #|    }
+    #|  ]
+    #|}
   text
 }
 

@@ -655,13 +655,13 @@ test "npcap interface list report stays no-live" {
 test "native stub module catalog mirrors declared C files" {
   let report = native_stub_module_report()
   assert_true(report.passes())
-  assert_eq(report.module_count, 22)
-  assert_eq(report.catalog_c_file_count, 35)
-  assert_eq(report.moon_pkg_native_stub_file_count, 35)
-  assert_eq(report.catalog_native_ffi_file_count, 7)
-  assert_eq(report.moon_pkg_native_ffi_file_count, 7)
-  assert_eq(report.catalog_fallback_ffi_file_count, 7)
-  assert_eq(report.moon_pkg_fallback_ffi_file_count, 7)
+  assert_eq(report.module_count, 31)
+  assert_eq(report.catalog_c_file_count, 49)
+  assert_eq(report.moon_pkg_native_stub_file_count, 49)
+  assert_eq(report.catalog_native_ffi_file_count, 8)
+  assert_eq(report.moon_pkg_native_ffi_file_count, 8)
+  assert_eq(report.catalog_fallback_ffi_file_count, 8)
+  assert_eq(report.moon_pkg_fallback_ffi_file_count, 8)
   assert_eq(report.missing_from_catalog_count, 0)
   assert_eq(report.extra_in_catalog_count, 0)
   assert_eq(report.missing_native_ffi_from_catalog_count, 0)
@@ -669,8 +669,8 @@ test "native stub module catalog mirrors declared C files" {
   assert_eq(report.missing_fallback_ffi_from_catalog_count, 0)
   assert_eq(report.extra_fallback_ffi_in_catalog_count, 0)
   assert_eq(report.fallback_gap_count, 0)
-  assert_eq(report.raw_adapter_count, 5)
-  assert_eq(report.live_adapter_count, 5)
+  assert_eq(report.raw_adapter_count, 9)
+  assert_eq(report.live_adapter_count, 9)
   assert_eq(report.runtime_probe_only_count, 2)
   assert_true(contains_catalog_file("stub_common_status.c"))
   assert_true(contains_catalog_file("stub_common_handle.c"))
@@ -832,7 +832,7 @@ test "native stub capability ledger covers every declared C file" {
   assert_eq(report.entry_count, native_stub_declared_c_files().length())
   assert_eq(report.entry_count, native_stub_catalog_c_files().length())
   assert_eq(report.helper_only_count, 8)
-  assert_eq(report.fallback_mirror_count, 4)
+  assert_eq(report.fallback_mirror_count, 9)
   for file in native_stub_declared_c_files() {
     assert_true(contains_ledger_file(file))
   }
@@ -2531,4 +2531,58 @@ fn find_ledger_entry(id : String) -> NativeStubCapabilityLedgerEntry raise {
     }
   }
   fail("missing native stub capability ledger entry")
+}
+
+///|
+test "native live capability catalog covers six lockwire live capabilities" {
+  let report = native_live_capability_report()
+  assert_true(report.passes())
+  assert_eq(report.capability_count, 9)
+  assert_eq(report.clock_capability_count, 2)
+  assert_eq(report.rt_affinity_capability_count, 1)
+  assert_eq(report.npcap_live_ext_capability_count, 3)
+  assert_eq(report.raw_socket_live_ext_capability_count, 3)
+  assert_eq(report.local_mac_capability_count, 2)
+  assert_eq(report.last_capture_capability_count, 2)
+  assert_eq(report.nonblock_capability_count, 2)
+  assert_true(report.all_fallbacks_return_not_implemented)
+  assert_true(report.all_implemented_probes_present)
+  assert_true(!report.live_evidence_present)
+}
+
+///|
+test "native live capability catalog unblocks profinet rawnet and clock bindings" {
+  let catalog = native_live_capability_catalog()
+  let unblocks_npcap = fn(id : String) -> Bool {
+    catalog.any(fn(entry) {
+      entry.unblocks_binding == id && entry.fallback_returns_not_implemented
+    })
+  }
+  assert_true(
+    unblocks_npcap("profinet.rawnet.windows_npcap.to_lockwire_session"),
+  )
+  assert_true(
+    unblocks_npcap("profinet.rawnet.linux_af_packet.to_lockwire_session"),
+  )
+  assert_true(unblocks_npcap("profinet.rawnet.clock.to_lockwire_highres_clock"))
+}
+
+///|
+test "native live capability wrappers expose monotonic millis and sleep surface" {
+  let millis = monotonic_millis()
+  ignore(millis)
+  let sleep_rc = sleep_until_micros(0L)
+  ignore(sleep_rc)
+  let rt_supported = win_rt_supported()
+  ignore(rt_supported)
+  let rt_rc = win_rt_set_affinity((0).reinterpret_as_uint(), 0)
+  ignore(rt_rc)
+  let npcap_mac = native_npcap_local_mac("")
+  assert_true(npcap_mac.length() == 0)
+  let npcap_ts = native_npcap_last_capture_micros()
+  assert_true(npcap_ts == 0L)
+  let raw_mac = native_raw_socket_local_mac("")
+  assert_true(raw_mac.length() == 0)
+  let raw_ts = native_raw_socket_last_capture_micros()
+  assert_true(raw_ts == 0L)
 }

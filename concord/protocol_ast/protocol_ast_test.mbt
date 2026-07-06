@@ -185,15 +185,7 @@ test "observer backend reports mixed role protocol event" {
     ),
   )
   log.append(
-    trace_event(
-      32,
-      "axis.statusword.ack",
-      "drive",
-      @trace.Rx,
-      1L,
-      1L,
-      Some(10),
-    ),
+    trace_event(32, "axis.statusword.ack", "drive", @trace.Rx, 1L, 1L, Some(10)),
   )
   let report = axis_observer_backend().check_trace(log)
   assert_true(!report.passes())
@@ -308,9 +300,9 @@ test "protocol monitor rejects out of order ack" {
   let projection = @protocol_ast.axis_authority_protocol().project(
     @protocol_ast.role(name="controller"),
   )
-  let report = @protocol_ast.ProtocolMonitor::new(
-    local_protocol=projection,
-  ).check_trace(log)
+  let report = @protocol_ast.ProtocolMonitor::new(local_protocol=projection).check_trace(
+    log,
+  )
   assert_true(!report.passes())
   assert_eq(report.violations[0].observed_label, "axis.statusword.ack")
 }
@@ -366,13 +358,12 @@ test "protocol and object monitors reject command after fault" {
 
 ///|
 test "protocol lint rejects unknown object" {
-  let protocol = @protocol_ast.GlobalProtocol::new(protocol_id="bad")
-    .send(
-      from=@protocol_ast.role(name="controller"),
-      to=@protocol_ast.role(name="drive"),
-      label="bad",
-      object_id="missing.object",
-    )
+  let protocol = @protocol_ast.GlobalProtocol::new(protocol_id="bad").send(
+    from=@protocol_ast.role(name="controller"),
+    to=@protocol_ast.role(name="drive"),
+    label="bad",
+    object_id="missing.object",
+  )
   let report = protocol.lint(@isocontract.axis_authority_contracts())
   assert_true(!report.passes())
 }
@@ -381,35 +372,35 @@ test "protocol lint rejects unknown object" {
 fn axis_protocol_json_fixture() -> String {
   let text =
     #|{
-  #|  "protocol_id": "AxisAuthority",
-  #|  "messages": [
-  #|    {
-  #|      "from": "controller",
-  #|      "to": "drive",
-  #|      "label": "axis.lifecycle.enable",
-  #|      "object_id": "axis.lifecycle"
-  #|    },
-  #|    {
-  #|      "from": "drive",
-  #|      "to": "controller",
-  #|      "label": "axis.statusword.ack",
-  #|      "object_id": "axis.statusword"
-  #|    },
-  #|    {
-  #|      "from": "controller",
-  #|      "to": "drive",
-  #|      "label": "axis.target_position.command",
-  #|      "object_id": "axis.target_position"
-  #|    },
-  #|    {
-  #|      "from": "drive",
-  #|      "to": "controller",
-  #|      "label": "axis.actual_position.signal",
-  #|      "object_id": "axis.actual_position"
-  #|    }
-  #|  ],
-  #|  "terminal_labels": ["axis.lifecycle.fault"]
-  #|}
+    #|  "protocol_id": "AxisAuthority",
+    #|  "messages": [
+    #|    {
+    #|      "from": "controller",
+    #|      "to": "drive",
+    #|      "label": "axis.lifecycle.enable",
+    #|      "object_id": "axis.lifecycle"
+    #|    },
+    #|    {
+    #|      "from": "drive",
+    #|      "to": "controller",
+    #|      "label": "axis.statusword.ack",
+    #|      "object_id": "axis.statusword"
+    #|    },
+    #|    {
+    #|      "from": "controller",
+    #|      "to": "drive",
+    #|      "label": "axis.target_position.command",
+    #|      "object_id": "axis.target_position"
+    #|    },
+    #|    {
+    #|      "from": "drive",
+    #|      "to": "controller",
+    #|      "label": "axis.actual_position.signal",
+    #|      "object_id": "axis.actual_position"
+    #|    }
+    #|  ],
+    #|  "terminal_labels": ["axis.lifecycle.fault"]
+    #|}
   text
 }
 
@@ -417,11 +408,11 @@ fn axis_protocol_json_fixture() -> String {
 fn axis_protocol_yaml_fixture() -> String {
   let text =
     #|protocol_id: AxisAuthority
-  #|message: controller,drive,axis.lifecycle.enable,axis.lifecycle
-  #|message: drive,controller,axis.statusword.ack,axis.statusword
-  #|message: controller,drive,axis.target_position.command,axis.target_position
-  #|message: drive,controller,axis.actual_position.signal,axis.actual_position
-  #|terminal_label: axis.lifecycle.fault
+    #|message: controller,drive,axis.lifecycle.enable,axis.lifecycle
+    #|message: drive,controller,axis.statusword.ack,axis.statusword
+    #|message: controller,drive,axis.target_position.command,axis.target_position
+    #|message: drive,controller,axis.actual_position.signal,axis.actual_position
+    #|terminal_label: axis.lifecycle.fault
   text
 }
 

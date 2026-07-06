@@ -97,7 +97,10 @@ fn append_message_row(
 }
 
 ///|
-fn parse_role_name(value : String, field : String) -> Role raise ProtocolIngestError {
+fn parse_role_name(
+  value : String,
+  field : String,
+) -> Role raise ProtocolIngestError {
   let clean = clean_value(value)
   if clean == "" {
     raise ProtocolIngestError::InvalidField(field, clean)
@@ -163,7 +166,10 @@ fn optional_field(fields : Array[(String, String)], name : String) -> String? {
 }
 
 ///|
-fn json_required_string(json : Json, field : String) -> String raise ProtocolIngestError {
+fn json_required_string(
+  json : Json,
+  field : String,
+) -> String raise ProtocolIngestError {
   match json_optional_string(json, field) {
     Some(value) => value
     None => raise ProtocolIngestError::MissingField(field)
@@ -171,7 +177,10 @@ fn json_required_string(json : Json, field : String) -> String raise ProtocolIng
 }
 
 ///|
-fn json_optional_string(json : Json, field : String) -> String? raise ProtocolIngestError {
+fn json_optional_string(
+  json : Json,
+  field : String,
+) -> String? raise ProtocolIngestError {
   match (field, json) {
     ("protocol_id", { "protocol_id": value, .. }) =>
       Some(decode_json_string(value, field))
@@ -185,7 +194,10 @@ fn json_optional_string(json : Json, field : String) -> String? raise ProtocolIn
 }
 
 ///|
-fn decode_json_string(json : Json, field : String) -> String raise ProtocolIngestError {
+fn decode_json_string(
+  json : Json,
+  field : String,
+) -> String raise ProtocolIngestError {
   @json.from_json(json) catch {
     _ => raise ProtocolIngestError::InvalidField(field, json.stringify())
   }
@@ -200,8 +212,10 @@ fn clean_value(value : String) -> String {
     trimmed
   }
   if without_comma.length() >= 2 &&
-    ((without_comma.has_prefix("\"") && without_comma.has_suffix("\"")) ||
-    (without_comma.has_prefix("'") && without_comma.has_suffix("'"))) {
+    (
+      (without_comma.has_prefix("\"") && without_comma.has_suffix("\"")) ||
+      (without_comma.has_prefix("'") && without_comma.has_suffix("'"))
+    ) {
     without_comma[1:without_comma.length() - 1].to_owned()
   } else {
     without_comma

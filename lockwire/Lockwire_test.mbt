@@ -170,13 +170,13 @@ test "native driver stub report exported through facade" {
 test "native stub module catalog exported through facade" {
   let report = @lockwire.native_stub_module_report()
   assert_true(report.passes())
-  assert_eq(report.module_count, 22)
-  assert_eq(@lockwire.native_stub_declared_c_files().length(), 35)
-  assert_eq(@lockwire.native_stub_catalog_c_files().length(), 35)
-  assert_eq(@lockwire.native_stub_declared_native_ffi_files().length(), 7)
-  assert_eq(@lockwire.native_stub_catalog_native_ffi_files().length(), 7)
-  assert_eq(@lockwire.native_stub_declared_fallback_ffi_files().length(), 7)
-  assert_eq(@lockwire.native_stub_catalog_fallback_ffi_files().length(), 7)
+  assert_eq(report.module_count, 31)
+  assert_eq(@lockwire.native_stub_declared_c_files().length(), 49)
+  assert_eq(@lockwire.native_stub_catalog_c_files().length(), 49)
+  assert_eq(@lockwire.native_stub_declared_native_ffi_files().length(), 8)
+  assert_eq(@lockwire.native_stub_catalog_native_ffi_files().length(), 8)
+  assert_eq(@lockwire.native_stub_declared_fallback_ffi_files().length(), 8)
+  assert_eq(@lockwire.native_stub_catalog_fallback_ffi_files().length(), 8)
   for entry in @lockwire.native_stub_module_catalog() {
     assert_true(entry.respects_declared_boundary())
   }

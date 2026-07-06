@@ -131,6 +131,32 @@ pub fn native_stub_source_include_rules() -> Array[NativeStubSourceIncludeRule] 
       "stub_udp_posix_adapter.c", "stub_udp_posix_send.c", "stub_udp_posix_recv.c",
     ]),
   )
+  push_source_include_rules(
+    rules,
+    [
+      "stub_clock_millis_windows.c", "stub_clock_millis_posix.c", "stub_clock_millis_unsupported.c",
+      "stub_sleep_windows.c", "stub_sleep_posix.c", "stub_sleep_unsupported.c", "stub_rt_affinity_windows.c",
+      "stub_rt_affinity_unsupported.c",
+    ],
+    ["stub_common.h"],
+    [],
+  )
+  push_source_include_rules(
+    rules,
+    [
+      "stub_npcap_windows_local_mac.c", "stub_npcap_windows_nonblock.c", "stub_npcap_unsupported_live_ext.c",
+    ],
+    ["stub_npcap_windows.h"],
+    [],
+  )
+  push_source_include_rules(
+    rules,
+    [
+      "stub_raw_socket_linux_local_mac.c", "stub_raw_socket_linux_nonblock.c", "stub_raw_socket_unsupported_live_ext.c",
+    ],
+    ["stub_raw_socket_linux.h"],
+    [],
+  )
   rules
 }
 

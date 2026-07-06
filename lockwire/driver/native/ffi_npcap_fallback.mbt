@@ -65,3 +65,21 @@ fn ffi_npcap_close_live(fd : Int) -> Int {
   ignore(fd)
   -1
 }
+
+///|
+fn ffi_npcap_local_mac(name : Bytes) -> Bytes {
+  ignore(name)
+  b""
+}
+
+///|
+fn ffi_npcap_last_capture_micros() -> Int64 {
+  0L
+}
+
+///|
+fn ffi_npcap_set_nonblock(fd : Int, enable : Int) -> Int {
+  ignore(fd)
+  ignore(enable)
+  -1
+}

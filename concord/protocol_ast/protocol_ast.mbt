@@ -307,9 +307,9 @@ pub fn ObserverBackend::check_trace(
   self : ObserverBackend,
   log : @trace.TraceLog,
 ) -> ConformanceReport {
-  let object_report = @isocontract.ObjectMonitor::new(
-    registry=self.registry,
-  ).check_trace(log)
+  let object_report = @isocontract.ObjectMonitor::new(registry=self.registry).check_trace(
+    log,
+  )
   let protocol_reports : Array[RoleProtocolReport] = []
   let mut matched_steps = 0
   for role in self.roles {
@@ -415,7 +415,10 @@ fn LocalProtocol::knows_label(self : LocalProtocol, label : String) -> Bool {
 }
 
 ///|
-fn LocalProtocol::is_terminal_label(self : LocalProtocol, label : String) -> Bool {
+fn LocalProtocol::is_terminal_label(
+  self : LocalProtocol,
+  label : String,
+) -> Bool {
   let mut found = false
   for terminal in self.terminal_labels {
     if terminal == label {
@@ -452,8 +455,7 @@ fn first_conformance_failure(
         role: None,
         reason: violation.reason,
       })
-    None =>
-      first_protocol_failure(protocol_reports)
+    None => first_protocol_failure(protocol_reports)
   }
 }
 

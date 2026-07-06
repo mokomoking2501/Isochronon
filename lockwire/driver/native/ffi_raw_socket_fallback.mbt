@@ -41,3 +41,21 @@ fn ffi_raw_socket_close(fd : Int) -> Int {
   ignore(fd)
   -1
 }
+
+///|
+fn ffi_raw_socket_local_mac(name : Bytes) -> Bytes {
+  ignore(name)
+  b""
+}
+
+///|
+fn ffi_raw_socket_last_capture_micros() -> Int64 {
+  0L
+}
+
+///|
+fn ffi_raw_socket_set_nonblock(fd : Int, enable : Int) -> Int {
+  ignore(fd)
+  ignore(enable)
+  -1
+}

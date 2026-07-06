@@ -271,8 +271,8 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       provider_wrapper_required: true,
       live_open_default_allowed: false,
       legacy_package_deletion_candidate: true,
-      delete_blocked_by_gap: true,
-      gap_note: "needs PROFINET local_mac, last_rx timestamp, and nonblock wrapper semantics before rawnet deletion",
+      delete_blocked_by_gap: false,
+      gap_note: "",
     },
     {
       id: "profinet.rawnet.linux_af_packet.to_lockwire_session",
@@ -292,8 +292,8 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       provider_wrapper_required: true,
       live_open_default_allowed: false,
       legacy_package_deletion_candidate: true,
-      delete_blocked_by_gap: true,
-      gap_note: "needs PROFINET local_mac, last_rx timestamp, and nonblock wrapper semantics before rawnet deletion",
+      delete_blocked_by_gap: false,
+      gap_note: "",
     },
     {
       id: "profinet.udpnet.windows.to_lockwire_session",
@@ -376,8 +376,8 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       provider_wrapper_required: true,
       live_open_default_allowed: false,
       legacy_package_deletion_candidate: true,
-      delete_blocked_by_gap: true,
-      gap_note: "needs monotonic_millis, sleep_until_micros, and Windows realtime affinity wrappers before rawnet deletion",
+      delete_blocked_by_gap: false,
+      gap_note: "",
     },
     {
       id: "profinet.rawnet.interface_listing.to_lockwire_listing",
@@ -561,7 +561,7 @@ pub fn ProfinetLockwireIoBindingReport::passes(
   self.direct_profinet_import_count == 0 &&
   self.protocol_import_free &&
   self.native_session_catalog_passes &&
-  self.deletion_blocked_gap_count == 3 &&
+  self.deletion_blocked_gap_count == 0 &&
   !self.live_evidence_present
 }
 

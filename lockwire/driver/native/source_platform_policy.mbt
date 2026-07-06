@@ -171,6 +171,51 @@ pub fn native_stub_source_platform_gate_rules() -> Array[
     "#if defined(_WIN32)",
     true,
   )
+  push_source_platform_gate_rules(
+    rules,
+    [
+      "stub_clock_millis_windows.c", "stub_sleep_windows.c", "stub_rt_affinity_windows.c",
+      "stub_npcap_windows_local_mac.c", "stub_npcap_windows_nonblock.c",
+    ],
+    "#if defined(_WIN32)",
+    "#if !defined(_WIN32)",
+    true,
+  )
+  push_source_platform_gate_rules(
+    rules,
+    ["stub_clock_millis_posix.c", "stub_sleep_posix.c"],
+    "#if defined(__linux__) || defined(__APPLE__) || defined(__FreeBSD__)",
+    "#if !defined(__linux__)",
+    true,
+  )
+  push_source_platform_gate_rules(
+    rules,
+    ["stub_clock_millis_unsupported.c", "stub_sleep_unsupported.c"],
+    "#if !defined(_WIN32) && !defined(__linux__) && !defined(__APPLE__) && !defined(__FreeBSD__)",
+    "#if defined(_WIN32)",
+    true,
+  )
+  push_source_platform_gate_rules(
+    rules,
+    ["stub_rt_affinity_unsupported.c", "stub_npcap_unsupported_live_ext.c"],
+    "#if !defined(_WIN32)",
+    "#if defined(_WIN32)",
+    true,
+  )
+  push_source_platform_gate_rules(
+    rules,
+    ["stub_raw_socket_linux_local_mac.c", "stub_raw_socket_linux_nonblock.c"],
+    "#if defined(__linux__)",
+    "#if !defined(__linux__)",
+    true,
+  )
+  push_source_platform_gate_rules(
+    rules,
+    ["stub_raw_socket_unsupported_live_ext.c"],
+    "#if !defined(__linux__)",
+    "#if defined(__linux__)",
+    true,
+  )
   rules
 }
 

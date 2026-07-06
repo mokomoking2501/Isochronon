@@ -110,7 +110,7 @@ pub fn native_stub_catalog_policy_report_from_input(
     module_report_failure_count: bool_count(!input.module_report_passes),
     ledger_report_failure_count: bool_count(!input.ledger_report_passes),
     helper_policy_failure_count: bool_count(input.helper_only_count != 8),
-    fallback_policy_failure_count: bool_count(input.fallback_mirror_count != 4),
+    fallback_policy_failure_count: bool_count(input.fallback_mirror_count != 9),
     roster_policy_failure_count: count_roster_policy_failures(input),
     replaces_moon_pkg_file_parsing: false,
     replaces_c_source_export_scan: false,

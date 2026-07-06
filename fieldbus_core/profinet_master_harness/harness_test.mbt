@@ -77,16 +77,17 @@ test "profinet lockwire io bindings reference native sessions" {
 }
 
 ///|
-test "profinet rawnet deletion gaps stay explicit" {
+test "profinet rawnet deletion gaps cleared by lockwire live capability" {
   let bindings = profinet_lockwire_io_bindings()
   let gap_count = bindings
     .filter(fn(binding) { binding.delete_blocked_by_gap })
     .length()
-  assert_eq(gap_count, 3)
+  assert_eq(gap_count, 0)
+  assert_true(bindings.all(fn(binding) { binding.gap_note == "" }))
   assert_true(
     bindings.any(fn(binding) {
       binding.id == "profinet.rawnet.clock.to_lockwire_highres_clock" &&
-      binding.gap_note.contains("sleep_until_micros")
+      binding.lockwire_session_id == "native.clock.highres"
     }),
   )
   assert_true(

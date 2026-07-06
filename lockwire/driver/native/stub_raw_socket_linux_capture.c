@@ -7,6 +7,23 @@
 #include <poll.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
+
+/* Side-channel for the receive timestamp of the last capture_one call.
+ * Recorded with CLOCK_MONOTONIC_RAW at the moment a frame is captured. */
+int64_t g_lockwire_raw_socket_last_capture_micros = 0;
+
+static int64_t now_monotonic_micros(void)
+{
+#if defined(CLOCK_MONOTONIC_RAW)
+  struct timespec ts;
+  if (clock_gettime(CLOCK_MONOTONIC_RAW, &ts) == 0)
+  {
+    return (int64_t)ts.tv_sec * 1000000LL + (int64_t)(ts.tv_nsec / 1000L);
+  }
+#endif
+  return 0;
+}
 
 MOONBIT_FFI_EXPORT
 moonbit_bytes_t lockwire_native_raw_socket_capture_one(int32_t fd,
@@ -48,6 +65,7 @@ moonbit_bytes_t lockwire_native_raw_socket_capture_one(int32_t fd,
   {
     moonbit_bytes_t bytes = moonbit_make_bytes((int32_t)captured, 0);
     memcpy(bytes, buffer, (size_t)captured);
+    g_lockwire_raw_socket_last_capture_micros = now_monotonic_micros();
     return bytes;
   }
   if (captured == 0)
@@ -62,6 +80,13 @@ moonbit_bytes_t lockwire_native_raw_socket_capture_one(int32_t fd,
   }
   lockwire_native_raw_socket_set_errno_error(-104, "raw socket receive failed");
   return moonbit_make_bytes(0, 0);
+}
+
+MOONBIT_FFI_EXPORT
+int64_t lockwire_native_raw_socket_last_capture_micros(void)
+{
+  lockwire_native_set_error(LOCKWIRE_NATIVE_OK, "ok");
+  return g_lockwire_raw_socket_last_capture_micros;
 }
 
 #endif
