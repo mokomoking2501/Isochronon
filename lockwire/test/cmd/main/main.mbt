@@ -37,6 +37,7 @@ fn main {
       "native-stub-catalog" => run_native_stub_catalog_oracle(args)
       "native-preflight-manifest" => run_native_preflight_manifest_oracle(args)
       "threadx-board-evidence" => run_threadx_board_evidence_oracle(args)
+      "target-handoff" => run_target_handoff_oracle(args)
       _ => println("oracle_check=FAIL reason=unknown-oracle oracle=\{oracle}")
     }
     return
@@ -45,7 +46,7 @@ fn main {
     "usage: moon run lockwire/test/cmd/main -- oracle-check --oracle <name> ...",
   )
   println(
-    "oracles: tshark-fields, pcap-artifact, native-bundle, native-session, native-guarded-run, native-live-plan, native-handoff, native-stub-catalog, native-preflight-manifest",
+    "oracles: tshark-fields, pcap-artifact, native-bundle, native-session, native-guarded-run, native-live-plan, native-handoff, native-stub-catalog, native-preflight-manifest, threadx-board-evidence, target-handoff",
   )
 }
 
@@ -128,16 +129,45 @@ fn read_json_arg(args : Array[String], oracle_name : String) -> String? {
     @sys.exit(1)
     return None
   }
-  let json = @fs.read_file_to_string(json_file) catch {
+  let bytes = @fs.read_file_to_bytes(json_file) catch {
     _ => {
       println(
         "oracle_check=FAIL reason=read-failed oracle=\{oracle_name} file=\{json_file}",
+      )
+      @sys.exit(1)
+      Bytes::from_array([])
+    }
+  }
+  let json = decode_json_file_bytes(bytes) catch {
+    _ => {
+      println(
+        "oracle_check=FAIL reason=utf8-decode-failed oracle=\{oracle_name} file=\{json_file}",
       )
       @sys.exit(1)
       ""
     }
   }
   Some(json)
+}
+
+///|
+fn decode_json_file_bytes(bytes : Bytes) -> String raise {
+  let mut offset = 0
+  if bytes.length() >= 3 &&
+    bytes[0].to_int() == 0xef &&
+    bytes[1].to_int() == 0xbb &&
+    bytes[2].to_int() == 0xbf {
+    offset = 3
+  }
+  if offset == 0 {
+    @utf8.decode(bytes)
+  } else {
+    let out : Array[Byte] = []
+    for i in offset..<bytes.length() {
+      out.push(bytes[i])
+    }
+    @utf8.decode(Bytes::from_array(out))
+  }
 }
 
 ///|
@@ -351,9 +381,7 @@ fn run_threadx_board_evidence_oracle(args : Array[String]) -> Unit {
     Some(j) => j
     None => return
   }
-  let base = @threadx_board.threadx_board_evidence_default_requirement()
-  let req = {
-    ..base,
+  let req : @threadx_board.ThreadxBoardEvidencePolicyRequirement = {
     require_blocked_plan: has_flag(args, "--require-blocked-plan"),
     require_complete_evidence: has_flag(args, "--require-complete-evidence"),
     require_no_live_evidence: has_flag(args, "--require-no-live-evidence"),
@@ -367,6 +395,54 @@ fn run_threadx_board_evidence_oracle(args : Array[String]) -> Unit {
     @threadx_board.threadx_board_evidence_policy_schema(),
     report.passes(),
   )
+}
+
+///|
+/// target-handoff digest-fact oracle: ps1 reads the plan JSON + computes the
+/// commands-text SHA256 (external actions), then passes both here. The oracle
+/// applies schema/status/policy validation via
+/// target_handoff_digest_fact_policy_report_from_json.
+fn run_target_handoff_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "target-handoff") {
+    Some(j) => j
+    None => return
+  }
+  let commands_text_sha256 = parse_text_option(
+    args,
+    "--commands-text-sha256",
+    default="",
+  )
+  let facts : @target_handoff.TargetHandoffDigestFacts = {
+    commands_text_sha256,
+  }
+  let req : @target_handoff.TargetHandoffPolicyRequirement = {
+    expected_target: parse_text_option(args, "--target", default=""),
+    require_no_live_execution: has_flag(args, "--require-no-live"),
+    require_host_commands: has_flag(args, "--require-host-commands"),
+    require_blocked_embedded: has_flag(args, "--require-blocked-embedded"),
+  }
+  let report = @target_handoff.target_handoff_digest_fact_policy_report_from_json(
+    json, facts,
+  )
+  let policy_report = @target_handoff.target_handoff_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  let passes = report.passes() && policy_report.passes()
+  let status = if passes { "PASS" } else { "FAIL" }
+  println(
+    "oracle_check=\{status} oracle=target-handoff schema=\{@target_handoff.target_handoff_digest_fact_policy_schema()}",
+  )
+  println("target=\{report.target}")
+  println(
+    "digest_source_line_count=\{report.digest_source_line_count} commands_text_fact_mismatch_count=\{report.commands_text_fact_mismatch_count} parse_error_count=\{report.parse_error_count}",
+  )
+  println(
+    "summary_policy_pass=\{policy_report.passes()} command_count=\{policy_report.command_count} host_command_shape_failure_count=\{policy_report.host_command_shape_failure_count} embedded_policy_failure_count=\{policy_report.embedded_policy_failure_count}",
+  )
+  if !passes {
+    @sys.exit(1)
+  }
 }
 
 // ─── requirement builders for tshark/pcap ───────────────────────────────────
