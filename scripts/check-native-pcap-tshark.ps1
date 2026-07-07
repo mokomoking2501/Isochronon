@@ -8,12 +8,11 @@ param(
   [switch]$AllowEmpty
 )
 
-$ErrorActionPreference = 'Stop'
-$script:Errors = @()
+# D77 thinned: this script keeps only external actions (locate tshark, invoke
+# tshark -T fields, compute file/text SHA256). Schema/field/policy validation
+# is delegated to the MoonBit oracle at lockwire/test/cmd/main via `moon run`.
 
-function Add-CheckError([string]$Message) {
-  $script:Errors += $Message
-}
+$ErrorActionPreference = 'Stop'
 
 function Resolve-TSharkPath([string]$ExplicitPath) {
   if ($ExplicitPath -ne '') {
@@ -22,12 +21,10 @@ function Resolve-TSharkPath([string]$ExplicitPath) {
     }
     return (Resolve-Path -LiteralPath $ExplicitPath).ProviderPath
   }
-
   $command = Get-Command tshark -ErrorAction SilentlyContinue
   if ($null -ne $command) {
     return $command.Source
   }
-
   foreach ($candidate in @(
       'C:\Program Files\Wireshark\tshark.exe',
       'C:\Program Files (x86)\Wireshark\tshark.exe'
@@ -36,7 +33,6 @@ function Resolve-TSharkPath([string]$ExplicitPath) {
       return $candidate
     }
   }
-
   throw 'tshark not found; install Wireshark or pass -TSharkPath'
 }
 
@@ -63,35 +59,15 @@ function Get-TextSha256([string]$Text) {
   }
 }
 
-function Parse-EtherTypeText([string]$Text) {
-  $trimmed = $Text.Trim().ToLowerInvariant()
-  if ($trimmed -eq '') {
-    return ''
-  }
-  if ($trimmed.StartsWith('0x')) {
-    return '0x' + $trimmed.Substring(2).PadLeft(4, '0')
-  }
-  if ($trimmed -match '^[0-9a-f]{1,4}$') {
-    return '0x' + $trimmed.PadLeft(4, '0')
-  }
-  $value = [Convert]::ToInt32($trimmed, 10)
-  if ($value -lt 0 -or $value -gt 0xffff) {
-    throw "EtherType out of range: $Text"
-  }
-  return ('0x{0:x4}' -f $value)
-}
-
 if ($MinPackets -lt 0) {
-  Add-CheckError 'MinPackets must be >= 0'
+  throw 'MinPackets must be >= 0'
 }
-
 if (-not (Test-Path -LiteralPath $PcapPath)) {
   throw "Pcap artifact not found: $PcapPath"
 }
 
 $resolvedPcapPath = (Resolve-Path -LiteralPath $PcapPath).ProviderPath
 $resolvedTSharkPath = Resolve-TSharkPath $TSharkPath
-$requiredEtherType = Parse-EtherTypeText $RequireEtherType
 
 $versionOutput = & $resolvedTSharkPath -v 2>&1
 $versionLine = if ($null -ne $versionOutput -and @($versionOutput).Count -gt 0) {
@@ -101,84 +77,51 @@ $versionLine = if ($null -ne $versionOutput -and @($versionOutput).Count -gt 0) 
 }
 
 $fieldArgs = @(
-  '-r',
-  $resolvedPcapPath,
-  '-T',
-  'fields',
-  '-E',
-  'separator=|',
-  '-E',
-  'occurrence=f',
-  '-e',
-  'frame.number',
-  '-e',
-  'frame.len',
-  '-e',
-  'eth.type'
+  '-r', $resolvedPcapPath,
+  '-T', 'fields',
+  '-E', 'separator=|',
+  '-E', 'occurrence=f',
+  '-e', 'frame.number',
+  '-e', 'frame.len',
+  '-e', 'eth.type'
 )
-
 $fieldOutput = & $resolvedTSharkPath @fieldArgs 2>&1
-$fieldExitCode = $LASTEXITCODE
-$fieldText = if ($null -eq $fieldOutput) {
-  ''
-} else {
-  ($fieldOutput | ForEach-Object { "$_" }) -join "`n"
+if ($LASTEXITCODE -ne 0) {
+  throw "tshark fields command failed with exit code $LASTEXITCODE"
 }
+$fieldText = if ($null -eq $fieldOutput) { '' } else { ($fieldOutput | ForEach-Object { "$_" }) -join "`n" }
 
-if ($fieldExitCode -ne 0) {
-  Add-CheckError "tshark fields command failed with exit code $fieldExitCode"
-}
-
-$lines = @($fieldText -split "`r?`n" | Where-Object { $_ -ne '' })
-$frameCount = 0
-$etherTypeMatches = 0
-$totalFrameBytes = [int64]0
-
-if ($script:Errors.Count -eq 0) {
-  foreach ($line in $lines) {
-    $columns = @($line.Split([char]'|'))
-    if ($columns.Count -lt 2) {
-      Add-CheckError "unexpected tshark field line: $line"
-      continue
-    }
-    $frameCount += 1
-    $frameLen = 0
-    if (-not [int]::TryParse($columns[1], [ref]$frameLen)) {
-      Add-CheckError "invalid frame.len in tshark field line: $line"
-      continue
-    }
-    $totalFrameBytes += $frameLen
-    if ($requiredEtherType -ne '' -and $columns.Count -ge 3) {
-      $observedEtherType = Parse-EtherTypeText $columns[2]
-      if ($observedEtherType -eq $requiredEtherType) {
-        $etherTypeMatches += 1
-      }
-    }
-  }
-}
-
-if ($script:Errors.Count -eq 0) {
-  if (-not $AllowEmpty -and $frameCount -lt $MinPackets) {
-    Add-CheckError "frame count must be >= $MinPackets, got $frameCount"
-  }
-  if ($requiredEtherType -ne '' -and $etherTypeMatches -eq 0) {
-    Add-CheckError "no tshark frame matched required EtherType $requiredEtherType"
-  }
-}
-
-if ($script:Errors.Count -ne 0) {
-  foreach ($errorText in $script:Errors) {
-    Write-Output "ERROR: $errorText"
-  }
-  throw "native pcap tshark check failed with $($script:Errors.Count) error(s)"
-}
+# Write tshark fields text to a temp file for the oracle to read.
+$fieldsFile = [System.IO.Path]::GetTempFileName()
+[System.IO.File]::WriteAllText($fieldsFile, $fieldText)
 
 $pcapSha256 = Get-FileSha256 $resolvedPcapPath
 $fieldSha256 = Get-TextSha256 $fieldText
-$summary = "native-pcap-tshark-check path=$resolvedPcapPath tshark=$resolvedTSharkPath version=`"$versionLine`" frames=$frameCount frame_bytes=$totalFrameBytes pcap_sha256=$pcapSha256 fields_sha256=$fieldSha256"
-if ($requiredEtherType -ne '') {
-  $summary = "$summary required_ether_type=$requiredEtherType ether_type_matches=$etherTypeMatches"
+
+$oracleArgs = @('run', 'lockwire/test/cmd/main', '--target', 'native', '--',
+  'oracle-check', '--oracle', 'tshark-fields',
+  '--fields-file', $fieldsFile,
+  '--min-packets', "$MinPackets")
+if ($RequireEtherType -ne '') {
+  $oracleArgs += @('--ether-type', $RequireEtherType)
+}
+if ($AllowEmpty) {
+  $oracleArgs += '--allow-empty'
+}
+$oracleOutput = & moon @oracleArgs 2>&1
+$oracleExitCode = $LASTEXITCODE
+Remove-Item -LiteralPath $fieldsFile -ErrorAction SilentlyContinue
+
+foreach ($line in @($oracleOutput)) {
+  Write-Output $line
 }
 
+$summary = "native-pcap-tshark-check path=$resolvedPcapPath tshark=$resolvedTSharkPath version=`"$versionLine`" pcap_sha256=$pcapSha256 fields_sha256=$fieldSha256"
+if ($RequireEtherType -ne '') {
+  $summary = "$summary required_ether_type=$RequireEtherType"
+}
 Write-Output $summary
+if ($oracleExitCode -ne 0) {
+  throw "tshark oracle check failed (exit $oracleExitCode)"
+}
 Write-Output "tshark_check=PASS path=$PcapPath"

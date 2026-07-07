@@ -13,3 +13,8 @@ keywords = [ "deterministic-simulation", "fieldbus", "moonbit" ]
 preferred_target = "wasm-gc"
 
 description = "Deterministic run-test substrate for MoonBit"
+
+import {
+  "moonbitlang/x@0.4.38",
+}
+
