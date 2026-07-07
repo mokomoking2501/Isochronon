@@ -351,28 +351,43 @@ fn run_native_preflight_manifest_oracle(args : Array[String]) -> Unit {
     Some(j) => j
     None => return
   }
-  let base = @native_preflight.native_preflight_default_no_live_requirement()
-  let req = {
-    ..base,
-    require_live_attempt: has_flag(args, "--require-live-attempt"),
-    allow_failed_commands: has_flag(args, "--allow-failed-commands"),
-    require_udp_loopback_smoke: has_flag(args, "--require-udp-loopback-smoke"),
-    require_npcap_interface_discovery: has_flag(
-      args, "--require-npcap-interface-discovery",
-    ),
-    require_raw_socket_interface_discovery: has_flag(
-      args, "--require-raw-socket-interface-discovery",
-    ),
-  }
+  let req = build_native_preflight_manifest_requirement(args)
   let report = @native_preflight.native_preflight_manifest_policy_report_from_json(
     json,
     requirement=req,
+  )
+  println(
+    "native_preflight_failures required_command=\{report.required_command_failure_count} command_shape=\{report.command_shape_failure_count} command_state=\{report.command_state_failure_count} no_live=\{report.no_live_policy_failure_count} live=\{report.live_policy_failure_count}",
   )
   finish_json_oracle(
     "native-preflight-manifest",
     @native_preflight.native_preflight_manifest_schema(),
     report.passes(),
   )
+}
+
+///|
+fn build_native_preflight_manifest_requirement(
+  args : Array[String],
+) -> @native_preflight.NativePreflightPolicyRequirement {
+  {
+    require_no_live_attempt: has_flag(args, "--require-no-live-attempt"),
+    require_live_attempt: has_flag(args, "--require-live-attempt"),
+    allow_failed_commands: has_flag(args, "--allow-failed-commands"),
+    require_udp_loopback_smoke: has_flag(args, "--require-udp-loopback-smoke"),
+    require_npcap_interface_discovery: has_flag(
+      args, "--require-npcap-interface-discovery",
+    ),
+    require_npcap_no_live_dry_runs: has_flag(
+      args, "--require-npcap-no-live-dry-runs",
+    ),
+    require_raw_socket_interface_discovery: has_flag(
+      args, "--require-raw-socket-interface-discovery",
+    ),
+    require_raw_socket_no_live_dry_runs: has_flag(
+      args, "--require-raw-socket-no-live-dry-runs",
+    ),
+  }
 }
 
 ///|

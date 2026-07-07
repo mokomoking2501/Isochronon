@@ -57,11 +57,14 @@ $manifest = Get-Content -LiteralPath $ManifestPath -Raw | ConvertFrom-Json
 $oracleArgs = @('run', 'lockwire/test/cmd/main', '--target', 'native', '--',
   'oracle-check', '--oracle', 'native-preflight-manifest',
   '--json-file', $ManifestPath)
+if ($RequireNoLiveAttempt) { $oracleArgs += '--require-no-live-attempt' }
 if ($RequireLiveAttempt) { $oracleArgs += '--require-live-attempt' }
 if ($AllowFailedCommands) { $oracleArgs += '--allow-failed-commands' }
 if ($RequireUdpLoopbackSmoke) { $oracleArgs += '--require-udp-loopback-smoke' }
 if ($RequireNpcapInterfaceDiscovery) { $oracleArgs += '--require-npcap-interface-discovery' }
+if ($RequireNpcapNoLiveDryRuns) { $oracleArgs += '--require-npcap-no-live-dry-runs' }
 if ($RequireRawSocketInterfaceDiscovery) { $oracleArgs += '--require-raw-socket-interface-discovery' }
+if ($RequireRawSocketNoLiveDryRuns) { $oracleArgs += '--require-raw-socket-no-live-dry-runs' }
 $oracleOutput = & moon @oracleArgs 2>&1
 $oracleExitCode = $LASTEXITCODE
 
