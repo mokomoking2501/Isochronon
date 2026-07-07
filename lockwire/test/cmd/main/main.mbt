@@ -34,6 +34,8 @@ fn main {
       "native-guarded-run" => run_native_guarded_run_oracle(args)
       "native-live-plan" => run_native_live_plan_oracle(args)
       "native-handoff" => run_native_handoff_oracle(args)
+      "native-stub-catalog" => run_native_stub_catalog_oracle(args)
+      "native-preflight-manifest" => run_native_preflight_manifest_oracle(args)
       _ => println("oracle_check=FAIL reason=unknown-oracle oracle=\{oracle}")
     }
     return
@@ -42,7 +44,7 @@ fn main {
     "usage: moon run lockwire/test/cmd/main -- oracle-check --oracle <name> ...",
   )
   println(
-    "oracles: tshark-fields, pcap-artifact, native-bundle, native-session, native-guarded-run, native-live-plan, native-handoff",
+    "oracles: tshark-fields, pcap-artifact, native-bundle, native-session, native-guarded-run, native-live-plan, native-handoff, native-stub-catalog, native-preflight-manifest",
   )
 }
 
@@ -283,6 +285,61 @@ fn run_native_handoff_oracle(args : Array[String]) -> Unit {
   finish_json_oracle(
     "native-handoff",
     @handoff.native_handoff_policy_schema(),
+    report.passes(),
+  )
+}
+
+///|
+/// Self-contained stub-catalog oracle: the catalog is hardcoded in the owner
+/// package and the oracle verifies it without external input. The ps1 wrapper
+/// just invokes this and surfaces PASS/FAIL; all moon.pkg parsing / C source
+/// export / FFI source / include lattice / platform gate / header guard scans
+/// are owned by the oracle (see NativeStubCatalogPolicyReport.replaces_*).
+fn run_native_stub_catalog_oracle(args : Array[String]) -> Unit {
+  let report = @native_stub_catalog.native_stub_catalog_policy_report()
+  let status = if report.passes() { "PASS" } else { "FAIL" }
+  println(
+    "oracle_check=\{status} oracle=native-stub-catalog schema=\{@native_stub_catalog.native_stub_catalog_policy_schema()}",
+  )
+  println(
+    "module_count=\{report.module_count} declared_c_file_count=\{report.declared_c_file_count} catalog_c_file_count=\{report.catalog_c_file_count} ledger_entry_count=\{report.ledger_entry_count}",
+  )
+  println(
+    "module_report_failure_count=\{report.module_report_failure_count} ledger_report_failure_count=\{report.ledger_report_failure_count} helper_policy_failure_count=\{report.helper_policy_failure_count} fallback_policy_failure_count=\{report.fallback_policy_failure_count} roster_policy_failure_count=\{report.roster_policy_failure_count}",
+  )
+  // args accepted for CLI symmetry (no flags currently consumed)
+  ignore(args)
+  if !report.passes() {
+    @sys.exit(1)
+  }
+}
+
+///|
+fn run_native_preflight_manifest_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "native-preflight-manifest") {
+    Some(j) => j
+    None => return
+  }
+  let base = @native_preflight.native_preflight_default_no_live_requirement()
+  let req = {
+    ..base,
+    require_live_attempt: has_flag(args, "--require-live-attempt"),
+    allow_failed_commands: has_flag(args, "--allow-failed-commands"),
+    require_udp_loopback_smoke: has_flag(args, "--require-udp-loopback-smoke"),
+    require_npcap_interface_discovery: has_flag(
+      args, "--require-npcap-interface-discovery",
+    ),
+    require_raw_socket_interface_discovery: has_flag(
+      args, "--require-raw-socket-interface-discovery",
+    ),
+  }
+  let report = @native_preflight.native_preflight_manifest_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  finish_json_oracle(
+    "native-preflight-manifest",
+    @native_preflight.native_preflight_manifest_schema(),
     report.passes(),
   )
 }
