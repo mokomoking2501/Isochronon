@@ -9,44 +9,23 @@ param(
   [switch]$RequireCompletionCommand
 )
 
-$ErrorActionPreference = 'Stop'
-$script:Errors = @()
+# D77b thinned: this wrapper reads the request JSON, commands text, and
+# verification kit digest facts, then delegates correctness to MoonBit.
 
-function Add-LiveRequestCheckError([string]$Message) {
-  $script:Errors += $Message
-}
+$ErrorActionPreference = 'Stop'
 
 function Resolve-LiveRequestCheckPath([string]$Path, [string]$BaseDir) {
-  if ([string]::IsNullOrWhiteSpace($Path)) {
-    return ''
-  }
-  if ([System.IO.Path]::IsPathRooted($Path)) {
-    return $Path
-  }
+  if ([string]::IsNullOrWhiteSpace($Path)) { return '' }
+  if ([System.IO.Path]::IsPathRooted($Path)) { return $Path }
   return Join-Path $BaseDir $Path
-}
-
-function Get-LiveRequestCheckSha256Bytes([byte[]]$Bytes) {
-  $sha = [System.Security.Cryptography.SHA256]::Create()
-  try {
-    $digest = $sha.ComputeHash($Bytes)
-    return (($digest | ForEach-Object { $_.ToString('x2') }) -join '')
-  } finally {
-    $sha.Dispose()
-  }
-}
-
-function Get-LiveRequestCheckStringHash([string]$Text) {
-  return Get-LiveRequestCheckSha256Bytes ([System.Text.Encoding]::UTF8.GetBytes($Text))
 }
 
 function Get-LiveRequestCheckFileHash([string]$Path) {
   if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) {
-    return $null
+    return ''
   }
-  $resolved = (Resolve-Path -LiteralPath $Path).ProviderPath
   $sha = [System.Security.Cryptography.SHA256]::Create()
-  $stream = [System.IO.File]::OpenRead($resolved)
+  $stream = [System.IO.File]::OpenRead((Resolve-Path -LiteralPath $Path).ProviderPath)
   try {
     $digest = $sha.ComputeHash($stream)
     return (($digest | ForEach-Object { $_.ToString('x2') }) -join '')
@@ -56,32 +35,14 @@ function Get-LiveRequestCheckFileHash([string]$Path) {
   }
 }
 
-function Get-LiveRequestCheckFileBytes([string]$Path) {
+function Read-LiveRequestDigestField([string]$Path, [string]$FieldName) {
   if ([string]::IsNullOrWhiteSpace($Path) -or -not (Test-Path -LiteralPath $Path)) {
-    return 0
+    return ''
   }
-  return [int64](Get-Item -LiteralPath $Path).Length
-}
-
-function Test-LiveRequestArtifact([object]$Artifact) {
-  if ($null -eq $Artifact) {
-    return
-  }
-  $label = "$($Artifact.label)"
-  $path = Resolve-LiveRequestCheckPath "$($Artifact.path)" $RootDir
-  if (-not [bool]$Artifact.present) {
-    return
-  }
-  if (-not (Test-Path -LiteralPath $path)) {
-    Add-LiveRequestCheckError "artifact '$label' file not found: $path"
-    return
-  }
-  if ([int64]$Artifact.bytes -ne (Get-LiveRequestCheckFileBytes $path)) {
-    Add-LiveRequestCheckError "artifact '$label' bytes mismatch"
-  }
-  if ("$($Artifact.sha256)" -ne (Get-LiveRequestCheckFileHash $path)) {
-    Add-LiveRequestCheckError "artifact '$label' sha256 mismatch"
-  }
+  $json = Get-Content -Raw -LiteralPath $Path | ConvertFrom-Json
+  $value = $json.$FieldName
+  if ($null -eq $value) { return '' }
+  return "$value"
 }
 
 if (-not (Test-Path -LiteralPath $RequestPath)) {
@@ -101,124 +62,39 @@ if (Test-Path -LiteralPath $RootDir) {
   $RootDir = (Resolve-Path -LiteralPath $RootDir).ProviderPath
 }
 
-if ($request.schema -ne 'isochronon.bottom-layer-live-evidence-request.v1') {
-  Add-LiveRequestCheckError 'schema must be isochronon.bottom-layer-live-evidence-request.v1'
-}
-if ("$($request.status)" -ne 'request-ready') {
-  Add-LiveRequestCheckError 'status must be request-ready'
-}
-if ([bool]$request.executes_live_io) {
-  Add-LiveRequestCheckError 'executes_live_io must be false'
-}
-if ([bool]$request.may_open_device_now) {
-  Add-LiveRequestCheckError 'may_open_device_now must be false'
-}
-if (-not [bool]$request.live_execution_delegated_to_operator) {
-  Add-LiveRequestCheckError 'live_execution_delegated_to_operator must be true'
-}
-if ($RequireNoLiveExecution -and ([bool]$request.executes_live_io -or [bool]$request.may_open_device_now)) {
-  Add-LiveRequestCheckError '-RequireNoLiveExecution requires generator-only behavior'
-}
-
-$kit = $request.verification_kit
-if ($RequireVerificationKit -and -not [bool]$kit.present) {
-  Add-LiveRequestCheckError '-RequireVerificationKit requires verification kit artifact'
-}
-if ([bool]$kit.present) {
-  $kitPath = Resolve-LiveRequestCheckPath "$($kit.path)" $RootDir
-  if (-not (Test-Path -LiteralPath $kitPath)) {
-    Add-LiveRequestCheckError "verification kit not found: $kitPath"
-  } else {
-    if ((Get-LiveRequestCheckFileHash $kitPath) -ne "$($kit.sha256)") {
-      Add-LiveRequestCheckError 'verification kit sha256 mismatch'
-    }
-    $kitJson = Get-Content -Raw -LiteralPath $kitPath | ConvertFrom-Json
-    if ("$($kitJson.kit_digest)" -ne "$($kit.digest)") {
-      Add-LiveRequestCheckError 'verification kit digest mismatch'
-    }
-  }
-}
-
-$commands = @($request.commands)
-if ($commands.Count -ne 10) {
-  Add-LiveRequestCheckError 'request must contain exactly 10 commands'
-}
-$targets = @($request.targets)
-foreach ($targetName in @('windows-npcap', 'linux-raw', 'stm32-threadx')) {
-  $targetMatches = @($targets | Where-Object { "$($_.target)" -eq $targetName })
-  if ($targetMatches.Count -ne 1) {
-    Add-LiveRequestCheckError "target '$targetName' must appear exactly once"
-  }
-  if ($RequireAllTargets) {
-    $commandMatches = @($commands | Where-Object { "$($_.target)" -eq $targetName })
-    if ($targetName -in @('windows-npcap', 'linux-raw') -and $commandMatches.Count -ne 3) {
-      Add-LiveRequestCheckError "$targetName must have exactly three commands"
-    }
-    if ($targetName -eq 'stm32-threadx' -and $commandMatches.Count -ne 2) {
-      Add-LiveRequestCheckError "$targetName must have exactly two commands"
-    }
-  }
-}
-
-$liveCommands = @($commands | Where-Object { [bool]$_.may_open_device_when_run })
-if ($liveCommands.Count -ne 2) {
-  Add-LiveRequestCheckError 'exactly two commands may open devices: windows and linux guarded live run'
-}
-foreach ($cmd in $commands) {
-  if (-not [bool]$cmd.must_be_run_by_operator) {
-    Add-LiveRequestCheckError "command '$($cmd.name)' must_be_run_by_operator must be true"
-  }
-  if ([string]::IsNullOrWhiteSpace("$($cmd.command_text)")) {
-    Add-LiveRequestCheckError "command '$($cmd.name)' command_text is required"
-  }
-}
-if ($RequireCompletionCommand) {
-  $completionCommands = @($commands | Where-Object { "$($_.phase)" -eq 'check-completion' -and "$($_.command_text)" -match 'check-bottom-layer-live-evidence-completion.ps1' })
-  if ($completionCommands.Count -ne 1) {
-    Add-LiveRequestCheckError 'completion checker command is required'
-  }
-  if ($completionCommands.Count -eq 1 -and "$($completionCommands[0].command_text)" -notmatch '-RequireComplete') {
-    Add-LiveRequestCheckError 'completion checker command must require complete evidence'
-  }
-}
-
+$kitPath = Resolve-LiveRequestCheckPath "$($request.verification_kit.path)" $RootDir
 $commandsTextPath = Resolve-LiveRequestCheckPath "$($request.commands_text_path)" $RootDir
-if (-not (Test-Path -LiteralPath $commandsTextPath)) {
-  Add-LiveRequestCheckError "commands text not found: $commandsTextPath"
-} elseif ((Get-LiveRequestCheckFileHash $commandsTextPath) -ne "$($request.commands_text_sha256)") {
-  Add-LiveRequestCheckError 'commands_text_sha256 mismatch'
-}
+$kitSha256 = Get-LiveRequestCheckFileHash $kitPath
+$kitDigest = Read-LiveRequestDigestField $kitPath 'kit_digest'
+$commandsTextSha256 = Get-LiveRequestCheckFileHash $commandsTextPath
 
-foreach ($artifact in @($request.artifacts)) {
-  Test-LiveRequestArtifact $artifact
-}
+$oracleArgs = @(
+  'run', 'lockwire/test/cmd/main', '--target', 'native', '--',
+  'oracle-check', '--oracle', 'live-request',
+  '--json-file', $resolvedRequestPath,
+  '--verification-kit-sha256', $kitSha256,
+  '--verification-kit-digest', $kitDigest,
+  '--commands-text-sha256', $commandsTextSha256
+)
+if ($RequireVerificationKit) { $oracleArgs += '--require-verification-kit' }
+if ($RequireNoLiveExecution) { $oracleArgs += '--require-no-live' }
+if ($RequireAllTargets) { $oracleArgs += '--require-all-targets' }
+if ($RequireCompletionCommand) { $oracleArgs += '--require-completion-command' }
 
-$targetDigestText = (@($targets | ForEach-Object { "$($_.target)|$($_.required_artifact)|$($_.command_count)" }) -join "`n")
-$commandDigestText = (@($commands | ForEach-Object { "$($_.target)|$($_.phase)|$($_.name)|$($_.may_open_device_when_run)|$($_.command_text)" }) -join "`n")
-$digestText = @(
-  'schema=isochronon.bottom-layer-live-evidence-request.v1',
-  "kit_sha256=$($kit.sha256)",
-  "kit_digest=$($kit.digest)",
-  "windows_interface=$($request.windows_interface_name)",
-  "linux_interface=$($request.linux_interface_name)",
-  "board_id=$($request.board_id)",
-  "targets=$targetDigestText",
-  "commands=$commandDigestText",
-  "commands_text_sha256=$($request.commands_text_sha256)"
-) -join "`n"
-if ((Get-LiveRequestCheckStringHash $digestText) -ne "$($request.request_digest)") {
-  Add-LiveRequestCheckError 'request_digest mismatch'
-}
+$oracleOutput = & moon @oracleArgs 2>&1
+$oracleExitCode = $LASTEXITCODE
+foreach ($line in @($oracleOutput)) { Write-Output $line }
 
-if ($script:Errors.Count -gt 0) {
+Write-Output "target_count=$(@($request.targets).Count)"
+Write-Output "command_count=$(@($request.commands).Count)"
+Write-Output "verification_kit_sha256=$kitSha256"
+Write-Output "verification_kit_digest=$kitDigest"
+Write-Output "commands_text_sha256=$commandsTextSha256"
+Write-Output "digest=$($request.request_digest)"
+
+if ($oracleExitCode -ne 0) {
   Write-Output 'bottom_layer_live_evidence_request_check=FAIL'
-  foreach ($err in $script:Errors) {
-    Write-Output "error=$err"
-  }
   exit 1
 }
 
 Write-Output 'bottom_layer_live_evidence_request_check=PASS'
-Write-Output "target_count=$($targets.Count)"
-Write-Output "command_count=$($commands.Count)"
-Write-Output "digest=$($request.request_digest)"

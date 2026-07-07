@@ -253,6 +253,23 @@ test "bottom-layer completion digest fact policy accepts matching source and ext
 }
 
 ///|
+test "bottom-layer completion digest fact policy accepts blocked missing target facts" {
+  let report = bottom_layer_live_completion_digest_fact_policy_report_from_json(
+    blocked_completion_json(),
+    {
+      verification_kit_sha256: "sha",
+      verification_kit_digest: "digest",
+      windows_npcap_summary_sha256: "",
+      linux_raw_summary_sha256: "",
+      stm32_threadx_board_sha256: "",
+    },
+  )
+  assert_true(report.passes())
+  assert_eq(report.digest_source_mismatch_count, 0)
+  assert_eq(report.cross_file_digest_mismatch_count, 0)
+}
+
+///|
 test "bottom-layer completion digest fact policy rejects external linux raw hash mismatch" {
   let report = bottom_layer_live_completion_digest_fact_policy_report_from_json(
     complete_completion_json(),

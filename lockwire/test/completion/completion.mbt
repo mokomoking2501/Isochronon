@@ -1100,20 +1100,36 @@ fn count_cross_file_digest_mismatches(
     facts.verification_kit_digest != json_string_or_empty(kit, "digest") {
     count += 1
   }
-  if facts.windows_npcap_summary_sha256 == "" ||
-    facts.windows_npcap_summary_sha256 !=
-    target_sha256(targets, "windows-npcap") {
-    count += 1
-  }
-  if facts.linux_raw_summary_sha256 == "" ||
-    facts.linux_raw_summary_sha256 != target_sha256(targets, "linux-raw") {
-    count += 1
-  }
-  if facts.stm32_threadx_board_sha256 == "" ||
-    facts.stm32_threadx_board_sha256 != target_sha256(targets, "stm32-threadx") {
-    count += 1
-  }
+  count += count_target_sha256_fact_mismatch(
+    facts.windows_npcap_summary_sha256,
+    targets,
+    "windows-npcap",
+  )
+  count += count_target_sha256_fact_mismatch(
+    facts.linux_raw_summary_sha256,
+    targets,
+    "linux-raw",
+  )
+  count += count_target_sha256_fact_mismatch(
+    facts.stm32_threadx_board_sha256,
+    targets,
+    "stm32-threadx",
+  )
   count
+}
+
+///|
+fn count_target_sha256_fact_mismatch(
+  facts_sha256 : String,
+  targets : ArrayView[Json],
+  target : String,
+) -> Int {
+  let expected = target_sha256(targets, target)
+  if expected == "" {
+    bool_count(facts_sha256 != "")
+  } else {
+    bool_count(facts_sha256 == "" || facts_sha256 != expected)
+  }
 }
 
 ///|

@@ -38,6 +38,13 @@ fn main {
       "native-preflight-manifest" => run_native_preflight_manifest_oracle(args)
       "threadx-board-evidence" => run_threadx_board_evidence_oracle(args)
       "target-handoff" => run_target_handoff_oracle(args)
+      "verification-kit" => run_verification_kit_oracle(args)
+      "intake-closeout" => run_intake_closeout_oracle(args)
+      "live-request" => run_live_request_oracle(args)
+      "live-transcript" => run_live_transcript_oracle(args)
+      "threadx-handoff" => run_threadx_handoff_oracle(args)
+      "live-completion" => run_live_completion_oracle(args)
+      "multitarget-suite" => run_multitarget_suite_oracle(args)
       _ => println("oracle_check=FAIL reason=unknown-oracle oracle=\{oracle}")
     }
     return
@@ -46,7 +53,7 @@ fn main {
     "usage: moon run lockwire/test/cmd/main -- oracle-check --oracle <name> ...",
   )
   println(
-    "oracles: tshark-fields, pcap-artifact, native-bundle, native-session, native-guarded-run, native-live-plan, native-handoff, native-stub-catalog, native-preflight-manifest, threadx-board-evidence, target-handoff",
+    "oracles: tshark-fields, pcap-artifact, native-bundle, native-session, native-guarded-run, native-live-plan, native-handoff, native-stub-catalog, native-preflight-manifest, threadx-board-evidence, target-handoff, verification-kit, intake-closeout, live-request, live-transcript, threadx-handoff, live-completion, multitarget-suite",
   )
 }
 
@@ -422,7 +429,7 @@ fn run_target_handoff_oracle(args : Array[String]) -> Unit {
     Some(j) => j
     None => return
   }
-  let commands_text_sha256 = parse_text_option(
+  let commands_text_sha256 = parse_fact_option(
     args,
     "--commands-text-sha256",
     default="",
@@ -454,6 +461,424 @@ fn run_target_handoff_oracle(args : Array[String]) -> Unit {
   )
   println(
     "summary_policy_pass=\{policy_report.passes()} command_count=\{policy_report.command_count} host_command_shape_failure_count=\{policy_report.host_command_shape_failure_count} embedded_policy_failure_count=\{policy_report.embedded_policy_failure_count}",
+  )
+  if !passes {
+    @sys.exit(1)
+  }
+}
+
+///|
+/// verification-kit digest-fact oracle: ps1 reads the kit JSON and referenced
+/// D70/D71 summaries, then passes their digest facts here. The oracle keeps
+/// schema/status/no-live policy in MoonBit and leaves file reads/SHA256 to ps1.
+fn run_verification_kit_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "verification-kit") {
+    Some(j) => j
+    None => return
+  }
+  let facts : @verification_kit.BottomLayerVerificationKitDigestFacts = {
+    multitarget_digest: parse_fact_option(
+      args,
+      "--multitarget-digest",
+      default="",
+    ),
+    provider_digest: parse_fact_option(args, "--provider-digest", default=""),
+  }
+  let req : @verification_kit.BottomLayerVerificationKitPolicyRequirement = {
+    allow_failed: has_flag(args, "--allow-failed"),
+    require_ready: has_flag(args, "--require-ready"),
+    require_no_live_execution: has_flag(args, "--require-no-live"),
+    require_multitarget_suite: has_flag(args, "--require-multitarget-suite"),
+    require_provider_manifest: has_flag(args, "--require-provider-manifest"),
+    require_blocked_live_evidence: has_flag(
+      args, "--require-blocked-live-evidence",
+    ),
+    require_provider_live_cli_migration: has_flag(
+      args, "--require-provider-live-cli-migration",
+    ),
+  }
+  let digest_report = @verification_kit.bottom_layer_verification_kit_digest_fact_policy_report_from_json(
+    json, facts,
+  )
+  let policy_report = @verification_kit.bottom_layer_verification_kit_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  let passes = digest_report.passes() && policy_report.passes()
+  let status = if passes { "PASS" } else { "FAIL" }
+  println(
+    "oracle_check=\{status} oracle=verification-kit schema=\{@verification_kit.bottom_layer_verification_kit_digest_fact_policy_schema()}",
+  )
+  println("status=\{policy_report.status}")
+  println(
+    "digest_source_line_count=\{digest_report.digest_source_line_count} digest_source_shape_failure_count=\{digest_report.digest_source_shape_failure_count} digest_source_mismatch_count=\{digest_report.digest_source_mismatch_count} cross_file_digest_mismatch_count=\{digest_report.cross_file_digest_mismatch_count} parse_error_count=\{digest_report.parse_error_count}",
+  )
+  println(
+    "summary_policy_pass=\{policy_report.passes()} command_count=\{policy_report.command_count} blocked_live_evidence_failure_count=\{policy_report.blocked_live_evidence_failure_count} provider_live_cli_migration_failure_count=\{policy_report.provider_live_cli_migration_failure_count}",
+  )
+  if !passes {
+    @sys.exit(1)
+  }
+}
+
+///|
+fn run_intake_closeout_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "intake-closeout") {
+    Some(j) => j
+    None => return
+  }
+  let facts : @intake_closeout.BottomLayerLiveIntakeCloseoutDigestFacts = {
+    transcript_digest: parse_fact_option(
+      args,
+      "--transcript-digest",
+      default="",
+    ),
+    completion_digest: parse_fact_option(
+      args,
+      "--completion-digest",
+      default="",
+    ),
+  }
+  let req : @intake_closeout.BottomLayerLiveIntakeCloseoutPolicyRequirement = {
+    allow_failed: has_flag(args, "--allow-failed"),
+    require_complete: has_flag(args, "--require-complete"),
+    require_blocked: has_flag(args, "--require-blocked"),
+    require_no_live_execution: has_flag(args, "--require-no-live"),
+    require_transcript: has_flag(args, "--require-transcript"),
+    require_completion: has_flag(args, "--require-completion"),
+    require_alignment: !has_flag(args, "--allow-alignment-drift"),
+  }
+  let digest_report = @intake_closeout.bottom_layer_live_intake_closeout_digest_fact_policy_report_from_json(
+    json, facts,
+  )
+  let policy_report = @intake_closeout.bottom_layer_live_intake_closeout_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  let passes = digest_report.passes() && policy_report.passes()
+  let status = if passes { "PASS" } else { "FAIL" }
+  println(
+    "oracle_check=\{status} oracle=intake-closeout schema=\{@intake_closeout.bottom_layer_live_intake_closeout_digest_fact_policy_schema()}",
+  )
+  println("closeout_status=\{policy_report.closeout_status}")
+  println(
+    "digest_source_line_count=\{digest_report.digest_source_line_count} digest_source_shape_failure_count=\{digest_report.digest_source_shape_failure_count} digest_source_mismatch_count=\{digest_report.digest_source_mismatch_count} cross_file_digest_mismatch_count=\{digest_report.cross_file_digest_mismatch_count} parse_error_count=\{digest_report.parse_error_count}",
+  )
+  println(
+    "summary_policy_pass=\{policy_report.passes()} command_count=\{policy_report.command_count} transcript_policy_failure_count=\{policy_report.transcript_policy_failure_count} completion_policy_failure_count=\{policy_report.completion_policy_failure_count}",
+  )
+  if !passes {
+    @sys.exit(1)
+  }
+}
+
+///|
+fn run_live_request_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "live-request") {
+    Some(j) => j
+    None => return
+  }
+  let facts : @request.BottomLayerLiveRequestDigestFacts = {
+    verification_kit_sha256: parse_fact_option(
+      args,
+      "--verification-kit-sha256",
+      default="",
+    ),
+    verification_kit_digest: parse_fact_option(
+      args,
+      "--verification-kit-digest",
+      default="",
+    ),
+    commands_text_sha256: parse_fact_option(
+      args,
+      "--commands-text-sha256",
+      default="",
+    ),
+  }
+  let req : @request.BottomLayerLiveRequestPolicyRequirement = {
+    require_verification_kit: has_flag(args, "--require-verification-kit"),
+    require_no_live_execution: has_flag(args, "--require-no-live"),
+    require_all_targets: has_flag(args, "--require-all-targets"),
+    require_completion_command: has_flag(args, "--require-completion-command"),
+  }
+  let digest_report = @request.bottom_layer_live_request_digest_fact_policy_report_from_json(
+    json, facts,
+  )
+  let policy_report = @request.bottom_layer_live_request_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  let passes = digest_report.passes() && policy_report.passes()
+  let status = if passes { "PASS" } else { "FAIL" }
+  println(
+    "oracle_check=\{status} oracle=live-request schema=\{@request.bottom_layer_live_request_digest_fact_policy_schema()}",
+  )
+  println("status=\{policy_report.status}")
+  println(
+    "digest_source_line_count=\{digest_report.digest_source_line_count} digest_source_shape_failure_count=\{digest_report.digest_source_shape_failure_count} digest_source_mismatch_count=\{digest_report.digest_source_mismatch_count} cross_file_digest_mismatch_count=\{digest_report.cross_file_digest_mismatch_count} parse_error_count=\{digest_report.parse_error_count}",
+  )
+  println(
+    "summary_policy_pass=\{policy_report.passes()} target_count=\{policy_report.target_count} command_count=\{policy_report.command_count} completion_command_failure_count=\{policy_report.completion_command_failure_count}",
+  )
+  if !passes {
+    @sys.exit(1)
+  }
+}
+
+///|
+fn run_live_transcript_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "live-transcript") {
+    Some(j) => j
+    None => return
+  }
+  let facts : @transcript.BottomLayerLiveTranscriptDigestFacts = {
+    request_sha256: parse_fact_option(args, "--request-sha256", default=""),
+    request_digest: parse_fact_option(args, "--request-digest", default=""),
+    request_commands_text_sha256: parse_fact_option(
+      args,
+      "--request-commands-text-sha256",
+      default="",
+    ),
+  }
+  let req : @transcript.BottomLayerLiveTranscriptPolicyRequirement = {
+    require_no_live_execution: has_flag(args, "--require-no-live"),
+    require_pending_template: has_flag(args, "--require-pending-template"),
+    require_complete_transcript: has_flag(args, "--require-complete-transcript"),
+    require_request: has_flag(args, "--require-request"),
+  }
+  let digest_report = @transcript.bottom_layer_live_transcript_digest_fact_policy_report_from_json(
+    json, facts,
+  )
+  let policy_report = @transcript.bottom_layer_live_transcript_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  let passes = digest_report.passes() && policy_report.passes()
+  let status = if passes { "PASS" } else { "FAIL" }
+  println(
+    "oracle_check=\{status} oracle=live-transcript schema=\{@transcript.bottom_layer_live_transcript_digest_fact_policy_schema()}",
+  )
+  println("status=\{policy_report.status}")
+  println(
+    "digest_source_line_count=\{digest_report.digest_source_line_count} digest_source_shape_failure_count=\{digest_report.digest_source_shape_failure_count} digest_source_mismatch_count=\{digest_report.digest_source_mismatch_count} cross_file_digest_mismatch_count=\{digest_report.cross_file_digest_mismatch_count} parse_error_count=\{digest_report.parse_error_count}",
+  )
+  println(
+    "summary_policy_pass=\{policy_report.passes()} command_slot_count=\{policy_report.command_slot_count} request_policy_failure_count=\{policy_report.request_policy_failure_count} slot_shape_failure_count=\{policy_report.slot_shape_failure_count}",
+  )
+  if !passes {
+    @sys.exit(1)
+  }
+}
+
+///|
+fn run_threadx_handoff_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "threadx-handoff") {
+    Some(j) => j
+    None => return
+  }
+  let facts : @threadx_handoff.ThreadxBoardEvidenceHandoffDigestFacts = {
+    commands_text_sha256: parse_fact_option(
+      args,
+      "--commands-text-sha256",
+      default="",
+    ),
+    source_summary_sha256: parse_fact_option(
+      args,
+      "--source-summary-sha256",
+      default="",
+    ),
+    source_summary_digest: parse_fact_option(
+      args,
+      "--source-summary-digest",
+      default="",
+    ),
+    template_stdout_sha256: parse_fact_option(
+      args,
+      "--template-stdout-sha256",
+      default="",
+    ),
+    blocked_check_stdout_sha256: parse_fact_option(
+      args,
+      "--blocked-check-stdout-sha256",
+      default="",
+    ),
+  }
+  let req : @threadx_handoff.ThreadxBoardEvidenceHandoffPolicyRequirement = {
+    require_blocked_template: has_flag(args, "--require-blocked-template"),
+    require_no_live_execution: has_flag(args, "--require-no-live"),
+  }
+  let digest_report = @threadx_handoff.threadx_board_evidence_handoff_digest_fact_policy_report_from_json(
+    json, facts,
+  )
+  let policy_report = @threadx_handoff.threadx_board_evidence_handoff_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  let passes = digest_report.passes() && policy_report.passes()
+  let status = if passes { "PASS" } else { "FAIL" }
+  println(
+    "oracle_check=\{status} oracle=threadx-handoff schema=\{@threadx_handoff.threadx_board_evidence_handoff_digest_fact_policy_schema()}",
+  )
+  println("target=\{policy_report.target} status=\{policy_report.status}")
+  println(
+    "digest_source_line_count=\{digest_report.digest_source_line_count} digest_source_shape_failure_count=\{digest_report.digest_source_shape_failure_count} digest_source_mismatch_count=\{digest_report.digest_source_mismatch_count} cross_file_fact_mismatch_count=\{digest_report.cross_file_fact_mismatch_count} parse_error_count=\{digest_report.parse_error_count}",
+  )
+  println(
+    "summary_policy_pass=\{policy_report.passes()} command_count=\{policy_report.command_count} check_count=\{policy_report.check_count} artifact_count=\{policy_report.artifact_count}",
+  )
+  if !passes {
+    @sys.exit(1)
+  }
+}
+
+///|
+fn run_live_completion_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "live-completion") {
+    Some(j) => j
+    None => return
+  }
+  let facts : @completion.BottomLayerLiveCompletionDigestFacts = {
+    verification_kit_sha256: parse_fact_option(
+      args,
+      "--verification-kit-sha256",
+      default="",
+    ),
+    verification_kit_digest: parse_fact_option(
+      args,
+      "--verification-kit-digest",
+      default="",
+    ),
+    windows_npcap_summary_sha256: parse_fact_option(
+      args,
+      "--windows-npcap-summary-sha256",
+      default="",
+    ),
+    linux_raw_summary_sha256: parse_fact_option(
+      args,
+      "--linux-raw-summary-sha256",
+      default="",
+    ),
+    stm32_threadx_board_sha256: parse_fact_option(
+      args,
+      "--stm32-threadx-board-sha256",
+      default="",
+    ),
+  }
+  let req : @completion.BottomLayerLiveCompletionPolicyRequirement = {
+    allow_failed: has_flag(args, "--allow-failed"),
+    require_complete: has_flag(args, "--require-complete"),
+    require_blocked: has_flag(args, "--require-blocked"),
+    require_no_live_execution: has_flag(args, "--require-no-live"),
+    require_verification_kit: has_flag(args, "--require-verification-kit"),
+    require_all_targets: has_flag(args, "--require-all-targets"),
+    require_pcap_artifact_checks: has_flag(
+      args, "--require-pcap-artifact-checks",
+    ),
+    require_pcap_tshark_checks: has_flag(args, "--require-pcap-tshark-checks"),
+  }
+  let digest_report = @completion.bottom_layer_live_completion_digest_fact_policy_report_from_json(
+    json, facts,
+  )
+  let policy_report = @completion.bottom_layer_live_completion_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  let passes = digest_report.passes() && policy_report.passes()
+  let status = if passes { "PASS" } else { "FAIL" }
+  println(
+    "oracle_check=\{status} oracle=live-completion schema=\{@completion.bottom_layer_live_completion_digest_fact_policy_schema()}",
+  )
+  println("completion_status=\{policy_report.completion_status}")
+  println(
+    "digest_source_line_count=\{digest_report.digest_source_line_count} digest_source_shape_failure_count=\{digest_report.digest_source_shape_failure_count} digest_source_mismatch_count=\{digest_report.digest_source_mismatch_count} cross_file_digest_mismatch_count=\{digest_report.cross_file_digest_mismatch_count} parse_error_count=\{digest_report.parse_error_count}",
+  )
+  println(
+    "summary_policy_pass=\{policy_report.passes()} target_count=\{policy_report.target_count} command_count=\{policy_report.command_count} target_policy_failure_count=\{policy_report.target_policy_failure_count}",
+  )
+  if !passes {
+    @sys.exit(1)
+  }
+}
+
+///|
+fn run_multitarget_suite_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "multitarget-suite") {
+    Some(j) => j
+    None => return
+  }
+  let facts : @multitarget_suite.MultitargetSuiteDigestFacts = {
+    windows_npcap_plan_sha256: parse_fact_option(
+      args,
+      "--windows-npcap-plan-sha256",
+      default="",
+    ),
+    windows_npcap_plan_digest: parse_fact_option(
+      args,
+      "--windows-npcap-plan-digest",
+      default="",
+    ),
+    linux_raw_plan_sha256: parse_fact_option(
+      args,
+      "--linux-raw-plan-sha256",
+      default="",
+    ),
+    linux_raw_plan_digest: parse_fact_option(
+      args,
+      "--linux-raw-plan-digest",
+      default="",
+    ),
+    stm32_threadx_plan_sha256: parse_fact_option(
+      args,
+      "--stm32-threadx-plan-sha256",
+      default="",
+    ),
+    stm32_threadx_plan_digest: parse_fact_option(
+      args,
+      "--stm32-threadx-plan-digest",
+      default="",
+    ),
+    threadx_handoff_plan_sha256: parse_fact_option(
+      args,
+      "--threadx-handoff-plan-sha256",
+      default="",
+    ),
+    threadx_handoff_plan_digest: parse_fact_option(
+      args,
+      "--threadx-handoff-plan-digest",
+      default="",
+    ),
+    commands_text_sha256: parse_fact_option(
+      args,
+      "--commands-text-sha256",
+      default="",
+    ),
+  }
+  let req : @multitarget_suite.MultitargetSuitePolicyRequirement = {
+    allow_failed: has_flag(args, "--allow-failed"),
+    require_ready: has_flag(args, "--require-ready"),
+    require_no_live_execution: has_flag(args, "--require-no-live"),
+    require_host_targets: has_flag(args, "--require-host-targets"),
+    require_embedded_blocked: has_flag(args, "--require-embedded-blocked"),
+    require_threadx_handoff: has_flag(args, "--require-threadx-handoff"),
+  }
+  let digest_report = @multitarget_suite.multitarget_suite_digest_fact_policy_report_from_json(
+    json, facts,
+  )
+  let policy_report = @multitarget_suite.multitarget_suite_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  let passes = digest_report.passes() && policy_report.passes()
+  let status = if passes { "PASS" } else { "FAIL" }
+  println(
+    "oracle_check=\{status} oracle=multitarget-suite schema=\{@multitarget_suite.multitarget_suite_digest_fact_policy_schema()}",
+  )
+  println("status=\{policy_report.status}")
+  println(
+    "digest_source_line_count=\{digest_report.digest_source_line_count} digest_source_shape_failure_count=\{digest_report.digest_source_shape_failure_count} digest_source_mismatch_count=\{digest_report.digest_source_mismatch_count} cross_file_digest_mismatch_count=\{digest_report.cross_file_digest_mismatch_count} parse_error_count=\{digest_report.parse_error_count}",
+  )
+  println(
+    "summary_policy_pass=\{policy_report.passes()} target_count=\{policy_report.target_count} command_count=\{policy_report.command_count} threadx_policy_failure_count=\{policy_report.threadx_policy_failure_count}",
   )
   if !passes {
     @sys.exit(1)
@@ -512,6 +937,29 @@ fn parse_text_option(
 }
 
 ///|
+fn parse_fact_option(
+  args : ArrayView[String],
+  name : String,
+  default? : String = "",
+) -> String {
+  let mut i = 0
+  while i < args.length() {
+    if args[i] == name {
+      if i + 1 >= args.length() {
+        return default
+      }
+      let value = args[i + 1]
+      if value == "__empty__" || starts_with(value, "--") {
+        return default
+      }
+      return value
+    }
+    i += 1
+  }
+  default
+}
+
+///|
 fn parse_int_option(
   args : ArrayView[String],
   name : String,
@@ -544,4 +992,9 @@ fn has_flag(args : ArrayView[String], name : String) -> Bool {
     i += 1
   }
   false
+}
+
+///|
+fn starts_with(value : String, prefix : String) -> Bool {
+  value.length() >= prefix.length() && value[:prefix.length()] == prefix
 }
