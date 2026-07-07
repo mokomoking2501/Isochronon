@@ -22,6 +22,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
 | `wasm` | Wasm/diff runner | Portable trace digest and benchmark comparison for native/wasm |
 | `cmd/main` | CLI | Smoke entry point |
+| `test/cmd/main` | Oracle-check dispatch | D77 unified oracle-check surface that thin checker ps1 scripts call to apply an already-verified oracle (tshark/pcap/native-evidence/stub-catalog/preflight/threadx-board) to a live artifact; native-only |
 
 ## Quick Start
 
@@ -30,6 +31,15 @@ Run from the workspace root:
 The retained D77 top-level runners are thin execution/collection shells. For
 Windows native readiness, `run-native.ps1` now also collects the no-live provider
 CLI coverage matrix as an artifact; MoonBit tests own the oracle and policy.
+
+`lockwire/test/cmd/main` is the D77 oracle-check dispatch surface that thin
+checker scripts call: `moon run lockwire/test/cmd/main -- oracle-check --oracle
+<name> ...` applies an already-verified oracle (tshark-fields, pcap-artifact,
+native-bundle/session/guarded-run/live-plan/handoff, stub-catalog,
+preflight-manifest, threadx-board-evidence) to a live artifact and exits 1 on
+FAIL. Oracle correctness is covered by `moon test` fixtures in each owner
+package; the ps1 wrappers keep only external actions (read file, compute SHA256,
+invoke tshark).
 
 ```bash
 moon check
