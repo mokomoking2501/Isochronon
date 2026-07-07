@@ -1,24 +1,25 @@
 ///|
 /// Unified oracle-check entry point for D77 script thinning.
 ///
-/// Transitional checker PowerShell scripts (check-native-pcap-tshark.ps1,
-/// check-native-pcap-artifact.ps1, ...) keep only their external actions
-/// (invoke tshark, read a pcap file, compute SHA256) and delegate the
-/// schema/field/policy validation to the MoonBit oracle packages
-/// (lockwire/test/tshark, lockwire/test/pcap, ...). This command is the
-/// single dispatch surface those scripts call:
+/// Transitional checker PowerShell scripts keep only their external actions
+/// (invoke tshark, read a pcap/JSON file, compute SHA256) and delegate the
+/// schema/field/policy validation to the MoonBit oracle packages. Oracle
+/// correctness is verified by `moon test` fixtures in each owner package
+/// (tshark: 22 tests, pcap: 7 tests, ...); this command is the runtime
+/// dispatch surface thin ps1 wrappers call to apply an already-verified
+/// oracle to a live artifact:
 ///
 ///   moon run lockwire/test/cmd/main -- oracle-check \
 ///     --oracle tshark-fields --fields-file <path> \
 ///     [--ether-type 0x88b5] [--min-packets N] [--allow-empty]
 ///   moon run lockwire/test/cmd/main -- oracle-check \
-///     --oracle pcap-artifact --pcap-path <path> \
-///     [--ether-type 0x88b5] [--min-packets N] [--allow-empty]
+///     --oracle pcap-artifact --pcap-path <path> [...]
+///   moon run lockwire/test/cmd/main -- oracle-check \
+///     --oracle native-bundle|native-session|native-guarded-run| \
+///              native-live-plan|native-handoff \
+///     --json-file <path> [--require-ready] [--require-no-live]
 ///
-/// Output is a single `oracle_check=PASS|FAIL ...` line mirroring the
-/// checker-script summary contract, so the thin ps1 wrappers can pipe it
-/// straight through. Exit is via `return` (no process exit code); the ps1
-/// wrapper parses the `oracle_check=` status line.
+/// Output is `oracle_check=PASS|FAIL ...` lines. Exit code 1 on FAIL.
 
 ///|
 fn main {
@@ -28,17 +29,21 @@ fn main {
     match oracle {
       "tshark-fields" => run_tshark_fields_oracle(args)
       "pcap-artifact" => run_pcap_artifact_oracle(args)
-      _ =>
-        println(
-          "oracle_check=FAIL reason=unknown-oracle oracle=\{oracle} expected=tshark-fields|pcap-artifact",
-        )
+      "native-bundle" => run_native_bundle_oracle(args)
+      "native-session" => run_native_session_oracle(args)
+      "native-guarded-run" => run_native_guarded_run_oracle(args)
+      "native-live-plan" => run_native_live_plan_oracle(args)
+      "native-handoff" => run_native_handoff_oracle(args)
+      _ => println("oracle_check=FAIL reason=unknown-oracle oracle=\{oracle}")
     }
     return
   }
   println(
     "usage: moon run lockwire/test/cmd/main -- oracle-check --oracle <name> ...",
   )
-  println("oracles: tshark-fields, pcap-artifact")
+  println(
+    "oracles: tshark-fields, pcap-artifact, native-bundle, native-session, native-guarded-run, native-live-plan, native-handoff",
+  )
 }
 
 ///|
@@ -106,6 +111,183 @@ fn run_pcap_artifact_oracle(args : Array[String]) -> Unit {
     @sys.exit(1)
   }
 }
+
+// ─── JSON-summary oracles (native evidence chain) ──────────────────────────
+// Each oracle has its own requirement struct; we construct per-oracle with
+// defaults then flip the flags the ps1 surfaces. Correctness of the oracle
+// itself is covered by `moon test` fixtures in the owner package.
+
+///|
+fn read_json_arg(args : Array[String], oracle_name : String) -> String? {
+  let json_file = parse_text_option(args, "--json-file", default="")
+  if json_file == "" {
+    println("oracle_check=FAIL reason=missing-json-file oracle=\{oracle_name}")
+    @sys.exit(1)
+    return None
+  }
+  let json = @fs.read_file_to_string(json_file) catch {
+    _ => {
+      println(
+        "oracle_check=FAIL reason=read-failed oracle=\{oracle_name} file=\{json_file}",
+      )
+      @sys.exit(1)
+      ""
+    }
+  }
+  Some(json)
+}
+
+///|
+fn finish_json_oracle(
+  oracle_name : String,
+  schema : String,
+  passes : Bool,
+) -> Unit {
+  let status = if passes { "PASS" } else { "FAIL" }
+  println("oracle_check=\{status} oracle=\{oracle_name} schema=\{schema}")
+  if !passes {
+    @sys.exit(1)
+  }
+}
+
+///|
+fn run_native_bundle_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "native-bundle") {
+    Some(j) => j
+    None => return
+  }
+  let base = @bundle.native_bundle_default_requirement()
+  let req = {
+    ..base,
+    require_ready: has_flag(args, "--require-ready"),
+    allow_unlisted_interface: has_flag(args, "--allow-unlisted-interface"),
+    require_pcap_artifact_checks: has_flag(
+      args, "--require-pcap-artifact-checks",
+    ),
+    require_pcap_tshark_checks: has_flag(args, "--require-pcap-tshark-checks"),
+  }
+  let report = @bundle.native_bundle_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  finish_json_oracle(
+    "native-bundle",
+    @bundle.native_bundle_policy_schema(),
+    report.passes(),
+  )
+}
+
+///|
+fn run_native_session_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "native-session") {
+    Some(j) => j
+    None => return
+  }
+  let base = @session.native_session_default_no_live_requirement()
+  let req = {
+    ..base,
+    require_ready: has_flag(args, "--require-ready"),
+    allow_unlisted_interface: has_flag(args, "--allow-unlisted-interface"),
+    require_pcap_artifact_checks: has_flag(
+      args, "--require-pcap-artifact-checks",
+    ),
+    require_pcap_tshark_checks: has_flag(args, "--require-pcap-tshark-checks"),
+  }
+  let report = @session.native_session_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  finish_json_oracle(
+    "native-session",
+    @session.native_session_policy_schema(),
+    report.passes(),
+  )
+}
+
+///|
+fn run_native_guarded_run_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "native-guarded-run") {
+    Some(j) => j
+    None => return
+  }
+  let base = @guarded.native_guarded_run_default_requirement()
+  let req = {
+    ..base,
+    require_live_execution: has_flag(args, "--require-live-execution"),
+    require_ready_bundle: has_flag(args, "--require-ready-bundle"),
+    require_executed_live_commands: has_flag(
+      args, "--require-executed-live-commands",
+    ),
+    require_pcap_artifact_checks: has_flag(
+      args, "--require-pcap-artifact-checks",
+    ),
+    require_pcap_tshark_checks: has_flag(args, "--require-pcap-tshark-checks"),
+  }
+  let report = @guarded.native_guarded_run_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  finish_json_oracle(
+    "native-guarded-run",
+    @guarded.native_guarded_run_policy_schema(),
+    report.passes(),
+  )
+}
+
+///|
+fn run_native_live_plan_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "native-live-plan") {
+    Some(j) => j
+    None => return
+  }
+  let base = @live_plan.native_live_plan_default_requirement()
+  let req = {
+    ..base,
+    require_ready: has_flag(args, "--require-ready"),
+    allow_unlisted_interface: has_flag(args, "--allow-unlisted-interface"),
+    require_pcap_artifact_checks: has_flag(
+      args, "--require-pcap-artifact-checks",
+    ),
+    require_pcap_tshark_checks: has_flag(args, "--require-pcap-tshark-checks"),
+  }
+  let report = @live_plan.native_live_plan_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  finish_json_oracle(
+    "native-live-plan",
+    @live_plan.native_live_plan_policy_schema(),
+    report.passes(),
+  )
+}
+
+///|
+fn run_native_handoff_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "native-handoff") {
+    Some(j) => j
+    None => return
+  }
+  let base = @handoff.native_handoff_default_requirement()
+  let req = {
+    ..base,
+    require_ready: has_flag(args, "--require-ready"),
+    require_pcap_artifact_checks: has_flag(
+      args, "--require-pcap-artifact-checks",
+    ),
+    require_pcap_tshark_checks: has_flag(args, "--require-pcap-tshark-checks"),
+  }
+  let report = @handoff.native_handoff_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  finish_json_oracle(
+    "native-handoff",
+    @handoff.native_handoff_policy_schema(),
+    report.passes(),
+  )
+}
+
+// ─── requirement builders for tshark/pcap ───────────────────────────────────
 
 ///|
 fn build_tshark_requirement(

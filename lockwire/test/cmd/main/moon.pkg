@@ -1,5 +1,10 @@
 import {
+  "afate/lockwire/test/bundle",
+  "afate/lockwire/test/guarded",
+  "afate/lockwire/test/handoff",
+  "afate/lockwire/test/live_plan",
   "afate/lockwire/test/pcap",
+  "afate/lockwire/test/session",
   "afate/lockwire/test/tshark",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
