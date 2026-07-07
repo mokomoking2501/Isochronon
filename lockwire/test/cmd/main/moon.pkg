@@ -6,6 +6,7 @@ import {
   "afate/lockwire/test/native_preflight",
   "afate/lockwire/test/pcap",
   "afate/lockwire/test/session",
+  "afate/lockwire/test/threadx_board",
   "afate/lockwire/test/tshark",
   "afate/lockwire/test/native_stub_catalog",
   "moonbitlang/core/encoding/utf8",

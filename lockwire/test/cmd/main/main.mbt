@@ -36,6 +36,7 @@ fn main {
       "native-handoff" => run_native_handoff_oracle(args)
       "native-stub-catalog" => run_native_stub_catalog_oracle(args)
       "native-preflight-manifest" => run_native_preflight_manifest_oracle(args)
+      "threadx-board-evidence" => run_threadx_board_evidence_oracle(args)
       _ => println("oracle_check=FAIL reason=unknown-oracle oracle=\{oracle}")
     }
     return
@@ -340,6 +341,30 @@ fn run_native_preflight_manifest_oracle(args : Array[String]) -> Unit {
   finish_json_oracle(
     "native-preflight-manifest",
     @native_preflight.native_preflight_manifest_schema(),
+    report.passes(),
+  )
+}
+
+///|
+fn run_threadx_board_evidence_oracle(args : Array[String]) -> Unit {
+  let json = match read_json_arg(args, "threadx-board-evidence") {
+    Some(j) => j
+    None => return
+  }
+  let base = @threadx_board.threadx_board_evidence_default_requirement()
+  let req = {
+    ..base,
+    require_blocked_plan: has_flag(args, "--require-blocked-plan"),
+    require_complete_evidence: has_flag(args, "--require-complete-evidence"),
+    require_no_live_evidence: has_flag(args, "--require-no-live-evidence"),
+  }
+  let report = @threadx_board.threadx_board_evidence_policy_report_from_json(
+    json,
+    requirement=req,
+  )
+  finish_json_oracle(
+    "threadx-board-evidence",
+    @threadx_board.threadx_board_evidence_policy_schema(),
     report.passes(),
   )
 }
