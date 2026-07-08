@@ -244,6 +244,43 @@ test "provider handoff manifest file fact policy rejects command text drift" {
 }
 
 ///|
+test "provider handoff manifest file facts decode from json" {
+  let facts = provider_handoff_manifest_file_facts_from_json(
+    provider_manifest_file_facts_json(),
+  )
+  assert_eq(facts.commands_text_fact.label, "commands-text")
+  assert_eq(facts.commands_text_fact.path, "_build/provider/commands.txt")
+  assert_eq(facts.commands_text_fact.bytes, 20)
+  assert_eq(facts.commands_text_fact.sha256, "sha-commands")
+  assert_eq(facts.commands_text_lines.length(), 1)
+  assert_eq(facts.stdout_fact.stream, "stdout")
+  assert_eq(facts.stdout_fact.bytes, 12)
+  assert_eq(facts.stdout_fact.sha256, "sha-stdout")
+  assert_eq(facts.stdout_fact.lines.length(), 4)
+  assert_eq(facts.stderr_fact.stream, "stderr")
+  assert_eq(facts.stderr_fact.bytes, 0)
+  assert_eq(facts.stderr_fact.lines.length(), 0)
+  assert_eq(facts.artifact_facts.length(), 3)
+  let report = provider_handoff_manifest_file_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    facts,
+  )
+  assert_true(report.passes())
+}
+
+///|
+test "provider handoff manifest file facts decode tolerates malformed json" {
+  let facts = provider_handoff_manifest_file_facts_from_json("not json")
+  assert_eq(facts.commands_text_lines.length(), 0)
+  assert_eq(facts.artifact_facts.length(), 0)
+  let report = provider_handoff_manifest_file_fact_policy_report_from_json(
+    valid_provider_handoff_manifest_json(),
+    facts,
+  )
+  assert_true(!report.passes())
+}
+
+///|
 test "provider handoff manifest file fact policy rejects stdout stream drift" {
   let report = provider_handoff_manifest_file_fact_policy_report_from_json(
     valid_provider_handoff_manifest_json(),
@@ -576,6 +613,94 @@ fn provider_manifest_artifact_json(
   "\"present\":true," +
   "\"bytes\":\{bytes}," +
   "\"sha256\":\"\{sha256}\"}"
+}
+
+///|
+fn provider_manifest_command_stream_fact_json(
+  stream : String,
+  path : String,
+  bytes : Int,
+  sha256 : String,
+  lines : Array[String],
+) -> String {
+  "{\"stream\":" +
+  file_facts_json_string(stream) +
+  "," +
+  "\"path\":" +
+  file_facts_json_string(path) +
+  "," +
+  "\"present\":true," +
+  "\"bytes\":\{bytes}," +
+  "\"sha256\":" +
+  file_facts_json_string(sha256) +
+  "," +
+  "\"lines\":" +
+  file_facts_json_string_array(lines) +
+  "}"
+}
+
+///|
+fn provider_manifest_file_facts_json() -> String {
+  "{" +
+  "\"commands_text_fact\":" +
+  provider_manifest_artifact_json(
+    "commands-text", "_build/provider/commands.txt", 20, "sha-commands",
+  ) +
+  "," +
+  "\"commands_text_lines\":" +
+  file_facts_json_string_array(provider_manifest_commands_text_lines()) +
+  "," +
+  "\"stdout_fact\":" +
+  provider_manifest_command_stream_fact_json(
+    "stdout",
+    "_build/provider/stdout.txt",
+    12,
+    "sha-stdout",
+    provider_manifest_stdout_lines(),
+  ) +
+  "," +
+  "\"stderr_fact\":" +
+  provider_manifest_command_stream_fact_json(
+    "stderr",
+    "_build/provider/stderr.txt",
+    0,
+    "sha-stderr",
+    [],
+  ) +
+  "," +
+  "\"artifact_facts\":[" +
+  provider_manifest_artifact_json(
+    "commands-text", "_build/provider/commands.txt", 20, "sha-commands",
+  ) +
+  "," +
+  provider_manifest_artifact_json(
+    "stdout-log", "_build/provider/stdout.txt", 12, "sha-stdout",
+  ) +
+  "," +
+  provider_manifest_artifact_json(
+    "stderr-log", "_build/provider/stderr.txt", 0, "sha-stderr",
+  ) +
+  "]}"
+}
+
+///|
+fn file_facts_json_string(value : String) -> String {
+  "\"" +
+  value
+  .replace(old="\\", new="\\\\")
+  .replace(old="\"", new="\\\"")
+  .replace(old="\r", new="\\r")
+  .replace(old="\n", new="\\n") +
+  "\""
+}
+
+///|
+fn file_facts_json_string_array(values : Array[String]) -> String {
+  let encoded : Array[String] = []
+  for value in values {
+    encoded.push(file_facts_json_string(value))
+  }
+  "[" + encoded.join(",") + "]"
 }
 
 ///|

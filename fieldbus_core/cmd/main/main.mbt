@@ -1,6 +1,14 @@
 ///|
 fn main {
   let args = @env.args()
+  if args.length() >= 2 && args[1] == "oracle-check" {
+    let oracle = parse_text_option(args, "--oracle", default="")
+    match oracle {
+      "provider-handoff-manifest" => run_provider_handoff_manifest_oracle(args)
+      _ => println("oracle_check=FAIL reason=unknown-oracle oracle=\{oracle}")
+    }
+    return
+  }
   if args.length() >= 2 && args[1] == "harness-handoffs" {
     let provider = parse_text_option(args, "--provider", default="all")
     for line in provider_handoff_lines(provider) {
@@ -324,6 +332,9 @@ fn print_help() -> Unit {
     "  - harness-exec --provider moonecat|profinet --handoff <command> [--target windows-npcap|linux-raw] [--interface <name>] [--allow-live --confirm-interface <name>] [--provider-arg <arg> ...]",
   )
   println(
+    "  - oracle-check --oracle provider-handoff-manifest --manifest-file <path> --facts-file <path>",
+  )
+  println(
     "  - profinet-live-scan --iface <name> [--backend npcap|raw-socket] [--timeout-ms <ms>] [--xid <n>] [--allow-live]",
   )
   println(
@@ -399,5 +410,85 @@ fn bool_text(value : Bool) -> String {
     "true"
   } else {
     "false"
+  }
+}
+
+///|
+/// D77b provider-handoff-manifest oracle-check dispatch.
+///
+/// The thin ps1 wrapper keeps only external actions (run the manifest
+/// generator, read the referenced stdout/stderr/commands-text/artifact files,
+/// compute their SHA256/bytes/lines) and writes a facts JSON; this entry reads
+/// the manifest + facts, derives the digest facts, and applies the three MoonBit
+/// oracles owned by `fieldbus_core/provider_handoff_evidence`. Hosting this here
+/// rather than in lockwire/test/cmd/main keeps lockwire from importing
+/// fieldbus_core (which would invert the dependency boundary).
+fn run_provider_handoff_manifest_oracle(args : Array[String]) -> Unit {
+  let manifest_file = parse_text_option(args, "--manifest-file", default="")
+  if manifest_file == "" {
+    println(
+      "oracle_check=FAIL reason=missing-manifest-file oracle=provider-handoff-manifest",
+    )
+    return
+  }
+  let manifest_text = @fs.read_file_to_string(manifest_file) catch {
+    _ =>
+      return println(
+        "oracle_check=FAIL reason=read-failed oracle=provider-handoff-manifest file=\{manifest_file}",
+      )
+  }
+  let facts_file = parse_text_option(args, "--facts-file", default="")
+  if facts_file == "" {
+    println(
+      "oracle_check=FAIL reason=missing-facts-file oracle=provider-handoff-manifest",
+    )
+    return
+  }
+  let facts_text = @fs.read_file_to_string(facts_file) catch {
+    _ =>
+      return println(
+        "oracle_check=FAIL reason=read-failed oracle=provider-handoff-manifest file=\{facts_file}",
+      )
+  }
+  let file_facts = @evidence.provider_handoff_manifest_file_facts_from_json(
+    facts_text,
+  )
+  let digest_facts : @evidence.ProviderHandoffManifestDigestFacts = {
+    stdout_sha256: file_facts.stdout_fact.sha256,
+    commands_text_sha256: file_facts.commands_text_fact.sha256,
+  }
+  let policy_report = @evidence.provider_handoff_manifest_policy_report_from_json(
+    manifest_text,
+  )
+  let digest_report = @evidence.provider_handoff_manifest_digest_fact_policy_report_from_json(
+    manifest_text, digest_facts,
+  )
+  let file_report = @evidence.provider_handoff_manifest_file_fact_policy_report_from_json(
+    manifest_text, file_facts,
+  )
+  let passes = policy_report.passes() &&
+    digest_report.passes() &&
+    file_report.passes()
+  let status = if passes { "PASS" } else { "FAIL" }
+  println(
+    "oracle_check=\{status} oracle=provider-handoff-manifest schema=\{@evidence.provider_handoff_manifest_schema()}",
+  )
+  println(
+    "provider_count=\{policy_report.provider_count} handoff_count=\{policy_report.handoff_count} evidence_slot_count=\{policy_report.evidence_slot_count}",
+  )
+  println(
+    "policy_pass=\{policy_report.passes()} digest_fact_pass=\{digest_report.passes()} file_fact_pass=\{file_report.passes()} parse_error_count=\{policy_report.parse_error_count}",
+  )
+  println(
+    "provider_policy_failure_count=\{policy_report.provider_policy_failure_count} handoff_policy_failure_count=\{policy_report.handoff_policy_failure_count} provider_name_coverage_count=\{policy_report.provider_name_coverage_count}",
+  )
+  println(
+    "digest_source_shape_failure_count=\{digest_report.digest_source_shape_failure_count} digest_source_mismatch_count=\{digest_report.digest_source_mismatch_count} cross_file_fact_mismatch_count=\{digest_report.cross_file_fact_mismatch_count}",
+  )
+  println(
+    "commands_text_file_fact_mismatch_count=\{file_report.commands_text_file_fact_mismatch_count} command_stream_fact_mismatch_count=\{file_report.command_stream_fact_mismatch_count} stdout_line_mismatch_count=\{file_report.stdout_line_mismatch_count} artifact_file_fact_mismatch_count=\{file_report.artifact_file_fact_mismatch_count}",
+  )
+  if !passes {
+    @sys.exit(1)
   }
 }

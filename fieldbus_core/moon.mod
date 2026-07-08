@@ -8,6 +8,7 @@ import {
   "afate/lockwire@0.1.0",
   "Afate2023/profinet_master@0.1.0",
   "mokomoking2501/MoonECAT@0.1.0",
+  "moonbitlang/x@0.4.38",
 }
 
 readme = "README.mbt.md"

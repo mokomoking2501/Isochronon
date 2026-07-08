@@ -7,6 +7,8 @@ import {
   "afate/lockwire/driver/native",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
+  "moonbitlang/x/fs",
+  "moonbitlang/x/sys",
 }
 
 options(

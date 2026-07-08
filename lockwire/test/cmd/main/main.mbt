@@ -45,6 +45,7 @@ fn main {
       "threadx-handoff" => run_threadx_handoff_oracle(args)
       "live-completion" => run_live_completion_oracle(args)
       "multitarget-suite" => run_multitarget_suite_oracle(args)
+      "package-boundaries" => run_package_boundary_oracle(args)
       _ => println("oracle_check=FAIL reason=unknown-oracle oracle=\{oracle}")
     }
     return
@@ -53,7 +54,7 @@ fn main {
     "usage: moon run lockwire/test/cmd/main -- oracle-check --oracle <name> ...",
   )
   println(
-    "oracles: tshark-fields, pcap-artifact, native-bundle, native-session, native-guarded-run, native-live-plan, native-handoff, native-stub-catalog, native-preflight-manifest, threadx-board-evidence, target-handoff, verification-kit, intake-closeout, live-request, live-transcript, threadx-handoff, live-completion, multitarget-suite",
+    "oracles: tshark-fields, pcap-artifact, native-bundle, native-session, native-guarded-run, native-live-plan, native-handoff, native-stub-catalog, native-preflight-manifest, threadx-board-evidence, target-handoff, verification-kit, intake-closeout, live-request, live-transcript, threadx-handoff, live-completion, multitarget-suite, package-boundaries",
   )
 }
 
@@ -881,6 +882,47 @@ fn run_multitarget_suite_oracle(args : Array[String]) -> Unit {
     "summary_policy_pass=\{policy_report.passes()} target_count=\{policy_report.target_count} command_count=\{policy_report.command_count} threadx_policy_failure_count=\{policy_report.threadx_policy_failure_count}",
   )
   if !passes {
+    @sys.exit(1)
+  }
+}
+
+///|
+/// package-boundaries oracle: the ps1 wrapper keeps `git ls-files` discovery
+/// and `moon.pkg` parsing (imports + native-stub / native-ffi-target detection),
+/// writes a JSON array of `{path, imports, declares_native_stub,
+/// declares_native_ffi_target}` descriptors, and passes it here. The oracle
+/// applies the boundary rules owned by `lockwire/test/package_boundary`.
+fn run_package_boundary_oracle(args : Array[String]) -> Unit {
+  let descriptors_file = parse_text_option(
+    args,
+    "--descriptors-file",
+    default="",
+  )
+  if descriptors_file == "" {
+    println(
+      "oracle_check=FAIL reason=missing-descriptors-file oracle=package-boundaries",
+    )
+    return
+  }
+  let text = @fs.read_file_to_string(descriptors_file) catch {
+    _ =>
+      return println(
+        "oracle_check=FAIL reason=read-failed oracle=package-boundaries file=\{descriptors_file}",
+      )
+  }
+  let report = @package_boundary.package_boundary_policy_report_from_json(text)
+  let status = if report.passes() { "PASS" } else { "FAIL" }
+  println("oracle_check=\{status} oracle=package-boundaries")
+  println(
+    "package_count=\{report.package_count} lockwire_reverse_dependency_count=\{report.lockwire_reverse_dependency_count} deterministic_runtime_dependency_count=\{report.deterministic_runtime_dependency_count} wasm_live_runtime_dependency_count=\{report.wasm_live_runtime_dependency_count}",
+  )
+  println(
+    "wasm_zenoh_runtime_dependency_count=\{report.wasm_zenoh_runtime_dependency_count} fieldbus_protocol_runtime_dependency_count=\{report.fieldbus_protocol_runtime_dependency_count} provider_harness_descriptor_dependency_count=\{report.provider_harness_descriptor_dependency_count} lockwire_core_dependency_count=\{report.lockwire_core_dependency_count}",
+  )
+  println(
+    "native_stub_placement_count=\{report.native_stub_placement_count} native_ffi_target_placement_count=\{report.native_ffi_target_placement_count} replaces_git_discovery=\{report.replaces_git_discovery} replaces_moon_pkg_parsing=\{report.replaces_moon_pkg_parsing}",
+  )
+  if !report.passes() {
     @sys.exit(1)
   }
 }

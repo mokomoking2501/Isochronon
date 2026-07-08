@@ -66,6 +66,91 @@ pub fn package_boundary_policy_report(
 }
 
 ///|
+/// Apply the boundary rules to descriptor facts the thin ps1 wrapper collects.
+/// The ps1 owns `git ls-files` discovery and `moon.pkg` parsing (imports +
+/// native-stub / native-ffi-target detection) and writes a JSON array of
+/// `{path, imports, declares_native_stub, declares_native_ffi_target}`; this
+/// only unmarshals that array and delegates to `package_boundary_policy_report`.
+/// Lenient: a missing or malformed field degrades to an empty descriptor so a
+/// violation is reported rather than aborting.
+pub fn package_boundary_policy_report_from_json(
+  text : String,
+) -> PackageBoundaryPolicyReport {
+  let parsed = @json.parse(text[:]) catch {
+    _ => return package_boundary_policy_report([])
+  }
+  let descriptors = match parsed {
+    Array(items) => {
+      let out : Array[PackageBoundaryDescriptor] = []
+      for item in items {
+        out.push(package_boundary_descriptor_from_json(item))
+      }
+      out
+    }
+    _ => []
+  }
+  package_boundary_policy_report(descriptors)
+}
+
+///|
+fn package_boundary_descriptor_from_json(
+  json : Json,
+) -> PackageBoundaryDescriptor {
+  match json {
+    {
+      "path": path,
+      "imports": imports,
+      "declares_native_stub": stub,
+      "declares_native_ffi_target": ffi,
+      ..
+    } =>
+      {
+        path: package_boundary_json_string(path),
+        imports: package_boundary_json_string_array(imports),
+        declares_native_stub: package_boundary_json_bool(stub),
+        declares_native_ffi_target: package_boundary_json_bool(ffi),
+      }
+    _ =>
+      {
+        path: "",
+        imports: [],
+        declares_native_stub: false,
+        declares_native_ffi_target: false,
+      }
+  }
+}
+
+///|
+fn package_boundary_json_string(json : Json) -> String {
+  @json.from_json(json) catch {
+    _ => ""
+  }
+}
+
+///|
+fn package_boundary_json_bool(json : Json) -> Bool {
+  match json {
+    True => true
+    False => false
+    _ => @json.from_json(json) catch { _ => false }
+  }
+}
+
+///|
+fn package_boundary_json_string_array(json : Json) -> Array[String] {
+  match json {
+    Array(items) => {
+      let values : Array[String] = []
+      for item in items {
+        values.push(package_boundary_json_string(item))
+      }
+      values
+    }
+    _ => []
+  }
+}
+
+///|
 pub fn PackageBoundaryPolicyReport::passes(
   self : PackageBoundaryPolicyReport,
 ) -> Bool {

@@ -555,6 +555,201 @@ pub fn provider_handoff_manifest_file_fact_policy_report_from_json(
 }
 
 ///|
+/// Decode the runner-collected file facts JSON the thin ps1 wrapper writes
+/// (commands-text fact + lines, stdout/stderr stream facts, artifact facts)
+/// into the structured `ProviderHandoffManifestFileFacts` the file-fact oracle
+/// consumes. The ps1 owns file reading and SHA256; this only unmarshals the
+/// structured facts. Lenient: a missing or malformed field degrades to an empty
+/// fact so the oracle reports a mismatch rather than aborting.
+pub fn provider_handoff_manifest_file_facts_from_json(
+  text : String,
+) -> ProviderHandoffManifestFileFacts {
+  provider_handoff_manifest_file_facts_from_json_unchecked(text) catch {
+    _ => provider_manifest_file_facts_empty()
+  }
+}
+
+///|
+fn provider_handoff_manifest_file_facts_from_json_unchecked(
+  text : String,
+) -> ProviderHandoffManifestFileFacts raise ProviderHandoffManifestPolicyError {
+  let parsed = @json.parse(text[:]) catch {
+    _ => raise ProviderHandoffManifestPolicyError::ParseFailed("file_facts")
+  }
+  match parsed {
+    {
+      "commands_text_fact": cmd_json,
+      "commands_text_lines": cmd_lines_json,
+      "stdout_fact": stdout_json,
+      "stderr_fact": stderr_json,
+      "artifact_facts": artifact_json,
+      ..
+    } =>
+      {
+        commands_text_fact: provider_manifest_file_fact_from_json(
+          cmd_json, "commands-text",
+        ),
+        commands_text_lines: provider_manifest_json_string_array(cmd_lines_json),
+        stdout_fact: provider_manifest_command_stream_fact_from_json(
+          stdout_json, "stdout",
+        ),
+        stderr_fact: provider_manifest_command_stream_fact_from_json(
+          stderr_json, "stderr",
+        ),
+        artifact_facts: provider_manifest_artifact_facts_from_json(
+          artifact_json,
+        ),
+      }
+    _ => provider_manifest_file_facts_empty()
+  }
+}
+
+///|
+fn provider_manifest_file_fact_from_json(
+  json : Json,
+  default_label : String,
+) -> ProviderHandoffManifestFileFact {
+  match json {
+    {
+      "label": label,
+      "path": path,
+      "present": present,
+      "bytes": bytes,
+      "sha256": sha256,
+      ..
+    } =>
+      {
+        label: provider_manifest_json_string(label),
+        path: provider_manifest_json_string(path),
+        present: provider_manifest_json_bool(present),
+        bytes: provider_manifest_json_int(bytes),
+        sha256: provider_manifest_json_string(sha256),
+      }
+    _ =>
+      { label: default_label, path: "", present: false, bytes: 0, sha256: "" }
+  }
+}
+
+///|
+fn provider_manifest_command_stream_fact_from_json(
+  json : Json,
+  default_stream : String,
+) -> ProviderHandoffManifestCommandStreamFact {
+  match json {
+    {
+      "stream": stream,
+      "path": path,
+      "present": present,
+      "bytes": bytes,
+      "sha256": sha256,
+      "lines": lines,
+      ..
+    } =>
+      {
+        stream: provider_manifest_json_string(stream),
+        path: provider_manifest_json_string(path),
+        present: provider_manifest_json_bool(present),
+        bytes: provider_manifest_json_int(bytes),
+        sha256: provider_manifest_json_string(sha256),
+        lines: provider_manifest_json_string_array(lines),
+      }
+    _ =>
+      {
+        stream: default_stream,
+        path: "",
+        present: false,
+        bytes: 0,
+        sha256: "",
+        lines: [],
+      }
+  }
+}
+
+///|
+fn provider_manifest_artifact_facts_from_json(
+  json : Json,
+) -> Array[ProviderHandoffManifestFileFact] {
+  match json {
+    Array(items) => {
+      let facts : Array[ProviderHandoffManifestFileFact] = []
+      for item in items {
+        facts.push(provider_manifest_file_fact_from_json(item, ""))
+      }
+      facts
+    }
+    _ => []
+  }
+}
+
+///|
+fn provider_manifest_file_facts_empty() -> ProviderHandoffManifestFileFacts {
+  {
+    commands_text_fact: {
+      label: "commands-text",
+      path: "",
+      present: false,
+      bytes: 0,
+      sha256: "",
+    },
+    commands_text_lines: [],
+    stdout_fact: {
+      stream: "stdout",
+      path: "",
+      present: false,
+      bytes: 0,
+      sha256: "",
+      lines: [],
+    },
+    stderr_fact: {
+      stream: "stderr",
+      path: "",
+      present: false,
+      bytes: 0,
+      sha256: "",
+      lines: [],
+    },
+    artifact_facts: [],
+  }
+}
+
+///|
+fn provider_manifest_json_string(json : Json) -> String {
+  @json.from_json(json) catch {
+    _ => ""
+  }
+}
+
+///|
+fn provider_manifest_json_int(json : Json) -> Int {
+  @json.from_json(json) catch {
+    _ => 0
+  }
+}
+
+///|
+fn provider_manifest_json_bool(json : Json) -> Bool {
+  match json {
+    True => true
+    False => false
+    _ => @json.from_json(json) catch { _ => false }
+  }
+}
+
+///|
+fn provider_manifest_json_string_array(json : Json) -> Array[String] {
+  match json {
+    Array(items) => {
+      let values : Array[String] = []
+      for item in items {
+        values.push(provider_manifest_json_string(item))
+      }
+      values
+    }
+    _ => []
+  }
+}
+
+///|
 fn provider_handoff_manifest_policy_report_from_json_unchecked(
   text : String,
 ) -> ProviderHandoffManifestPolicyReport raise ProviderHandoffManifestPolicyError {

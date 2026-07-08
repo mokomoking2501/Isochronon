@@ -544,7 +544,29 @@
 - `lockwire/test/script_migration/thin_runner.mbt`：第一百三十八轮扩展 `ThinRunnerSummaryPolicyReport`，新增 provider CLI coverage command/artifact/failure 计数，并要求 `run-native` 恰好收集一份 coverage，`run-linux` / `run-stm32` 不收集该 artifact；第一百五十一轮新增 provider harness run-plan/exec command/artifact/failure 计数，要求 `run-native` 恰好收集 MoonECAT/PROFINET 两套 handoff summary，其他 runner 必须为 0。
 - `lockwire/test/script_migration/script_migration_test.mbt`：第一百三十八轮更新 native thin runner fixture 的 command/artifact/file fact 数量，新增 native 缺 provider coverage 负例，并保持 Linux/STM32 coverage count 为 0；第一百五十一轮把 native fixture 扩展为 6 条 command/6 个 artifact，新增缺 provider handoff summary 和重复 MoonECAT 隐藏缺 PROFINET 负例，并同步 file fact 计数。
 
-## 来源
+## D77b 收尾：provider_handoff_manifest + package_boundaries（2026-07-07）
+
+剩余两类非 digest_fact checker 的入口策略已落实，D77b 全部 checker 退化为 oracle-call 薄壳。
+
+### provider_handoff_manifest（跨 fieldbus_core，单独入口）
+
+`fieldbus_core/provider_handoff_evidence` 已 import `afate/lockwire/driver` + `afate/lockwire/hal`，因此 fieldbus_core 位于 lockwire 之上；把 manifest oracle dispatch 塞进 `lockwire/test/cmd/main` 会形成 lockwire→fieldbus_core→lockwire 边界倒挂。故入口单独落在 `fieldbus_core/cmd/main`（已 import `@evidence`、`is-main`），新增 `oracle-check --oracle provider-handoff-manifest --manifest-file <path> --facts-file <path>` dispatch：
+
+- 新增 `provider_handoff_manifest_file_facts_from_json(text)` 把 ps1 收集的 file facts（commands-text fact/lines、stdout/stderr stream、artifact facts）反序列化为 `ProviderHandoffManifestFileFacts`，lenient（缺字段降级为空 fact，由 oracle 报 mismatch 而非 abort）。
+- 入口读 manifest JSON + facts JSON，从 file facts 派生 `ProviderHandoffManifestDigestFacts{stdout_sha256, commands_text_sha256}`，依次调用 policy / digest-fact / file-fact 三份 report，`passes()` 取三者与。
+- ps1 仅保留外部动作：读 manifest + 引用的 stdout/stderr/commands-text/artifact 文件、算 SHA256/bytes/lines、写 facts JSON、复算 `manifest_digest` SHA256（`replaces_manifest_digest_sha256=false`，仍归执行层）、调入口。`-RequireNoLiveExecution`/`-RequireBothProviders`/`-RequireEvidenceSlots` 保留为 CLI 兼容 no-op——oracle 的 `passes()` 无条件要求双 provider / no-live / evidence-slots，是其既定契约（单 provider 路径从未被 kit/tests 实跑，kit 默认 `-Provider all`）。
+- `fieldbus_core/cmd/main` 因新增 `moonbitlang/x/fs`+`sys`；`@fs`/`@sys` 在 wasm-gc 也可构建，故不设 `supported_targets`，`harness-handoffs` 等既有 wasm-gc 路径不受影响，oracle-check 由 ps1 显式 `--target native` 跑。
+
+### package_boundaries（脚本 discovery + 结构化 descriptor）
+
+oracle 已在 `lockwire/test/package_boundary`（lockwire 内，无循环），可直接经 `lockwire/test/cmd/main`。新增 `package-boundaries` dispatch（`--descriptors-file <path>`）与 `package_boundary_policy_report_from_json(text)`：解析 `[{path, imports, declares_native_stub, declares_native_ffi_target}]` descriptor 数组，委托既有 `package_boundary_policy_report`。
+
+- ps1 保留 `git ls-files -- '*moon.pkg'` 发现 + `moon.pkg` 解析（imports 正则 + native-stub/`ffi_*_native.mbt` native target 检测），写 descriptor JSON（`replaces_git_discovery=false`/`replaces_moon_pkg_parsing=false`）；oracle 只消费 descriptor 评估 lockwire 反向依赖 / deterministic 纯度 / wasm runtime 分离 / provider harness descriptor-only / lockwire-core 零依赖 / native-stub/ffi placement 规则。
+- `package_boundary` moon.pkg 新增 `moonbitlang/core/json`。
+
+两批均补 `from_json` 正/负/round-trip 测试，`moon check`/`moon test --target wasm-gc` 通过；native oracle-check 需 vcvars64 包裹（与既有 D77b digest_fact checker 一致）。
+
+
 - `TASKS.md`，访问日期 2026-07-03：D77 任务描述和用户裁决。
 - `scripts/*.ps1`，访问日期 2026-07-05：D77 相关 44 个 generator/checker/runner 文件名、剩余 shell 职责与 MoonBit owner 对齐。
 - `scripts/provider-harness-run-plan.ps1`，访问日期 2026-07-05：provider harness run-plan thin runner summary schema、execute/collect 边界、no-live 与授权计划 smoke 输出，以及外层 `provider_harness_run_plan=PASS` / `status` / `summary_path` / `plan_status` / `live_authorized=True|False` stdout line。

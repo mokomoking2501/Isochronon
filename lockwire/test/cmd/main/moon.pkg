@@ -7,6 +7,7 @@ import {
   "afate/lockwire/test/live_plan",
   "afate/lockwire/test/multitarget_suite",
   "afate/lockwire/test/native_preflight",
+  "afate/lockwire/test/package_boundary",
   "afate/lockwire/test/pcap",
   "afate/lockwire/test/request",
   "afate/lockwire/test/session",

@@ -136,6 +136,117 @@ test "package boundary policy rejects native ffi target outside native package" 
 }
 
 ///|
+test "package boundary policy report from json decodes clean descriptors" {
+  let report = package_boundary_policy_report_from_json(
+    "[{\"path\":\"lockwire/core/moon.pkg\",\"imports\":[],\"declares_native_stub\":false,\"declares_native_ffi_target\":false}]",
+  )
+  assert_eq(report.package_count, 1)
+  assert_true(report.passes())
+}
+
+///|
+test "package boundary policy report from json detects violations" {
+  let report = package_boundary_policy_report_from_json(
+    "[{\"path\":\"lockwire/wasm/moon.pkg\",\"imports\":[\"afate/lockwire/reactor\"],\"declares_native_stub\":false,\"declares_native_ffi_target\":false}]",
+  )
+  assert_eq(report.package_count, 1)
+  assert_true(!report.passes())
+  assert_eq(report.wasm_live_runtime_dependency_count, 1)
+}
+
+///|
+test "package boundary policy report from json tolerates malformed json" {
+  let report = package_boundary_policy_report_from_json("not json")
+  assert_eq(report.package_count, 0)
+  assert_true(!report.passes())
+}
+
+///|
+test "package boundary policy report from json round trips architecture fixture" {
+  let json = descriptors_to_json(valid_packages())
+  let report = package_boundary_policy_report_from_json(json)
+  let direct = package_boundary_policy_report(valid_packages())
+  assert_eq(report.package_count, direct.package_count)
+  assert_eq(
+    report.lockwire_reverse_dependency_count,
+    direct.lockwire_reverse_dependency_count,
+  )
+  assert_eq(
+    report.deterministic_runtime_dependency_count,
+    direct.deterministic_runtime_dependency_count,
+  )
+  assert_eq(
+    report.wasm_live_runtime_dependency_count,
+    direct.wasm_live_runtime_dependency_count,
+  )
+  assert_eq(
+    report.lockwire_core_dependency_count,
+    direct.lockwire_core_dependency_count,
+  )
+  assert_eq(
+    report.native_stub_placement_count,
+    direct.native_stub_placement_count,
+  )
+  assert_eq(
+    report.native_ffi_target_placement_count,
+    direct.native_ffi_target_placement_count,
+  )
+  assert_eq(report.passes(), direct.passes())
+}
+
+///|
+fn descriptors_to_json(
+  descriptors : Array[PackageBoundaryDescriptor],
+) -> String {
+  let items : Array[String] = []
+  for d in descriptors {
+    items.push(descriptor_to_json(d))
+  }
+  "[" + items.join(",") + "]"
+}
+
+///|
+fn descriptor_to_json(d : PackageBoundaryDescriptor) -> String {
+  "{\"path\":" +
+  pb_json_string(d.path) +
+  "," +
+  "\"imports\":" +
+  pb_json_string_array(d.imports) +
+  "," +
+  "\"declares_native_stub\":" +
+  pb_bool_text(d.declares_native_stub) +
+  "," +
+  "\"declares_native_ffi_target\":" +
+  pb_bool_text(d.declares_native_ffi_target) +
+  "}"
+}
+
+///|
+fn pb_json_string(value : String) -> String {
+  "\"" +
+  value.replace(old="\\", new="\\\\").replace(old="\"", new="\\\"") +
+  "\""
+}
+
+///|
+fn pb_json_string_array(values : Array[String]) -> String {
+  let encoded : Array[String] = []
+  for value in values {
+    encoded.push(pb_json_string(value))
+  }
+  "[" + encoded.join(",") + "]"
+}
+
+///|
+fn pb_bool_text(value : Bool) -> String {
+  if value {
+    "true"
+  } else {
+    "false"
+  }
+}
+
+///|
 fn valid_packages() -> Array[PackageBoundaryDescriptor] {
   [
     {
