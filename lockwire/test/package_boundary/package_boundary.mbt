@@ -13,6 +13,11 @@ pub(all) struct PackageBoundaryDescriptor {
   imports : Array[String]
   declares_native_stub : Bool
   declares_native_ffi_target : Bool
+  /// Imports declared under `import { ... } for "test"`. These are test-only
+  /// dependencies (e.g. linking the runtime under test to construct extenum
+  /// kind variants); they are NOT counted by any production boundary rule —
+  /// test dependencies are not production architecture violations.
+  test_imports : Array[String]
 } derive(Eq, Debug)
 
 ///|
@@ -27,6 +32,11 @@ pub(all) struct PackageBoundaryPolicyReport {
   lockwire_core_dependency_count : Int
   native_stub_placement_count : Int
   native_ffi_target_placement_count : Int
+  /// Total `for "test"` import count across all packages (visibility only —
+  /// test imports are not counted by any production rule and do not affect
+  /// `passes()`). Lets the report surface that test deps were observed without
+  /// treating them as violations.
+  test_import_count : Int
   replaces_git_discovery : Bool
   replaces_moon_pkg_parsing : Bool
   replaces_shell_execution : Bool
@@ -58,6 +68,7 @@ pub fn package_boundary_policy_report(
     native_ffi_target_placement_count: count_native_ffi_target_placement(
       packages,
     ),
+    test_import_count: count_test_imports(packages),
     replaces_git_discovery: false,
     replaces_moon_pkg_parsing: false,
     replaces_shell_execution: false,
@@ -109,6 +120,9 @@ fn package_boundary_descriptor_from_json(
         imports: package_boundary_json_string_array(imports),
         declares_native_stub: package_boundary_json_bool(stub),
         declares_native_ffi_target: package_boundary_json_bool(ffi),
+        test_imports: package_boundary_optional_string_array(
+          json, "test_imports",
+        ),
       }
     _ =>
       {
@@ -116,6 +130,7 @@ fn package_boundary_descriptor_from_json(
         imports: [],
         declares_native_stub: false,
         declares_native_ffi_target: false,
+        test_imports: [],
       }
   }
 }
@@ -140,6 +155,26 @@ fn package_boundary_json_bool(json : Json) -> Bool {
 fn package_boundary_json_string_array(json : Json) -> Array[String] {
   match json {
     Array(items) => {
+      let values : Array[String] = []
+      for item in items {
+        values.push(package_boundary_json_string(item))
+      }
+      values
+    }
+    _ => []
+  }
+}
+
+///|
+/// Extract an optional string array field from a JSON object, returning `[]`
+/// when the field is absent (test_imports is optional — ps1 may omit it for
+/// packages with no `for "test"` import block).
+fn package_boundary_optional_string_array(
+  json : Json,
+  field : String,
+) -> Array[String] {
+  match (field, json) {
+    ("test_imports", { "test_imports": Array(items), .. }) => {
       let values : Array[String] = []
       for item in items {
         values.push(package_boundary_json_string(item))
@@ -273,6 +308,18 @@ fn count_native_ffi_target_placement(
       pkg.path != "lockwire/driver/native/moon.pkg" {
       count += 1
     }
+  }
+  count
+}
+
+///|
+/// Total `for "test"` import count across all packages. Visibility only —
+/// test imports are not production architecture and are never counted by a
+/// boundary rule (they never feed `passes()`).
+fn count_test_imports(packages : Array[PackageBoundaryDescriptor]) -> Int {
+  let mut count = 0
+  for pkg in packages {
+    count += pkg.test_imports.length()
   }
   count
 }

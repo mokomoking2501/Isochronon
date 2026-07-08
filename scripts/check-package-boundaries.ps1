@@ -30,21 +30,35 @@ function GetTrackedMoonPackages($Root) {
 function GetMoonPkgImports($Root, $RelativePath) {
   $path = Join-Path $Root ($RelativePath -replace '/', '\')
   $text = Get-Content -Raw -LiteralPath $path
-  $imports = New-Object System.Collections.Generic.List[string]
+  $prod = New-Object System.Collections.Generic.List[string]
+  $test = New-Object System.Collections.Generic.List[string]
+  # Match `import { ... }` optionally followed by `for "..."`; the `for` suffix
+  # tells whether this import block is test-only (test deps are not production
+  # architecture and are excluded from boundary rules). `for "<target>"`
+  # build-conditional blocks are still production imports.
   $blocks = [regex]::Matches(
     $text,
-    'import\s*\{(?<body>.*?)\}',
+    'import\s*\{(?<body>.*?)\}\s*(?:for\s*"(?<scope>[^"]+)")?',
     [System.Text.RegularExpressions.RegexOptions]::Singleline
   )
 
   foreach ($block in $blocks) {
     $quoted = [regex]::Matches($block.Groups['body'].Value, '"(?<id>[^"]+)"')
+    $scope = "$($block.Groups['scope'].Value)"
     foreach ($match in $quoted) {
-      $imports.Add($match.Groups['id'].Value)
+      $id = $match.Groups['id'].Value
+      if ($scope -eq 'test') {
+        $test.Add($id)
+      } else {
+        $prod.Add($id)
+      }
     }
   }
 
-  @($imports | Select-Object -Unique)
+  [ordered]@{
+    imports = @($prod | Select-Object -Unique)
+    test_imports = @($test | Select-Object -Unique)
+  }
 }
 
 function Test-MoonPkgDeclaresNativeStub([string]$Text) {
@@ -60,10 +74,11 @@ $descriptors = @()
 foreach ($packagePath in $packagePaths) {
   $fullPath = Join-Path $RepoRoot ($packagePath -replace '/', '\')
   $text = Get-Content -Raw -LiteralPath $fullPath
-  $imports = GetMoonPkgImports $RepoRoot $packagePath
+  $parsed = GetMoonPkgImports $RepoRoot $packagePath
   $descriptors += , ([ordered]@{
     path                        = $packagePath
-    imports                     = @($imports)
+    imports                     = @($parsed.imports)
+    test_imports                = @($parsed.test_imports)
     declares_native_stub        = [bool](Test-MoonPkgDeclaresNativeStub $text)
     declares_native_ffi_target  = [bool](Test-MoonPkgDeclaresNativeFfiTarget $text)
   })

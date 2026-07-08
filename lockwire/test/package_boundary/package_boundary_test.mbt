@@ -17,6 +17,7 @@ test "package boundary policy rejects lockwire importing protocol provider" {
       imports: ["mokomoking2501/MoonECAT"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     }),
   )
   assert_true(!report.passes())
@@ -31,6 +32,7 @@ test "package boundary policy rejects deterministic package importing runtime" {
       imports: ["afate/lockwire/driver/native"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     }),
   )
   assert_true(!report.passes())
@@ -45,6 +47,7 @@ test "package boundary policy rejects wasm profile importing live runtime" {
       imports: ["afate/lockwire/reactor"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     }),
   )
   assert_true(!report.passes())
@@ -59,6 +62,7 @@ test "package boundary policy rejects wasm zenoh runtime" {
       imports: ["afate/fieldbus_core/Zenoh_Mirror"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     }),
   )
   assert_true(!report.passes())
@@ -73,6 +77,7 @@ test "package boundary policy rejects fieldbus protocol importing lockwire drive
       imports: ["afate/lockwire/driver"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     }),
   )
   assert_true(!report.passes())
@@ -87,6 +92,7 @@ test "package boundary policy rejects provider harness concrete provider import"
       imports: ["mokomoking2501/MoonECAT/runtime"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     }),
   )
   assert_true(!report.passes())
@@ -101,6 +107,7 @@ test "package boundary policy rejects lockwire core imports" {
       imports: ["afate/lockwire/trace"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     }),
   )
   assert_true(!report.passes())
@@ -115,6 +122,7 @@ test "package boundary policy rejects native stub outside native package" {
       imports: [],
       declares_native_stub: true,
       declares_native_ffi_target: false,
+      test_imports: [],
     }),
   )
   assert_true(!report.passes())
@@ -129,10 +137,41 @@ test "package boundary policy rejects native ffi target outside native package" 
       imports: [],
       declares_native_stub: false,
       declares_native_ffi_target: true,
+      test_imports: [],
     }),
   )
   assert_true(!report.passes())
   assert_eq(report.native_ffi_target_placement_count, 1)
+}
+
+///|
+test "package boundary policy ignores for-test imports" {
+  // A fieldbus protocol package with a forbidden import under `for "test"`:
+  // test dependencies are not production architecture, so the report must pass
+  // even though test_imports contains a runtime prefix that prod imports forbid.
+  let report = package_boundary_policy_report(
+    valid_packages_with({
+      path: "fieldbus_core/moonecat_live_adapter/moon.pkg",
+      imports: [],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: ["afate/lockwire/driver/native"],
+    }),
+  )
+  assert_true(report.passes())
+  assert_eq(report.fieldbus_protocol_runtime_dependency_count, 0)
+  assert_eq(report.test_import_count, 1)
+}
+
+///|
+test "package boundary policy report from json ignores for-test imports" {
+  let report = package_boundary_policy_report_from_json(
+    "[{\"path\":\"fieldbus_core/moonecat_live_adapter/moon.pkg\",\"imports\":[],\"declares_native_stub\":false,\"declares_native_ffi_target\":false,\"test_imports\":[\"afate/lockwire/driver/native\"]}]",
+  )
+  assert_eq(report.package_count, 1)
+  assert_eq(report.test_import_count, 1)
+  assert_eq(report.fieldbus_protocol_runtime_dependency_count, 0)
+  assert_true(report.passes())
 }
 
 ///|
@@ -218,6 +257,9 @@ fn descriptor_to_json(d : PackageBoundaryDescriptor) -> String {
   "," +
   "\"declares_native_ffi_target\":" +
   pb_bool_text(d.declares_native_ffi_target) +
+  "," +
+  "\"test_imports\":" +
+  pb_json_string_array(d.test_imports) +
   "}"
 }
 
@@ -254,60 +296,70 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
       imports: [],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     },
     {
       path: "lockwire/trace/moon.pkg",
       imports: ["moonbitlang/core/array"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     },
     {
       path: "lockwire/sim/moon.pkg",
       imports: ["afate/lockwire/core", "afate/lockwire/trace"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     },
     {
       path: "lockwire/driver/native/moon.pkg",
       imports: [],
       declares_native_stub: true,
       declares_native_ffi_target: true,
+      test_imports: [],
     },
     {
       path: "lockwire/wasm/moon.pkg",
       imports: ["afate/lockwire/sim"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     },
     {
       path: "fieldbus_core/modbus/moon.pkg",
       imports: [],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     },
     {
       path: "fieldbus_core/moonecat_master_harness/moon.pkg",
       imports: [],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     },
     {
       path: "fieldbus_core/profinet_master_harness/moon.pkg",
       imports: [],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     },
     {
       path: "isocontract/moon.pkg",
       imports: [],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     },
     {
       path: "isoproject/moon.pkg",
       imports: ["afate/lockwire/trace"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
+      test_imports: [],
     },
   ]
 }

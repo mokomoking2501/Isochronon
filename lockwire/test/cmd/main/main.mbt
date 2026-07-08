@@ -920,7 +920,7 @@ fn run_package_boundary_oracle(args : Array[String]) -> Unit {
     "wasm_zenoh_runtime_dependency_count=\{report.wasm_zenoh_runtime_dependency_count} fieldbus_protocol_runtime_dependency_count=\{report.fieldbus_protocol_runtime_dependency_count} provider_harness_descriptor_dependency_count=\{report.provider_harness_descriptor_dependency_count} lockwire_core_dependency_count=\{report.lockwire_core_dependency_count}",
   )
   println(
-    "native_stub_placement_count=\{report.native_stub_placement_count} native_ffi_target_placement_count=\{report.native_ffi_target_placement_count} replaces_git_discovery=\{report.replaces_git_discovery} replaces_moon_pkg_parsing=\{report.replaces_moon_pkg_parsing}",
+    "native_stub_placement_count=\{report.native_stub_placement_count} native_ffi_target_placement_count=\{report.native_ffi_target_placement_count} test_import_count=\{report.test_import_count} replaces_git_discovery=\{report.replaces_git_discovery} replaces_moon_pkg_parsing=\{report.replaces_moon_pkg_parsing}",
   )
   if !report.passes() {
     @sys.exit(1)
