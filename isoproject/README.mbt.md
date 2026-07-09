@@ -86,6 +86,17 @@ summary and one exec summary per provider. This keeps the final project intake
 gate aware of the provider handoff chain while the scripts remain execute/collect
 wrappers and the summary correctness oracles stay in MoonBit tests.
 
+`afate/isoproject/workbench_server` is the first E5 workbench-server contract.
+It follows the `profinet` console resource-server pattern at the contract level:
+shared route inventory, stable line output, an explicit `allow_live` gate, and
+exact Windows/Npcap interface confirmation before any live route may later open
+a NIC. It does not implement the native HTTP listener, frontend bundle, or live
+route execution. The CLI entry
+`moon run --target native isoproject/cmd/main -- workbench-server-plan ...`
+prints the deployment plan that a later native workbench server should expose.
+Even when the plan is `live-ready`, this command only emits handoff commands and
+keeps `server_executes_live_io_now=false` and `live_evidence_claim=false`.
+
 ```mbt check
 ///|
 test "isoproject fixture is lint clean" {

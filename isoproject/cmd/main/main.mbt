@@ -12,6 +12,41 @@
 /// the report records the no-live failure without touching a NIC.
 fn main {
   let args = @env.args()
+  if args.length() >= 2 && args[1] == "workbench-server-plan" {
+    let host = parse_text_option(args, "--host", default="127.0.0.1")
+    let port = parse_int_option(args, "--port", 8765)
+    let adapter = parse_text_option(args, "--adapter", default="windows-npcap")
+    let iface = parse_text_option(
+      args,
+      "--iface",
+      default=parse_text_option(args, "--interface", default=""),
+    )
+    let confirm = parse_text_option(
+      args,
+      "--confirm-interface",
+      default=parse_text_option(args, "--confirm", default=""),
+    )
+    let artifact_dir = parse_text_option(
+      args,
+      "--artifact-dir",
+      default="_build/isoproject-workbench",
+    )
+    let plan = @workbench.workbench_server_plan(
+      config=@workbench.workbench_server_config(
+        host~,
+        port~,
+        adapter~,
+        interface_name=iface,
+        confirm_interface_name=confirm,
+        allow_live=has_flag(args, "--allow-live"),
+        artifact_dir~,
+      ),
+    )
+    for line in @workbench.workbench_server_plan_lines(plan) {
+      println(line)
+    }
+    return
+  }
   if args.length() >= 2 && args[1] == "profinet-live-scan" {
     let iface = parse_text_option(args, "--iface", default="")
     let backend_label = parse_text_option(args, "--backend", default="npcap")
@@ -64,13 +99,16 @@ fn print_help() -> Unit {
   println("afate/isoproject provider live-scan entry")
   println("commands:")
   println(
+    "  - workbench-server-plan [--host 127.0.0.1] [--port 8765] [--adapter windows-npcap] [--iface NAME] [--confirm-interface NAME] [--artifact-dir DIR] [--allow-live]",
+  )
+  println(
     "  - profinet-live-scan --iface <name> [--backend npcap|raw-socket] [--timeout-ms <ms>] [--xid <n>] [--allow-live]",
   )
   println(
     "  - moonecat-live-scan --iface <name> [--backend npcap|raw-socket] [--timeout-ms <ms>] [--allow-live]",
   )
   println(
-    "default: no-live scan report only; does not open NIC unless --allow-live",
+    "default: no-live reports only; does not open NIC unless a route is later invoked with explicit live permission",
   )
 }
 

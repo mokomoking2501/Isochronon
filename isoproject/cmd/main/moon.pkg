@@ -1,6 +1,7 @@
 import {
   "afate/fieldbus_core/moonecat_live_adapter" @mcat,
   "afate/fieldbus_core/profinet_live_adapter" @live,
+  "afate/isoproject/workbench_server" @workbench,
   "afate/lockwire/driver/native",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
