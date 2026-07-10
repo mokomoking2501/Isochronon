@@ -1,5 +1,5 @@
 ///|
-/// Private browser assets for the E5C1 read-only engineering workbench.
+/// Private browser assets for the E5 engineering workbench.
 
 ///|
 let workbench_index_html : String =
@@ -72,7 +72,7 @@ let workbench_index_html : String =
   #|        font-size: 11px;
   #|        line-height: 1.35;
   #|      }
-  #|      .top-tools { display: flex; align-items: center; gap: 8px; }
+  #|      .top-tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
   #|      .status-chip {
   #|        display: inline-flex;
   #|        align-items: center;
@@ -88,6 +88,7 @@ let workbench_index_html : String =
   #|      }
   #|      .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #b37a17; }
   #|      .status-chip.connected .status-dot { background: #147a4c; }
+  #|      .status-chip.blocked .status-dot { background: #b63b32; }
   #|      .icon-button {
   #|        width: 32px;
   #|        height: 32px;
@@ -106,7 +107,7 @@ let workbench_index_html : String =
   #|      .workspace {
   #|        min-height: 0;
   #|        display: grid;
-  #|        grid-template-columns: minmax(230px, 290px) minmax(470px, 1fr) minmax(250px, 310px);
+  #|        grid-template-columns: minmax(230px, 290px) minmax(470px, 1fr) minmax(300px, 360px);
   #|        background: #ffffff;
   #|      }
   #|      .pane { min-width: 0; min-height: 0; overflow: auto; background: #ffffff; }
@@ -241,6 +242,64 @@ let workbench_index_html : String =
   #|      .boundary-list { display: grid; gap: 7px; }
   #|      .boundary-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; }
   #|      .boundary-value { color: #77500b; font-weight: 600; text-align: right; }
+  #|      .live-controls { min-width: 0; }
+  #|      .live-form { display: grid; gap: 10px; }
+  #|      .control-field { min-width: 0; display: grid; gap: 4px; color: #606a74; font-size: 10px; font-weight: 650; text-transform: uppercase; }
+  #|      .control-field input {
+  #|        width: 100%;
+  #|        min-width: 0;
+  #|        min-height: 32px;
+  #|        padding: 6px 8px;
+  #|        border: 1px solid #aeb6c0;
+  #|        border-radius: 4px;
+  #|        background: #ffffff;
+  #|        color: #27313a;
+  #|        font-family: Consolas, "Courier New", monospace;
+  #|        font-size: 11px;
+  #|        text-transform: none;
+  #|      }
+  #|      .control-field input[readonly] { background: #edf0f2; color: #56616c; }
+  #|      .control-field input:focus { outline: 2px solid #007c83; outline-offset: 1px; }
+  #|      .allow-row { display: flex; align-items: center; gap: 8px; color: #3f4953; font-size: 11px; font-weight: 650; }
+  #|      .allow-row input { width: 16px; height: 16px; margin: 0; accent-color: #08757c; }
+  #|      .action-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  #|      .action-button {
+  #|        min-width: 0;
+  #|        min-height: 34px;
+  #|        padding: 6px 8px;
+  #|        border: 1px solid #75818c;
+  #|        border-radius: 4px;
+  #|        background: #ffffff;
+  #|        color: #27313a;
+  #|        cursor: pointer;
+  #|        font-size: 11px;
+  #|        font-weight: 650;
+  #|        overflow-wrap: anywhere;
+  #|      }
+  #|      .action-button:hover { border-color: #08757c; background: #edf8f8; }
+  #|      .action-button:disabled { cursor: wait; opacity: 0.55; }
+  #|      .action-result { min-width: 0; padding: 10px 0 0 10px; border-top: 1px solid #d9dde2; border-left: 3px solid #9ba4ad; }
+  #|      .action-result.ready { border-left-color: #147a4c; }
+  #|      .action-result.refused, .action-result.blocked { border-left-color: #b37a17; }
+  #|      .action-result.error { border-left-color: #b63b32; }
+  #|      .action-result-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+  #|      .action-result-head strong { min-width: 0; font-size: 12px; overflow-wrap: anywhere; }
+  #|      .action-result-head span { color: #66717b; font-size: 10px; text-align: right; overflow-wrap: anywhere; }
+  #|      .action-blocker { margin: 7px 0; color: #626c76; font-size: 10px; line-height: 1.45; overflow-wrap: anywhere; }
+  #|      .action-command {
+  #|        max-height: 112px;
+  #|        margin: 7px 0;
+  #|        padding: 7px 8px;
+  #|        overflow: auto;
+  #|        border: 1px solid #d3d8de;
+  #|        border-radius: 4px;
+  #|        background: #f1f3f5;
+  #|        color: #26313a;
+  #|        font: 10px/1.45 Consolas, "Courier New", monospace;
+  #|        white-space: pre-wrap;
+  #|        overflow-wrap: anywhere;
+  #|      }
+  #|      .action-boundary { display: grid; gap: 4px; margin-top: 7px; }
   #|      .statusbar {
   #|        min-width: 0;
   #|        display: flex;
@@ -261,10 +320,16 @@ let workbench_index_html : String =
   #|        .inspector { grid-column: 1 / -1; border-top: 1px solid #d2d7dd; border-left: 0; }
   #|        .inspector-body { display: grid; grid-template-columns: minmax(220px, 1fr) minmax(260px, 1fr); gap: 0 24px; }
   #|        .section-label { margin-top: 0; padding-top: 0; border-top: 0; }
+  #|        .live-controls { grid-column: 1 / -1; }
+  #|        .live-controls .section-label { margin-top: 18px; padding-top: 12px; border-top: 1px solid #d9dde2; }
+  #|        .live-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #|        .live-form .full { grid-column: 1 / -1; }
   #|      }
   #|      @media (max-width: 720px) {
   #|        .workbench { grid-template-rows: auto auto 34px; }
   #|        .topbar { min-height: 64px; padding: 9px 10px; align-items: flex-start; }
+  #|        .topbar { flex-wrap: wrap; }
+  #|        .top-tools { width: 100%; justify-content: flex-start; }
   #|        .status-chip.read-model { display: none; }
   #|        .workspace { display: block; }
   #|        .pane { max-height: none; overflow: visible; border: 0; border-bottom: 1px solid #cfd5db; }
@@ -281,6 +346,8 @@ let workbench_index_html : String =
   #|        .task-table td:last-child { padding-bottom: 12px; }
   #|        .inspector-body { display: block; }
   #|        .section-label { margin-top: 18px; padding-top: 12px; border-top: 1px solid #d9dde2; }
+  #|        .live-form { grid-template-columns: minmax(0, 1fr); }
+  #|        .live-form .full { grid-column: auto; }
   #|      }
   #|    </style>
   #|    <script defer src="/workbench.js"></script>
@@ -294,6 +361,7 @@ let workbench_index_html : String =
   #|        </div>
   #|        <div class="top-tools">
   #|          <span class="status-chip read-model"><span class="status-dot"></span>Read model</span>
+  #|          <span class="status-chip" id="live-gate-chip"><span class="status-dot"></span><span id="live-gate-state">Gate locked</span></span>
   #|          <span class="status-chip" id="api-chip"><span class="status-dot"></span><span id="api-state">Connecting</span></span>
   #|          <button class="icon-button" id="refresh" type="button" title="Refresh project resources" aria-label="Refresh project resources">&#8635;</button>
   #|        </div>
@@ -336,6 +404,34 @@ let workbench_index_html : String =
   #|                <div class="boundary-row"><span>Evidence</span><span class="boundary-value">not claimed</span></div>
   #|              </div>
   #|            </div>
+  #|            <div class="live-controls">
+  #|              <h3 class="section-label">Live actions</h3>
+  #|              <div class="live-form">
+  #|                <label class="control-field"><span>Adapter</span><input id="live-adapter" data-live-control type="text" value="windows-npcap" readonly /></label>
+  #|                <label class="control-field"><span>Interface</span><input id="live-interface" data-live-control type="text" list="npcap-interface-options" placeholder="\Device\NPF_{...}" autocomplete="off" /></label>
+  #|                <label class="control-field"><span>Exact confirmation</span><input id="live-confirm" data-live-control type="text" placeholder="repeat interface exactly" autocomplete="off" /></label>
+  #|                <datalist id="npcap-interface-options"></datalist>
+  #|                <label class="control-field full"><span>Artifact directory</span><input id="live-artifact-dir" data-live-control type="text" value="_build/isoproject-workbench" /></label>
+  #|                <label class="allow-row full"><input id="allow-live" data-live-control type="checkbox" /><span>Allow live handoff</span></label>
+  #|                <div class="boundary-row full"><span>Interfaces observed</span><span class="boundary-value" id="interfaces-observed">false</span></div>
+  #|                <div class="action-grid full">
+  #|                  <button class="action-button" type="button" data-action-path="/api/provider/profinet/scan">PROFINET scan</button>
+  #|                  <button class="action-button" type="button" data-action-path="/api/provider/moonecat/scan">MoonECAT scan</button>
+  #|                  <button class="action-button" type="button" data-action-path="/api/commissioning/live">Commission</button>
+  #|                  <button class="action-button" type="button" data-action-path="/api/diagnostics/capture">Capture</button>
+  #|                </div>
+  #|                <div class="action-result idle full" id="action-result" role="status" aria-live="polite">
+  #|                  <div class="action-result-head"><strong id="action-status">Not submitted</strong><span id="action-gate">gate locked</span></div>
+  #|                  <p class="action-blocker" id="action-blocker">allow_live=false</p>
+  #|                  <pre class="action-command" id="action-command">command preview unavailable</pre>
+  #|                  <div class="action-boundary">
+  #|                    <div class="boundary-row"><span>Server opens NIC now</span><span class="boundary-value" id="server-opens-nic">false</span></div>
+  #|                    <div class="boundary-row"><span>Server executes live I/O now</span><span class="boundary-value" id="server-executes-live">false</span></div>
+  #|                    <div class="boundary-row"><span>Live evidence claim</span><span class="boundary-value" id="live-evidence-claim">false</span></div>
+  #|                  </div>
+  #|                </div>
+  #|              </div>
+  #|            </div>
   #|          </div>
   #|        </aside>
   #|      </section>
@@ -354,7 +450,10 @@ let workbench_frontend_js : String =
   #|  tasks: null,
   #|  selectedId: null,
   #|  loading: false,
+  #|  actionBusy: false,
   #|};
+  #|
+  #|const HTTP_TIMEOUT_MS = 5000;
   #|
   #|const byId = (id) => document.getElementById(id);
   #|
@@ -377,6 +476,130 @@ let workbench_frontend_js : String =
   #|  const status = byId("status-message");
   #|  status.textContent = message;
   #|  status.classList.toggle("error", !connected);
+  #|}
+  #|
+  #|function setStatus(message, isError = false) {
+  #|  const status = byId("status-message");
+  #|  status.textContent = message;
+  #|  status.classList.toggle("error", isError);
+  #|}
+  #|
+  #|function setGateChip(message, tone = "draft") {
+  #|  const chip = byId("live-gate-chip");
+  #|  chip.classList.toggle("connected", tone === "ready");
+  #|  chip.classList.toggle("blocked", tone === "blocked" || tone === "error");
+  #|  setText("live-gate-state", message);
+  #|}
+  #|
+  #|async function fetchWithTimeout(path, options = {}) {
+  #|  const controller = new AbortController();
+  #|  const timeout = window.setTimeout(() => controller.abort(), HTTP_TIMEOUT_MS);
+  #|  try {
+  #|    return await fetch(path, { ...options, signal: controller.signal });
+  #|  } catch (error) {
+  #|    if (error instanceof Error && error.name === "AbortError") {
+  #|      throw new Error(`${path} timed out after ${HTTP_TIMEOUT_MS} ms`);
+  #|    }
+  #|    throw error;
+  #|  } finally {
+  #|    window.clearTimeout(timeout);
+  #|  }
+  #|}
+  #|
+  #|function liveRequest() {
+  #|  return {
+  #|    adapter: byId("live-adapter").value,
+  #|    interface_name: byId("live-interface").value,
+  #|    confirm_interface_name: byId("live-confirm").value,
+  #|    allow_live: byId("allow-live").checked,
+  #|    artifact_dir: byId("live-artifact-dir").value,
+  #|  };
+  #|}
+  #|
+  #|function renderDraftGate() {
+  #|  const request = liveRequest();
+  #|  if (!request.allow_live) {
+  #|    setGateChip("Gate locked");
+  #|  } else if (!request.interface_name) {
+  #|    setGateChip("Interface required", "blocked");
+  #|  } else if (request.interface_name !== request.confirm_interface_name) {
+  #|    setGateChip("Confirm mismatch", "blocked");
+  #|  } else {
+  #|    setGateChip("Gate input set");
+  #|  }
+  #|}
+  #|
+  #|function resetActionResult() {
+  #|  const result = byId("action-result");
+  #|  result.className = "action-result idle full";
+  #|  setText("action-status", "Not submitted");
+  #|  setText("action-gate", "draft");
+  #|  setText("action-blocker", byId("allow-live").checked ? "awaiting server gate" : "allow_live=false");
+  #|  setText("action-command", "command preview unavailable");
+  #|  setText("interfaces-observed", "false");
+  #|  setText("server-opens-nic", "false");
+  #|  setText("server-executes-live", "false");
+  #|  setText("live-evidence-claim", "false");
+  #|}
+  #|
+  #|function setActionBusy(busy) {
+  #|  state.actionBusy = busy;
+  #|  for (const control of document.querySelectorAll("[data-live-control], [data-action-path]")) {
+  #|    control.disabled = busy;
+  #|  }
+  #|  if (busy) {
+  #|    setText("action-status", "Submitting");
+  #|    setText("action-gate", "HTTP busy");
+  #|    setGateChip("Handoff pending");
+  #|  }
+  #|}
+  #|
+  #|function renderActionResponse(value) {
+  #|  const tone = value.status === "handoff-ready" ? "ready" : value.status === "invalid-json" ? "error" : value.status;
+  #|  const result = byId("action-result");
+  #|  result.className = `action-result ${tone} full`;
+  #|  setText("action-status", `${value.action}: ${value.status}`);
+  #|  setText("action-gate", value.gate_status);
+  #|  setText("action-blocker", value.blocker || "none");
+  #|  setText("action-command", value.command_preview || "command preview unavailable");
+  #|  setText("interfaces-observed", value.interfaces_observed);
+  #|  setText("server-opens-nic", value.server_opens_nic_now);
+  #|  setText("server-executes-live", value.server_executes_live_io_now);
+  #|  setText("live-evidence-claim", value.live_evidence_claim);
+  #|  if (value.live_gate_satisfied && value.command_handoff_ready) {
+  #|    setGateChip("Gate handoff ready", "ready");
+  #|  } else {
+  #|    setGateChip(value.gate_status, tone === "error" ? "error" : "blocked");
+  #|  }
+  #|}
+  #|
+  #|async function submitLiveAction(path) {
+  #|  if (state.actionBusy) return;
+  #|  setActionBusy(true);
+  #|  try {
+  #|    const response = await fetchWithTimeout(path, {
+  #|      method: "POST",
+  #|      headers: { "Content-Type": "application/json" },
+  #|      body: JSON.stringify(liveRequest()),
+  #|    });
+  #|    const value = await response.json();
+  #|    if (value.schema !== "isoproject.workbench.live-action.v1") throw new Error(`${path} schema mismatch`);
+  #|    if (value.http_status !== response.status) throw new Error(`${path} status mismatch`);
+  #|    renderActionResponse(value);
+  #|    setStatus(`${value.action}: ${value.status} (${response.status})`);
+  #|  } catch (error) {
+  #|    const message = error instanceof Error ? error.message : String(error);
+  #|    const result = byId("action-result");
+  #|    result.className = "action-result error full";
+  #|    setText("action-status", "Request error");
+  #|    setText("action-gate", "transport error");
+  #|    setText("action-blocker", message);
+  #|    setText("action-command", "command preview unavailable");
+  #|    setGateChip("Action error", "error");
+  #|    setStatus(message, true);
+  #|  } finally {
+  #|    setActionBusy(false);
+  #|  }
   #|}
   #|
   #|function formatNanoseconds(value) {
@@ -527,7 +750,7 @@ let workbench_frontend_js : String =
   #|}
   #|
   #|async function fetchResource(path, schema) {
-  #|  const response = await fetch(path, { cache: "no-store" });
+  #|  const response = await fetchWithTimeout(path, { cache: "no-store" });
   #|  if (!response.ok) throw new Error(`${path} returned ${response.status}`);
   #|  const value = await response.json();
   #|  if (value.schema !== schema) throw new Error(`${path} schema mismatch`);
@@ -561,6 +784,16 @@ let workbench_frontend_js : String =
   #|  }
   #|}
   #|
+  #|for (const control of document.querySelectorAll("[data-live-control]")) {
+  #|  control.addEventListener("input", () => {
+  #|    resetActionResult();
+  #|    renderDraftGate();
+  #|  });
+  #|}
+  #|for (const button of document.querySelectorAll("[data-action-path]")) {
+  #|  button.addEventListener("click", () => submitLiveAction(button.dataset.actionPath));
+  #|}
   #|byId("refresh").addEventListener("click", refresh);
+  #|renderDraftGate();
   #|refresh();
   #|

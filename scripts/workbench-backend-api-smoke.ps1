@@ -96,13 +96,26 @@ function Invoke-WorkbenchEndpoint {
     [string]$Method,
     [string]$Path,
     [int]$ExpectedStatus,
-    [string]$ExpectedText
+    [string[]]$ExpectedText,
+    [string]$Body = "",
+    [string]$ContentType = ""
   )
 
   $uri = "http://${HostName}:$Port$Path"
   $response = $null
+  $request = @{
+    UseBasicParsing = $true
+    Method = $Method
+    Uri = $uri
+    Proxy = $null
+    TimeoutSec = $RequestTimeoutSec
+  }
+  if ($Body.Length -gt 0) {
+    $request.Body = $Body
+    $request.ContentType = $ContentType
+  }
   try {
-    $response = Invoke-WebRequest -UseBasicParsing -Method $Method -Uri $uri -Proxy $null -TimeoutSec $RequestTimeoutSec
+    $response = Invoke-WebRequest @request
     $status = [int]$response.StatusCode
     $content = [string]$response.Content
   } catch {
@@ -122,10 +135,12 @@ function Invoke-WorkbenchEndpoint {
   if ($status -ne $ExpectedStatus) {
     throw "Expected $Method $Path to return $ExpectedStatus, got $status"
   }
-  if ($content -notlike "*$ExpectedText*") {
-    throw "Expected $Method $Path body to contain '$ExpectedText'"
+  foreach ($text in $ExpectedText) {
+    if ($content -notlike "*$text*") {
+      throw "Expected $Method $Path body to contain '$text'"
+    }
   }
-  return "endpoint method=$Method path=$Path status=$status match=$ExpectedText"
+  return "endpoint method=$Method path=$Path status=$status match=$($ExpectedText -join ',')"
 }
 
 try {
@@ -156,6 +171,49 @@ try {
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/project/tree" -ExpectedStatus 200 -ExpectedText "isoproject.workbench.project-tree.v1"
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/tasks" -ExpectedStatus 200 -ExpectedText '"runtime_status":"not-observed"'
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/workbench/live-route" -ExpectedStatus 403 -ExpectedText "status=refused"
+
+  $invalidBody = "{"
+  $noLiveBody = @{
+    adapter = "windows-npcap"
+    interface_name = ""
+    confirm_interface_name = ""
+    allow_live = $false
+    artifact_dir = "_build/isoproject-workbench"
+  } | ConvertTo-Json -Compress
+  $missingInterfaceBody = @{
+    adapter = "windows-npcap"
+    interface_name = ""
+    confirm_interface_name = ""
+    allow_live = $true
+    artifact_dir = "_build/isoproject-workbench"
+  } | ConvertTo-Json -Compress
+  $mismatchBody = @{
+    adapter = "windows-npcap"
+    interface_name = "\Device\NPF_{E5C2_SMOKE}"
+    confirm_interface_name = "\Device\NPF_{WRONG}"
+    allow_live = $true
+    artifact_dir = "_build/isoproject-workbench"
+  } | ConvertTo-Json -Compress
+  $readyBody = @{
+    adapter = "windows-npcap"
+    interface_name = "\Device\NPF_{E5C2_SMOKE}"
+    confirm_interface_name = "\Device\NPF_{E5C2_SMOKE}"
+    allow_live = $true
+    artifact_dir = "_build/isoproject-workbench"
+  } | ConvertTo-Json -Compress
+
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/provider/profinet/scan" -ExpectedStatus 400 -ExpectedText '"status":"invalid-json"' -Body $invalidBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/provider/profinet/scan" -ExpectedStatus 403 -ExpectedText @('"status":"refused"', '"server_opens_nic_now":false') -Body $noLiveBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/live" -ExpectedStatus 422 -ExpectedText @('"status":"blocked"', '"gate_status":"blocked-missing-interface"') -Body $missingInterfaceBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/diagnostics/capture" -ExpectedStatus 422 -ExpectedText @('"status":"blocked"', '"gate_status":"blocked-interface-confirmation"') -Body $mismatchBody -ContentType "application/json"
+  foreach ($path in @(
+    "/api/provider/profinet/scan",
+    "/api/provider/moonecat/scan",
+    "/api/commissioning/live",
+    "/api/diagnostics/capture"
+  )) {
+    $lines += Invoke-WorkbenchEndpoint -Method Post -Path $path -ExpectedStatus 202 -ExpectedText @('"status":"handoff-ready"', '"command_handoff_ready":true', '"server_opens_nic_now":false', '"live_evidence_claim":false') -Body $readyBody -ContentType "application/json"
+  }
 } finally {
   Stop-WorkbenchServer -RootProcess $process -Address $HostName -Port $Port
 }

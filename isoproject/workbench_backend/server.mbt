@@ -1,10 +1,10 @@
 ///|
-/// Native HTTP backend for IsoProject engineering workbench E5B.
+/// Native HTTP backend for the IsoProject engineering workbench.
 ///
 /// This server exposes the E5A workbench plan, E5C1 read-only project/task
-/// resources, a browser shell, and explicit no-live refusal endpoints. It
-/// starts a localhost listener, but it does not enumerate Npcap, open a NIC,
-/// execute live routes, or claim live evidence.
+/// resources, the browser shell, and E5C2 typed live-action handoffs. It starts
+/// a localhost listener, but it does not enumerate Npcap, run a handoff
+/// command, open a NIC, execute live I/O, or claim live evidence.
 
 ///|
 struct WorkbenchBackendConfig {
@@ -89,6 +89,7 @@ fn workbench_backend_not_found_text(path : String) -> String {
 async fn handle_workbench_request(
   config : WorkbenchBackendConfig,
   request : @http.Request,
+  body : &@io.Reader,
   conn : @http.ServerConnection,
 ) -> Unit {
   match (request.meth, request.path) {
@@ -120,6 +121,14 @@ async fn handle_workbench_request(
         "application/json; charset=utf-8",
         workbench_backend_tasks_json(),
       )
+    (Post, "/api/provider/profinet/scan") =>
+      respond_live_action(conn, @view.ProfinetScan, body)
+    (Post, "/api/provider/moonecat/scan") =>
+      respond_live_action(conn, @view.MoonEcatScan, body)
+    (Post, "/api/commissioning/live") =>
+      respond_live_action(conn, @view.LiveCommissioning, body)
+    (Post, "/api/diagnostics/capture") =>
+      respond_live_action(conn, @view.DiagnosticsCapture, body)
     (Post, "/api/workbench/live-route") =>
       send_text(
         conn,
@@ -134,6 +143,45 @@ async fn handle_workbench_request(
         "NotFound",
         workbench_backend_not_found_text(request.path),
       )
+  }
+}
+
+///|
+async fn respond_live_action(
+  conn : @http.ServerConnection,
+  kind : @view.WorkbenchLiveActionKind,
+  body : &@io.Reader,
+) -> Unit {
+  let raw_body = body.read_all().text() catch { _ => "" }
+  let response = workbench_live_action_response_from_text(kind, raw_body)
+  send_content(
+    conn,
+    response.http_status,
+    http_reason(response.http_status),
+    "application/json; charset=utf-8",
+    response.to_json_text(),
+  )
+}
+
+///|
+fn workbench_live_action_response_from_text(
+  kind : @view.WorkbenchLiveActionKind,
+  raw_body : String,
+) -> @view.WorkbenchLiveActionResponse {
+  match @view.workbench_live_action_request_from_json(raw_body) {
+    Some(request) => @view.workbench_live_action_response(kind, request)
+    None => @view.workbench_live_action_invalid_json_response(kind)
+  }
+}
+
+///|
+fn http_reason(status : Int) -> String {
+  match status {
+    202 => "Accepted"
+    400 => "Bad Request"
+    403 => "Forbidden"
+    422 => "Unprocessable Entity"
+    _ => "Error"
   }
 }
 
@@ -282,8 +330,8 @@ async fn main {
   println(
     "schema=isoproject.workbench-backend.start.v1 status=listening addr=http://\{addr}",
   )
-  server.run_forever((request, _body, conn) => {
-    handle_workbench_request(config, request, conn)
+  server.run_forever((request, body, conn) => {
+    handle_workbench_request(config, request, body, conn)
   }) catch {
     err =>
       println(

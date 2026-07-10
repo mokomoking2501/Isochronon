@@ -21,7 +21,7 @@ test "readonly project and task resources preserve not observed boundary" {
 }
 
 ///|
-test "browser shell loads real resource endpoints" {
+test "browser shell loads read resources and typed live controls" {
   assert_true(workbench_index_html.contains("IsoProject Workbench"))
   assert_true(workbench_index_html.contains("id=\"project-tree\""))
   assert_true(workbench_index_html.contains("id=\"task-body\""))
@@ -30,6 +30,59 @@ test "browser shell loads real resource endpoints" {
   assert_true(workbench_frontend_js.contains("/api/tasks"))
   assert_true(workbench_frontend_js.contains("runtime_status"))
   assert_true(workbench_index_html.contains("not observed"))
+  assert_true(workbench_index_html.contains("id=\"live-interface\""))
+  assert_true(workbench_index_html.contains("id=\"live-confirm\""))
+  assert_true(workbench_index_html.contains("id=\"allow-live\""))
+  assert_true(workbench_index_html.contains("/api/provider/profinet/scan"))
+  assert_true(workbench_index_html.contains("/api/provider/moonecat/scan"))
+  assert_true(workbench_index_html.contains("/api/commissioning/live"))
+  assert_true(workbench_index_html.contains("/api/diagnostics/capture"))
+  assert_true(workbench_frontend_js.contains("actionBusy"))
+  assert_true(workbench_frontend_js.contains("AbortController"))
+  assert_true(workbench_frontend_js.contains("timed out after"))
+  assert_true(workbench_frontend_js.contains("command_handoff_ready"))
+  assert_true(workbench_frontend_js.contains("server_opens_nic_now"))
+  assert_true(workbench_frontend_js.contains("live_evidence_claim"))
+}
+
+///|
+test "live action handler maps invalid no-live blocked and handoff states" {
+  let invalid = workbench_live_action_response_from_text(
+    @view.ProfinetScan,
+    "{",
+  )
+  assert_eq(invalid.http_status, 400)
+  assert_eq(invalid.status, "invalid-json")
+  assert_true(invalid.passes_no_execution_boundary())
+  let no_live = workbench_live_action_response_from_text(
+    @view.MoonEcatScan,
+    @view.WorkbenchLiveActionRequest::make().to_json_text(),
+  )
+  assert_eq(no_live.http_status, 403)
+  assert_eq(no_live.status, "refused")
+  assert_true(no_live.passes_no_execution_boundary())
+  let blocked = workbench_live_action_response_from_text(
+    @view.DiagnosticsCapture,
+    @view.WorkbenchLiveActionRequest::make(allow_live=true).to_json_text(),
+  )
+  assert_eq(blocked.http_status, 422)
+  assert_eq(blocked.gate_status, "blocked-missing-interface")
+  assert_true(blocked.passes_no_execution_boundary())
+  let iface = "\\Device\\NPF_{BACKEND_TEST}"
+  let ready = workbench_live_action_response_from_text(
+    @view.LiveCommissioning,
+    @view.WorkbenchLiveActionRequest::make(
+      allow_live=true,
+      interface_name=iface,
+      confirm_interface_name=iface,
+    ).to_json_text(),
+  )
+  assert_eq(ready.http_status, 202)
+  assert_eq(ready.status, "handoff-ready")
+  assert_true(ready.command_preview.contains("harness-exec"))
+  assert_true(ready.route_may_open_nic_when_executed)
+  assert_true(!ready.server_opens_nic_now)
+  assert_true(ready.passes_no_execution_boundary())
 }
 
 ///|
