@@ -20,7 +20,7 @@ let workbench_index_html : String =
   #|      * { box-sizing: border-box; }
   #|      html, body { margin: 0; min-height: 100%; }
   #|      body { min-width: 320px; background: #eef1f4; }
-  #|      button, input { font: inherit; }
+  #|      button, input, select { font: inherit; }
   #|      button:focus-visible { outline: 2px solid #007c83; outline-offset: 2px; }
   #|      .workbench {
   #|        height: 100vh;
@@ -190,7 +190,7 @@ let workbench_index_html : String =
   #|      .metric strong.failed { color: #a3312c; }
   #|      .monitor-tabs {
   #|        display: grid;
-  #|        grid-template-columns: repeat(4, minmax(0, 1fr));
+  #|        grid-template-columns: repeat(5, minmax(0, 1fr));
   #|        padding: 6px 10px;
   #|        border-bottom: 1px solid #d9dde2;
   #|        background: #f7f8f9;
@@ -262,6 +262,41 @@ let workbench_index_html : String =
   #|      .badge.partial, .badge.missing, .badge.orphan { border-color: #d1ab66; background: #fff5df; color: #77500b; }
   #|      .badge.fail, .badge.violated, .badge.mismatch, .badge.duplicate { border-color: #c77d77; background: #faeae8; color: #8a2823; }
   #|      .contract-view { min-height: 0; overflow: auto; }
+  #|      .runner-view { min-height: 0; overflow: auto; }
+  #|      .runner-toolbar {
+  #|        display: grid;
+  #|        grid-template-columns: minmax(100px, 1fr) minmax(150px, 1.4fr) minmax(100px, 1fr) auto;
+  #|        align-items: end;
+  #|        gap: 8px;
+  #|        padding: 10px 12px;
+  #|        border-bottom: 1px solid #d9dde2;
+  #|        background: #fbfcfc;
+  #|      }
+  #|      .runner-toolbar .control-field input, .runner-toolbar .control-field select {
+  #|        width: 100%;
+  #|        min-width: 0;
+  #|        min-height: 32px;
+  #|        padding: 5px 7px;
+  #|        border: 1px solid #aeb6c0;
+  #|        border-radius: 4px;
+  #|        background: #ffffff;
+  #|        color: #27313a;
+  #|        font-family: Consolas, "Courier New", monospace;
+  #|        font-size: 11px;
+  #|        text-transform: none;
+  #|      }
+  #|      .runner-actions { display: flex; gap: 6px; }
+  #|      .runner-actions .action-button { min-width: 72px; }
+  #|      .runner-metrics {
+  #|        display: grid;
+  #|        grid-template-columns: repeat(4, minmax(0, 1fr));
+  #|        border-bottom: 1px solid #d9dde2;
+  #|      }
+  #|      .runner-metric { min-width: 0; padding: 9px 12px; border-right: 1px solid #e0e4e8; }
+  #|      .runner-metric:last-child { border-right: 0; }
+  #|      .runner-metric span { display: block; color: #6f7781; font-size: 9px; text-transform: uppercase; }
+  #|      .runner-metric strong { display: block; margin-top: 3px; font-size: 13px; overflow-wrap: anywhere; }
+  #|      .runner-metric .metric-detail { margin-top: 3px; color: #727b84; font-size: 9px; text-transform: none; overflow-wrap: anywhere; }
   #|      .contract-metrics {
   #|        display: grid;
   #|        grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -384,6 +419,8 @@ let workbench_index_html : String =
   #|        .live-controls .section-label { margin-top: 18px; padding-top: 12px; border-top: 1px solid #d9dde2; }
   #|        .live-form { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   #|        .live-form .full { grid-column: 1 / -1; }
+  #|        .runner-toolbar { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #|        .runner-actions { grid-column: 1 / -1; }
   #|      }
   #|      @media (max-width: 720px) {
   #|        .workbench { height: auto; grid-template-rows: auto auto 34px; }
@@ -397,6 +434,9 @@ let workbench_index_html : String =
   #|        .monitor { min-height: 360px; }
   #|        .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .contract-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #|        .runner-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #|        .runner-toolbar { grid-template-columns: minmax(0, 1fr); }
+  #|        .runner-actions { grid-column: auto; }
   #|        .metric:nth-child(2) { border-right: 0; }
   #|        .metric:nth-child(-n+2) { border-bottom: 1px solid #e0e4e8; }
   #|        .contract-metric:nth-child(2) { border-right: 0; }
@@ -450,6 +490,7 @@ let workbench_index_html : String =
   #|          <nav class="monitor-tabs" aria-label="Runtime monitor views">
   #|            <button class="monitor-tab" type="button" data-monitor-view="tasks" aria-selected="true">Tasks</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="objects" aria-selected="false">Objects</button>
+  #|            <button class="monitor-tab" type="button" data-monitor-view="runner" aria-selected="false">Runner</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="diagnostics" aria-selected="false">Diagnostics</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="evidence" aria-selected="false">Evidence</button>
   #|          </nav>
@@ -480,6 +521,24 @@ let workbench_index_html : String =
   #|            <table class="task-table">
   #|              <thead><tr><th style="width:20%">Status</th><th style="width:22%">Object</th><th style="width:16%">Trigger</th><th style="width:42%">Expected / observed</th></tr></thead>
   #|              <tbody id="contract-action-body"><tr><td colspan="4" class="loading">Loading timeout actions...</td></tr></tbody>
+  #|            </table>
+  #|          </div>
+  #|          <div class="monitor-view runner-view" id="monitor-runner" hidden>
+  #|            <div class="runner-toolbar">
+  #|              <label class="control-field"><span>Seed</span><input id="runner-seed" data-runner-control type="number" min="0" step="1" value="42" /></label>
+  #|              <label class="control-field"><span>Variant</span><select id="runner-variant" data-runner-control><option value="nominal">nominal</option><option value="stale-command">stale-command</option><option value="out-of-order-status">out-of-order-status</option><option value="injected-fault">injected-fault</option></select></label>
+  #|              <label class="control-field"><span>Pace ms</span><input id="runner-pace" data-runner-control type="number" min="1" max="1000" step="1" value="40" /></label>
+  #|              <div class="runner-actions"><button class="action-button" id="runner-start" type="button">Start</button><button class="action-button" id="runner-stop" type="button">Stop</button></div>
+  #|            </div>
+  #|            <div class="runner-metrics">
+  #|              <div class="runner-metric"><span>Session</span><strong id="runner-session">none</strong><span class="metric-detail" id="runner-adapter">cia402-scenario-loop</span></div>
+  #|              <div class="runner-metric"><span>Scenario</span><strong id="runner-scenario">not-evaluated</strong><span class="metric-detail" id="runner-execution">actual runner false</span></div>
+  #|              <div class="runner-metric"><span>Project contract</span><strong id="runner-contract">not-observed</strong><span class="metric-detail" id="runner-sequences">runtime 0 / monitor 0</span></div>
+  #|              <div class="runner-metric"><span>Stream</span><strong id="runner-stream">0 retained</strong><span class="metric-detail" id="runner-provenance">gap 0 / dropped 0 / unverified</span></div>
+  #|            </div>
+  #|            <table class="task-table">
+  #|              <thead><tr><th style="width:12%">Sequence</th><th style="width:14%">Kind</th><th style="width:14%">Status</th><th style="width:22%">Trace</th><th style="width:38%">Message</th></tr></thead>
+  #|              <tbody id="runner-event-body"><tr><td colspan="5" class="empty">No runner session</td></tr></tbody>
   #|            </table>
   #|          </div>
   #|          <div class="table-wrap monitor-view" id="monitor-diagnostics" hidden>
@@ -575,6 +634,15 @@ let workbench_frontend_js : String =
   #|  diagnostics: null,
   #|  evidence: null,
   #|  contractMonitor: null,
+  #|  runner: null,
+  #|  runnerEvents: [],
+  #|  runnerSession: "",
+  #|  runnerCursor: 0,
+  #|  runnerGapCount: 0,
+  #|  runnerStreamTerminal: false,
+  #|  runnerSocketOpenCount: 0,
+  #|  runnerSocket: null,
+  #|  runnerBusy: false,
   #|  selectedId: null,
   #|  monitorView: "tasks",
   #|  loading: false,
@@ -730,6 +798,148 @@ let workbench_frontend_js : String =
   #|    setStatus(message, true);
   #|  } finally {
   #|    setActionBusy(false);
+  #|  }
+  #|}
+  #|
+  #|function runnerIsActive(resource = state.runner) {
+  #|  return resource && ["starting", "running"].includes(resource.status);
+  #|}
+  #|
+  #|function runnerNeedsStream(resource = state.runner) {
+  #|  if (!resource?.source_session_id) return false;
+  #|  if (state.runnerCursor < resource.newest_stream_sequence) return true;
+  #|  return runnerIsActive(resource) && !state.runnerStreamTerminal;
+  #|}
+  #|
+  #|function disconnectRunnerStream() {
+  #|  const socket = state.runnerSocket;
+  #|  state.runnerSocket = null;
+  #|  if (socket && socket.readyState < WebSocket.CLOSING) socket.close();
+  #|}
+  #|
+  #|function renderRunner() {
+  #|  const resource = state.runner;
+  #|  const active = runnerIsActive(resource);
+  #|  for (const control of document.querySelectorAll("[data-runner-control]")) {
+  #|    control.disabled = state.runnerBusy || active;
+  #|  }
+  #|  byId("runner-start").disabled = state.runnerBusy || active || !state.project;
+  #|  byId("runner-stop").disabled = state.runnerBusy || !active;
+  #|  if (!resource) return;
+  #|  setText("runner-session", resource.source_session_id || "none");
+  #|  setText("runner-adapter", `${resource.adapter} / ${resource.status} / seed ${resource.seed} / ${resource.variant}`);
+  #|  setText("runner-scenario", resource.scenario_conformance_status);
+  #|  setText("runner-execution", `actual runner ${resource.actual_runner_executed} / ${resource.trace_event_count} events`);
+  #|  setText("runner-contract", `${resource.project_contract_status} / ${resource.project_contract_violation_count} violations`);
+  #|  setText("runner-sequences", `runtime ${resource.runtime_sequence} / monitor ${resource.monitor_sequence}`);
+  #|  setText("runner-stream", `${resource.retained_event_count} retained / cursor ${state.runnerCursor}`);
+  #|  setText("runner-provenance", `gap ${state.runnerGapCount} / dropped ${resource.dropped_event_count} / runtime unverified / trace unverified / live false`);
+  #|  byId("monitor-runner").dataset.streamConnections = String(state.runnerSocketOpenCount);
+  #|  const body = byId("runner-event-body");
+  #|  body.replaceChildren();
+  #|  if (state.runnerEvents.length === 0) {
+  #|    const row = document.createElement("tr");
+  #|    const cell = make("td", "empty", resource.source_session_id ? "Waiting for stream events" : "No runner session");
+  #|    cell.colSpan = 5;
+  #|    row.appendChild(cell);
+  #|    body.appendChild(row);
+  #|    return;
+  #|  }
+  #|  for (const event of state.runnerEvents) {
+  #|    const row = document.createElement("tr");
+  #|    row.appendChild(make("td", "", event.stream_sequence));
+  #|    row.appendChild(make("td", "", event.kind));
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${event.status}`, event.status));
+  #|    row.appendChild(status);
+  #|    const trace = event.event_id == null ? "none" : `#${event.event_id} ${event.label} / ${event.direction}`;
+  #|    row.appendChild(make("td", "", trace));
+  #|    row.appendChild(make("td", "", event.message));
+  #|    body.appendChild(row);
+  #|  }
+  #|}
+  #|
+  #|function connectRunnerStream() {
+  #|  if (!state.runnerSession || !runnerNeedsStream()) return;
+  #|  disconnectRunnerStream();
+  #|  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+  #|  const socket = new WebSocket(`${protocol}//${window.location.host}/api/runtime/runner/stream?after=${state.runnerCursor}`);
+  #|  state.runnerSocket = socket;
+  #|  state.runnerSocketOpenCount += 1;
+  #|  byId("monitor-runner").dataset.streamConnections = String(state.runnerSocketOpenCount);
+  #|  socket.addEventListener("message", (message) => {
+  #|    let value;
+  #|    try {
+  #|      value = JSON.parse(message.data);
+  #|    } catch (_) {
+  #|      return;
+  #|    }
+  #|    if (value.session_id !== state.runnerSession) return;
+  #|    if (value.schema === "isoproject.workbench.runner-gap.v1") {
+  #|      state.runnerGapCount += value.gap_count;
+  #|      state.runnerCursor = Math.max(state.runnerCursor, value.next_available_sequence - 1);
+  #|    } else if (value.schema === "isoproject.workbench.runner-event.v1" && value.stream_sequence > state.runnerCursor) {
+  #|      state.runnerEvents.push(value);
+  #|      if (state.runnerEvents.length > 128) state.runnerEvents.shift();
+  #|      state.runnerCursor = value.stream_sequence;
+  #|      if (value.kind === "lifecycle" && ["completed", "failed", "stopped"].includes(value.status)) {
+  #|        state.runnerStreamTerminal = true;
+  #|      }
+  #|    }
+  #|    renderRunner();
+  #|  });
+  #|  socket.addEventListener("close", () => {
+  #|    if (state.runnerSocket !== socket) return;
+  #|    state.runnerSocket = null;
+  #|    if (runnerNeedsStream()) window.setTimeout(connectRunnerStream, 250);
+  #|  });
+  #|  socket.addEventListener("error", () => socket.close());
+  #|}
+  #|
+  #|function applyRunner(resource) {
+  #|  const sessionChanged = state.runnerSession !== resource.source_session_id;
+  #|  state.runner = resource;
+  #|  if (sessionChanged) {
+  #|    disconnectRunnerStream();
+  #|    state.runnerSession = resource.source_session_id;
+  #|    state.runnerCursor = resource.source_session_id ? Math.max(0, resource.session_first_sequence - 1) : 0;
+  #|    state.runnerGapCount = 0;
+  #|    state.runnerStreamTerminal = false;
+  #|    state.runnerSocketOpenCount = 0;
+  #|    state.runnerEvents = [];
+  #|  }
+  #|  renderRunner();
+  #|  if (runnerNeedsStream() && (!state.runnerSocket || state.runnerSocket.readyState >= WebSocket.CLOSING)) {
+  #|    connectRunnerStream();
+  #|  }
+  #|}
+  #|
+  #|async function submitRunnerAction(path) {
+  #|  if (state.runnerBusy || !state.project) return;
+  #|  state.runnerBusy = true;
+  #|  renderRunner();
+  #|  try {
+  #|    const options = { method: "POST", headers: { "Content-Type": "application/json" } };
+  #|    if (path.endsWith("/start")) {
+  #|      options.body = JSON.stringify({
+  #|        project_id: state.project.project_id,
+  #|        seed: Number.parseInt(byId("runner-seed").value, 10),
+  #|        variant: byId("runner-variant").value,
+  #|        pace_ms: Number.parseInt(byId("runner-pace").value, 10),
+  #|      });
+  #|    }
+  #|    const response = await fetchWithTimeout(path, options);
+  #|    const value = await response.json();
+  #|    if (value.schema !== "isoproject.workbench.runner-action.v1") throw new Error(`${path} schema mismatch`);
+  #|    if (value.http_status !== response.status) throw new Error(`${path} status mismatch`);
+  #|    applyRunner(value.resource);
+  #|    setStatus(`Runner ${value.status} (${response.status})${value.issues.length ? `: ${value.issues.join(", ")}` : ""}`);
+  #|  } catch (error) {
+  #|    setStatus(error instanceof Error ? error.message : String(error), true);
+  #|  } finally {
+  #|    state.runnerBusy = false;
+  #|    renderRunner();
+  #|    refreshRuntime();
   #|  }
   #|}
   #|
@@ -1052,11 +1262,11 @@ let workbench_frontend_js : String =
   #|}
   #|
   #|function selectMonitorView(view) {
-  #|  state.monitorView = ["tasks", "objects", "diagnostics", "evidence"].includes(view) ? view : "tasks";
+  #|  state.monitorView = ["tasks", "objects", "runner", "diagnostics", "evidence"].includes(view) ? view : "tasks";
   #|  for (const button of document.querySelectorAll("[data-monitor-view]")) {
   #|    button.setAttribute("aria-selected", String(button.dataset.monitorView === state.monitorView));
   #|  }
-  #|  for (const name of ["tasks", "objects", "diagnostics", "evidence"]) {
+  #|  for (const name of ["tasks", "objects", "runner", "diagnostics", "evidence"]) {
   #|    byId(`monitor-${name}`).hidden = name !== state.monitorView;
   #|  }
   #|}
@@ -1125,6 +1335,10 @@ let workbench_frontend_js : String =
   #|  return await fetchResource("/api/runtime/contracts", "isoproject.workbench.contract-monitor.v1");
   #|}
   #|
+  #|async function fetchRunner() {
+  #|  return await fetchResource("/api/runtime/runner", "isoproject.workbench.runner.v1");
+  #|}
+  #|
   #|function applyRuntimeResources(resources) {
   #|  state.runtime = resources.runtime;
   #|  state.diagnostics = resources.diagnostics;
@@ -1148,9 +1362,10 @@ let workbench_frontend_js : String =
   #|  if (state.loading || state.runtimeLoading || !state.tasks) return;
   #|  state.runtimeLoading = true;
   #|  try {
-  #|    const [resources, contractMonitor] = await Promise.all([
+  #|    const [resources, contractMonitor, runner] = await Promise.all([
   #|      fetchRuntimeResources(),
   #|      fetchContractMonitor(),
+  #|      fetchRunner(),
   #|    ]);
   #|    if (state.project && resources.runtime.project_id !== state.project.project_id) {
   #|      throw new Error("runtime snapshot does not match project resource");
@@ -1158,9 +1373,13 @@ let workbench_frontend_js : String =
   #|    if (state.project && contractMonitor.project_id !== state.project.project_id) {
   #|      throw new Error("contract monitor does not match project resource");
   #|    }
+  #|    if (state.project && runner.project_id !== state.project.project_id) {
+  #|      throw new Error("runner does not match project resource");
+  #|    }
   #|    applyRuntimeResources(resources);
   #|    applyContractMonitor(contractMonitor);
-  #|    setText("status-message", `Runtime sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence}`);
+  #|    applyRunner(runner);
+  #|    setText("status-message", `Runtime sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence} / runner ${runner.status}`);
   #|    if (state.runtimeError) {
   #|      setConnection(true, `Runtime polling recovered at sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence}`);
   #|    }
@@ -1183,17 +1402,21 @@ let workbench_frontend_js : String =
   #|  byId("refresh").disabled = true;
   #|  setConnection(false, "Refreshing project resources");
   #|  try {
-  #|    const [project, tasks, runtimeResources, contractMonitor] = await Promise.all([
+  #|    const [project, tasks, runtimeResources, contractMonitor, runner] = await Promise.all([
   #|      fetchResource("/api/project/tree", "isoproject.workbench.project-tree.v1"),
   #|      fetchResource("/api/tasks", "isoproject.workbench.tasks.v1"),
   #|      fetchRuntimeResources(),
   #|      fetchContractMonitor(),
+  #|      fetchRunner(),
   #|    ]);
   #|    if (runtimeResources.runtime.project_id !== project.project_id) {
   #|      throw new Error("runtime snapshot does not match project resource");
   #|    }
   #|    if (contractMonitor.project_id !== project.project_id) {
   #|      throw new Error("contract monitor does not match project resource");
+  #|    }
+  #|    if (runner.project_id !== project.project_id) {
+  #|      throw new Error("runner does not match project resource");
   #|    }
   #|    state.project = project;
   #|    state.tasks = tasks;
@@ -1203,6 +1426,7 @@ let workbench_frontend_js : String =
   #|    renderProject();
   #|    applyRuntimeResources(runtimeResources);
   #|    applyContractMonitor(contractMonitor);
+  #|    applyRunner(runner);
   #|    renderInspector();
   #|    state.runtimeError = false;
   #|    setConnection(true, `Loaded ${project.node_count} nodes, ${tasks.task_count} tasks, runtime sequence ${runtimeResources.runtime.sequence}, contract monitor ${contractMonitor.monitor_sequence}`);
@@ -1226,8 +1450,11 @@ let workbench_frontend_js : String =
   #|for (const button of document.querySelectorAll("[data-monitor-view]")) {
   #|  button.addEventListener("click", () => selectMonitorView(button.dataset.monitorView));
   #|}
+  #|byId("runner-start").addEventListener("click", () => submitRunnerAction("/api/runtime/runner/start"));
+  #|byId("runner-stop").addEventListener("click", () => submitRunnerAction("/api/runtime/runner/stop"));
   #|byId("refresh").addEventListener("click", refresh);
   #|renderDraftGate();
+  #|renderRunner();
   #|selectMonitorView("tasks");
   #|refresh();
   #|window.setInterval(refreshRuntime, RUNTIME_POLL_MS);

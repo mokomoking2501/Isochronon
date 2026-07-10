@@ -150,6 +150,44 @@ function Invoke-WorkbenchEndpoint {
   return "endpoint method=$Method path=$Path status=$status match=$($ExpectedText -join ',')"
 }
 
+function Receive-WorkbenchRunnerStream {
+  param(
+    [int]$AfterSequence,
+    [int]$TimeoutMs = 5000
+  )
+
+  $client = [System.Net.WebSockets.ClientWebSocket]::new()
+  $messages = [System.Collections.Generic.List[string]]::new()
+  try {
+    $uri = [System.Uri]::new("ws://${HostName}:$Port/api/runtime/runner/stream?after=$AfterSequence")
+    Write-Host "smoke websocket phase=connect after=$AfterSequence"
+    $connect = $client.ConnectAsync($uri, [System.Threading.CancellationToken]::None)
+    if (-not $connect.Wait($TimeoutMs)) {
+      throw "Timed out connecting runner WebSocket after cursor $AfterSequence"
+    }
+    while ($true) {
+      $buffer = [byte[]]::new(16384)
+      $segment = [System.ArraySegment[byte]]::new($buffer)
+      $receive = $client.ReceiveAsync($segment, [System.Threading.CancellationToken]::None)
+      if (-not $receive.Wait($TimeoutMs)) {
+        throw "Timed out receiving runner WebSocket after cursor $AfterSequence"
+      }
+      $result = $receive.Result
+      if ($result.MessageType -eq [System.Net.WebSockets.WebSocketMessageType]::Close) {
+        break
+      }
+      if (-not $result.EndOfMessage) {
+        throw "Runner WebSocket smoke buffer was too small for one message"
+      }
+      $messages.Add([System.Text.Encoding]::UTF8.GetString($buffer, 0, $result.Count))
+    }
+    Write-Host "smoke websocket phase=closed after=$AfterSequence messages=$($messages.Count)"
+    return $messages.ToArray()
+  } finally {
+    $client.Dispose()
+  }
+}
+
 try {
   Write-Host "smoke phase=ready host=$HostName port=$Port pid=$($process.Id)"
   $baseUri = "http://${HostName}:$Port/api/workbench/plan"
@@ -182,6 +220,7 @@ try {
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/diagnostics" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runtime-diagnostics.v1"', '"event_count":0', '"live_evidence_claim":false')
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/evidence" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runtime-evidence.v1"', '"artifact_count":0', '"verified_count":0')
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/contracts" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.contract-monitor.v1"', '"status":"not-observed"', '"object_count":4', '"binding_count":5', '"trace_source_verified":false')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/runner" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runner.v1"', '"status":"idle"', '"actual_runner_executed":false', '"runtime_observation_verified":false', '"trace_source_verified":false', '"live_evidence_claim":false')
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/workbench/live-route" -ExpectedStatus 403 -ExpectedText "status=refused"
 
   $runtimeInvalidSourceBody = @{
@@ -380,6 +419,100 @@ try {
   )) {
     $lines += Invoke-WorkbenchEndpoint -Method Post -Path $path -ExpectedStatus 202 -ExpectedText @('"status":"handoff-ready"', '"command_handoff_ready":true', '"server_opens_nic_now":false', '"live_evidence_claim":false') -Body $readyBody -ContentType "application/json"
   }
+
+  $runtimeDisconnectBody = @{
+    project_id = "iso.demo.axis"
+    source_id = "api-smoke-runner"
+    source_kind = "simulation"
+    source_session_id = "api-smoke-session"
+    source_status = "disconnected"
+    sequence = 2
+    observed_at_ns = "3000000"
+    tasks = @(
+      @{
+        task_id = "fast-cycle"
+        status = "not-observed"
+        cycle_count = 0
+        last_period_ns = $null
+        max_jitter_ns = $null
+        deadline_miss_count = 0
+        observation_age_ns = $null
+        error_message = ""
+      }
+    )
+    diagnostics = @()
+    artifacts = @()
+  } | ConvertTo-Json -Depth 8 -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/observations" -ExpectedStatus 202 -ExpectedText @('"status":"accepted"', '"current_sequence":2') -Body $runtimeDisconnectBody -ContentType "application/json"
+
+  $runnerInvalidBody = @{
+    project_id = "iso.demo.axis"
+    seed = -1
+    variant = "unknown"
+    pace_ms = 0
+  } | ConvertTo-Json -Compress
+  $runnerStartBody = @{
+    project_id = "iso.demo.axis"
+    seed = 73
+    variant = "nominal"
+    pace_ms = 80
+  } | ConvertTo-Json -Compress
+  $runnerConflictBody = @{
+    project_id = "iso.demo.axis"
+    seed = 74
+    variant = "stale-command"
+    pace_ms = 80
+  } | ConvertTo-Json -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 400 -ExpectedText @('"status":"invalid-json"', '"live_evidence_claim":false') -Body "{" -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 422 -ExpectedText @('"status":"validation-error"', 'seed must be non-negative', 'variant is not supported', 'pace_ms must be in 1..1000') -Body $runnerInvalidBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 202 -ExpectedText @('"status":"accepted"', '"actual_runner_executed":false', '"runtime_observation_verified":false', '"trace_source_verified":false') -Body $runnerStartBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 409 -ExpectedText @('"status":"session-conflict"', 'runner session is already starting or running') -Body $runnerConflictBody -ContentType "application/json"
+
+  $runnerResource = $null
+  $runnerDeadline = [DateTime]::UtcNow.AddSeconds(10)
+  do {
+    Start-Sleep -Milliseconds 100
+    $runnerResource = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec
+    Write-Host "smoke runner phase=poll status=$($runnerResource.status) runtime_sequence=$($runnerResource.runtime_sequence) monitor_sequence=$($runnerResource.monitor_sequence)"
+  } while ($runnerResource.status -in @("starting", "running") -and [DateTime]::UtcNow -lt $runnerDeadline)
+  if ($runnerResource.status -ne "completed") {
+    throw "Expected nominal runner to complete, got $($runnerResource.status): $($runnerResource.scenario_failure_reason)"
+  }
+  if (-not $runnerResource.actual_runner_executed -or $runnerResource.scenario_conformance_status -ne "pass" -or $runnerResource.project_contract_status -ne "pass") {
+    throw "Runner completion did not preserve actual/scenario/project verdicts"
+  }
+  if ($runnerResource.runtime_sequence -ne 4 -or $runnerResource.monitor_sequence -ne 3) {
+    throw "Runner completion sequence mismatch: runtime=$($runnerResource.runtime_sequence) monitor=$($runnerResource.monitor_sequence)"
+  }
+  if ($runnerResource.runtime_observation_verified -or $runnerResource.trace_source_verified -or $runnerResource.live_evidence_claim) {
+    throw "Runner completion crossed the no-live trust boundary"
+  }
+  $streamAfter = [int]$runnerResource.session_first_sequence - 1
+  $streamA = @(Receive-WorkbenchRunnerStream -AfterSequence $streamAfter)
+  $streamB = @(Receive-WorkbenchRunnerStream -AfterSequence $streamAfter)
+  if ($streamA.Count -lt 10 -or $streamA.Count -ne $streamB.Count) {
+    throw "Independent runner WebSocket replay count mismatch: A=$($streamA.Count) B=$($streamB.Count)"
+  }
+  $eventsA = @($streamA | ForEach-Object { $_ | ConvertFrom-Json })
+  $eventsB = @($streamB | ForEach-Object { $_ | ConvertFrom-Json })
+  if (($eventsA.stream_sequence -join ",") -ne ($eventsB.stream_sequence -join ",")) {
+    throw "Independent runner WebSocket consumers received different stream sequences"
+  }
+  if ($eventsA[-1].status -ne "completed" -or $eventsA[-1].live_evidence_claim) {
+    throw "Runner WebSocket terminal event or trust boundary mismatch"
+  }
+  $lines += "websocket path=/api/runtime/runner/stream consumers=2 event_count=$($streamA.Count) terminal=completed sequence_match=true live_evidence_claim=false"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/stop" -ExpectedStatus 200 -ExpectedText @('"status":"not-running"', 'runner session is not active')
+
+  $runnerRestartBody = @{
+    project_id = "iso.demo.axis"
+    seed = 75
+    variant = "injected-fault"
+    pace_ms = 250
+  } | ConvertTo-Json -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 202 -ExpectedText @('"status":"accepted"', '"session_sequence":2') -Body $runnerRestartBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/stop" -ExpectedStatus 202 -ExpectedText @('"status":"stopped"', '"session_sequence":2', '"live_evidence_claim":false')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/runner" -ExpectedStatus 200 -ExpectedText @('"status":"stopped"', '"session_sequence":2', '"live_evidence_claim":false')
 } finally {
   Write-Host "smoke phase=cleanup host=$HostName port=$Port pid=$($process.Id)"
   Stop-WorkbenchServer -RootProcess $process -Address $HostName -Port $Port

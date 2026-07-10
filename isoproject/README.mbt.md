@@ -132,6 +132,23 @@ it. The store is deterministic but not a trust boundary: accepted input remains
 `runner_reported=true`, `trace_source_verified=false`, and
 `live_evidence_claim=false`.
 
+`afate/isoproject/workbench_runner` owns the E5C3B1 local deterministic runner
+session and bounded replay journal. A start request selects a non-negative seed,
+one of `nominal`, `stale-command`, `out-of-order-status`, or `injected-fault`,
+and a browser replay pace. The background task calls the actual
+`fieldbus_core/cia402_scenario_loop.run_cia402_scenario` implementation, writes
+start/final observations through the E5C3A store, projects the complete scenario
+trace into the E5C4 axis contracts, and keeps scenario conformance separate from
+the project contract verdict. Its 64-entry journal uses a process-wide monotonic
+stream sequence and reports current-session first/oldest/newest, retained,
+dropped, and cursor-gap counts. Consumers read independent cursor slices, so a
+slow or disconnected WebSocket does not block the runner. `pace_ms` controls
+trace replay to the browser only; it is not a real task period or timing
+measurement. `actual_runner_executed=true` only confirms that the local finite
+scenario function ran. Every runner resource, action, event, and gap frame still
+sets `runtime_observation_verified=false`, `trace_source_verified=false`, and
+`live_evidence_claim=false`.
+
 `afate/isoproject/workbench_backend` is the native HTTP listener and browser
 workbench around that contract. Start it with
 `moon run --target native isoproject/workbench_backend -- --host 127.0.0.1 --port 8765`
@@ -145,6 +162,9 @@ serves `GET /workbench.js`, `GET /api/project/tree`, `GET /api/tasks`,
 `GET /api/runtime/snapshot`, `GET /api/runtime/diagnostics`,
 `GET /api/runtime/evidence`, `POST /api/runtime/observations`,
 `GET /api/runtime/contracts`, `POST /api/runtime/contracts/observations`,
+`GET /api/runtime/runner`, `POST /api/runtime/runner/start`,
+`POST /api/runtime/runner/stop`, the cursor-resumable WebSocket
+`GET /api/runtime/runner/stream?after=N`,
 `GET /api/workbench/plan`, `GET /api/interfaces`, the legacy deliberately
 refused `POST /api/workbench/live-route`, and typed action handlers:
 
@@ -159,26 +179,30 @@ The interface input is operator-provided and the UI keeps
 `server_executes_live_io_now=false`, `server_opens_nic_now=false`, and
 `live_evidence_claim=false`. The server still does not run the command, open a
 NIC, scan a device, capture a pcap, verify task timing, or claim live evidence.
-The browser polls the aggregate runtime bundle and atomic contract resource
-every two seconds. Tasks, Objects, Diagnostics, and Evidence views expose the
-current sequences, coverage, contract violations, timeout-action evaluations,
-and unverified source provenance. A contract resource from an older runtime
-sequence is displayed as stale instead of being misreported as transport
-failure. Runtime state is process-local: restarting the backend returns tasks
-and contract observations to `not-observed`. Binding a real runner and bounded
-push stream remains E5C3B; real Npcap/device/pcap evidence remains E5V.
+The browser polls the aggregate runtime bundle, atomic contract resource, and
+runner resource every two seconds. Tasks, Objects, Runner, Diagnostics, and
+Evidence views expose the current sequences, coverage, contract violations,
+timeout-action evaluations, runner session/verdict/journal state, and unverified
+source provenance. The Runner tab can start and stop the local adapter and uses
+the WebSocket only for low-latency event display; REST resources remain the
+state truth. A contract resource from an older runtime sequence is displayed as
+stale instead of being misreported as transport failure. Runtime, contract, and
+runner state is process-local and resets when the backend restarts. Binding a
+real Lockwire/MoonECAT/PROFINET provider remains E5C3B2; real
+Npcap/device/timing/pcap evidence remains E5V.
 
 Run the repeatable localhost API check with
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-backend-api-smoke.ps1`.
 The script builds the native package, starts the generated backend executable
 directly, checks the browser assets, read resources, runtime and contract
 invalid/validation/accepted/stale transitions, contract PASS/FAIL coverage,
-persisted unverified resources, invalid/refused/blocked action requests, and all
-four handoff-ready action routes. Each request prints start/finish progress and
-has a response/read timeout, so a failing endpoint does not look like an
-indefinite hang. The script stops the process in `finally` and only reports
-`PASS` after the listener port has been released. When the standard Visual
-Studio installation is present, the script initializes `vcvars64.bat`
+persisted unverified resources, runner invalid/conflict/completion/stop/restart,
+two independent WebSocket cursor consumers, invalid/refused/blocked action
+requests, and all four handoff-ready action routes. Each request, runner poll,
+and WebSocket phase prints progress and has a timeout, so a failing endpoint
+does not look like an indefinite hang. The script stops the process in `finally`
+and only reports `PASS` after the listener port has been released. When the
+standard Visual Studio installation is present, the script initializes `vcvars64.bat`
 automatically.
 
 ```mbt check

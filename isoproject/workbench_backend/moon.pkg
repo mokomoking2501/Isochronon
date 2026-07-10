@@ -1,6 +1,7 @@
 import {
   "afate/isoproject" @project,
   "afate/isoproject/workbench_contract_monitor" @contract_monitor,
+  "afate/isoproject/workbench_runner" @runner,
   "afate/isoproject/workbench_server" @workbench,
   "afate/isoproject/workbench_runtime" @runtime,
   "afate/isoproject/workbench_view" @view,
@@ -10,6 +11,7 @@ import {
   "moonbitlang/async/http",
   "moonbitlang/async/io",
   "moonbitlang/async/socket",
+  "moonbitlang/async/websocket",
 }
 
 supported_targets = "+native"

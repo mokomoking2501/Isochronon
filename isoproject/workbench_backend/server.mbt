@@ -3,8 +3,8 @@
 ///
 /// This server exposes the E5A workbench plan, E5C1 read-only project/task
 /// resources, the browser shell, E5C2 typed live-action handoffs, and the E5C3A
-/// runner-reported runtime observation store, and the E5C4 Object Contract
-/// monitor. It starts a localhost listener, but it does not enumerate Npcap,
+/// runner-reported runtime observation store, the E5C4 Object Contract monitor,
+/// and the E5C3B1 local deterministic runner stream. It starts a localhost listener, but it does not enumerate Npcap,
 /// run a handoff command, open a NIC, execute live I/O, verify a runtime or
 /// trace source, or claim live evidence.
 
@@ -59,6 +59,11 @@ fn workbench_backend_contract_monitor_store() -> @contract_monitor.WorkbenchCont
 }
 
 ///|
+fn workbench_backend_runner_store() -> @runner.WorkbenchRunnerStore {
+  @runner.WorkbenchRunnerStore::new(workbench_backend_project())
+}
+
+///|
 fn workbench_backend_project_tree_json() -> String {
   @view.workbench_project_tree_resource(workbench_backend_project()).to_json_text()
 }
@@ -106,13 +111,21 @@ fn workbench_backend_not_found_text(path : String) -> String {
 
 ///|
 async fn handle_workbench_request(
+  root : @async.TaskGroup[Unit],
   config : WorkbenchBackendConfig,
   runtime_store : @runtime.WorkbenchRuntimeStore,
   contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore,
+  runner_store : @runner.WorkbenchRunnerStore,
+  runner_task_slot : Ref[@async.Task[Unit]?],
   request : @http.Request,
   body : &@io.Reader,
   conn : @http.ServerConnection,
 ) -> Unit {
+  if request.meth == Get &&
+    request.path.has_prefix("/api/runtime/runner/stream") {
+    respond_runner_stream(request, conn, runner_store)
+    return
+  }
   match (request.meth, request.path) {
     (Get, "/") =>
       send_content(
@@ -182,6 +195,21 @@ async fn handle_workbench_request(
         "application/json; charset=utf-8",
         contract_monitor_store.resource().to_json_text(),
       )
+    (Get, "/api/runtime/runner") =>
+      send_content(
+        conn,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        runner_store.resource().to_json_text(),
+      )
+    (Post, "/api/runtime/runner/start") =>
+      respond_runner_start(
+        root, conn, runner_store, runner_task_slot, runtime_store, contract_monitor_store,
+        body,
+      )
+    (Post, "/api/runtime/runner/stop") =>
+      respond_runner_stop(conn, runner_store, runner_task_slot, runtime_store)
     (Post, "/api/runtime/observations") =>
       respond_runtime_observation(conn, runtime_store, body)
     (Post, "/api/runtime/contracts/observations") =>
@@ -211,6 +239,155 @@ async fn handle_workbench_request(
         workbench_backend_not_found_text(request.path),
       )
   }
+}
+
+///|
+async fn respond_runner_start(
+  root : @async.TaskGroup[Unit],
+  conn : @http.ServerConnection,
+  runner_store : @runner.WorkbenchRunnerStore,
+  runner_task_slot : Ref[@async.Task[Unit]?],
+  runtime_store : @runtime.WorkbenchRuntimeStore,
+  contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore,
+  body : &@io.Reader,
+) -> Unit {
+  let raw_body = body.read_all().text() catch { _ => "" }
+  let outcome = match
+    @runner.workbench_runner_start_request_from_json(raw_body) {
+    Some(request) => runner_store.start(request)
+    None => {
+      let response = @runner.workbench_runner_invalid_json_response(
+        runner_store,
+      )
+      send_runner_action(conn, response)
+      return
+    }
+  }
+  match outcome.session {
+    Some(session) => {
+      match runner_task_slot.val {
+        Some(previous) => previous.cancel()
+        None => ()
+      }
+      let task = root.spawn(no_wait=true, allow_failure=true, () => {
+        try {
+          guard runner_store.mark_running(session, runtime_store) else {
+            return
+          }
+          let execution = @runner.workbench_runner_execute(session)
+          guard runner_store.mark_executed(session, execution) else { return }
+          for index in 0..<execution.event_count() {
+            @async.sleep(session.pace_ms())
+            guard runner_store.record_trace_event(session, execution, index) else {
+              return
+            }
+          }
+          ignore(
+            runner_store.complete(
+              session, execution, runtime_store, contract_monitor_store,
+            ),
+          )
+        } catch {
+          error =>
+            runner_store.fail_if_active(
+              session,
+              runtime_store,
+              "runner task failed: " + to_repr(error).to_string(),
+            )
+        }
+      })
+      runner_task_slot.val = Some(task)
+    }
+    None => ()
+  }
+  send_runner_action(conn, outcome.response)
+}
+
+///|
+async fn respond_runner_stop(
+  conn : @http.ServerConnection,
+  runner_store : @runner.WorkbenchRunnerStore,
+  runner_task_slot : Ref[@async.Task[Unit]?],
+  runtime_store : @runtime.WorkbenchRuntimeStore,
+) -> Unit {
+  let response = runner_store.stop(runtime_store)
+  if response.status == "stopped" {
+    match runner_task_slot.val {
+      Some(task) => task.cancel()
+      None => ()
+    }
+    runner_task_slot.val = None
+  }
+  send_runner_action(conn, response)
+}
+
+///|
+async fn send_runner_action(
+  conn : @http.ServerConnection,
+  response : @runner.WorkbenchRunnerActionResponse,
+) -> Unit {
+  send_content(
+    conn,
+    response.http_status,
+    http_reason(response.http_status),
+    "application/json; charset=utf-8",
+    response.to_json_text(),
+  )
+}
+
+///|
+async fn respond_runner_stream(
+  request : @http.Request,
+  conn : @http.ServerConnection,
+  runner_store : @runner.WorkbenchRunnerStore,
+) -> Unit {
+  let session_id = runner_store.resource().source_session_id
+  if session_id.length() == 0 {
+    send_content(
+      conn, 409, "Conflict", "application/json; charset=utf-8", "{\"schema\":\"isoproject.workbench.runner-stream-error.v1\",\"status\":\"no-session\",\"live_evidence_claim\":false}",
+    )
+    return
+  }
+  let ws = @websocket.Conn::from_http_server(request, conn)
+  defer ws.close()
+  let mut cursor = runner_stream_cursor(request.path)
+  try {
+    for ;; {
+      let page = runner_store.events_after(session_id, cursor)
+      match page.gap_frame() {
+        Some(gap) => ws.send_text(gap.to_json_text())
+        None => ()
+      }
+      for event in page.events {
+        ws.send_text(event.to_json_text())
+      }
+      cursor = page.next_sequence
+      if page.terminal {
+        ws.send_close() catch {
+          _ => ()
+        }
+        return
+      }
+      @async.sleep(25)
+    }
+  } catch {
+    _ => ws.send_close() catch { _ => () }
+  }
+}
+
+///|
+fn runner_stream_cursor(path : String) -> Int {
+  let path_parts = path.split("?").to_array()
+  if path_parts.length() < 2 {
+    return 0
+  }
+  for field in path_parts[1].split("&") {
+    let pair = field.split("=").to_array()
+    if pair.length() == 2 && pair[0] == "after" {
+      return parse_positive_int_text(pair[1].to_owned())
+    }
+  }
+  0
 }
 
 ///|
@@ -460,6 +637,8 @@ async fn main {
   let config = parse_backend_config(@env.args())
   let runtime_store = workbench_backend_runtime_store()
   let contract_monitor_store = workbench_backend_contract_monitor_store()
+  let runner_store = workbench_backend_runner_store()
+  let runner_task_slot : Ref[@async.Task[Unit]?] = Ref(None)
   let addr = workbench_backend_addr(config)
   let server = @http.Server::new(@socket.Addr::parse(addr), reuse_addr=true, headers={
     "Server": "isoproject-workbench-backend",
@@ -467,10 +646,13 @@ async fn main {
   println(
     "schema=isoproject.workbench-backend.start.v1 status=listening addr=http://\{addr}",
   )
-  server.run_forever((request, body, conn) => {
-    handle_workbench_request(
-      config, runtime_store, contract_monitor_store, request, body, conn,
-    )
+  @async.with_task_group(root => {
+    server.run_forever((request, body, conn) => {
+      handle_workbench_request(
+        root, config, runtime_store, contract_monitor_store, runner_store, runner_task_slot,
+        request, body, conn,
+      )
+    })
   }) catch {
     err =>
       println(

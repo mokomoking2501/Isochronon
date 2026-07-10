@@ -159,6 +159,24 @@ test "contract monitor starts configured not observed and unverified" {
 }
 
 ///|
+test "runner resource starts idle and stream cursor is bounded" {
+  let store = workbench_backend_runner_store()
+  let resource = store.resource()
+  assert_eq(resource.status, "idle")
+  assert_eq(resource.project_id, "iso.demo.axis")
+  assert_eq(resource.adapter, "cia402-scenario-loop")
+  assert_true(resource.passes_no_live_boundary())
+  assert_eq(runner_stream_cursor("/api/runtime/runner/stream"), 0)
+  assert_eq(runner_stream_cursor("/api/runtime/runner/stream?after=17"), 17)
+  assert_eq(
+    runner_stream_cursor("/api/runtime/runner/stream?ignored=x&after=29&tail=y"),
+    29,
+  )
+  assert_eq(runner_stream_cursor("/api/runtime/runner/stream?after=-1"), 0)
+  assert_eq(runner_stream_cursor("/api/runtime/runner/stream?after=bad"), 0)
+}
+
+///|
 test "runtime handler maps invalid validation accepted and stale states" {
   let store = workbench_backend_runtime_store()
   let invalid = workbench_runtime_response_from_text(store, "{")
@@ -367,6 +385,7 @@ test "browser shell loads runtime object contract and live action controls" {
   assert_true(workbench_frontend_js.contains("live_evidence_claim"))
   assert_true(workbench_index_html.contains("data-monitor-view=\"tasks\""))
   assert_true(workbench_index_html.contains("data-monitor-view=\"objects\""))
+  assert_true(workbench_index_html.contains("data-monitor-view=\"runner\""))
   assert_true(
     workbench_index_html.contains("data-monitor-view=\"diagnostics\""),
   )
@@ -382,6 +401,12 @@ test "browser shell loads runtime object contract and live action controls" {
   assert_true(workbench_index_html.contains("id=\"contract-action-detail\""))
   assert_true(workbench_index_html.contains("id=\"contract-monitor-sequence\""))
   assert_true(workbench_index_html.contains("id=\"contract-trust\""))
+  assert_true(workbench_index_html.contains("id=\"runner-seed\""))
+  assert_true(workbench_index_html.contains("id=\"runner-variant\""))
+  assert_true(workbench_index_html.contains("id=\"runner-pace\""))
+  assert_true(workbench_index_html.contains("id=\"runner-start\""))
+  assert_true(workbench_index_html.contains("id=\"runner-stop\""))
+  assert_true(workbench_index_html.contains("id=\"runner-event-body\""))
   assert_true(workbench_index_html.contains("height: 100vh"))
   assert_true(
     workbench_index_html.contains(
@@ -394,6 +419,45 @@ test "browser shell loads runtime object contract and live action controls" {
     workbench_frontend_js.contains("runtime resource sequence mismatch"),
   )
   assert_true(workbench_frontend_js.contains("window.setInterval"))
+  assert_true(
+    workbench_frontend_js.contains(
+      "fetchResource(\"/api/runtime/runner\", \"isoproject.workbench.runner.v1\")",
+    ),
+  )
+  assert_true(workbench_frontend_js.contains("/api/runtime/runner/start"))
+  assert_true(workbench_frontend_js.contains("/api/runtime/runner/stop"))
+  assert_true(
+    workbench_frontend_js.contains("/api/runtime/runner/stream?after="),
+  )
+  assert_true(
+    workbench_frontend_js.contains("isoproject.workbench.runner-gap.v1"),
+  )
+  assert_true(
+    workbench_frontend_js.contains("isoproject.workbench.runner-event.v1"),
+  )
+  assert_true(workbench_frontend_js.contains("actual_runner_executed"))
+  assert_true(workbench_frontend_js.contains("function runnerNeedsStream"))
+  assert_true(
+    workbench_frontend_js.contains(
+      "if (state.runnerCursor < resource.newest_stream_sequence) return true",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "if (runnerNeedsStream()) window.setTimeout(connectRunnerStream, 250)",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "runnerIsActive(resource) && !state.runnerStreamTerminal",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "[\"completed\", \"failed\", \"stopped\"].includes(value.status)",
+    ),
+  )
+  assert_true(workbench_frontend_js.contains("runnerSocketOpenCount += 1"))
   assert_true(workbench_frontend_js.contains("observation_age_ns"))
   assert_true(
     workbench_frontend_js.contains(
@@ -406,7 +470,9 @@ test "browser shell loads runtime object contract and live action controls" {
   assert_true(workbench_frontend_js.contains("matched_trace_event_count"))
   assert_true(workbench_frontend_js.contains("unmatched_trace_event_count"))
   assert_true(workbench_frontend_js.contains("checked_event_count"))
-  assert_true(workbench_frontend_js.contains("timeout_action_observation_count"))
+  assert_true(
+    workbench_frontend_js.contains("timeout_action_observation_count"),
+  )
   assert_true(
     workbench_frontend_js.contains(
       "contract monitor does not match project resource",
