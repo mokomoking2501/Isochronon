@@ -1,9 +1,10 @@
 ///|
 /// Native HTTP backend for IsoProject engineering workbench E5B.
 ///
-/// This server exposes the E5A workbench plan and explicit no-live refusal
-/// endpoints. It starts a localhost listener, but it does not enumerate Npcap,
-/// open a NIC, execute live routes, or claim live evidence.
+/// This server exposes the E5A workbench plan, E5C1 read-only project/task
+/// resources, a browser shell, and explicit no-live refusal endpoints. It
+/// starts a localhost listener, but it does not enumerate Npcap, open a NIC,
+/// execute live routes, or claim live evidence.
 
 ///|
 struct WorkbenchBackendConfig {
@@ -39,12 +40,13 @@ fn workbench_backend_addr(config : WorkbenchBackendConfig) -> String {
 }
 
 ///|
-fn workbench_backend_root_text(config : WorkbenchBackendConfig) -> String {
-  "schema=isoproject.workbench-backend.root.v1 status=ok addr=http://\{workbench_backend_addr(config)}\n" +
-  "endpoint method=GET path=/api/workbench/plan\n" +
-  "endpoint method=GET path=/api/interfaces\n" +
-  "endpoint method=POST path=/api/workbench/live-route\n" +
-  "boundary server_executes_live_io_now=false live_evidence_claim=false\n"
+fn workbench_backend_project_tree_json() -> String {
+  @view.workbench_project_tree_resource(@project.iso_project_fixture()).to_json_text()
+}
+
+///|
+fn workbench_backend_tasks_json() -> String {
+  @view.workbench_task_resource(@project.iso_project_fixture()).to_json_text()
 }
 
 ///|
@@ -91,11 +93,33 @@ async fn handle_workbench_request(
 ) -> Unit {
   match (request.meth, request.path) {
     (Get, "/") =>
-      send_text(conn, 200, "OK", workbench_backend_root_text(config))
+      send_content(
+        conn, 200, "OK", "text/html; charset=utf-8", workbench_index_html,
+      )
+    (Get, "/workbench.js") =>
+      send_content(
+        conn, 200, "OK", "text/javascript; charset=utf-8", workbench_frontend_js,
+      )
     (Get, "/api/workbench/plan") =>
       send_text(conn, 200, "OK", workbench_backend_plan_text(config))
     (Get, "/api/interfaces") =>
       send_text(conn, 200, "OK", workbench_backend_interfaces_text(config))
+    (Get, "/api/project/tree") =>
+      send_content(
+        conn,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        workbench_backend_project_tree_json(),
+      )
+    (Get, "/api/tasks") =>
+      send_content(
+        conn,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        workbench_backend_tasks_json(),
+      )
     (Post, "/api/workbench/live-route") =>
       send_text(
         conn,
@@ -120,10 +144,22 @@ async fn send_text(
   reason : String,
   body : String,
 ) -> Unit {
+  send_content(conn, code, reason, "text/plain; charset=utf-8", body)
+}
+
+///|
+async fn send_content(
+  conn : @http.ServerConnection,
+  code : Int,
+  reason : String,
+  content_type : String,
+  body : String,
+) -> Unit {
   conn
   ..send_response(code, reason, extra_headers={
     "Cache-Control": "no-store",
-    "Content-Type": "text/plain; charset=utf-8",
+    "Content-Type": content_type,
+    "X-Content-Type-Options": "nosniff",
   })
   ..write(body)
   .end_response()

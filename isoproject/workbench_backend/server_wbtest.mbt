@@ -8,6 +8,31 @@ test "plan endpoint preserves no-live boundary" {
 }
 
 ///|
+test "readonly project and task resources preserve not observed boundary" {
+  let project = workbench_backend_project_tree_json()
+  let tasks = workbench_backend_tasks_json()
+  assert_true(project.contains("isoproject.workbench.project-tree.v1"))
+  assert_true(project.contains("\"project_id\":\"iso.demo.axis\""))
+  assert_true(project.contains("\"live_observed\":false"))
+  assert_true(tasks.contains("isoproject.workbench.tasks.v1"))
+  assert_true(tasks.contains("\"runtime_status\":\"not-observed\""))
+  assert_true(tasks.contains("\"running_count\":0"))
+  assert_true(tasks.contains("\"live_observed\":false"))
+}
+
+///|
+test "browser shell loads real resource endpoints" {
+  assert_true(workbench_index_html.contains("IsoProject Workbench"))
+  assert_true(workbench_index_html.contains("id=\"project-tree\""))
+  assert_true(workbench_index_html.contains("id=\"task-body\""))
+  assert_true(workbench_index_html.contains("src=\"/workbench.js\""))
+  assert_true(workbench_frontend_js.contains("/api/project/tree"))
+  assert_true(workbench_frontend_js.contains("/api/tasks"))
+  assert_true(workbench_frontend_js.contains("runtime_status"))
+  assert_true(workbench_index_html.contains("not observed"))
+}
+
+///|
 test "interfaces endpoint is planned handoff not live enumeration" {
   let body = workbench_backend_interfaces_text(workbench_backend_config())
   assert_true(

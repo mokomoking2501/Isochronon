@@ -149,8 +149,12 @@ try {
 
   $lines = @()
   $lines += "schema=isoproject.workbench-backend-api-smoke.v1 status=running host=$HostName port=$Port"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/" -ExpectedStatus 200 -ExpectedText "IsoProject Workbench"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/workbench.js" -ExpectedStatus 200 -ExpectedText "/api/project/tree"
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/workbench/plan" -ExpectedStatus 200 -ExpectedText "server_executes_live_io_now=false"
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/interfaces" -ExpectedStatus 200 -ExpectedText "server_opens_nic_now=false"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/project/tree" -ExpectedStatus 200 -ExpectedText "isoproject.workbench.project-tree.v1"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/tasks" -ExpectedStatus 200 -ExpectedText '"runtime_status":"not-observed"'
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/workbench/live-route" -ExpectedStatus 403 -ExpectedText "status=refused"
 } finally {
   Stop-WorkbenchServer -RootProcess $process -Address $HostName -Port $Port
