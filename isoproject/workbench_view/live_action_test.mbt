@@ -115,3 +115,22 @@ test "live action request JSON roundtrips and invalid JSON stays no execution" {
   assert_eq(invalid.http_status, 400)
   assert_true(invalid.passes_no_execution_boundary())
 }
+
+///|
+test "observed interface context remains a no-execution handoff" {
+  let iface = "\\Device\\NPF_{OBSERVED}"
+  let response = workbench_live_action_response(
+    ProfinetScan,
+    WorkbenchLiveActionRequest::make(
+      allow_live=true,
+      interface_name=iface,
+      confirm_interface_name=iface,
+    ),
+  ).with_interfaces_observed(true)
+  assert_true(response.interfaces_observed)
+  assert_true(response.command_handoff_ready)
+  assert_true(response.passes_no_execution_boundary())
+  assert_false(response.server_opens_nic_now)
+  assert_false(response.server_executes_live_io_now)
+  assert_false(response.live_evidence_claim)
+}

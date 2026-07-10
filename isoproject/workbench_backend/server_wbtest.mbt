@@ -373,6 +373,43 @@ test "browser shell loads runtime object contract and live action controls" {
   assert_true(workbench_index_html.contains("id=\"live-interface\""))
   assert_true(workbench_index_html.contains("id=\"live-confirm\""))
   assert_true(workbench_index_html.contains("id=\"allow-live\""))
+  assert_true(workbench_index_html.contains("id=\"npcap-interface-options\""))
+  assert_true(workbench_index_html.contains("id=\"refresh-interfaces\""))
+  assert_true(
+    workbench_index_html.contains("id=\"interface-discovery-status\""),
+  )
+  assert_true(workbench_index_html.contains("id=\"interface-discovery-count\""))
+  assert_true(
+    workbench_index_html.contains("id=\"interface-discovery-sequence\""),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "fetchResource(\"/api/interfaces\", \"isoproject.workbench.npcap-interfaces.v1\")",
+    ),
+  )
+  assert_true(workbench_frontend_js.contains("/api/interfaces/refresh"))
+  assert_true(
+    workbench_frontend_js.contains("interface discovery boundary mismatch"),
+  )
+  assert_true(workbench_frontend_js.contains("selectedInterfaceObserved()"))
+  assert_true(
+    workbench_frontend_js.contains(
+      "if (state.loading || state.interfaceLoading) return",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "if (state.loading || state.interfaceLoading || state.actionBusy) return",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "Sequence is process-local; mutual exclusion handles in-process refresh ordering",
+    ),
+  )
+  assert_false(
+    workbench_frontend_js.contains("incomingSequence >= currentSequence"),
+  )
   assert_true(workbench_index_html.contains("/api/provider/profinet/scan"))
   assert_true(workbench_index_html.contains("/api/provider/moonecat/scan"))
   assert_true(workbench_index_html.contains("/api/commissioning/live"))
@@ -488,9 +525,11 @@ test "browser shell loads runtime object contract and live action controls" {
 
 ///|
 test "live action handler maps invalid no-live blocked and handoff states" {
+  let interface_snapshot = workbench_backend_interface_store().snapshot()
   let invalid = workbench_live_action_response_from_text(
     @view.ProfinetScan,
     "{",
+    interface_snapshot,
   )
   assert_eq(invalid.http_status, 400)
   assert_eq(invalid.status, "invalid-json")
@@ -498,6 +537,7 @@ test "live action handler maps invalid no-live blocked and handoff states" {
   let no_live = workbench_live_action_response_from_text(
     @view.MoonEcatScan,
     @view.WorkbenchLiveActionRequest::make().to_json_text(),
+    interface_snapshot,
   )
   assert_eq(no_live.http_status, 403)
   assert_eq(no_live.status, "refused")
@@ -505,11 +545,16 @@ test "live action handler maps invalid no-live blocked and handoff states" {
   let blocked = workbench_live_action_response_from_text(
     @view.DiagnosticsCapture,
     @view.WorkbenchLiveActionRequest::make(allow_live=true).to_json_text(),
+    interface_snapshot,
   )
   assert_eq(blocked.http_status, 422)
   assert_eq(blocked.gate_status, "blocked-missing-interface")
   assert_true(blocked.passes_no_execution_boundary())
-  let iface = "\\Device\\NPF_{BACKEND_TEST}"
+  let iface = if interface_snapshot.interfaces.is_empty() {
+    "\\Device\\NPF_{BACKEND_TEST}"
+  } else {
+    interface_snapshot.interfaces[0].name
+  }
   let ready = workbench_live_action_response_from_text(
     @view.LiveCommissioning,
     @view.WorkbenchLiveActionRequest::make(
@@ -517,24 +562,32 @@ test "live action handler maps invalid no-live blocked and handoff states" {
       interface_name=iface,
       confirm_interface_name=iface,
     ).to_json_text(),
+    interface_snapshot,
   )
   assert_eq(ready.http_status, 202)
   assert_eq(ready.status, "handoff-ready")
   assert_true(ready.command_preview.contains("harness-exec"))
   assert_true(ready.route_may_open_nic_when_executed)
   assert_true(!ready.server_opens_nic_now)
+  assert_eq(ready.interfaces_observed, interface_snapshot.contains_exact(iface))
   assert_true(ready.passes_no_execution_boundary())
 }
 
 ///|
-test "interfaces endpoint is planned handoff not live enumeration" {
-  let body = workbench_backend_interfaces_text(workbench_backend_config())
-  assert_true(
-    body.contains("schema=isoproject.workbench-backend.interfaces.v1"),
-  )
-  assert_true(body.contains("status=planned"))
-  assert_true(body.contains("server_opens_nic_now=false"))
-  assert_true(body.contains("npcap-list-ifaces"))
+test "interfaces endpoint snapshot is read-only and refresh is explicit" {
+  let store = workbench_backend_interface_store()
+  let initial = store.snapshot()
+  let first_get = workbench_backend_interfaces_json(store)
+  let second_get = workbench_backend_interfaces_json(store)
+  assert_eq(first_get, second_get)
+  assert_eq(store.snapshot().sequence, initial.sequence)
+  assert_true(first_get.contains("isoproject.workbench.npcap-interfaces.v1"))
+  assert_true(initial.passes_no_open_boundary())
+  let refreshed = workbench_backend_refresh_interfaces_json(store)
+  let after = store.snapshot()
+  assert_eq(after.sequence, initial.sequence + 1)
+  assert_true(after.passes_no_open_boundary())
+  assert_eq(refreshed, after.to_json_text())
 }
 
 ///|

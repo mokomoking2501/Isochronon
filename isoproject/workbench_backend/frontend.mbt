@@ -339,6 +339,8 @@ let workbench_index_html : String =
   #|      .boundary-value { color: #77500b; font-weight: 600; text-align: right; }
   #|      .live-controls { min-width: 0; }
   #|      .live-form { display: grid; gap: 10px; }
+  #|      .interface-field { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr) 32px; align-items: end; gap: 6px; }
+  #|      .interface-refresh { width: 32px; height: 32px; font-size: 16px; }
   #|      .control-field { min-width: 0; display: grid; gap: 4px; color: #606a74; font-size: 10px; font-weight: 650; text-transform: uppercase; }
   #|      .control-field input {
   #|        width: 100%;
@@ -590,11 +592,15 @@ let workbench_index_html : String =
   #|              <h3 class="section-label">Live actions</h3>
   #|              <div class="live-form">
   #|                <label class="control-field"><span>Adapter</span><input id="live-adapter" data-live-control type="text" value="windows-npcap" readonly /></label>
-  #|                <label class="control-field"><span>Interface</span><input id="live-interface" data-live-control type="text" list="npcap-interface-options" placeholder="\Device\NPF_{...}" autocomplete="off" /></label>
+  #|                <div class="interface-field"><label class="control-field"><span>Interface</span><input id="live-interface" data-live-control type="text" list="npcap-interface-options" placeholder="\Device\NPF_{...}" autocomplete="off" /></label><button class="icon-button interface-refresh" id="refresh-interfaces" type="button" title="Refresh Npcap interfaces" aria-label="Refresh Npcap interfaces">&#8635;</button></div>
   #|                <label class="control-field"><span>Exact confirmation</span><input id="live-confirm" data-live-control type="text" placeholder="repeat interface exactly" autocomplete="off" /></label>
   #|                <datalist id="npcap-interface-options"></datalist>
   #|                <label class="control-field full"><span>Artifact directory</span><input id="live-artifact-dir" data-live-control type="text" value="_build/isoproject-workbench" /></label>
   #|                <label class="allow-row full"><input id="allow-live" data-live-control type="checkbox" /><span>Allow live handoff</span></label>
+  #|                <div class="boundary-row full"><span>Discovery status</span><span class="boundary-value" id="interface-discovery-status">not loaded</span></div>
+  #|                <div class="boundary-row full"><span>Discovery source</span><span class="boundary-value" id="interface-discovery-source">none</span></div>
+  #|                <div class="boundary-row full"><span>Interface count</span><span class="boundary-value" id="interface-discovery-count">0 / 0</span></div>
+  #|                <div class="boundary-row full"><span>Discovery sequence</span><span class="boundary-value" id="interface-discovery-sequence">0</span></div>
   #|                <div class="boundary-row full"><span>Interfaces observed</span><span class="boundary-value" id="interfaces-observed">false</span></div>
   #|                <div class="action-grid full">
   #|                  <button class="action-button" type="button" data-action-path="/api/provider/profinet/scan">PROFINET scan</button>
@@ -635,6 +641,7 @@ let workbench_frontend_js : String =
   #|  evidence: null,
   #|  contractMonitor: null,
   #|  runner: null,
+  #|  interfaceDiscovery: null,
   #|  runnerEvents: [],
   #|  runnerSession: "",
   #|  runnerCursor: 0,
@@ -649,6 +656,7 @@ let workbench_frontend_js : String =
   #|  runtimeLoading: false,
   #|  runtimeError: false,
   #|  actionBusy: false,
+  #|  interfaceLoading: false,
   #|};
   #|
   #|const HTTP_TIMEOUT_MS = 5000;
@@ -715,6 +723,49 @@ let workbench_frontend_js : String =
   #|  };
   #|}
   #|
+  #|function selectedInterfaceObserved() {
+  #|  const name = byId("live-interface").value;
+  #|  return Boolean(state.interfaceDiscovery?.interfaces?.some((item) => item.observed && item.name === name));
+  #|}
+  #|
+  #|function renderInterfaceDiscovery() {
+  #|  const resource = state.interfaceDiscovery;
+  #|  const options = byId("npcap-interface-options");
+  #|  options.replaceChildren();
+  #|  if (!resource) {
+  #|    setText("interface-discovery-status", "not loaded");
+  #|    setText("interface-discovery-source", "none");
+  #|    setText("interface-discovery-count", "0 / 0");
+  #|    setText("interface-discovery-sequence", "0");
+  #|    setText("interfaces-observed", "false");
+  #|    return;
+  #|  }
+  #|  for (const item of resource.interfaces) {
+  #|    const option = make("option");
+  #|    option.value = item.name;
+  #|    option.label = item.display_label;
+  #|    options.appendChild(option);
+  #|  }
+  #|  setText("interface-discovery-status", resource.status);
+  #|  setText("interface-discovery-source", resource.source);
+  #|  setText("interface-discovery-count", `${resource.retained_interface_count} / ${resource.raw_interface_count}`);
+  #|  setText("interface-discovery-sequence", resource.sequence);
+  #|  setText("interfaces-observed", selectedInterfaceObserved());
+  #|}
+  #|
+  #|function applyInterfaceDiscovery(resource) {
+  #|  if (!Array.isArray(resource.interfaces)) throw new Error("interface discovery inventory is not an array");
+  #|  if (!Number.isInteger(resource.sequence) || resource.sequence < 1) throw new Error("interface discovery sequence mismatch");
+  #|  if (resource.retained_interface_count !== resource.interfaces.length) throw new Error("interface discovery retained count mismatch");
+  #|  if (resource.raw_interface_count !== resource.retained_interface_count + resource.dropped_interface_count) throw new Error("interface discovery count mismatch");
+  #|  if (!resource.enumeration_attempted || resource.server_opens_nic_now || resource.server_executes_live_io_now || resource.device_scan_performed || resource.capture_performed || resource.runtime_observation_verified || resource.live_evidence_claim) {
+  #|    throw new Error("interface discovery boundary mismatch");
+  #|  }
+  #|  // Sequence is process-local; mutual exclusion handles in-process refresh ordering.
+  #|  state.interfaceDiscovery = resource;
+  #|  renderInterfaceDiscovery();
+  #|}
+  #|
   #|function renderDraftGate() {
   #|  const request = liveRequest();
   #|  if (!request.allow_live) {
@@ -735,7 +786,7 @@ let workbench_frontend_js : String =
   #|  setText("action-gate", "draft");
   #|  setText("action-blocker", byId("allow-live").checked ? "awaiting server gate" : "allow_live=false");
   #|  setText("action-command", "command preview unavailable");
-  #|  setText("interfaces-observed", "false");
+  #|  setText("interfaces-observed", selectedInterfaceObserved());
   #|  setText("server-opens-nic", "false");
   #|  setText("server-executes-live", "false");
   #|  setText("live-evidence-claim", "false");
@@ -746,10 +797,35 @@ let workbench_frontend_js : String =
   #|  for (const control of document.querySelectorAll("[data-live-control], [data-action-path]")) {
   #|    control.disabled = busy;
   #|  }
+  #|  byId("refresh-interfaces").disabled = busy || state.interfaceLoading;
   #|  if (busy) {
   #|    setText("action-status", "Submitting");
   #|    setText("action-gate", "HTTP busy");
   #|    setGateChip("Handoff pending");
+  #|  }
+  #|}
+  #|
+  #|async function refreshInterfaces() {
+  #|  if (state.loading || state.interfaceLoading || state.actionBusy) return;
+  #|  state.interfaceLoading = true;
+  #|  byId("refresh").disabled = true;
+  #|  byId("refresh-interfaces").disabled = true;
+  #|  setStatus("Refreshing Npcap interface inventory");
+  #|  try {
+  #|    const response = await fetchWithTimeout("/api/interfaces/refresh", { method: "POST" });
+  #|    if (!response.ok) throw new Error(`/api/interfaces/refresh returned ${response.status}`);
+  #|    const value = await response.json();
+  #|    if (value.schema !== "isoproject.workbench.npcap-interfaces.v1") throw new Error("/api/interfaces/refresh schema mismatch");
+  #|    applyInterfaceDiscovery(value);
+  #|    resetActionResult();
+  #|    renderDraftGate();
+  #|    setStatus(`Npcap interfaces: ${value.status}, ${value.retained_interface_count} retained, sequence ${value.sequence}`);
+  #|  } catch (error) {
+  #|    setStatus(error instanceof Error ? error.message : String(error), true);
+  #|  } finally {
+  #|    state.interfaceLoading = false;
+  #|    byId("refresh").disabled = state.loading;
+  #|    byId("refresh-interfaces").disabled = state.actionBusy;
   #|  }
   #|}
   #|
@@ -1339,6 +1415,10 @@ let workbench_frontend_js : String =
   #|  return await fetchResource("/api/runtime/runner", "isoproject.workbench.runner.v1");
   #|}
   #|
+  #|async function fetchInterfaceDiscovery() {
+  #|  return await fetchResource("/api/interfaces", "isoproject.workbench.npcap-interfaces.v1");
+  #|}
+  #|
   #|function applyRuntimeResources(resources) {
   #|  state.runtime = resources.runtime;
   #|  state.diagnostics = resources.diagnostics;
@@ -1397,17 +1477,19 @@ let workbench_frontend_js : String =
   #|}
   #|
   #|async function refresh() {
-  #|  if (state.loading) return;
+  #|  if (state.loading || state.interfaceLoading) return;
   #|  state.loading = true;
   #|  byId("refresh").disabled = true;
+  #|  byId("refresh-interfaces").disabled = true;
   #|  setConnection(false, "Refreshing project resources");
   #|  try {
-  #|    const [project, tasks, runtimeResources, contractMonitor, runner] = await Promise.all([
+  #|    const [project, tasks, runtimeResources, contractMonitor, runner, interfaceDiscovery] = await Promise.all([
   #|      fetchResource("/api/project/tree", "isoproject.workbench.project-tree.v1"),
   #|      fetchResource("/api/tasks", "isoproject.workbench.tasks.v1"),
   #|      fetchRuntimeResources(),
   #|      fetchContractMonitor(),
   #|      fetchRunner(),
+  #|      fetchInterfaceDiscovery(),
   #|    ]);
   #|    if (runtimeResources.runtime.project_id !== project.project_id) {
   #|      throw new Error("runtime snapshot does not match project resource");
@@ -1427,14 +1509,16 @@ let workbench_frontend_js : String =
   #|    applyRuntimeResources(runtimeResources);
   #|    applyContractMonitor(contractMonitor);
   #|    applyRunner(runner);
+  #|    applyInterfaceDiscovery(interfaceDiscovery);
   #|    renderInspector();
   #|    state.runtimeError = false;
-  #|    setConnection(true, `Loaded ${project.node_count} nodes, ${tasks.task_count} tasks, runtime sequence ${runtimeResources.runtime.sequence}, contract monitor ${contractMonitor.monitor_sequence}`);
+  #|    setConnection(true, `Loaded ${project.node_count} nodes, ${tasks.task_count} tasks, runtime sequence ${runtimeResources.runtime.sequence}, interfaces ${interfaceDiscovery.status} (${interfaceDiscovery.retained_interface_count})`);
   #|  } catch (error) {
   #|    setConnection(false, error instanceof Error ? error.message : String(error));
   #|  } finally {
   #|    state.loading = false;
   #|    byId("refresh").disabled = false;
+  #|    byId("refresh-interfaces").disabled = state.actionBusy || state.interfaceLoading;
   #|  }
   #|}
   #|
@@ -1452,8 +1536,10 @@ let workbench_frontend_js : String =
   #|}
   #|byId("runner-start").addEventListener("click", () => submitRunnerAction("/api/runtime/runner/start"));
   #|byId("runner-stop").addEventListener("click", () => submitRunnerAction("/api/runtime/runner/stop"));
+  #|byId("refresh-interfaces").addEventListener("click", refreshInterfaces);
   #|byId("refresh").addEventListener("click", refresh);
   #|renderDraftGate();
+  #|renderInterfaceDiscovery();
   #|renderRunner();
   #|selectMonitorView("tasks");
   #|refresh();

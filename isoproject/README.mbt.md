@@ -156,8 +156,11 @@ from an x64 MSVC-initialized shell on Windows, and stop the foreground server
 with `Ctrl-C`. Open `http://127.0.0.1:8765/` for the E5C1 project explorer, task
 monitor, and selection inspector. E5C2 adds manual Windows/Npcap interface
 input, exact confirmation, an explicit live-handoff toggle, PROFINET/MoonECAT
-scan controls, commissioning, and diagnostics capture controls. The same origin
-serves `GET /workbench.js`, `GET /api/project/tree`, `GET /api/tasks`,
+scan controls, commissioning, and diagnostics capture controls. E5C5 calls the
+actual Lockwire Npcap interface-list report once at backend startup, projects a
+bounded typed inventory into the interface datalist, and exposes status, source,
+raw/retained counts, and a process-local sequence. The same origin serves
+`GET /workbench.js`, `GET /api/project/tree`, `GET /api/tasks`,
 `GET /api/runtime` (an atomic resource bundle),
 `GET /api/runtime/snapshot`, `GET /api/runtime/diagnostics`,
 `GET /api/runtime/evidence`, `POST /api/runtime/observations`,
@@ -165,7 +168,8 @@ serves `GET /workbench.js`, `GET /api/project/tree`, `GET /api/tasks`,
 `GET /api/runtime/runner`, `POST /api/runtime/runner/start`,
 `POST /api/runtime/runner/stop`, the cursor-resumable WebSocket
 `GET /api/runtime/runner/stream?after=N`,
-`GET /api/workbench/plan`, `GET /api/interfaces`, the legacy deliberately
+`GET /api/workbench/plan`, read-only-current `GET /api/interfaces`, explicit
+host re-enumeration `POST /api/interfaces/refresh`, the legacy deliberately
 refused `POST /api/workbench/live-route`, and typed action handlers:
 
 - `POST /api/provider/profinet/scan`
@@ -173,12 +177,18 @@ refused `POST /api/workbench/live-route`, and typed action handlers:
 - `POST /api/commissioning/live`
 - `POST /api/diagnostics/capture`
 
-The interface input is operator-provided and the UI keeps
-`interfaces_observed=false`; E5C2 does not enumerate Npcap. A
-`202 handoff-ready` response only exposes the E5A command preview and keeps
+Selecting an observed interface only fills the interface input; the operator
+must still type the exact confirmation independently and enable the live handoff
+gate. `interfaces_observed=true` means only that the exact name appears in the
+current retained host listing. It does not report link state, device presence,
+adapter open, protocol traffic, or capture evidence. A `202 handoff-ready`
+response only exposes the E5A command preview and keeps
 `server_executes_live_io_now=false`, `server_opens_nic_now=false`, and
-`live_evidence_claim=false`. The server still does not run the command, open a
-NIC, scan a device, capture a pcap, verify task timing, or claim live evidence.
+`live_evidence_claim=false`. Interface resources additionally keep
+`device_scan_performed=false`, `capture_performed=false`, and
+`runtime_observation_verified=false`. The server still does not run the command,
+open a NIC, scan a device, capture a pcap, verify task timing, or claim live
+evidence.
 The browser polls the aggregate runtime bundle, atomic contract resource, and
 runner resource every two seconds. Tasks, Objects, Runner, Diagnostics, and
 Evidence views expose the current sequences, coverage, contract violations,
@@ -198,11 +208,13 @@ directly, checks the browser assets, read resources, runtime and contract
 invalid/validation/accepted/stale transitions, contract PASS/FAIL coverage,
 persisted unverified resources, runner invalid/conflict/completion/stop/restart,
 two independent WebSocket cursor consumers, invalid/refused/blocked action
-requests, and all four handoff-ready action routes. Each request, runner poll,
-and WebSocket phase prints progress and has a timeout, so a failing endpoint
-does not look like an indefinite hang. The script stops the process in `finally`
-and only reports `PASS` after the listener port has been released. When the
-standard Visual Studio installation is present, the script initializes `vcvars64.bat`
+requests, interface GET/refresh sequence and count invariants, an actual
+`\Device\NPF_...` candidate when Npcap reports an available inventory, and all
+four handoff-ready action routes. Each request, runner poll, and WebSocket phase
+prints progress and has a timeout, so a failing endpoint does not look like an
+indefinite hang. The script stops the process in `finally` and only reports
+`PASS` after the listener port has been released. When the standard Visual
+Studio installation is present, the script initializes `vcvars64.bat`
 automatically.
 
 ```mbt check

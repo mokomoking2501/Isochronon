@@ -150,6 +150,53 @@ function Invoke-WorkbenchEndpoint {
   return "endpoint method=$Method path=$Path status=$status match=$($ExpectedText -join ',')"
 }
 
+function Assert-InterfaceDiscoverySnapshot {
+  param(
+    [object]$Snapshot,
+    [string]$Phase
+  )
+
+  if ($Snapshot.schema -ne "isoproject.workbench.npcap-interfaces.v1") {
+    throw "Interface discovery $Phase schema mismatch: $($Snapshot.schema)"
+  }
+  if ([int]$Snapshot.sequence -le 0 -or -not [bool]$Snapshot.enumeration_attempted) {
+    throw "Interface discovery $Phase sequence/enumeration mismatch"
+  }
+  $interfaces = @($Snapshot.interfaces)
+  if ([int]$Snapshot.retained_interface_count -ne $interfaces.Count) {
+    throw "Interface discovery $Phase retained count mismatch"
+  }
+  if ([int]$Snapshot.raw_interface_count -ne [int]$Snapshot.retained_interface_count + [int]$Snapshot.dropped_interface_count) {
+    throw "Interface discovery $Phase raw count mismatch"
+  }
+  if ([int]$Snapshot.dropped_interface_count -ne [int]$Snapshot.invalid_interface_count + [int]$Snapshot.duplicate_interface_count + [int]$Snapshot.truncated_interface_count) {
+    throw "Interface discovery $Phase dropped count mismatch"
+  }
+  foreach ($flag in @(
+    "server_opens_nic_now",
+    "server_executes_live_io_now",
+    "device_scan_performed",
+    "capture_performed",
+    "runtime_observation_verified",
+    "live_evidence_claim"
+  )) {
+    if ([bool]$Snapshot.$flag) {
+      throw "Interface discovery $Phase crossed boundary: $flag=true"
+    }
+  }
+  foreach ($interface in $interfaces) {
+    if ([string]$interface.name -notlike "\Device\NPF_*") {
+      throw "Interface discovery $Phase returned invalid Npcap name: $($interface.name)"
+    }
+  }
+  if ($Snapshot.status -eq "available" -and $interfaces.Count -eq 0) {
+    throw "Interface discovery $Phase reported available without candidates"
+  }
+  if ($Snapshot.status -ne "available" -and $interfaces.Count -ne 0) {
+    throw "Interface discovery $Phase retained candidates in status $($Snapshot.status)"
+  }
+}
+
 function Receive-WorkbenchRunnerStream {
   param(
     [int]$AfterSequence,
@@ -212,7 +259,32 @@ try {
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/" -ExpectedStatus 200 -ExpectedText "IsoProject Workbench"
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/workbench.js" -ExpectedStatus 200 -ExpectedText "/api/project/tree"
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/workbench/plan" -ExpectedStatus 200 -ExpectedText "server_executes_live_io_now=false"
-  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/interfaces" -ExpectedStatus 200 -ExpectedText "server_opens_nic_now=false"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/interfaces" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.npcap-interfaces.v1"', '"server_opens_nic_now":false', '"capture_performed":false')
+  $interfaceUri = "http://${HostName}:$Port/api/interfaces"
+  Write-Host "smoke interfaces phase=get-initial"
+  $interfacesInitial = Invoke-RestMethod -Method Get -Uri $interfaceUri -Proxy $null -TimeoutSec $RequestTimeoutSec
+  Assert-InterfaceDiscoverySnapshot -Snapshot $interfacesInitial -Phase "initial"
+  $interfacesSecondGet = Invoke-RestMethod -Method Get -Uri $interfaceUri -Proxy $null -TimeoutSec $RequestTimeoutSec
+  Assert-InterfaceDiscoverySnapshot -Snapshot $interfacesSecondGet -Phase "second-get"
+  if ([int]$interfacesSecondGet.sequence -ne [int]$interfacesInitial.sequence) {
+    throw "GET /api/interfaces changed sequence from $($interfacesInitial.sequence) to $($interfacesSecondGet.sequence)"
+  }
+  Write-Host "smoke interfaces phase=refresh previous_sequence=$($interfacesInitial.sequence)"
+  $interfacesRefreshed = Invoke-RestMethod -Method Post -Uri "${interfaceUri}/refresh" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  Assert-InterfaceDiscoverySnapshot -Snapshot $interfacesRefreshed -Phase "refresh"
+  if ([int]$interfacesRefreshed.sequence -ne [int]$interfacesInitial.sequence + 1) {
+    throw "POST /api/interfaces/refresh did not increment sequence exactly once"
+  }
+  $interfacesCurrent = Invoke-RestMethod -Method Get -Uri $interfaceUri -Proxy $null -TimeoutSec $RequestTimeoutSec
+  Assert-InterfaceDiscoverySnapshot -Snapshot $interfacesCurrent -Phase "current"
+  if ([int]$interfacesCurrent.sequence -ne [int]$interfacesRefreshed.sequence) {
+    throw "GET /api/interfaces did not preserve refreshed sequence"
+  }
+  $observedInterfaces = @($interfacesCurrent.interfaces)
+  $selectedInterface = if ($observedInterfaces.Count -gt 0) { [string]$observedInterfaces[0].name } else { "\Device\NPF_{E5C5_SMOKE_UNOBSERVED}" }
+  $selectedInterfaceObserved = $observedInterfaces.Count -gt 0
+  $interfaceSelectionSummary = if ($selectedInterfaceObserved) { "candidate=$selectedInterface" } else { "candidate=none action_fixture=$selectedInterface" }
+  $lines += "interfaces status=$($interfacesCurrent.status) sequence=$($interfacesCurrent.sequence) raw=$($interfacesCurrent.raw_interface_count) retained=$($interfacesCurrent.retained_interface_count) $interfaceSelectionSummary enumeration_attempted=true server_opens_nic_now=false capture_performed=false"
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/project/tree" -ExpectedStatus 200 -ExpectedText "isoproject.workbench.project-tree.v1"
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/tasks" -ExpectedStatus 200 -ExpectedText '"runtime_status":"not-observed"'
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runtime-resources.v1"', '"sequence":0', '"runtime_observation_verified":false', '"live_evidence_claim":false')
@@ -401,8 +473,8 @@ try {
   } | ConvertTo-Json -Compress
   $readyBody = @{
     adapter = "windows-npcap"
-    interface_name = "\Device\NPF_{E5C2_SMOKE}"
-    confirm_interface_name = "\Device\NPF_{E5C2_SMOKE}"
+    interface_name = $selectedInterface
+    confirm_interface_name = $selectedInterface
     allow_live = $true
     artifact_dir = "_build/isoproject-workbench"
   } | ConvertTo-Json -Compress
@@ -417,7 +489,8 @@ try {
     "/api/commissioning/live",
     "/api/diagnostics/capture"
   )) {
-    $lines += Invoke-WorkbenchEndpoint -Method Post -Path $path -ExpectedStatus 202 -ExpectedText @('"status":"handoff-ready"', '"command_handoff_ready":true', '"server_opens_nic_now":false', '"live_evidence_claim":false') -Body $readyBody -ContentType "application/json"
+    $expectedObserved = if ($selectedInterfaceObserved) { '"interfaces_observed":true' } else { '"interfaces_observed":false' }
+    $lines += Invoke-WorkbenchEndpoint -Method Post -Path $path -ExpectedStatus 202 -ExpectedText @('"status":"handoff-ready"', '"command_handoff_ready":true', $expectedObserved, '"server_opens_nic_now":false', '"live_evidence_claim":false') -Body $readyBody -ContentType "application/json"
   }
 
   $runtimeDisconnectBody = @{

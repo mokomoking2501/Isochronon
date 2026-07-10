@@ -98,7 +98,6 @@ pub fn WorkbenchLiveActionResponse::passes_no_execution_boundary(
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&
   !self.live_evidence_claim &&
-  !self.interfaces_observed &&
   self.command_handoff_ready ==
   (
     self.status == "handoff-ready" &&
@@ -106,6 +105,16 @@ pub fn WorkbenchLiveActionResponse::passes_no_execution_boundary(
     self.live_gate_satisfied
   ) &&
   (!self.route_may_open_nic_when_executed || self.live_gate_satisfied)
+}
+
+///|
+/// Attaches exact-name host inventory context without changing the handoff gate
+/// or claiming that a NIC was opened.
+pub fn WorkbenchLiveActionResponse::with_interfaces_observed(
+  self : WorkbenchLiveActionResponse,
+  interfaces_observed : Bool,
+) -> WorkbenchLiveActionResponse {
+  { ..self, interfaces_observed, }
 }
 
 ///|

@@ -1,6 +1,7 @@
 import {
   "afate/isoproject" @project,
   "afate/isoproject/workbench_contract_monitor" @contract_monitor,
+  "afate/isoproject/workbench_interface_discovery" @interfaces,
   "afate/isoproject/workbench_runner" @runner,
   "afate/isoproject/workbench_server" @workbench,
   "afate/isoproject/workbench_runtime" @runtime,

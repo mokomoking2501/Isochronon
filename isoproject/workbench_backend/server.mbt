@@ -4,9 +4,11 @@
 /// This server exposes the E5A workbench plan, E5C1 read-only project/task
 /// resources, the browser shell, E5C2 typed live-action handoffs, and the E5C3A
 /// runner-reported runtime observation store, the E5C4 Object Contract monitor,
-/// and the E5C3B1 local deterministic runner stream. It starts a localhost listener, but it does not enumerate Npcap,
-/// run a handoff command, open a NIC, execute live I/O, verify a runtime or
-/// trace source, or claim live evidence.
+/// the E5C3B1 local deterministic runner stream, and E5C5 bounded Npcap
+/// interface discovery. It starts a localhost listener and enumerates host
+/// interface names, but it does not run a handoff command, open a NIC, execute
+/// live I/O, scan devices, capture frames, verify a runtime or trace source, or
+/// claim live evidence.
 
 ///|
 struct WorkbenchBackendConfig {
@@ -64,6 +66,11 @@ fn workbench_backend_runner_store() -> @runner.WorkbenchRunnerStore {
 }
 
 ///|
+fn workbench_backend_interface_store() -> @interfaces.WorkbenchInterfaceDiscoveryStore {
+  @interfaces.WorkbenchInterfaceDiscoveryStore::new()
+}
+
+///|
 fn workbench_backend_project_tree_json() -> String {
   @view.workbench_project_tree_resource(workbench_backend_project()).to_json_text()
 }
@@ -81,16 +88,17 @@ fn workbench_backend_plan_text(config : WorkbenchBackendConfig) -> String {
 }
 
 ///|
-fn workbench_backend_interfaces_text(config : WorkbenchBackendConfig) -> String {
-  let plan = @workbench.workbench_server_plan(config=config.workbench_config)
-  let command_preview = match route_command_preview(plan, "/api/interfaces") {
-    Some(command) => command
-    None => "moon run --target native lockwire/cmd/main -- npcap-list-ifaces"
-  }
-  "schema=isoproject.workbench-backend.interfaces.v1 endpoint=/api/interfaces status=planned\n" +
-  "boundary server_executes_live_io_now=false server_opens_nic_now=false live_evidence_claim=false\n" +
-  "handoff owner=lockwire command_preview=\{command_preview}\n" +
-  "note=E5B does not enumerate Npcap interfaces; use the handoff command for live interface evidence\n"
+fn workbench_backend_interfaces_json(
+  interface_store : @interfaces.WorkbenchInterfaceDiscoveryStore,
+) -> String {
+  interface_store.snapshot().to_json_text()
+}
+
+///|
+fn workbench_backend_refresh_interfaces_json(
+  interface_store : @interfaces.WorkbenchInterfaceDiscoveryStore,
+) -> String {
+  interface_store.refresh().to_json_text()
 }
 
 ///|
@@ -116,6 +124,7 @@ async fn handle_workbench_request(
   runtime_store : @runtime.WorkbenchRuntimeStore,
   contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore,
   runner_store : @runner.WorkbenchRunnerStore,
+  interface_store : @interfaces.WorkbenchInterfaceDiscoveryStore,
   runner_task_slot : Ref[@async.Task[Unit]?],
   request : @http.Request,
   body : &@io.Reader,
@@ -138,7 +147,21 @@ async fn handle_workbench_request(
     (Get, "/api/workbench/plan") =>
       send_text(conn, 200, "OK", workbench_backend_plan_text(config))
     (Get, "/api/interfaces") =>
-      send_text(conn, 200, "OK", workbench_backend_interfaces_text(config))
+      send_content(
+        conn,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        workbench_backend_interfaces_json(interface_store),
+      )
+    (Post, "/api/interfaces/refresh") =>
+      send_content(
+        conn,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        workbench_backend_refresh_interfaces_json(interface_store),
+      )
     (Get, "/api/project/tree") =>
       send_content(
         conn,
@@ -217,13 +240,13 @@ async fn handle_workbench_request(
         conn, contract_monitor_store, runtime_store, body,
       )
     (Post, "/api/provider/profinet/scan") =>
-      respond_live_action(conn, @view.ProfinetScan, body)
+      respond_live_action(conn, @view.ProfinetScan, interface_store, body)
     (Post, "/api/provider/moonecat/scan") =>
-      respond_live_action(conn, @view.MoonEcatScan, body)
+      respond_live_action(conn, @view.MoonEcatScan, interface_store, body)
     (Post, "/api/commissioning/live") =>
-      respond_live_action(conn, @view.LiveCommissioning, body)
+      respond_live_action(conn, @view.LiveCommissioning, interface_store, body)
     (Post, "/api/diagnostics/capture") =>
-      respond_live_action(conn, @view.DiagnosticsCapture, body)
+      respond_live_action(conn, @view.DiagnosticsCapture, interface_store, body)
     (Post, "/api/workbench/live-route") =>
       send_text(
         conn,
@@ -461,10 +484,15 @@ fn workbench_contract_monitor_response_from_text(
 async fn respond_live_action(
   conn : @http.ServerConnection,
   kind : @view.WorkbenchLiveActionKind,
+  interface_store : @interfaces.WorkbenchInterfaceDiscoveryStore,
   body : &@io.Reader,
 ) -> Unit {
   let raw_body = body.read_all().text() catch { _ => "" }
-  let response = workbench_live_action_response_from_text(kind, raw_body)
+  let response = workbench_live_action_response_from_text(
+    kind,
+    raw_body,
+    interface_store.snapshot(),
+  )
   send_content(
     conn,
     response.http_status,
@@ -478,9 +506,13 @@ async fn respond_live_action(
 fn workbench_live_action_response_from_text(
   kind : @view.WorkbenchLiveActionKind,
   raw_body : String,
+  interface_snapshot : @interfaces.WorkbenchInterfaceDiscoverySnapshot,
 ) -> @view.WorkbenchLiveActionResponse {
   match @view.workbench_live_action_request_from_json(raw_body) {
-    Some(request) => @view.workbench_live_action_response(kind, request)
+    Some(request) =>
+      @view.workbench_live_action_response(kind, request).with_interfaces_observed(
+        interface_snapshot.contains_exact(request.interface_name),
+      )
     None => @view.workbench_live_action_invalid_json_response(kind)
   }
 }
@@ -523,19 +555,6 @@ async fn send_content(
   })
   ..write(body)
   .end_response()
-}
-
-///|
-fn route_command_preview(
-  plan : @workbench.WorkbenchServerPlan,
-  path : String,
-) -> String? {
-  for route in plan.routes {
-    if route.path == path {
-      return Some(route.command_preview)
-    }
-  }
-  None
 }
 
 ///|
@@ -638,6 +657,7 @@ async fn main {
   let runtime_store = workbench_backend_runtime_store()
   let contract_monitor_store = workbench_backend_contract_monitor_store()
   let runner_store = workbench_backend_runner_store()
+  let interface_store = workbench_backend_interface_store()
   let runner_task_slot : Ref[@async.Task[Unit]?] = Ref(None)
   let addr = workbench_backend_addr(config)
   let server = @http.Server::new(@socket.Addr::parse(addr), reuse_addr=true, headers={
@@ -649,8 +669,8 @@ async fn main {
   @async.with_task_group(root => {
     server.run_forever((request, body, conn) => {
       handle_workbench_request(
-        root, config, runtime_store, contract_monitor_store, runner_store, runner_task_slot,
-        request, body, conn,
+        root, config, runtime_store, contract_monitor_store, runner_store, interface_store,
+        runner_task_slot, request, body, conn,
       )
     })
   }) catch {
