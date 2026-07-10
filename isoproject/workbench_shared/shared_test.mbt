@@ -1,0 +1,126 @@
+///|
+test "API contract inventory is unique complete and no-live" {
+  let manifest = workbench_api_contract_manifest()
+  assert_true(manifest.passes_no_live_boundary())
+  let ids : Array[String] = []
+  let routes : Array[String] = []
+  for endpoint in manifest.endpoints {
+    assert_false(ids.contains(endpoint.id))
+    ids.push(endpoint.id)
+    let route = endpoint.http_method + " " + endpoint.path
+    assert_false(routes.contains(route))
+    routes.push(route)
+    assert_true(!endpoint.status_codes.is_empty())
+    if endpoint.request_media_type.length() > 0 {
+      assert_eq(endpoint.http_method, "POST")
+    }
+  }
+  assert_eq(ids.length(), 25)
+  assert_true(ids.contains("workbench-contract"))
+  assert_true(ids.contains("project-activate"))
+  assert_true(ids.contains("runtime-runner-stream"))
+  assert_true(ids.contains("diagnostics-capture"))
+  assert_true(
+    WorkbenchApiEndpoint::ProjectActivate.contract().request_fields ==
+    ["preview_sequence", "preview_digest"],
+  )
+  assert_true(
+    WorkbenchApiEndpoint::RuntimeRunnerStart.contract().request_fields ==
+    ["project_id", "project_revision", "seed", "variant", "pace_ms"],
+  )
+  assert_true(
+    WorkbenchApiEndpoint::DiagnosticsCapture.contract().request_fields ==
+    [
+      "adapter", "interface_name", "confirm_interface_name", "allow_live", "artifact_dir",
+    ],
+  )
+  assert_true(WorkbenchApiEndpoint::ProjectPreview.accepts_status(413))
+  assert_false(WorkbenchApiEndpoint::ProjectPreview.accepts_status(409))
+  assert_true(WorkbenchApiEndpoint::RuntimeRunnerStream.accepts_status(101))
+}
+
+///|
+test "API request lookup strips query without accepting unknown routes" {
+  assert_true(
+    workbench_api_endpoint_for_request(
+      "GET", "/api/runtime/runner/stream?after=7&revision=2",
+    )
+    is Some(RuntimeRunnerStream),
+  )
+  assert_true(
+    workbench_api_endpoint_for_request("POST", "/api/interfaces/refresh")
+    is Some(InterfacesRefresh),
+  )
+  assert_true(
+    workbench_api_endpoint_for_request("GET", "/api/interfaces/refresh") is None,
+  )
+  assert_true(workbench_api_endpoint_for_request("GET", "/api/missing") is None)
+}
+
+///|
+test "shared project activation DTO validates and round trips" {
+  let request = WorkbenchProjectActivateRequest::make(
+    preview_sequence=7,
+    preview_digest="simdigest-1-2",
+  )
+  assert_true(workbench_project_activate_request_issues(request).is_empty())
+  assert_true(
+    workbench_project_activate_request_from_json(request.to_json_text())
+    is Some(parsed) &&
+    parsed == request,
+  )
+  assert_eq(
+    workbench_project_activate_request_issues({
+      preview_sequence: 0,
+      preview_digest: "",
+    }).length(),
+    2,
+  )
+}
+
+///|
+test "shared runner DTO owns static browser and backend validation" {
+  let valid = WorkbenchRunnerStartRequest::make(
+    project_id="iso.demo.axis",
+    project_revision=3,
+    seed=42,
+  )
+  assert_true(workbench_runner_start_request_issues(valid).is_empty())
+  assert_true(
+    workbench_runner_start_request_from_json(valid.to_json_text())
+    is Some(parsed) &&
+    parsed == valid,
+  )
+  let invalid = WorkbenchRunnerStartRequest::make(
+    project_id="",
+    project_revision=0,
+    seed=-1,
+    variant="unsupported",
+    pace_ms=0,
+  )
+  assert_eq(workbench_runner_start_request_issues(invalid).length(), 5)
+}
+
+///|
+test "shared live action DTO separates no-live from armed shape checks" {
+  let no_live = WorkbenchLiveActionRequest::make()
+  assert_true(workbench_live_action_request_issues(no_live).is_empty())
+  let iface = "\\Device\\NPF_{SHARED_TEST}"
+  let ready = WorkbenchLiveActionRequest::make(
+    interface_name=iface,
+    confirm_interface_name=iface,
+    allow_live=true,
+  )
+  assert_true(workbench_live_action_request_issues(ready).is_empty())
+  assert_true(
+    workbench_live_action_request_from_json(ready.to_json_text())
+    is Some(parsed) &&
+    parsed == ready,
+  )
+  let blocked = WorkbenchLiveActionRequest::make(
+    interface_name=iface,
+    confirm_interface_name="other",
+    allow_live=true,
+  )
+  assert_eq(workbench_live_action_request_issues(blocked).length(), 1)
+}

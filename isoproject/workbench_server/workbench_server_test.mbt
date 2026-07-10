@@ -27,7 +27,7 @@ test "workbench server live gate requires exact npcap interface confirmation" {
   assert_true(plan.may_open_nic_when_route_invoked)
   assert_true(
     plan.routes.any(fn(route) {
-      route.path == "/api/provider/profinet/scan" &&
+      route.path == @shared.ProfinetScan.path() &&
       route.command_preview.contains("--allow-live") &&
       route.command_preview.contains(
         "--iface \"\\Device\\NPF_{ISOCHRONON_TEST}\"",

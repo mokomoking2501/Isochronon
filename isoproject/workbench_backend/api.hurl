@@ -1,0 +1,303 @@
+# Shared contract bootstrap is served separately from the browser behavior.
+GET {{base_url}}/workbench-contract.js
+HTTP 200
+[Asserts]
+header "Content-Type" contains "text/javascript"
+body contains "IsoProjectWorkbenchApiContract"
+body contains "IsoProjectWorkbenchApiRequests"
+body contains "projectActivate"
+body contains "runnerStart"
+body contains "liveAction"
+
+GET {{base_url}}/workbench.js
+HTTP 200
+[Asserts]
+header "Content-Type" contains "text/javascript"
+body contains "API_REQUESTS.projectActivate"
+body contains "API_REQUESTS.runnerStart"
+body contains "API_REQUESTS.liveAction"
+body contains "fetchResource(\"project-tree\")"
+body contains "method: endpoint.http_method"
+body contains "headers[\"Content-Type\"] = endpoint.request_media_type"
+body contains "endpoint.status_codes.includes(response.status)"
+
+GET {{base_url}}/api/workbench/contract
+HTTP 200
+[Asserts]
+header "Content-Type" contains "application/json"
+jsonpath "$.schema" == "isoproject.workbench.api-contract.v1"
+jsonpath "$.endpoint_count" == 25
+jsonpath "$.endpoints[0].id" == "workbench-plan"
+jsonpath "$.endpoints[1].id" == "workbench-contract"
+jsonpath "$.endpoints[5].id" == "project-preview"
+jsonpath "$.endpoints[5].http_method" == "POST"
+jsonpath "$.endpoints[5].request_media_type" == "text/plain; charset=utf-8"
+jsonpath "$.endpoints[5].status_codes[2]" == 413
+jsonpath "$.server_executes_live_io_now" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+# Initial active project is the state anchor for the rest of this file.
+GET {{base_url}}/api/project/document
+HTTP 200
+[Captures]
+project_text: jsonpath "$.document_text"
+[Asserts]
+header "Content-Type" contains "application/json"
+jsonpath "$.schema" == "isoproject.workbench.project-document.v1"
+jsonpath "$.status" == "active"
+jsonpath "$.project_revision" == 1
+jsonpath "$.summary.project_id" == "iso.demo.axis"
+jsonpath "$.summary.deterministic_runner_compatible" == true
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+GET {{base_url}}/api/project/tree
+HTTP 200
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.project-tree.v1"
+jsonpath "$.project_id" == "iso.demo.axis"
+jsonpath "$.live_observed" == false
+
+GET {{base_url}}/api/runtime
+HTTP 200
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.runtime-resources.v1"
+jsonpath "$.snapshot.sequence" == 0
+jsonpath "$.snapshot.not_observed_count" == 1
+jsonpath "$.runtime_observation_verified" == false
+jsonpath "$.live_evidence_claim" == false
+
+# Malformed JSON is a typed 400 and never executes live I/O.
+POST {{base_url}}/api/provider/profinet/scan
+Content-Type: application/json
+```
+{"adapter":
+```
+HTTP 400
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.live-action.v1"
+jsonpath "$.status" == "invalid-json"
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+# Shared project activation validation runs before project-store state checks.
+POST {{base_url}}/api/project/document/activate
+Content-Type: application/json
+{
+  "preview_sequence": 0,
+  "preview_digest": ""
+}
+HTTP 422
+[Asserts]
+jsonpath "$.status" == "validation-error"
+jsonpath "$.issue_count" == 2
+jsonpath "$.current.project_revision" == 1
+jsonpath "$.live_evidence_claim" == false
+
+# The no-live gate is checked before interface shape and returns 403.
+POST {{base_url}}/api/provider/profinet/scan
+Content-Type: application/json
+{
+  "adapter": "windows-npcap",
+  "interface_name": "",
+  "confirm_interface_name": "",
+  "allow_live": false,
+  "artifact_dir": "_build/isoproject-workbench"
+}
+HTTP 403
+[Asserts]
+jsonpath "$.status" == "refused"
+jsonpath "$.gate_status" == "no-live"
+jsonpath "$.command_handoff_ready" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+# Armed but incomplete input is blocked as 422 without opening a NIC.
+POST {{base_url}}/api/commissioning/live
+Content-Type: application/json
+{
+  "adapter": "windows-npcap",
+  "interface_name": "",
+  "confirm_interface_name": "",
+  "allow_live": true,
+  "artifact_dir": "_build/isoproject-workbench"
+}
+HTTP 422
+[Asserts]
+jsonpath "$.status" == "blocked"
+jsonpath "$.gate_status" == "blocked-missing-interface"
+jsonpath "$.command_handoff_ready" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+# Shared live-action validation is part of the armed domain gate.
+POST {{base_url}}/api/diagnostics/capture
+Content-Type: application/json
+{
+  "adapter": "windows-npcap",
+  "interface_name": "\\Device\\NPF_{E5C7_HURL}",
+  "confirm_interface_name": "\\Device\\NPF_{E5C7_HURL}",
+  "allow_live": true,
+  "artifact_dir": ""
+}
+HTTP 422
+[Asserts]
+jsonpath "$.status" == "blocked"
+jsonpath "$.gate_status" == "blocked-validation"
+jsonpath "$.blocker" contains "artifact_dir"
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+# Exact confirmation yields a command handoff only; the server still does no I/O.
+POST {{base_url}}/api/diagnostics/capture
+Content-Type: application/json
+{
+  "adapter": "windows-npcap",
+  "interface_name": "\\Device\\NPF_{E5C7_HURL}",
+  "confirm_interface_name": "\\Device\\NPF_{E5C7_HURL}",
+  "allow_live": true,
+  "artifact_dir": "_build/isoproject-workbench"
+}
+HTTP 202
+[Asserts]
+jsonpath "$.status" == "handoff-ready"
+jsonpath "$.command_handoff_ready" == true
+jsonpath "$.route_may_open_nic_when_executed" == true
+jsonpath "$.server_executes_live_io_now" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+# Preview distinguishes parse, lint, and bounded-body failures.
+POST {{base_url}}/api/project/document/preview
+Content-Type: text/plain; charset=utf-8
+```
+{
+```
+HTTP 400
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.project-preview.v1"
+jsonpath "$.status" == "parse-error"
+jsonpath "$.activation_ready" == false
+jsonpath "$.live_evidence_claim" == false
+
+POST {{base_url}}/api/project/document/preview
+Content-Type: text/plain; charset=utf-8
+```
+project: iso.hurl.invalid
+name: Hurl invalid runtime project
+root_id: cell-0
+provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
+asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
+runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
+device: cell-0, Hurl cell, workcell, sim-provider, sim-wasm
+task: fast-cycle, missing-profile, 1000000, 5, 1000000, sim
+application: axis-control, Axis control, cell-0, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+```
+HTTP 422
+[Asserts]
+jsonpath "$.status" == "lint-invalid"
+jsonpath "$.activation_ready" == false
+jsonpath "$.issues[0].code" == "unknown-runtime-profile"
+jsonpath "$.live_evidence_claim" == false
+
+POST {{base_url}}/api/project/document/preview
+Content-Type: text/plain; charset=utf-8
+Connection: close
+file,oversized-project.txt;
+HTTP 413
+[Asserts]
+jsonpath "$.status" == "too-large"
+jsonpath "$.input_byte_count" == 65537
+jsonpath "$.issues[0].code" == "document-too-large"
+jsonpath "$.live_evidence_claim" == false
+
+# A ready preview is captured and bound to activation by sequence plus digest.
+POST {{base_url}}/api/project/document/preview
+Content-Type: text/plain; charset=utf-8
+```
+{{project_text}}
+```
+HTTP 200
+[Captures]
+preview_sequence: jsonpath "$.preview_sequence"
+preview_digest: jsonpath "$.document_digest"
+[Asserts]
+jsonpath "$.status" == "preview-ready"
+jsonpath "$.base_project_revision" == 1
+jsonpath "$.activation_ready" == true
+jsonpath "$.live_evidence_claim" == false
+
+POST {{base_url}}/api/project/document/activate
+Content-Type: application/json
+{
+  "preview_sequence": {{preview_sequence}},
+  "preview_digest": "wrong-digest"
+}
+HTTP 409
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.project-activation.v1"
+jsonpath "$.status" == "stale-preview"
+jsonpath "$.activated" == false
+jsonpath "$.current.project_revision" == 1
+jsonpath "$.live_evidence_claim" == false
+
+POST {{base_url}}/api/project/document/activate
+Content-Type: application/json
+{
+  "preview_sequence": {{preview_sequence}},
+  "preview_digest": "{{preview_digest}}"
+}
+HTTP 202
+[Asserts]
+jsonpath "$.status" == "activated"
+jsonpath "$.activated" == true
+jsonpath "$.project_tree_reset" == true
+jsonpath "$.runtime_store_reset" == true
+jsonpath "$.contract_monitor_reset" == true
+jsonpath "$.runner_store_reset" == true
+jsonpath "$.current.project_revision" == 2
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+GET {{base_url}}/api/project/document
+HTTP 200
+[Asserts]
+jsonpath "$.project_revision" == 2
+jsonpath "$.summary.project_id" == "iso.demo.axis"
+
+# Old stream and start revisions cannot cross the activation boundary.
+GET {{base_url}}/api/runtime/runner/stream?after=0&revision=1
+HTTP 409
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.runner-stream-error.v1"
+jsonpath "$.status" == "project-revision-mismatch"
+jsonpath "$.project_revision" == 2
+jsonpath "$.live_evidence_claim" == false
+
+POST {{base_url}}/api/runtime/runner/start
+Content-Type: application/json
+{
+  "project_id": "iso.demo.axis",
+  "project_revision": 1,
+  "seed": 77,
+  "variant": "nominal",
+  "pace_ms": 20
+}
+HTTP 422
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.runner-action.v1"
+jsonpath "$.status" == "validation-error"
+jsonpath "$.issues[0]" contains "project_revision"
+jsonpath "$.resource.project_revision" == 2
+jsonpath "$.live_evidence_claim" == false
+
+# Legacy route remains a deliberate 403 refusal even after the shared migration.
+POST {{base_url}}/api/workbench/live-route
+HTTP 403
+[Asserts]
+body contains "status=refused"
+body contains "server_route_may_open_nic_now=false"
+body contains "live_evidence_claim=false"

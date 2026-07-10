@@ -60,7 +60,7 @@ pub fn WorkbenchInterfaceDiscoverySnapshot::contains_exact(
 pub fn WorkbenchInterfaceDiscoverySnapshot::passes_no_open_boundary(
   self : WorkbenchInterfaceDiscoverySnapshot,
 ) -> Bool {
-  self.schema == "isoproject.workbench.npcap-interfaces.v1" &&
+  self.schema == @shared.Interfaces.response_schema() &&
   self.sequence > 0 &&
   self.source == "lockwire.native.npcap.interface-list" &&
   self.adapter == "windows-npcap" &&

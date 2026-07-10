@@ -79,7 +79,7 @@ fn WorkbenchBackendProjectState::new(
 ///|
 fn WorkbenchBackendProjectState::activate(
   self : WorkbenchBackendProjectState,
-  request : @document.WorkbenchProjectActivateRequest,
+  request : @shared.WorkbenchProjectActivateRequest,
   blocker : String,
 ) -> @document.WorkbenchProjectActivationResponse {
   let outcome = self.document_store.activate(request, blocker~)
@@ -150,7 +150,11 @@ fn workbench_backend_tasks_json(project : @project.IsoProject) -> String {
 ///|
 fn workbench_backend_plan_text(config : WorkbenchBackendConfig) -> String {
   let plan = @workbench.workbench_server_plan(config=config.workbench_config)
-  "schema=isoproject.workbench-backend.plan-api.v1 endpoint=/api/workbench/plan status=ok\n" +
+  "schema=" +
+  @shared.WorkbenchPlan.response_schema() +
+  " endpoint=" +
+  @shared.WorkbenchPlan.path() +
+  " status=ok\n" +
   join_lines(@workbench.workbench_server_plan_lines(plan))
 }
 
@@ -173,7 +177,11 @@ fn workbench_backend_live_route_refusal_text(
   config : WorkbenchBackendConfig,
 ) -> String {
   let plan = @workbench.workbench_server_plan(config=config.workbench_config)
-  "schema=isoproject.workbench-backend.live-route.v1 endpoint=/api/workbench/live-route status=refused http_status=403\n" +
+  "schema=" +
+  @shared.WorkbenchLiveRoute.response_schema() +
+  " endpoint=" +
+  @shared.WorkbenchLiveRoute.path() +
+  " status=refused http_status=403\n" +
   "reason=E5B native server exposes plan and refusal only; live route execution remains deferred\n" +
   "deployment_status=\{plan.deployment_status} allow_live=\{bool_text(plan.config.allow_live)} live_gate_satisfied=\{bool_text(plan.live_gate_satisfied)}\n" +
   "boundary server_executes_live_io_now=false server_route_may_open_nic_now=false live_evidence_claim=false\n"
@@ -182,6 +190,23 @@ fn workbench_backend_live_route_refusal_text(
 ///|
 fn workbench_backend_not_found_text(path : String) -> String {
   "schema=isoproject.workbench-backend.error.v1 status=not-found path=\{path}\n"
+}
+
+///|
+fn workbench_backend_contract_js() -> String {
+  @utf8.decode(embedded_workbench_contract_frontend_js) catch {
+    _ =>
+      "\"use strict\";throw new Error(\"embedded workbench contract frontend is not UTF-8\");\n"
+  }
+}
+
+///|
+fn workbench_backend_http_method(request : @http.Request) -> String {
+  match request.meth {
+    Get => "GET"
+    Post => "POST"
+    _ => ""
+  }
 }
 
 ///|
@@ -195,60 +220,101 @@ async fn handle_workbench_request(
   body : &@io.Reader,
   conn : @http.ServerConnection,
 ) -> Unit {
-  if request.meth == Get &&
-    request.path.has_prefix("/api/runtime/runner/stream") {
-    respond_runner_stream(request, conn, project_state.runner_store)
+  if request.meth == Get && request.path == "/" {
+    send_content(
+      conn, 200, "OK", "text/html; charset=utf-8", workbench_index_html,
+    )
     return
   }
-  match (request.meth, request.path) {
-    (Get, "/") =>
-      send_content(
-        conn, 200, "OK", "text/html; charset=utf-8", workbench_index_html,
-      )
-    (Get, "/workbench.js") =>
-      send_content(
-        conn, 200, "OK", "text/javascript; charset=utf-8", workbench_frontend_js,
-      )
-    (Get, "/api/workbench/plan") =>
-      send_text(conn, 200, "OK", workbench_backend_plan_text(config))
-    (Get, "/api/interfaces") =>
-      send_content(
+  if request.meth == Get && request.path == "/workbench-contract.js" {
+    send_content(
+      conn,
+      200,
+      "OK",
+      "text/javascript; charset=utf-8",
+      workbench_backend_contract_js(),
+    )
+    return
+  }
+  if request.meth == Get && request.path == "/workbench.js" {
+    send_content(
+      conn, 200, "OK", "text/javascript; charset=utf-8", workbench_frontend_js,
+    )
+    return
+  }
+  guard @shared.workbench_api_endpoint_for_request(
+      workbench_backend_http_method(request),
+      request.path,
+    )
+    is Some(endpoint) else {
+    send_text(
+      conn,
+      404,
+      "NotFound",
+      workbench_backend_not_found_text(request.path),
+    )
+    return
+  }
+  match endpoint {
+    @shared.WorkbenchPlan =>
+      send_api_text(
         conn,
+        @shared.WorkbenchPlan,
+        200,
+        "OK",
+        workbench_backend_plan_text(config),
+      )
+    @shared.WorkbenchContract =>
+      send_api_content(
+        conn,
+        @shared.WorkbenchContract,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        @shared.workbench_api_contract_manifest_json(),
+      )
+    @shared.Interfaces =>
+      send_api_content(
+        conn,
+        @shared.Interfaces,
         200,
         "OK",
         "application/json; charset=utf-8",
         workbench_backend_interfaces_json(interface_store),
       )
-    (Post, "/api/interfaces/refresh") =>
-      send_content(
+    @shared.InterfacesRefresh =>
+      send_api_content(
         conn,
+        @shared.InterfacesRefresh,
         200,
         "OK",
         "application/json; charset=utf-8",
         workbench_backend_refresh_interfaces_json(interface_store),
       )
-    (Get, "/api/project/document") =>
-      send_content(
+    @shared.ProjectDocument =>
+      send_api_content(
         conn,
+        @shared.ProjectDocument,
         200,
         "OK",
         "application/json; charset=utf-8",
         project_state.document_store.current().to_json_text(),
       )
-    (Post, "/api/project/document/preview") =>
+    @shared.ProjectPreview =>
       respond_project_document_preview(
         request,
         conn,
         project_state.document_store,
         body,
       )
-    (Post, "/api/project/document/activate") =>
+    @shared.ProjectActivate =>
       respond_project_document_activate(
         conn, project_state, runner_task_slot, body,
       )
-    (Get, "/api/project/tree") =>
-      send_content(
+    @shared.ProjectTree =>
+      send_api_content(
         conn,
+        @shared.ProjectTree,
         200,
         "OK",
         "application/json; charset=utf-8",
@@ -256,63 +322,70 @@ async fn handle_workbench_request(
           project_state.document_store.project(),
         ),
       )
-    (Get, "/api/tasks") =>
-      send_content(
+    @shared.Tasks =>
+      send_api_content(
         conn,
+        @shared.Tasks,
         200,
         "OK",
         "application/json; charset=utf-8",
         workbench_backend_tasks_json(project_state.document_store.project()),
       )
-    (Get, "/api/runtime") =>
-      send_content(
+    @shared.RuntimeResources =>
+      send_api_content(
         conn,
+        @shared.RuntimeResources,
         200,
         "OK",
         "application/json; charset=utf-8",
         project_state.runtime_store.resources().to_json_text(),
       )
-    (Get, "/api/runtime/snapshot") =>
-      send_content(
+    @shared.RuntimeSnapshot =>
+      send_api_content(
         conn,
+        @shared.RuntimeSnapshot,
         200,
         "OK",
         "application/json; charset=utf-8",
         project_state.runtime_store.snapshot().to_json_text(),
       )
-    (Get, "/api/runtime/diagnostics") =>
-      send_content(
+    @shared.RuntimeDiagnostics =>
+      send_api_content(
         conn,
+        @shared.RuntimeDiagnostics,
         200,
         "OK",
         "application/json; charset=utf-8",
         project_state.runtime_store.diagnostics().to_json_text(),
       )
-    (Get, "/api/runtime/evidence") =>
-      send_content(
+    @shared.RuntimeEvidence =>
+      send_api_content(
         conn,
+        @shared.RuntimeEvidence,
         200,
         "OK",
         "application/json; charset=utf-8",
         project_state.runtime_store.evidence().to_json_text(),
       )
-    (Get, "/api/runtime/contracts") =>
-      send_content(
+    @shared.RuntimeContracts =>
+      send_api_content(
         conn,
+        @shared.RuntimeContracts,
         200,
         "OK",
         "application/json; charset=utf-8",
         project_state.contract_monitor_store.resource().to_json_text(),
       )
-    (Get, "/api/runtime/runner") =>
-      send_content(
+    @shared.RuntimeRunner =>
+      send_api_content(
         conn,
+        @shared.RuntimeRunner,
         200,
         "OK",
         "application/json; charset=utf-8",
         project_state.runner_store.resource().to_json_text(),
       )
-    (Post, "/api/runtime/runner/start") =>
+    @shared.RuntimeRunnerStart =>
       respond_runner_start(
         root,
         conn,
@@ -322,43 +395,63 @@ async fn handle_workbench_request(
         project_state.contract_monitor_store,
         body,
       )
-    (Post, "/api/runtime/runner/stop") =>
+    @shared.RuntimeRunnerStop =>
       respond_runner_stop(
         conn,
         project_state.runner_store,
         runner_task_slot,
         project_state.runtime_store,
       )
-    (Post, "/api/runtime/observations") =>
+    @shared.RuntimeRunnerStream =>
+      respond_runner_stream(request, conn, project_state.runner_store)
+    @shared.RuntimeObservations =>
       respond_runtime_observation(conn, project_state.runtime_store, body)
-    (Post, "/api/runtime/contracts/observations") =>
+    @shared.RuntimeContractObservations =>
       respond_contract_monitor_observation(
         conn,
         project_state.contract_monitor_store,
         project_state.runtime_store,
         body,
       )
-    (Post, "/api/provider/profinet/scan") =>
-      respond_live_action(conn, @view.ProfinetScan, interface_store, body)
-    (Post, "/api/provider/moonecat/scan") =>
-      respond_live_action(conn, @view.MoonEcatScan, interface_store, body)
-    (Post, "/api/commissioning/live") =>
-      respond_live_action(conn, @view.LiveCommissioning, interface_store, body)
-    (Post, "/api/diagnostics/capture") =>
-      respond_live_action(conn, @view.DiagnosticsCapture, interface_store, body)
-    (Post, "/api/workbench/live-route") =>
-      send_text(
+    @shared.ProfinetScan =>
+      respond_live_action(
         conn,
+        @shared.ProfinetScan,
+        @view.ProfinetScan,
+        interface_store,
+        body,
+      )
+    @shared.MoonEcatScan =>
+      respond_live_action(
+        conn,
+        @shared.MoonEcatScan,
+        @view.MoonEcatScan,
+        interface_store,
+        body,
+      )
+    @shared.LiveCommissioning =>
+      respond_live_action(
+        conn,
+        @shared.LiveCommissioning,
+        @view.LiveCommissioning,
+        interface_store,
+        body,
+      )
+    @shared.DiagnosticsCapture =>
+      respond_live_action(
+        conn,
+        @shared.DiagnosticsCapture,
+        @view.DiagnosticsCapture,
+        interface_store,
+        body,
+      )
+    @shared.WorkbenchLiveRoute =>
+      send_api_text(
+        conn,
+        @shared.WorkbenchLiveRoute,
         403,
         "Forbidden",
         workbench_backend_live_route_refusal_text(config),
-      )
-    _ =>
-      send_text(
-        conn,
-        404,
-        "NotFound",
-        workbench_backend_not_found_text(request.path),
       )
   }
 }
@@ -371,23 +464,39 @@ async fn respond_project_document_preview(
   body : &@io.Reader,
 ) -> Unit {
   let byte_capacity = @document.workbench_project_document_byte_capacity()
+  let mut close_connection = false
   let response = if request_declared_body_exceeds(request, byte_capacity) {
+    close_connection = true
     document_store.reject_too_large(byte_capacity + 1)
   } else {
     match read_bounded_request_text(body, byte_capacity) {
       Text(raw_body) => document_store.preview(raw_body)
-      TooLarge(observed_byte_count) =>
+      TooLarge(observed_byte_count) => {
+        close_connection = true
         document_store.reject_too_large(observed_byte_count)
+      }
       InvalidUtf8 => document_store.preview("")
     }
   }
-  send_content(
-    conn,
-    response.http_status,
-    http_reason(response.http_status),
-    "application/json; charset=utf-8",
-    response.to_json_text(),
-  )
+  if response.http_status == 413 && close_connection {
+    send_api_content_and_close(
+      conn,
+      @shared.ProjectPreview,
+      response.http_status,
+      http_reason(response.http_status),
+      "application/json; charset=utf-8",
+      response.to_json_text(),
+    )
+  } else {
+    send_api_content(
+      conn,
+      @shared.ProjectPreview,
+      response.http_status,
+      http_reason(response.http_status),
+      "application/json; charset=utf-8",
+      response.to_json_text(),
+    )
+  }
 }
 
 ///|
@@ -444,13 +553,14 @@ async fn respond_project_document_activate(
   body : &@io.Reader,
 ) -> Unit {
   let raw_body = body.read_all().text() catch { _ => "" }
-  guard @document.workbench_project_activate_request_from_json(raw_body)
+  guard @shared.workbench_project_activate_request_from_json(raw_body)
     is Some(request) else {
     let response = @document.workbench_project_activation_invalid_json_response(
       project_state.document_store,
     )
-    send_content(
+    send_api_content(
       conn,
+      @shared.ProjectActivate,
       response.http_status,
       http_reason(response.http_status),
       "application/json; charset=utf-8",
@@ -475,8 +585,9 @@ async fn respond_project_document_activate(
     }
   }
   let response = project_state.activate(request, blocker)
-  send_content(
+  send_api_content(
     conn,
+    @shared.ProjectActivate,
     response.http_status,
     http_reason(response.http_status),
     "application/json; charset=utf-8",
@@ -496,13 +607,13 @@ async fn respond_runner_start(
 ) -> Unit {
   let raw_body = body.read_all().text() catch { _ => "" }
   let outcome = match
-    @runner.workbench_runner_start_request_from_json(raw_body) {
+    @shared.workbench_runner_start_request_from_json(raw_body) {
     Some(request) => runner_store.start(request)
     None => {
       let response = @runner.workbench_runner_invalid_json_response(
         runner_store,
       )
-      send_runner_action(conn, response)
+      send_runner_action(conn, @shared.RuntimeRunnerStart, response)
       return
     }
   }
@@ -560,7 +671,7 @@ async fn respond_runner_start(
     }
     None => ()
   }
-  send_runner_action(conn, outcome.response)
+  send_runner_action(conn, @shared.RuntimeRunnerStart, outcome.response)
 }
 
 ///|
@@ -582,16 +693,18 @@ async fn respond_runner_stop(
       None => ()
     }
   }
-  send_runner_action(conn, response)
+  send_runner_action(conn, @shared.RuntimeRunnerStop, response)
 }
 
 ///|
 async fn send_runner_action(
   conn : @http.ServerConnection,
+  endpoint : @shared.WorkbenchApiEndpoint,
   response : @runner.WorkbenchRunnerActionResponse,
 ) -> Unit {
-  send_content(
+  send_api_content(
     conn,
+    endpoint,
     response.http_status,
     http_reason(response.http_status),
     "application/json; charset=utf-8",
@@ -609,20 +722,36 @@ async fn respond_runner_stream(
   let session_id = resource.source_session_id
   let requested_revision = runner_stream_revision(request.path)
   if requested_revision != resource.project_revision {
-    send_content(
+    send_api_content(
       conn,
+      @shared.RuntimeRunnerStream,
       409,
       "Conflict",
       "application/json; charset=utf-8",
-      "{\"schema\":\"isoproject.workbench.runner-stream-error.v1\",\"status\":\"project-revision-mismatch\",\"project_revision\":" +
+      "{\"schema\":\"" +
+      @shared.RuntimeRunnerStream.response_schema(index=2) +
+      "\",\"status\":\"project-revision-mismatch\",\"project_revision\":" +
       resource.project_revision.to_string() +
       ",\"live_evidence_claim\":false}",
     )
     return
   }
   if session_id.length() == 0 {
+    send_api_content(
+      conn,
+      @shared.RuntimeRunnerStream,
+      409,
+      "Conflict",
+      "application/json; charset=utf-8",
+      "{\"schema\":\"" +
+      @shared.RuntimeRunnerStream.response_schema(index=2) +
+      "\",\"status\":\"no-session\",\"live_evidence_claim\":false}",
+    )
+    return
+  }
+  if !workbench_backend_api_status_allowed(@shared.RuntimeRunnerStream, 101) {
     send_content(
-      conn, 409, "Conflict", "application/json; charset=utf-8", "{\"schema\":\"isoproject.workbench.runner-stream-error.v1\",\"status\":\"no-session\",\"live_evidence_claim\":false}",
+      conn, 500, "Internal Server Error", "text/plain; charset=utf-8", "workbench shared API status contract violation",
     )
     return
   }
@@ -686,8 +815,9 @@ async fn respond_runtime_observation(
 ) -> Unit {
   let raw_body = body.read_all().text() catch { _ => "" }
   let response = workbench_runtime_response_from_text(runtime_store, raw_body)
-  send_content(
+  send_api_content(
     conn,
+    @shared.RuntimeObservations,
     response.http_status,
     http_reason(response.http_status),
     "application/json; charset=utf-8",
@@ -720,8 +850,9 @@ async fn respond_contract_monitor_observation(
   let response = workbench_contract_monitor_response_from_text(
     contract_monitor_store, runtime_store, raw_body,
   )
-  send_content(
+  send_api_content(
     conn,
+    @shared.RuntimeContractObservations,
     response.http_status,
     http_reason(response.http_status),
     "application/json; charset=utf-8",
@@ -748,6 +879,7 @@ fn workbench_contract_monitor_response_from_text(
 ///|
 async fn respond_live_action(
   conn : @http.ServerConnection,
+  endpoint : @shared.WorkbenchApiEndpoint,
   kind : @view.WorkbenchLiveActionKind,
   interface_store : @interfaces.WorkbenchInterfaceDiscoveryStore,
   body : &@io.Reader,
@@ -758,8 +890,9 @@ async fn respond_live_action(
     raw_body,
     interface_store.snapshot(),
   )
-  send_content(
+  send_api_content(
     conn,
+    endpoint,
     response.http_status,
     http_reason(response.http_status),
     "application/json; charset=utf-8",
@@ -773,7 +906,7 @@ fn workbench_live_action_response_from_text(
   raw_body : String,
   interface_snapshot : @interfaces.WorkbenchInterfaceDiscoverySnapshot,
 ) -> @view.WorkbenchLiveActionResponse {
-  match @view.workbench_live_action_request_from_json(raw_body) {
+  match @shared.workbench_live_action_request_from_json(raw_body) {
     Some(request) =>
       @view.workbench_live_action_response(kind, request).with_interfaces_observed(
         interface_snapshot.contains_exact(request.interface_name),
@@ -793,6 +926,63 @@ fn http_reason(status : Int) -> String {
     422 => "Unprocessable Entity"
     _ => "Error"
   }
+}
+
+///|
+fn workbench_backend_api_status_allowed(
+  endpoint : @shared.WorkbenchApiEndpoint,
+  status : Int,
+) -> Bool {
+  endpoint.accepts_status(status)
+}
+
+///|
+async fn send_api_text(
+  conn : @http.ServerConnection,
+  endpoint : @shared.WorkbenchApiEndpoint,
+  code : Int,
+  reason : String,
+  body : String,
+) -> Unit {
+  send_api_content(
+    conn, endpoint, code, reason, "text/plain; charset=utf-8", body,
+  )
+}
+
+///|
+async fn send_api_content(
+  conn : @http.ServerConnection,
+  endpoint : @shared.WorkbenchApiEndpoint,
+  code : Int,
+  reason : String,
+  content_type : String,
+  body : String,
+) -> Unit {
+  if !workbench_backend_api_status_allowed(endpoint, code) {
+    send_content(
+      conn, 500, "Internal Server Error", "text/plain; charset=utf-8", "workbench shared API status contract violation",
+    )
+    return
+  }
+  send_content(conn, code, reason, content_type, body)
+}
+
+///|
+async fn send_api_content_and_close(
+  conn : @http.ServerConnection,
+  endpoint : @shared.WorkbenchApiEndpoint,
+  code : Int,
+  reason : String,
+  content_type : String,
+  body : String,
+) -> Unit {
+  if !workbench_backend_api_status_allowed(endpoint, code) {
+    send_content_and_close(
+      conn, 500, "Internal Server Error", "text/plain; charset=utf-8", "workbench shared API status contract violation",
+    )
+    return
+  }
+  send_content_and_close(conn, code, reason, content_type, body)
 }
 
 ///|
@@ -821,6 +1011,30 @@ async fn send_content(
   })
   ..write(body)
   .end_response()
+}
+
+///|
+/// A bounded rejection must not leave an unread oversized body on a keep-alive
+/// connection. Closing after the complete response prevents the async HTTP
+/// server from trying to drain an attacker-controlled remainder before the next
+/// request.
+async fn send_content_and_close(
+  conn : @http.ServerConnection,
+  code : Int,
+  reason : String,
+  content_type : String,
+  body : String,
+) -> Unit {
+  conn
+  ..send_response(code, reason, extra_headers={
+    "Cache-Control": "no-store",
+    "Connection": "close",
+    "Content-Type": content_type,
+    "X-Content-Type-Options": "nosniff",
+  })
+  ..write(body)
+  .end_response()
+  conn.close()
 }
 
 ///|

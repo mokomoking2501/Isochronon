@@ -23,40 +23,20 @@ pub fn WorkbenchLiveActionKind::label(self : WorkbenchLiveActionKind) -> String 
 }
 
 ///|
-pub fn WorkbenchLiveActionKind::path(self : WorkbenchLiveActionKind) -> String {
+fn WorkbenchLiveActionKind::endpoint(
+  self : WorkbenchLiveActionKind,
+) -> @shared.WorkbenchApiEndpoint {
   match self {
-    ProfinetScan => "/api/provider/profinet/scan"
-    MoonEcatScan => "/api/provider/moonecat/scan"
-    LiveCommissioning => "/api/commissioning/live"
-    DiagnosticsCapture => "/api/diagnostics/capture"
+    ProfinetScan => @shared.ProfinetScan
+    MoonEcatScan => @shared.MoonEcatScan
+    LiveCommissioning => @shared.LiveCommissioning
+    DiagnosticsCapture => @shared.DiagnosticsCapture
   }
 }
 
 ///|
-pub(all) struct WorkbenchLiveActionRequest {
-  adapter : String
-  interface_name : String
-  confirm_interface_name : String
-  allow_live : Bool
-  artifact_dir : String
-} derive(Eq, Debug, ToJson, FromJson)
-
-///|
-pub fn WorkbenchLiveActionRequest::make(
-  adapter? : String = "windows-npcap",
-  interface_name? : String = "",
-  confirm_interface_name? : String = "",
-  allow_live? : Bool = false,
-  artifact_dir? : String = "_build/isoproject-workbench",
-) -> WorkbenchLiveActionRequest {
-  { adapter, interface_name, confirm_interface_name, allow_live, artifact_dir }
-}
-
-///|
-pub fn WorkbenchLiveActionRequest::to_json_text(
-  self : WorkbenchLiveActionRequest,
-) -> String {
-  self.to_json().stringify()
+pub fn WorkbenchLiveActionKind::path(self : WorkbenchLiveActionKind) -> String {
+  self.endpoint().path()
 }
 
 ///|
@@ -118,19 +98,9 @@ pub fn WorkbenchLiveActionResponse::with_interfaces_observed(
 }
 
 ///|
-pub fn workbench_live_action_request_from_json(
-  text : String,
-) -> WorkbenchLiveActionRequest? {
-  let json = @json.parse(text[:]) catch { _ => return None }
-  Some(@json.from_json(json)) catch {
-    _ => None
-  }
-}
-
-///|
 pub fn workbench_live_action_response(
   kind : WorkbenchLiveActionKind,
-  request : WorkbenchLiveActionRequest,
+  request : @shared.WorkbenchLiveActionRequest,
 ) -> WorkbenchLiveActionResponse {
   let config = @workbench.workbench_server_config(
     adapter=request.adapter,
@@ -142,7 +112,10 @@ pub fn workbench_live_action_response(
   let plan = @workbench.workbench_server_plan(config~)
   let route = route_for_path(plan, kind.path())
   let route_found = route is Some(_)
-  let handoff_ready = plan.live_gate_satisfied && route_found
+  let request_issues = @shared.workbench_live_action_request_issues(request)
+  let handoff_ready = plan.live_gate_satisfied &&
+    route_found &&
+    request_issues.is_empty()
   let status = if handoff_ready {
     "handoff-ready"
   } else if !request.allow_live {
@@ -163,16 +136,24 @@ pub fn workbench_live_action_response(
     Some("allow_live must be true before a live action handoff is prepared")
   } else if !route_found {
     Some("workbench action route is not present in the E5A server plan")
+  } else if !plan.live_gate_satisfied {
+    plan.blocker
+  } else if !request_issues.is_empty() {
+    Some(join_live_action_issues(request_issues))
   } else {
     plan.blocker
   }
   {
-    schema: "isoproject.workbench.live-action.v1",
+    schema: kind.endpoint().response_schema(),
     status,
     http_status,
     action: kind.label(),
     path: kind.path(),
-    gate_status: plan.deployment_status,
+    gate_status: if plan.live_gate_satisfied && !request_issues.is_empty() {
+      "blocked-validation"
+    } else {
+      plan.deployment_status
+    },
     adapter: request.adapter,
     interface_name: request.interface_name,
     confirm_interface_name: request.confirm_interface_name,
@@ -198,11 +179,23 @@ pub fn workbench_live_action_response(
 }
 
 ///|
+fn join_live_action_issues(issues : ArrayView[String]) -> String {
+  let mut text = ""
+  for index in 0..<issues.length() {
+    if index > 0 {
+      text += ", "
+    }
+    text += issues[index]
+  }
+  text
+}
+
+///|
 pub fn workbench_live_action_invalid_json_response(
   kind : WorkbenchLiveActionKind,
 ) -> WorkbenchLiveActionResponse {
   {
-    schema: "isoproject.workbench.live-action.v1",
+    schema: kind.endpoint().response_schema(),
     status: "invalid-json",
     http_status: 400,
     action: kind.label(),

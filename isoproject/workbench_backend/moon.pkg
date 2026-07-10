@@ -4,6 +4,7 @@ import {
   "afate/isoproject/workbench_interface_discovery" @interfaces,
   "afate/isoproject/workbench_project_document" @document,
   "afate/isoproject/workbench_runner" @runner,
+  "afate/isoproject/workbench_shared" @shared,
   "afate/isoproject/workbench_server" @workbench,
   "afate/isoproject/workbench_runtime" @runtime,
   "afate/isoproject/workbench_view" @view,
@@ -17,6 +18,17 @@ import {
 }
 
 supported_targets = "+native"
+
+rule(
+  name: "embed-workbench-contract-frontend",
+  command: ":embed --binary --name embedded_workbench_contract_frontend_js --input $input --output $output",
+)
+
+dev_build(
+  rule: "embed-workbench-contract-frontend",
+  input: "../../_build/js/release/build/afate/isoproject_workbench_frontend/app/app.js",
+  output: "embedded_workbench_contract_frontend.mbt",
+)
 
 options(
   "is-main": true,

@@ -114,7 +114,7 @@ pub fn WorkbenchProjectDocumentStore::preview(
     project,
   })
   {
-    schema: "isoproject.workbench.project-preview.v1",
+    schema: @shared.ProjectPreview.response_schema(),
     status: if ready {
       "preview-ready"
     } else {
@@ -166,9 +166,17 @@ pub fn WorkbenchProjectDocumentStore::reject_too_large(
 ///|
 pub fn WorkbenchProjectDocumentStore::activate(
   self : WorkbenchProjectDocumentStore,
-  request : WorkbenchProjectActivateRequest,
+  request : @shared.WorkbenchProjectActivateRequest,
   blocker? : String = "",
 ) -> WorkbenchProjectActivationOutcome {
+  let request_issues = @shared.workbench_project_activate_request_issues(
+    request,
+  )
+  if !request_issues.is_empty() {
+    return activation_outcome(
+      self, request, "validation-error", 422, request_issues,
+    )
+  }
   if blocker.length() > 0 {
     return activation_outcome(self, request, "runner-active", 409, [blocker])
   }
@@ -219,7 +227,7 @@ fn active_resource(
   let canonical = canonical_project_json(project)
   let lint = @ingest.lint_ingested_project(project)
   {
-    schema: "isoproject.workbench.project-document.v1",
+    schema: @shared.ProjectDocument.response_schema(),
     status: "active",
     project_revision,
     source_format: "json",
@@ -252,7 +260,7 @@ fn preview_error_response(
   message : String,
 ) -> WorkbenchProjectDocumentPreviewResponse {
   {
-    schema: "isoproject.workbench.project-preview.v1",
+    schema: @shared.ProjectPreview.response_schema(),
     status,
     http_status,
     preview_sequence,
@@ -277,7 +285,7 @@ fn preview_error_response(
 ///|
 fn activation_outcome(
   store : WorkbenchProjectDocumentStore,
-  request : WorkbenchProjectActivateRequest,
+  request : @shared.WorkbenchProjectActivateRequest,
   status : String,
   http_status : Int,
   issues : Array[String],
@@ -293,14 +301,14 @@ fn activation_outcome(
 ///|
 fn activation_response(
   store : WorkbenchProjectDocumentStore,
-  request : WorkbenchProjectActivateRequest,
+  request : @shared.WorkbenchProjectActivateRequest,
   status : String,
   http_status : Int,
   issues : Array[String],
   activated : Bool,
 ) -> WorkbenchProjectActivationResponse {
   {
-    schema: "isoproject.workbench.project-activation.v1",
+    schema: @shared.ProjectActivate.response_schema(),
     status,
     http_status,
     issue_count: issues.length(),

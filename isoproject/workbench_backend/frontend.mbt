@@ -485,6 +485,7 @@ let workbench_index_html : String =
   #|        .boundary-value { min-width: 0; overflow-wrap: anywhere; }
   #|      }
   #|    </style>
+  #|    <script defer src="/workbench-contract.js"></script>
   #|    <script defer src="/workbench.js"></script>
   #|  </head>
   #|  <body>
@@ -635,10 +636,10 @@ let workbench_index_html : String =
   #|                <div class="boundary-row full"><span>Discovery sequence</span><span class="boundary-value" id="interface-discovery-sequence">0</span></div>
   #|                <div class="boundary-row full"><span>Interfaces observed</span><span class="boundary-value" id="interfaces-observed">false</span></div>
   #|                <div class="action-grid full">
-  #|                  <button class="action-button" type="button" data-action-path="/api/provider/profinet/scan">PROFINET scan</button>
-  #|                  <button class="action-button" type="button" data-action-path="/api/provider/moonecat/scan">MoonECAT scan</button>
-  #|                  <button class="action-button" type="button" data-action-path="/api/commissioning/live">Commission</button>
-  #|                  <button class="action-button" type="button" data-action-path="/api/diagnostics/capture">Capture</button>
+  #|                  <button class="action-button" type="button" data-action-endpoint="profinet-scan">PROFINET scan</button>
+  #|                  <button class="action-button" type="button" data-action-endpoint="moonecat-scan">MoonECAT scan</button>
+  #|                  <button class="action-button" type="button" data-action-endpoint="live-commissioning">Commission</button>
+  #|                  <button class="action-button" type="button" data-action-endpoint="diagnostics-capture">Capture</button>
   #|                </div>
   #|                <div class="action-result idle full" id="action-result" role="status" aria-live="polite">
   #|                  <div class="action-result-head"><strong id="action-status">Not submitted</strong><span id="action-gate">gate locked</span></div>
@@ -664,6 +665,50 @@ let workbench_index_html : String =
 ///|
 let workbench_frontend_js : String =
   #|"use strict";
+  #|
+  #|const API_CONTRACT = globalThis.IsoProjectWorkbenchApiContract;
+  #|if (!API_CONTRACT || !Array.isArray(API_CONTRACT.endpoints) || API_CONTRACT.endpoint_count !== API_CONTRACT.endpoints.length) {
+  #|  throw new Error("workbench API contract manifest missing or invalid");
+  #|}
+  #|if (API_CONTRACT.server_executes_live_io_now || API_CONTRACT.server_opens_nic_now || API_CONTRACT.live_evidence_claim) {
+  #|  throw new Error("workbench API contract live boundary mismatch");
+  #|}
+  #|const API_REQUESTS = globalThis.IsoProjectWorkbenchApiRequests;
+  #|if (!API_REQUESTS || typeof API_REQUESTS.projectActivate !== "function" || typeof API_REQUESTS.runnerStart !== "function" || typeof API_REQUESTS.liveAction !== "function") {
+  #|  throw new Error("workbench shared DTO request builders are missing");
+  #|}
+  #|const API_ENDPOINTS = new Map(API_CONTRACT.endpoints.map((endpoint) => [endpoint.id, endpoint]));
+  #|
+  #|function apiEndpoint(id) {
+  #|  const endpoint = API_ENDPOINTS.get(id);
+  #|  if (!endpoint) throw new Error(`workbench API endpoint ${id} is missing`);
+  #|  return endpoint;
+  #|}
+  #|
+  #|function apiPath(id) {
+  #|  return apiEndpoint(id).path;
+  #|}
+  #|
+  #|function apiSchema(id, index = 0) {
+  #|  const schema = apiEndpoint(id).response_schemas[index];
+  #|  if (!schema) throw new Error(`workbench API endpoint ${id} schema ${index} is missing`);
+  #|  return schema;
+  #|}
+  #|
+  #|async function apiFetch(id, options = {}) {
+  #|  const endpoint = apiEndpoint(id);
+  #|  const headers = { ...(options.headers || {}) };
+  #|  if (endpoint.request_media_type) headers["Content-Type"] = endpoint.request_media_type;
+  #|  const response = await fetchWithTimeout(endpoint.path, {
+  #|    ...options,
+  #|    method: endpoint.http_method,
+  #|    headers,
+  #|  });
+  #|  if (!endpoint.status_codes.includes(response.status)) {
+  #|    throw new Error(`${endpoint.path} returned undeclared status ${response.status}`);
+  #|  }
+  #|  return response;
+  #|}
   #|
   #|const state = {
   #|  projectDocument: null,
@@ -808,13 +853,11 @@ let workbench_frontend_js : String =
   #|  if (state.projectDocumentBusy) return;
   #|  setProjectDocumentBusy(true);
   #|  try {
-  #|    const response = await fetchWithTimeout("/api/project/document/preview", {
-  #|      method: "POST",
-  #|      headers: { "Content-Type": "text/plain; charset=utf-8" },
+  #|    const response = await apiFetch("project-preview", {
   #|      body: byId("project-editor").value,
   #|    });
   #|    const value = await response.json();
-  #|    if (value.schema !== "isoproject.workbench.project-preview.v1") throw new Error("project preview schema mismatch");
+  #|    if (value.schema !== apiSchema("project-preview")) throw new Error("project preview schema mismatch");
   #|    if (value.http_status !== response.status) throw new Error("project preview status mismatch");
   #|    state.projectPreview = value;
   #|    state.projectAction = null;
@@ -828,9 +871,9 @@ let workbench_frontend_js : String =
   #|
   #|async function fetchProjectResources() {
   #|  const [documentResource, project, tasks, runtimeResources, contractMonitor, runner] = await Promise.all([
-  #|    fetchResource("/api/project/document", "isoproject.workbench.project-document.v1"),
-  #|    fetchResource("/api/project/tree", "isoproject.workbench.project-tree.v1"),
-  #|    fetchResource("/api/tasks", "isoproject.workbench.tasks.v1"),
+  #|    fetchResource("project-document"),
+  #|    fetchResource("project-tree"),
+  #|    fetchResource("tasks"),
   #|    fetchRuntimeResources(),
   #|    fetchContractMonitor(),
   #|    fetchRunner(),
@@ -863,13 +906,11 @@ let workbench_frontend_js : String =
   #|  if (state.projectDocumentBusy || !preview?.activation_ready) return;
   #|  setProjectDocumentBusy(true);
   #|  try {
-  #|    const response = await fetchWithTimeout("/api/project/document/activate", {
-  #|      method: "POST",
-  #|      headers: { "Content-Type": "application/json" },
-  #|      body: JSON.stringify({ preview_sequence: preview.preview_sequence, preview_digest: preview.document_digest }),
+  #|    const response = await apiFetch("project-activate", {
+  #|      body: JSON.stringify(API_REQUESTS.projectActivate(preview.preview_sequence, preview.document_digest)),
   #|    });
   #|    const value = await response.json();
-  #|    if (value.schema !== "isoproject.workbench.project-activation.v1") throw new Error("project activation schema mismatch");
+  #|    if (value.schema !== apiSchema("project-activate")) throw new Error("project activation schema mismatch");
   #|    if (value.http_status !== response.status) throw new Error("project activation status mismatch");
   #|    state.projectAction = value;
   #|    if (!value.activated) {
@@ -890,13 +931,13 @@ let workbench_frontend_js : String =
   #|}
   #|
   #|function liveRequest() {
-  #|  return {
-  #|    adapter: byId("live-adapter").value,
-  #|    interface_name: byId("live-interface").value,
-  #|    confirm_interface_name: byId("live-confirm").value,
-  #|    allow_live: byId("allow-live").checked,
-  #|    artifact_dir: byId("live-artifact-dir").value,
-  #|  };
+  #|  return API_REQUESTS.liveAction(
+  #|    byId("live-adapter").value,
+  #|    byId("live-interface").value,
+  #|    byId("live-confirm").value,
+  #|    byId("allow-live").checked,
+  #|    byId("live-artifact-dir").value,
+  #|  );
   #|}
   #|
   #|function selectedInterfaceObserved() {
@@ -970,7 +1011,7 @@ let workbench_frontend_js : String =
   #|
   #|function setActionBusy(busy) {
   #|  state.actionBusy = busy;
-  #|  for (const control of document.querySelectorAll("[data-live-control], [data-action-path]")) {
+  #|  for (const control of document.querySelectorAll("[data-live-control], [data-action-endpoint]")) {
   #|    control.disabled = busy;
   #|  }
   #|  byId("refresh-interfaces").disabled = busy || state.interfaceLoading;
@@ -988,10 +1029,11 @@ let workbench_frontend_js : String =
   #|  byId("refresh-interfaces").disabled = true;
   #|  setStatus("Refreshing Npcap interface inventory");
   #|  try {
-  #|    const response = await fetchWithTimeout("/api/interfaces/refresh", { method: "POST" });
-  #|    if (!response.ok) throw new Error(`/api/interfaces/refresh returned ${response.status}`);
+  #|    const path = apiPath("interfaces-refresh");
+  #|    const response = await apiFetch("interfaces-refresh");
+  #|    if (!response.ok) throw new Error(`${path} returned ${response.status}`);
   #|    const value = await response.json();
-  #|    if (value.schema !== "isoproject.workbench.npcap-interfaces.v1") throw new Error("/api/interfaces/refresh schema mismatch");
+  #|    if (value.schema !== apiSchema("interfaces-refresh")) throw new Error(`${path} schema mismatch`);
   #|    applyInterfaceDiscovery(value);
   #|    resetActionResult();
   #|    renderDraftGate();
@@ -1024,17 +1066,16 @@ let workbench_frontend_js : String =
   #|  }
   #|}
   #|
-  #|async function submitLiveAction(path) {
+  #|async function submitLiveAction(endpointId) {
   #|  if (state.actionBusy) return;
   #|  setActionBusy(true);
   #|  try {
-  #|    const response = await fetchWithTimeout(path, {
-  #|      method: "POST",
-  #|      headers: { "Content-Type": "application/json" },
+  #|    const path = apiPath(endpointId);
+  #|    const response = await apiFetch(endpointId, {
   #|      body: JSON.stringify(liveRequest()),
   #|    });
   #|    const value = await response.json();
-  #|    if (value.schema !== "isoproject.workbench.live-action.v1") throw new Error(`${path} schema mismatch`);
+  #|    if (value.schema !== apiSchema(endpointId)) throw new Error(`${path} schema mismatch`);
   #|    if (value.http_status !== response.status) throw new Error(`${path} status mismatch`);
   #|    renderActionResponse(value);
   #|    setStatus(`${value.action}: ${value.status} (${response.status})`);
@@ -1116,7 +1157,7 @@ let workbench_frontend_js : String =
   #|  disconnectRunnerStream();
   #|  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
   #|  const revision = state.projectDocument?.project_revision || 0;
-  #|  const socket = new WebSocket(`${protocol}//${window.location.host}/api/runtime/runner/stream?after=${state.runnerCursor}&revision=${revision}`);
+  #|  const socket = new WebSocket(`${protocol}//${window.location.host}${apiPath("runtime-runner-stream")}?after=${state.runnerCursor}&revision=${revision}`);
   #|  state.runnerSocket = socket;
   #|  state.runnerSocketOpenCount += 1;
   #|  byId("monitor-runner").dataset.streamConnections = String(state.runnerSocketOpenCount);
@@ -1128,10 +1169,10 @@ let workbench_frontend_js : String =
   #|      return;
   #|    }
   #|    if (value.session_id !== state.runnerSession || value.project_revision !== state.projectDocument?.project_revision) return;
-  #|    if (value.schema === "isoproject.workbench.runner-gap.v1") {
+  #|    if (value.schema === apiSchema("runtime-runner-stream", 1)) {
   #|      state.runnerGapCount += value.gap_count;
   #|      state.runnerCursor = Math.max(state.runnerCursor, value.next_available_sequence - 1);
-  #|    } else if (value.schema === "isoproject.workbench.runner-event.v1" && value.stream_sequence > state.runnerCursor) {
+  #|    } else if (value.schema === apiSchema("runtime-runner-stream", 0) && value.stream_sequence > state.runnerCursor) {
   #|      state.runnerEvents.push(value);
   #|      if (state.runnerEvents.length > 128) state.runnerEvents.shift();
   #|      state.runnerCursor = value.stream_sequence;
@@ -1168,24 +1209,25 @@ let workbench_frontend_js : String =
   #|  }
   #|}
   #|
-  #|async function submitRunnerAction(path) {
+  #|async function submitRunnerAction(endpointId) {
   #|  if (state.runnerBusy || !state.project) return;
   #|  state.runnerBusy = true;
   #|  renderRunner();
   #|  try {
-  #|    const options = { method: "POST", headers: { "Content-Type": "application/json" } };
-  #|    if (path.endsWith("/start")) {
-  #|      options.body = JSON.stringify({
-  #|        project_id: state.project.project_id,
-  #|        project_revision: state.projectDocument.project_revision,
-  #|        seed: Number.parseInt(byId("runner-seed").value, 10),
-  #|        variant: byId("runner-variant").value,
-  #|        pace_ms: Number.parseInt(byId("runner-pace").value, 10),
-  #|      });
+  #|    const options = {};
+  #|    if (endpointId === "runtime-runner-start") {
+  #|      options.body = JSON.stringify(API_REQUESTS.runnerStart(
+  #|        state.project.project_id,
+  #|        state.projectDocument.project_revision,
+  #|        Number.parseInt(byId("runner-seed").value, 10),
+  #|        byId("runner-variant").value,
+  #|        Number.parseInt(byId("runner-pace").value, 10),
+  #|      ));
   #|    }
-  #|    const response = await fetchWithTimeout(path, options);
+  #|    const path = apiPath(endpointId);
+  #|    const response = await apiFetch(endpointId, options);
   #|    const value = await response.json();
-  #|    if (value.schema !== "isoproject.workbench.runner-action.v1") throw new Error(`${path} schema mismatch`);
+  #|    if (value.schema !== apiSchema(endpointId)) throw new Error(`${path} schema mismatch`);
   #|    if (value.http_status !== response.status) throw new Error(`${path} status mismatch`);
   #|    applyRunner(value.resource);
   #|    setStatus(`Runner ${value.status} (${response.status})${value.issues.length ? `: ${value.issues.join(", ")}` : ""}`);
@@ -1561,20 +1603,21 @@ let workbench_frontend_js : String =
   #|  renderInspector();
   #|}
   #|
-  #|async function fetchResource(path, schema) {
-  #|  const response = await fetchWithTimeout(path, { cache: "no-store" });
+  #|async function fetchResource(endpointId) {
+  #|  const path = apiPath(endpointId);
+  #|  const response = await apiFetch(endpointId, { cache: "no-store" });
   #|  if (!response.ok) throw new Error(`${path} returned ${response.status}`);
   #|  const value = await response.json();
-  #|  if (value.schema !== schema) throw new Error(`${path} schema mismatch`);
+  #|  if (value.schema !== apiSchema(endpointId)) throw new Error(`${path} schema mismatch`);
   #|  return value;
   #|}
   #|
   #|async function fetchRuntimeResources() {
-  #|  const bundle = await fetchResource("/api/runtime", "isoproject.workbench.runtime-resources.v1");
+  #|  const bundle = await fetchResource("runtime-resources");
   #|  const runtime = bundle.snapshot;
   #|  const diagnostics = bundle.diagnostics;
   #|  const evidence = bundle.evidence;
-  #|  if (runtime.schema !== "isoproject.workbench.runtime-snapshot.v1" || diagnostics.schema !== "isoproject.workbench.runtime-diagnostics.v1" || evidence.schema !== "isoproject.workbench.runtime-evidence.v1") {
+  #|  if (runtime.schema !== apiSchema("runtime-resources", 1) || diagnostics.schema !== apiSchema("runtime-resources", 2) || evidence.schema !== apiSchema("runtime-resources", 3)) {
   #|    throw new Error("runtime child resource schema mismatch");
   #|  }
   #|  if (bundle.sequence !== runtime.sequence || runtime.sequence !== diagnostics.sequence || runtime.sequence !== evidence.sequence) {
@@ -1587,15 +1630,15 @@ let workbench_frontend_js : String =
   #|}
   #|
   #|async function fetchContractMonitor() {
-  #|  return await fetchResource("/api/runtime/contracts", "isoproject.workbench.contract-monitor.v1");
+  #|  return await fetchResource("runtime-contracts");
   #|}
   #|
   #|async function fetchRunner() {
-  #|  return await fetchResource("/api/runtime/runner", "isoproject.workbench.runner.v1");
+  #|  return await fetchResource("runtime-runner");
   #|}
   #|
   #|async function fetchInterfaceDiscovery() {
-  #|  return await fetchResource("/api/interfaces", "isoproject.workbench.npcap-interfaces.v1");
+  #|  return await fetchResource("interfaces");
   #|}
   #|
   #|function applyRuntimeResources(resources) {
@@ -1689,8 +1732,8 @@ let workbench_frontend_js : String =
   #|    renderDraftGate();
   #|  });
   #|}
-  #|for (const button of document.querySelectorAll("[data-action-path]")) {
-  #|  button.addEventListener("click", () => submitLiveAction(button.dataset.actionPath));
+  #|for (const button of document.querySelectorAll("[data-action-endpoint]")) {
+  #|  button.addEventListener("click", () => submitLiveAction(button.dataset.actionEndpoint));
   #|}
   #|for (const button of document.querySelectorAll("[data-monitor-view]")) {
   #|  button.addEventListener("click", () => selectMonitorView(button.dataset.monitorView));
@@ -1719,8 +1762,8 @@ let workbench_frontend_js : String =
   #|});
   #|byId("project-preview").addEventListener("click", previewProjectDocument);
   #|byId("project-activate").addEventListener("click", activateProjectDocument);
-  #|byId("runner-start").addEventListener("click", () => submitRunnerAction("/api/runtime/runner/start"));
-  #|byId("runner-stop").addEventListener("click", () => submitRunnerAction("/api/runtime/runner/stop"));
+  #|byId("runner-start").addEventListener("click", () => submitRunnerAction("runtime-runner-start"));
+  #|byId("runner-stop").addEventListener("click", () => submitRunnerAction("runtime-runner-stop"));
   #|byId("refresh-interfaces").addEventListener("click", refreshInterfaces);
   #|byId("refresh").addEventListener("click", refresh);
   #|renderDraftGate();

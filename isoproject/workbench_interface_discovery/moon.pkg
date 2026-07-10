@@ -1,4 +1,5 @@
 import {
+  "afate/isoproject/workbench_shared" @shared,
   "afate/lockwire/driver/native",
   "moonbitlang/core/json",
 }

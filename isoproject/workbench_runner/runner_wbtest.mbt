@@ -20,7 +20,7 @@ fn runner_test_start(
   pace_ms? : Int = 1,
 ) -> WorkbenchRunnerSession raise {
   let outcome = store.start(
-    WorkbenchRunnerStartRequest::make(
+    @shared.WorkbenchRunnerStartRequest::make(
       project_id="iso.demo.axis",
       seed~,
       variant~,
@@ -62,7 +62,7 @@ test "runner starts idle and rejects malformed or incompatible requests" {
   assert_eq(initial.adapter, "cia402-scenario-loop")
   assert_true(initial.passes_no_live_boundary())
   let invalid = store.start(
-    WorkbenchRunnerStartRequest::make(
+    @shared.WorkbenchRunnerStartRequest::make(
       project_id="wrong-project",
       project_revision=0,
       seed=-1,
@@ -75,7 +75,7 @@ test "runner starts idle and rejects malformed or incompatible requests" {
   assert_eq(invalid.response.issue_count, 5)
   assert_true(invalid.session is None)
   assert_true(store.resource() == initial)
-  assert_true(workbench_runner_start_request_from_json("{") is None)
+  assert_true(@shared.workbench_runner_start_request_from_json("{") is None)
   let invalid_json = workbench_runner_invalid_json_response(store)
   assert_eq(invalid_json.status, "invalid-json")
   assert_eq(invalid_json.http_status, 400)
@@ -96,7 +96,7 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
   assert_true(!starting.actual_runner_executed)
   assert_true(starting.source_session_id == session.id())
   let conflict = store.start(
-    WorkbenchRunnerStartRequest::make(
+    @shared.WorkbenchRunnerStartRequest::make(
       project_id="iso.demo.axis",
       seed=32,
       pace_ms=1,
@@ -232,7 +232,7 @@ test "runner revision rejects stale starts and scopes session identity" {
   let project = @project.iso_project_fixture()
   let store = WorkbenchRunnerStore::new(project, project_revision=7)
   let stale = store.start(
-    WorkbenchRunnerStartRequest::make(
+    @shared.WorkbenchRunnerStartRequest::make(
       project_id="iso.demo.axis",
       project_revision=6,
       seed=71,
@@ -243,7 +243,7 @@ test "runner revision rejects stale starts and scopes session identity" {
   assert_eq(stale.response.issue_count, 1)
   assert_true(stale.session is None)
   let accepted = store.start(
-    WorkbenchRunnerStartRequest::make(
+    @shared.WorkbenchRunnerStartRequest::make(
       project_id="iso.demo.axis",
       project_revision=7,
       seed=72,

@@ -9,7 +9,7 @@ test "live actions refuse default no-live requests without opening NIC" {
   for kind in kinds {
     let response = workbench_live_action_response(
       kind,
-      WorkbenchLiveActionRequest::make(),
+      @shared.WorkbenchLiveActionRequest::make(),
     )
     assert_eq(response.status, "refused")
     assert_eq(response.http_status, 403)
@@ -24,14 +24,14 @@ test "live actions refuse default no-live requests without opening NIC" {
 test "live action gate reports missing bad and mismatched interfaces" {
   let missing = workbench_live_action_response(
     ProfinetScan,
-    WorkbenchLiveActionRequest::make(allow_live=true),
+    @shared.WorkbenchLiveActionRequest::make(allow_live=true),
   )
   assert_eq(missing.http_status, 422)
   assert_eq(missing.gate_status, "blocked-missing-interface")
   assert_true(missing.passes_no_execution_boundary())
   let bad_shape = workbench_live_action_response(
     MoonEcatScan,
-    WorkbenchLiveActionRequest::make(
+    @shared.WorkbenchLiveActionRequest::make(
       allow_live=true,
       interface_name="NPF_PLACEHOLDER",
       confirm_interface_name="NPF_PLACEHOLDER",
@@ -41,7 +41,7 @@ test "live action gate reports missing bad and mismatched interfaces" {
   assert_true(bad_shape.passes_no_execution_boundary())
   let bad_adapter = workbench_live_action_response(
     ProfinetScan,
-    WorkbenchLiveActionRequest::make(
+    @shared.WorkbenchLiveActionRequest::make(
       adapter="linux-raw",
       allow_live=true,
       interface_name="\\Device\\NPF_{ADAPTER}",
@@ -52,7 +52,7 @@ test "live action gate reports missing bad and mismatched interfaces" {
   assert_true(bad_adapter.passes_no_execution_boundary())
   let mismatch = workbench_live_action_response(
     DiagnosticsCapture,
-    WorkbenchLiveActionRequest::make(
+    @shared.WorkbenchLiveActionRequest::make(
       allow_live=true,
       interface_name="\\Device\\NPF_{ONE}",
       confirm_interface_name="\\Device\\NPF_{TWO}",
@@ -75,7 +75,7 @@ test "exact confirmation prepares all handoffs but does not execute them" {
     let (kind, command_token) = item
     let response = workbench_live_action_response(
       kind,
-      WorkbenchLiveActionRequest::make(
+      @shared.WorkbenchLiveActionRequest::make(
         allow_live=true,
         interface_name=iface,
         confirm_interface_name=iface,
@@ -98,18 +98,37 @@ test "exact confirmation prepares all handoffs but does not execute them" {
 }
 
 ///|
+test "shared live action validation participates in the domain gate" {
+  let iface = "\\Device\\NPF_{VALIDATION}"
+  let response = workbench_live_action_response(
+    DiagnosticsCapture,
+    @shared.WorkbenchLiveActionRequest::make(
+      allow_live=true,
+      interface_name=iface,
+      confirm_interface_name=iface,
+      artifact_dir="",
+    ),
+  )
+  assert_eq(response.status, "blocked")
+  assert_eq(response.http_status, 422)
+  assert_eq(response.gate_status, "blocked-validation")
+  assert_true(response.blocker is Some(text) && text.contains("artifact_dir"))
+  assert_true(response.passes_no_execution_boundary())
+}
+
+///|
 test "live action request JSON roundtrips and invalid JSON stays no execution" {
-  let request = WorkbenchLiveActionRequest::make(
+  let request = @shared.WorkbenchLiveActionRequest::make(
     allow_live=true,
     interface_name="\\Device\\NPF_{JSON_TEST}",
     confirm_interface_name="\\Device\\NPF_{JSON_TEST}",
     artifact_dir="_build/json-test",
   )
   assert_true(
-    workbench_live_action_request_from_json(request.to_json_text()) ==
+    @shared.workbench_live_action_request_from_json(request.to_json_text()) ==
     Some(request),
   )
-  assert_true(workbench_live_action_request_from_json("{") is None)
+  assert_true(@shared.workbench_live_action_request_from_json("{") is None)
   let invalid = workbench_live_action_invalid_json_response(LiveCommissioning)
   assert_eq(invalid.status, "invalid-json")
   assert_eq(invalid.http_status, 400)
@@ -121,7 +140,7 @@ test "observed interface context remains a no-execution handoff" {
   let iface = "\\Device\\NPF_{OBSERVED}"
   let response = workbench_live_action_response(
     ProfinetScan,
-    WorkbenchLiveActionRequest::make(
+    @shared.WorkbenchLiveActionRequest::make(
       allow_live=true,
       interface_name=iface,
       confirm_interface_name=iface,

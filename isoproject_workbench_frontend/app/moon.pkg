@@ -1,0 +1,9 @@
+import {
+  "afate/isoproject/workbench_shared" @shared,
+}
+
+supported_targets = "+js"
+
+options(
+  "is-main": true,
+)

@@ -1,1 +1,3 @@
-
+import {
+  "afate/isoproject/workbench_shared" @shared,
+}

@@ -114,7 +114,7 @@ fn snapshot_from_native_report(
   let dropped = raw_count - normalized.length()
   let status = discovery_status(report, owner_valid, normalized.length())
   {
-    schema: "isoproject.workbench.npcap-interfaces.v1",
+    schema: @shared.Interfaces.response_schema(),
     status,
     sequence,
     source: "lockwire.native.npcap.interface-list",

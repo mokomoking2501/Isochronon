@@ -395,7 +395,7 @@ fn monitored_resource(
     "pass"
   }
   {
-    schema: "isoproject.workbench.contract-monitor.v1",
+    schema: @shared.RuntimeContracts.response_schema(),
     status,
     project_id: request.project_id,
     asset_id: request.asset_id,
@@ -447,7 +447,7 @@ fn initial_monitor_resource(
     .filter(object => object.binding_count > 0)
     .length()
   {
-    schema: "isoproject.workbench.contract-monitor.v1",
+    schema: @shared.RuntimeContracts.response_schema(),
     status: "not-observed",
     project_id,
     asset_id,
@@ -601,7 +601,7 @@ fn monitor_ingest_response(
   accepted : Bool,
 ) -> WorkbenchContractMonitorIngestResponse {
   {
-    schema: "isoproject.workbench.contract-monitor-ingest.v1",
+    schema: @shared.RuntimeContractObservations.response_schema(),
     status,
     http_status,
     current_monitor_sequence,

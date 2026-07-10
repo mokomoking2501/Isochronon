@@ -482,7 +482,7 @@ pub fn WorkbenchRuntimeStore::resources(
   let diagnostics = copy_diagnostics(self.current_diagnostics)
   let evidence = copy_evidence(self.current_evidence)
   {
-    schema: "isoproject.workbench.runtime-resources.v1",
+    schema: @shared.RuntimeResources.response_schema(),
     project_id: snapshot.project_id,
     sequence: snapshot.sequence,
     runtime_observation_verified: false,
@@ -577,7 +577,7 @@ pub fn workbench_runtime_invalid_json_response(
 fn initial_snapshot(project : @project.IsoProject) -> WorkbenchRuntimeSnapshot {
   let tasks = project.tasks.map(task => initial_task(task))
   {
-    schema: "isoproject.workbench.runtime-snapshot.v1",
+    schema: @shared.RuntimeSnapshot.response_schema(),
     status: "not-observed",
     project_id: project.id,
     source_id: "",
@@ -623,7 +623,7 @@ fn initial_diagnostics(
   project_id : String,
 ) -> WorkbenchRuntimeDiagnosticsResource {
   {
-    schema: "isoproject.workbench.runtime-diagnostics.v1",
+    schema: @shared.RuntimeDiagnostics.response_schema(),
     status: "not-observed",
     project_id,
     source_id: "",
@@ -645,7 +645,7 @@ fn initial_diagnostics(
 ///|
 fn initial_evidence(project_id : String) -> WorkbenchRuntimeEvidenceResource {
   {
-    schema: "isoproject.workbench.runtime-evidence.v1",
+    schema: @shared.RuntimeEvidence.response_schema(),
     status: "not-observed",
     project_id,
     source_id: "",
@@ -944,7 +944,7 @@ fn snapshot_resource(
   tasks : Array[WorkbenchRuntimeTaskObservation],
 ) -> WorkbenchRuntimeSnapshot {
   {
-    schema: "isoproject.workbench.runtime-snapshot.v1",
+    schema: @shared.RuntimeSnapshot.response_schema(),
     status: if request.source_status == "disconnected" {
       "not-observed"
     } else if request.source_status == "failed" {
@@ -989,7 +989,7 @@ fn diagnostics_resource(
     verified: false,
   })
   {
-    schema: "isoproject.workbench.runtime-diagnostics.v1",
+    schema: @shared.RuntimeDiagnostics.response_schema(),
     status: if events.is_empty() {
       "empty"
     } else {
@@ -1028,7 +1028,7 @@ fn evidence_resource(
     verified: false,
   })
   {
-    schema: "isoproject.workbench.runtime-evidence.v1",
+    schema: @shared.RuntimeEvidence.response_schema(),
     status: if artifacts.is_empty() {
       "empty"
     } else {
@@ -1061,7 +1061,7 @@ fn ingest_response(
   runner_reported : Bool,
 ) -> WorkbenchRuntimeIngestResponse {
   {
-    schema: "isoproject.workbench.runtime-ingest.v1",
+    schema: @shared.RuntimeObservations.response_schema(),
     status,
     http_status,
     current_sequence,

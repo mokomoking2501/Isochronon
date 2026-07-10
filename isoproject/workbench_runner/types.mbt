@@ -2,33 +2,6 @@
 /// Typed API and read-model resources for the E5C3B1 deterministic runner.
 
 ///|
-pub(all) struct WorkbenchRunnerStartRequest {
-  project_id : String
-  project_revision : Int
-  seed : Int
-  variant : String
-  pace_ms : Int
-} derive(Eq, Debug, ToJson, FromJson)
-
-///|
-pub fn WorkbenchRunnerStartRequest::make(
-  project_id~ : String,
-  project_revision? : Int = 1,
-  seed~ : Int,
-  variant? : String = "nominal",
-  pace_ms? : Int = 20,
-) -> WorkbenchRunnerStartRequest {
-  { project_id, project_revision, seed, variant, pace_ms }
-}
-
-///|
-pub fn WorkbenchRunnerStartRequest::to_json_text(
-  self : WorkbenchRunnerStartRequest,
-) -> String {
-  self.to_json().stringify()
-}
-
-///|
 pub(all) struct WorkbenchRunnerEvent {
   schema : String
   project_revision : Int
@@ -222,7 +195,7 @@ pub fn WorkbenchRunnerEventPage::gap_frame(
     self.events[0].stream_sequence
   }
   Some({
-    schema: "isoproject.workbench.runner-gap.v1",
+    schema: @shared.RuntimeRunnerStream.response_schema(index=1),
     project_revision: self.project_revision,
     session_id: self.session_id,
     requested_after_sequence: self.requested_after_sequence,

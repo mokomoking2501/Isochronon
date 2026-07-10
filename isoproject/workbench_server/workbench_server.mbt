@@ -205,8 +205,8 @@ fn workbench_routes(
 ) -> Array[WorkbenchRoute] {
   [
     route(
-      "GET",
-      "/api/interfaces",
+      @shared.Interfaces.contract().http_method,
+      @shared.Interfaces.path(),
       Interfaces,
       "Enumerate Windows/Npcap interfaces through Lockwire.",
       "moon run --target native lockwire/cmd/main -- npcap-list-ifaces",
@@ -216,8 +216,8 @@ fn workbench_routes(
       false,
     ),
     route(
-      "GET",
-      "/api/project/tree",
+      @shared.ProjectTree.contract().http_method,
+      @shared.ProjectTree.path(),
       ProjectTree,
       "Serve the IsoProject visual engineering tree from the headless model.",
       "moon test isoproject --target wasm-gc --filter isoproject",
@@ -227,8 +227,8 @@ fn workbench_routes(
       false,
     ),
     route(
-      "GET",
-      "/api/tasks",
+      @shared.Tasks.contract().http_method,
+      @shared.Tasks.path(),
       TaskMonitor,
       "Expose run/test plan task status and artifact slots.",
       "moon test isoproject/plan --target wasm-gc",
@@ -238,8 +238,8 @@ fn workbench_routes(
       false,
     ),
     route(
-      "POST",
-      "/api/provider/profinet/scan",
+      @shared.ProfinetScan.contract().http_method,
+      @shared.ProfinetScan.path(),
       ProfinetDeviceScan,
       "Run PROFINET DCP scan through IsoProject provider live adapter.",
       profinet_scan_command(config, live_gate),
@@ -249,8 +249,8 @@ fn workbench_routes(
       live_gate,
     ),
     route(
-      "POST",
-      "/api/provider/moonecat/scan",
+      @shared.MoonEcatScan.contract().http_method,
+      @shared.MoonEcatScan.path(),
       MoonEcatDeviceScan,
       "Run MoonECAT scan through IsoProject provider live adapter.",
       moonecat_scan_command(config, live_gate),
@@ -260,8 +260,8 @@ fn workbench_routes(
       live_gate,
     ),
     route(
-      "POST",
-      "/api/commissioning/live",
+      @shared.LiveCommissioning.contract().http_method,
+      @shared.LiveCommissioning.path(),
       LiveCommissioning,
       "Execute provider harness live commissioning handoff under exact interface confirmation.",
       provider_harness_command(config, live_gate),
@@ -271,8 +271,8 @@ fn workbench_routes(
       live_gate,
     ),
     route(
-      "POST",
-      "/api/diagnostics/capture",
+      @shared.DiagnosticsCapture.contract().http_method,
+      @shared.DiagnosticsCapture.path(),
       OnlineDiagnostics,
       "Capture a PROFINET pcap artifact through Lockwire Npcap diagnostics.",
       npcap_capture_command(config, live_gate),
@@ -282,11 +282,11 @@ fn workbench_routes(
       live_gate,
     ),
     route(
-      "GET",
-      "/api/evidence/package",
+      @shared.RuntimeEvidence.contract().http_method,
+      @shared.RuntimeEvidence.path(),
       EvidencePackage,
-      "Serve operator evidence package status without collecting new live evidence.",
-      "moon test isoproject/operator_evidence_package --target wasm-gc",
+      "Serve runner-reported runtime evidence status without collecting new live evidence.",
+      "moon test isoproject/workbench_runtime --target wasm-gc",
       false,
       false,
       true,

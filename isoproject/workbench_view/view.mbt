@@ -98,7 +98,7 @@ pub fn workbench_project_tree_resource(
     }
   })
   {
-    schema: "isoproject.workbench.project-tree.v1",
+    schema: @shared.ProjectTree.response_schema(),
     status: "ok",
     source: "isoproject.typed-model",
     project_id: project.id,
@@ -121,7 +121,7 @@ pub fn workbench_task_resource(
     .filter(fn(item) { item.configuration_status == "configured" })
     .length()
   {
-    schema: "isoproject.workbench.tasks.v1",
+    schema: @shared.Tasks.response_schema(),
     status: "ok",
     source: "isoproject.typed-model",
     project_id: project.id,

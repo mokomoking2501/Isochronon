@@ -52,7 +52,7 @@ pub fn WorkbenchProjectDocumentResource::to_json_text(
 pub fn WorkbenchProjectDocumentResource::passes_no_live_boundary(
   self : WorkbenchProjectDocumentResource,
 ) -> Bool {
-  self.schema == "isoproject.workbench.project-document.v1" &&
+  self.schema == @shared.ProjectDocument.response_schema() &&
   self.status == "active" &&
   self.project_revision > 0 &&
   self.source_format == "json" &&
@@ -99,7 +99,7 @@ pub fn WorkbenchProjectDocumentPreviewResponse::to_json_text(
 pub fn WorkbenchProjectDocumentPreviewResponse::passes_no_live_boundary(
   self : WorkbenchProjectDocumentPreviewResponse,
 ) -> Bool {
-  self.schema == "isoproject.workbench.project-preview.v1" &&
+  self.schema == @shared.ProjectPreview.response_schema() &&
   self.preview_sequence > 0 &&
   self.base_project_revision > 0 &&
   self.input_byte_count >= 0 &&
@@ -111,27 +111,6 @@ pub fn WorkbenchProjectDocumentPreviewResponse::passes_no_live_boundary(
   !self.server_opens_nic_now &&
   !self.runtime_observation_verified &&
   !self.live_evidence_claim
-}
-
-///|
-pub(all) struct WorkbenchProjectActivateRequest {
-  preview_sequence : Int
-  preview_digest : String
-} derive(Eq, Debug, ToJson, FromJson)
-
-///|
-pub fn WorkbenchProjectActivateRequest::make(
-  preview_sequence~ : Int,
-  preview_digest~ : String,
-) -> WorkbenchProjectActivateRequest {
-  { preview_sequence, preview_digest }
-}
-
-///|
-pub fn WorkbenchProjectActivateRequest::to_json_text(
-  self : WorkbenchProjectActivateRequest,
-) -> String {
-  self.to_json().stringify()
 }
 
 ///|
@@ -166,7 +145,7 @@ pub fn WorkbenchProjectActivationResponse::to_json_text(
 pub fn WorkbenchProjectActivationResponse::passes_no_live_boundary(
   self : WorkbenchProjectActivationResponse,
 ) -> Bool {
-  self.schema == "isoproject.workbench.project-activation.v1" &&
+  self.schema == @shared.ProjectActivate.response_schema() &&
   self.issue_count == self.issues.length() &&
   self.current.passes_no_live_boundary() &&
   self.activated ==
@@ -188,13 +167,4 @@ pub fn WorkbenchProjectActivationResponse::passes_no_live_boundary(
 pub(all) struct WorkbenchProjectActivationOutcome {
   response : WorkbenchProjectActivationResponse
   project : @project.IsoProject?
-}
-
-///|
-pub fn workbench_project_activate_request_from_json(
-  text : String,
-) -> WorkbenchProjectActivateRequest? {
-  Some(@json.from_json(@json.parse(text[:]))) catch {
-    _ => None
-  }
 }

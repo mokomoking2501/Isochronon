@@ -103,9 +103,10 @@ stable JSON resources `isoproject.workbench.project-tree.v1` and
 strings, and configuration is kept separate from runtime observation:
 `configuration_status=configured` does not imply a running task, so E5C1 always
 reports `runtime_status=not-observed` and `live_observed=false`. The same package
-owns the E5C2 `isoproject.workbench.live-action.v1` request/response contract.
-It converts E5A gate results into `400 invalid-json`, `403 refused`, `422 blocked`,
-or `202 handoff-ready` without executing the returned command preview.
+owns the E5C2 `isoproject.workbench.live-action.v1` response state machine. Its
+request DTO now comes from `afate/isoproject/workbench_shared`. The response
+adapter converts E5A gate results into `400 invalid-json`, `403 refused`, `422
+blocked`, or `202 handoff-ready` without executing the returned command preview.
 
 `afate/isoproject/workbench_runtime` owns the E5C3A runner-fed observation
 contract and in-memory current-state store. A complete observation batch names
@@ -149,18 +150,45 @@ scenario function ran. Every runner resource, action, event, and gap frame still
 sets `runtime_observation_verified=false`, `trace_source_verified=false`, and
 `live_evidence_claim=false`.
 
+`afate/isoproject/workbench_shared` is the E5C7 target-independent HTTP contract
+owner. Its 25-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
+request media/field shape, response schema, status set, statefulness, stream
+classification, and no-live boundary. It also owns the browser write DTOs
+`WorkbenchProjectActivateRequest`, `WorkbenchRunnerStartRequest`, and
+`WorkbenchLiveActionRequest`, including parsers and static validators. Project
+activation, runner start, and armed live-action handling execute those shared
+validators before their feature-owned state checks. Domain packages still own
+their response/state machines but read route and schema values from shared.
+
+`afate/isoproject_workbench_frontend/app` is the JS-target shared-contract
+consumer. It compiles the manifest and typed DTO serializers into `app.js`; the
+backend embeds that generated bundle and serves it as
+`GET /workbench-contract.js` before the behavior script. The page therefore
+calls `IsoProjectWorkbenchApiRequests.projectActivate`, `runnerStart`, and
+`liveAction` instead of maintaining a positional or handwritten request-field
+contract. Its transport helper also reads the HTTP method, request media type,
+and allowed response status set from the same endpoint entry. Backend API
+responses pass through the shared status-set gate before they are written.
+`GET /api/workbench/contract` exposes the same typed manifest as JSON.
+Build the JS member before a clean native backend build:
+
+```powershell
+moon build isoproject_workbench_frontend\app --target js --release
+moon run isoproject\workbench_backend --target native -- --host 127.0.0.1 --port 8765
+```
+
 `afate/isoproject/workbench_backend` is the native HTTP listener and browser
-workbench around that contract. Start it with
-`moon run --target native isoproject/workbench_backend -- --host 127.0.0.1 --port 8765`
-from an x64 MSVC-initialized shell on Windows, and stop the foreground server
-with `Ctrl-C`. Open `http://127.0.0.1:8765/` for the E5C1 project explorer, task
-monitor, and selection inspector. E5C2 adds manual Windows/Npcap interface
+workbench around that contract. Run the two commands above from an x64
+MSVC-initialized shell on Windows, and stop the foreground server with `Ctrl-C`.
+Open `http://127.0.0.1:8765/` for the E5C1 project explorer, task monitor, and
+selection inspector. E5C2 adds manual Windows/Npcap interface
 input, exact confirmation, an explicit live-handoff toggle, PROFINET/MoonECAT
 scan controls, commissioning, and diagnostics capture controls. E5C5 calls the
 actual Lockwire Npcap interface-list report once at backend startup, projects a
 bounded typed inventory into the interface datalist, and exposes status, source,
 raw/retained counts, and a process-local sequence. The same origin serves
-`GET /workbench.js`, `GET /api/project/document`, bounded plain-text
+`GET /workbench-contract.js`, `GET /workbench.js`,
+`GET /api/workbench/contract`, `GET /api/project/document`, bounded plain-text
 `POST /api/project/document/preview`, digest-bound
 `POST /api/project/document/activate`, `GET /api/project/tree`, `GET /api/tasks`,
 `GET /api/runtime` (an atomic resource bundle),
@@ -193,8 +221,10 @@ rejected. Projects without exactly one `fast-cycle` task expose
 read by the browser into the draft editor; the backend never receives or reads
 a filesystem path.
 The backend rejects an oversized declared `Content-Length` before reading the
-body and reads at most 65,537 bytes for chunked or unknown-length preview
-requests, so the 64 KiB limit is also a transport memory bound.
+body, returns a complete 413 response, and closes that connection. For chunked
+or unknown-length requests it reads at most 65,537 body bytes, then returns 413
+and closes without waiting for EOF or a terminating chunk. The 64 KiB limit is
+therefore also a transport memory and stalled-body bound.
 
 Selecting an observed interface only fills the interface input; the operator
 must still type the exact confirmation independently and enable the live handoff
@@ -222,22 +252,30 @@ Npcap/device/timing/pcap evidence remains E5V.
 
 Run the repeatable localhost API check with
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-backend-api-smoke.ps1`.
-The script builds the native package, starts the generated backend executable
-directly, checks the browser assets, read resources, runtime and contract
-invalid/validation/accepted/stale transitions, contract PASS/FAIL coverage,
-persisted unverified resources, runner invalid/conflict/completion/stop/restart,
-two independent revision-bound WebSocket cursor consumers, project document
-parse/lint/size errors, stale activation, active-runner refusal, revision reset,
-old-stream rejection, chunked-body bounding, different-project resource
-replacement, incompatible runner validation, invalid/refused/blocked action
-requests, interface GET/refresh sequence and count invariants, an actual
-`\Device\NPF_...` candidate when Npcap reports an available inventory, and all
-four handoff-ready action routes. Each request, runner poll, and WebSocket phase
-prints progress and has a timeout, so a failing endpoint does not look like an
-indefinite hang. The script stops the process in `finally` and only reports
-`PASS` after the listener port has been released. When the standard Visual
-Studio installation is present, the script initializes `vcvars64.bat`
-automatically.
+The script builds the JS contract member and native package, starts the generated
+backend executable directly, executes the served contract/behavior JavaScript,
+checks typed builders plus shared method/media/status metadata, verifies Npcap
+inventory refresh without opening an interface, and proves both declared
+Content-Length and chunked requests receive 413 plus `Connection: close` and EOF
+without completing their bodies. It then covers deterministic runner teardown,
+two independent revision-bound WebSocket consumers, active-runner activation
+refusal, revision/reset lifecycle, old-stream rejection, different-project
+replacement, and incompatible-runner binding. Ordinary HTTP status and
+validation matrices are intentionally left to Hurl. Each phase has a timeout;
+the script stops the process in `finally` and only reports `PASS` after the
+listener port has been released. When the standard Visual Studio installation
+is present, it initializes `vcvars64.bat` automatically.
+
+Run the stateful black-box HTTP gate with
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-hurl-api.ps1`.
+It generates an untracked 65,537-byte body under `_build`, builds the JS/native
+chain, starts the backend, and runs `isoproject/workbench_backend/api.hurl`.
+Hurl covers 200/202/400/403/409/413/422, shared project/live validation,
+digest-bound activation, revision 1 to 2, stale stream/start rejection, and all
+no-live response fields. The wrapper owns process cleanup and port release; the
+broader PowerShell lifecycle smoke remains responsible for WebSocket
+multi-consumer replay, stalled declared-length and chunked input, Npcap host
+inventory, runner teardown, and revision 3/different-project behavior.
 
 ```mbt check
 ///|

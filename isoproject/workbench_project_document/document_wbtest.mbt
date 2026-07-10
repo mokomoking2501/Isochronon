@@ -72,7 +72,7 @@ test "preview errors and lint failures never mutate current" {
   assert_true(!invalid.activation_ready)
   assert_true(invalid.lint_issue_count > 0)
   assert_true(store.current() == initial)
-  let request = WorkbenchProjectActivateRequest::make(
+  let request = @shared.WorkbenchProjectActivateRequest::make(
     preview_sequence=invalid.preview_sequence,
     preview_digest=invalid.document_digest,
   )
@@ -122,12 +122,19 @@ test "preview enforces byte and issue capacities" {
 ///|
 test "activation binds latest digest resets candidate and increments revision" {
   let store = project_document_store_fixture()
+  let invalid_request = store.activate({
+    preview_sequence: 0,
+    preview_digest: "",
+  })
+  assert_eq(invalid_request.response.status, "validation-error")
+  assert_eq(invalid_request.response.http_status, 422)
+  assert_eq(invalid_request.response.issue_count, 2)
   let first = store.preview(alternate_project_yaml())
   let stale = store.preview(
     alternate_project_yaml(project_id="iso.imported.latest"),
   )
   let stale_outcome = store.activate(
-    WorkbenchProjectActivateRequest::make(
+    @shared.WorkbenchProjectActivateRequest::make(
       preview_sequence=first.preview_sequence,
       preview_digest=first.document_digest,
     ),
@@ -135,7 +142,7 @@ test "activation binds latest digest resets candidate and increments revision" {
   assert_eq(stale_outcome.response.status, "stale-preview")
   assert_eq(store.current().project_revision, 1)
   let blocked = store.activate(
-    WorkbenchProjectActivateRequest::make(
+    @shared.WorkbenchProjectActivateRequest::make(
       preview_sequence=stale.preview_sequence,
       preview_digest=stale.document_digest,
     ),
@@ -144,7 +151,7 @@ test "activation binds latest digest resets candidate and increments revision" {
   assert_eq(blocked.response.status, "runner-active")
   assert_eq(store.current().project_revision, 1)
   let activated = store.activate(
-    WorkbenchProjectActivateRequest::make(
+    @shared.WorkbenchProjectActivateRequest::make(
       preview_sequence=stale.preview_sequence,
       preview_digest=stale.document_digest,
     ),
@@ -161,7 +168,7 @@ test "activation binds latest digest resets candidate and increments revision" {
   project.tasks.clear()
   assert_eq(store.project().tasks.length(), 1)
   let replay = store.activate(
-    WorkbenchProjectActivateRequest::make(
+    @shared.WorkbenchProjectActivateRequest::make(
       preview_sequence=stale.preview_sequence,
       preview_digest=stale.document_digest,
     ),

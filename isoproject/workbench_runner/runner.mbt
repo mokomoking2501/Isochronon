@@ -142,7 +142,7 @@ pub fn WorkbenchRunnerStore::resource(
     retained[retained.length() - 1].stream_sequence
   }
   {
-    schema: "isoproject.workbench.runner.v1",
+    schema: @shared.RuntimeRunner.response_schema(),
     status: self.status,
     project_id: self.project_id,
     project_revision: self.project_revision,
@@ -179,7 +179,7 @@ pub fn WorkbenchRunnerStore::resource(
 ///|
 pub fn WorkbenchRunnerStore::start(
   self : WorkbenchRunnerStore,
-  request : WorkbenchRunnerStartRequest,
+  request : @shared.WorkbenchRunnerStartRequest,
 ) -> WorkbenchRunnerStartOutcome {
   let issues = validate_runner_start(self, request)
   if !issues.is_empty() {
@@ -585,15 +585,6 @@ pub fn WorkbenchRunnerStore::events_after(
 }
 
 ///|
-pub fn workbench_runner_start_request_from_json(
-  text : String,
-) -> WorkbenchRunnerStartRequest? {
-  Some(@json.from_json(@json.parse(text[:]))) catch {
-    _ => None
-  }
-}
-
-///|
 pub fn workbench_runner_invalid_json_response(
   store : WorkbenchRunnerStore,
 ) -> WorkbenchRunnerActionResponse {
@@ -605,26 +596,18 @@ pub fn workbench_runner_invalid_json_response(
 ///|
 fn validate_runner_start(
   store : WorkbenchRunnerStore,
-  request : WorkbenchRunnerStartRequest,
+  request : @shared.WorkbenchRunnerStartRequest,
 ) -> Array[String] {
-  let issues : Array[String] = []
+  let issues = @shared.workbench_runner_start_request_issues(request)
   if request.project_id != store.project_id {
     issues.push("project_id does not match current workbench project")
   }
-  if request.project_revision != store.project_revision {
+  if request.project_revision > 0 &&
+    request.project_revision != store.project_revision {
     issues.push("project_revision does not match current workbench project")
   }
   if !store.compatible_project {
     issues.push("deterministic runner requires exactly the fast-cycle task")
-  }
-  if request.seed < 0 {
-    issues.push("seed must be non-negative")
-  }
-  if runner_variant_from_label(request.variant) is None {
-    issues.push("variant is not supported")
-  }
-  if request.pace_ms < 1 || request.pace_ms > 1000 {
-    issues.push("pace_ms must be in 1..1000")
   }
   issues
 }
@@ -761,7 +744,7 @@ fn append_runner_event(
 ) -> Unit {
   store.stream_sequence += 1
   let entry : WorkbenchRunnerEvent = {
-    schema: "isoproject.workbench.runner-event.v1",
+    schema: @shared.RuntimeRunnerStream.response_schema(),
     project_revision: store.project_revision,
     stream_sequence: store.stream_sequence,
     session_id: store.source_session_id,
@@ -826,7 +809,7 @@ fn runner_action_response(
 ) -> WorkbenchRunnerActionResponse {
   let resource = store.resource()
   {
-    schema: "isoproject.workbench.runner-action.v1",
+    schema: @shared.RuntimeRunnerStart.response_schema(),
     status,
     http_status,
     issue_count: issues.length(),

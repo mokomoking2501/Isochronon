@@ -108,6 +108,65 @@ test "plan endpoint preserves no-live boundary" {
 }
 
 ///|
+test "backend dispatch and browser bootstrap use the shared API inventory" {
+  let manifest = @shared.workbench_api_contract_manifest()
+  assert_true(manifest.passes_no_live_boundary())
+  let contract_js = workbench_backend_contract_js()
+  assert_true(contract_js.contains("IsoProjectWorkbenchApiContract"))
+  assert_true(contract_js.contains("IsoProjectWorkbenchApiRequests"))
+  assert_true(contract_js.contains("projectActivate"))
+  let manifest_text = @shared.workbench_api_contract_manifest_json()
+  assert_true(manifest_text.contains("\"endpoint_count\":25"))
+  assert_true(manifest_text.contains("\"id\":\"project-activate\""))
+  assert_true(manifest_text.contains("\"server_opens_nic_now\":false"))
+  let get : @http.Request = {
+    meth: Get,
+    path: @shared.ProjectTree.path(),
+    headers: {},
+  }
+  let post : @http.Request = {
+    meth: Post,
+    path: @shared.RuntimeRunnerStart.path(),
+    headers: {},
+  }
+  assert_eq(workbench_backend_http_method(get), "GET")
+  assert_eq(workbench_backend_http_method(post), "POST")
+  assert_true(
+    @shared.workbench_api_endpoint_for_request(
+      workbench_backend_http_method(get),
+      get.path,
+    )
+    is Some(@shared.ProjectTree),
+  )
+  assert_true(
+    @shared.workbench_api_endpoint_for_request(
+      workbench_backend_http_method(post),
+      post.path,
+    )
+    is Some(@shared.RuntimeRunnerStart),
+  )
+  assert_true(workbench_backend_api_status_allowed(@shared.ProjectPreview, 413))
+  assert_false(
+    workbench_backend_api_status_allowed(@shared.ProjectPreview, 409),
+  )
+  assert_true(
+    workbench_backend_api_status_allowed(@shared.RuntimeRunnerStream, 101),
+  )
+  assert_true(workbench_frontend_js.contains("method: endpoint.http_method"))
+  assert_true(
+    workbench_frontend_js.contains(
+      "headers[\"Content-Type\"] = endpoint.request_media_type",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "endpoint.status_codes.includes(response.status)",
+    ),
+  )
+  assert_false(workbench_frontend_js.contains("method: \"POST\""))
+}
+
+///|
 test "readonly project and task resources preserve not observed boundary" {
   let fixture = workbench_backend_project()
   let project = workbench_backend_project_tree_json(fixture)
@@ -231,6 +290,17 @@ async test "project preview reader stops at capacity plus one" {
     match read_bounded_request_text(reader, 4) {
       TooLarge(observed) => assert_eq(observed, 5)
       _ => abort("capacity-plus-one request was not rejected")
+    }
+  })
+  @async.with_task_group(root => {
+    let (reader, writer) = @io.pipe()
+    defer reader.close()
+    defer writer.close()
+    root.spawn_bg(() => writer.write(b"abcde"))
+    match read_bounded_request_text(reader, 4) {
+      TooLarge(observed) => assert_eq(observed, 5)
+      _ =>
+        abort("stalled oversized request did not return at capacity plus one")
     }
   })
 }
@@ -429,7 +499,7 @@ test "project activation replaces every project-dependent backend store" {
   let preview = state.document_store.preview(current.document_text)
   assert_eq(preview.status, "preview-ready")
   let activated = state.activate(
-    @document.WorkbenchProjectActivateRequest::make(
+    @shared.WorkbenchProjectActivateRequest::make(
       preview_sequence=preview.preview_sequence,
       preview_digest=preview.document_digest,
     ),
@@ -471,16 +541,24 @@ test "browser shell loads runtime object contract and live action controls" {
   assert_true(workbench_index_html.contains("id=\"project-activate\""))
   assert_true(workbench_index_html.contains("id=\"project-lint\""))
   assert_true(workbench_index_html.contains("id=\"task-body\""))
+  assert_true(workbench_index_html.contains("src=\"/workbench-contract.js\""))
   assert_true(workbench_index_html.contains("src=\"/workbench.js\""))
-  assert_true(workbench_frontend_js.contains("/api/project/tree"))
-  assert_true(workbench_frontend_js.contains("/api/project/document/preview"))
-  assert_true(workbench_frontend_js.contains("/api/project/document/activate"))
+  assert_true(workbench_frontend_js.contains("IsoProjectWorkbenchApiContract"))
+  assert_true(workbench_frontend_js.contains("function apiEndpoint"))
+  assert_true(workbench_frontend_js.contains("IsoProjectWorkbenchApiRequests"))
+  assert_true(workbench_frontend_js.contains("API_REQUESTS.projectActivate"))
+  assert_true(workbench_frontend_js.contains("API_REQUESTS.runnerStart"))
+  assert_true(workbench_frontend_js.contains("API_REQUESTS.liveAction"))
+  assert_true(workbench_frontend_js.contains("fetchResource(\"project-tree\")"))
+  assert_true(workbench_frontend_js.contains("apiFetch(\"project-preview\""))
+  assert_true(workbench_frontend_js.contains("apiFetch(\"project-activate\""))
   assert_true(workbench_frontend_js.contains("readProjectFile"))
   assert_true(
-    workbench_frontend_js.contains(
-      "project_revision: state.projectDocument.project_revision",
-    ),
+    workbench_frontend_js.contains("state.projectDocument.project_revision"),
   )
+  assert_false(workbench_frontend_js.contains("project_revision:"))
+  assert_false(workbench_frontend_js.contains("preview_sequence:"))
+  assert_false(workbench_frontend_js.contains("interface_name:"))
   assert_true(workbench_frontend_js.contains("&revision=${revision}"))
   assert_true(
     workbench_frontend_js.contains(
@@ -492,11 +570,9 @@ test "browser shell loads runtime object contract and live action controls" {
       "const revisionChanged = state.runner?.project_revision !== resource.project_revision",
     ),
   )
-  assert_true(workbench_frontend_js.contains("/api/tasks"))
+  assert_true(workbench_frontend_js.contains("fetchResource(\"tasks\")"))
   assert_true(
-    workbench_frontend_js.contains(
-      "fetchResource(\"/api/runtime\", \"isoproject.workbench.runtime-resources.v1\")",
-    ),
+    workbench_frontend_js.contains("fetchResource(\"runtime-resources\")"),
   )
   assert_false(workbench_frontend_js.contains("/api/runtime/snapshot"))
   assert_false(workbench_frontend_js.contains("/api/runtime/diagnostics"))
@@ -515,12 +591,8 @@ test "browser shell loads runtime object contract and live action controls" {
   assert_true(
     workbench_index_html.contains("id=\"interface-discovery-sequence\""),
   )
-  assert_true(
-    workbench_frontend_js.contains(
-      "fetchResource(\"/api/interfaces\", \"isoproject.workbench.npcap-interfaces.v1\")",
-    ),
-  )
-  assert_true(workbench_frontend_js.contains("/api/interfaces/refresh"))
+  assert_true(workbench_frontend_js.contains("fetchResource(\"interfaces\")"))
+  assert_true(workbench_frontend_js.contains("apiPath(\"interfaces-refresh\")"))
   assert_true(
     workbench_frontend_js.contains("interface discovery boundary mismatch"),
   )
@@ -543,10 +615,20 @@ test "browser shell loads runtime object contract and live action controls" {
   assert_false(
     workbench_frontend_js.contains("incomingSequence >= currentSequence"),
   )
-  assert_true(workbench_index_html.contains("/api/provider/profinet/scan"))
-  assert_true(workbench_index_html.contains("/api/provider/moonecat/scan"))
-  assert_true(workbench_index_html.contains("/api/commissioning/live"))
-  assert_true(workbench_index_html.contains("/api/diagnostics/capture"))
+  assert_true(
+    workbench_index_html.contains("data-action-endpoint=\"profinet-scan\""),
+  )
+  assert_true(
+    workbench_index_html.contains("data-action-endpoint=\"moonecat-scan\""),
+  )
+  assert_true(
+    workbench_index_html.contains("data-action-endpoint=\"live-commissioning\""),
+  )
+  assert_true(
+    workbench_index_html.contains(
+      "data-action-endpoint=\"diagnostics-capture\"",
+    ),
+  )
   assert_true(workbench_frontend_js.contains("actionBusy"))
   assert_true(workbench_frontend_js.contains("AbortController"))
   assert_true(workbench_frontend_js.contains("timed out after"))
@@ -590,20 +672,18 @@ test "browser shell loads runtime object contract and live action controls" {
   )
   assert_true(workbench_frontend_js.contains("window.setInterval"))
   assert_true(
-    workbench_frontend_js.contains(
-      "fetchResource(\"/api/runtime/runner\", \"isoproject.workbench.runner.v1\")",
-    ),
+    workbench_frontend_js.contains("fetchResource(\"runtime-runner\")"),
   )
-  assert_true(workbench_frontend_js.contains("/api/runtime/runner/start"))
-  assert_true(workbench_frontend_js.contains("/api/runtime/runner/stop"))
+  assert_true(workbench_frontend_js.contains("runtime-runner-start"))
+  assert_true(workbench_frontend_js.contains("runtime-runner-stop"))
   assert_true(
-    workbench_frontend_js.contains("/api/runtime/runner/stream?after="),
+    workbench_frontend_js.contains("apiPath(\"runtime-runner-stream\")"),
   )
   assert_true(
-    workbench_frontend_js.contains("isoproject.workbench.runner-gap.v1"),
+    workbench_frontend_js.contains("apiSchema(\"runtime-runner-stream\", 1)"),
   )
   assert_true(
-    workbench_frontend_js.contains("isoproject.workbench.runner-event.v1"),
+    workbench_frontend_js.contains("apiSchema(\"runtime-runner-stream\", 0)"),
   )
   assert_true(workbench_frontend_js.contains("actual_runner_executed"))
   assert_true(workbench_frontend_js.contains("function runnerNeedsStream"))
@@ -630,10 +710,10 @@ test "browser shell loads runtime object contract and live action controls" {
   assert_true(workbench_frontend_js.contains("runnerSocketOpenCount += 1"))
   assert_true(workbench_frontend_js.contains("observation_age_ns"))
   assert_true(
-    workbench_frontend_js.contains(
-      "fetchResource(\"/api/runtime/contracts\", \"isoproject.workbench.contract-monitor.v1\")",
-    ),
+    workbench_frontend_js.contains("fetchResource(\"runtime-contracts\")"),
   )
+  assert_false(workbench_frontend_js.contains("/api/"))
+  assert_false(workbench_frontend_js.contains("isoproject.workbench."))
   assert_true(workbench_frontend_js.contains("stale-runtime"))
   assert_true(workbench_frontend_js.contains("timeout_action"))
   assert_true(workbench_frontend_js.contains("trace_source_verified"))
@@ -669,7 +749,7 @@ test "live action handler maps invalid no-live blocked and handoff states" {
   assert_true(invalid.passes_no_execution_boundary())
   let no_live = workbench_live_action_response_from_text(
     @view.MoonEcatScan,
-    @view.WorkbenchLiveActionRequest::make().to_json_text(),
+    @shared.WorkbenchLiveActionRequest::make().to_json_text(),
     interface_snapshot,
   )
   assert_eq(no_live.http_status, 403)
@@ -677,7 +757,7 @@ test "live action handler maps invalid no-live blocked and handoff states" {
   assert_true(no_live.passes_no_execution_boundary())
   let blocked = workbench_live_action_response_from_text(
     @view.DiagnosticsCapture,
-    @view.WorkbenchLiveActionRequest::make(allow_live=true).to_json_text(),
+    @shared.WorkbenchLiveActionRequest::make(allow_live=true).to_json_text(),
     interface_snapshot,
   )
   assert_eq(blocked.http_status, 422)
@@ -690,7 +770,7 @@ test "live action handler maps invalid no-live blocked and handoff states" {
   }
   let ready = workbench_live_action_response_from_text(
     @view.LiveCommissioning,
-    @view.WorkbenchLiveActionRequest::make(
+    @shared.WorkbenchLiveActionRequest::make(
       allow_live=true,
       interface_name=iface,
       confirm_interface_name=iface,
