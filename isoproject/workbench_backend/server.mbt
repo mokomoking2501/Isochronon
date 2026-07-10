@@ -4,8 +4,9 @@
 /// This server exposes the E5A workbench plan, E5C1 read-only project/task
 /// resources, the browser shell, E5C2 typed live-action handoffs, and the E5C3A
 /// runner-reported runtime observation store, the E5C4 Object Contract monitor,
-/// the E5C3B1 local deterministic runner stream, and E5C5 bounded Npcap
-/// interface discovery. It starts a localhost listener and enumerates host
+/// the E5C3B1 local deterministic runner stream, E5C5 bounded Npcap interface
+/// discovery, and E5C6 bounded project document preview/activation. It starts a
+/// localhost listener and enumerates host
 /// interface names, but it does not run a handoff command, open a NIC, execute
 /// live I/O, scan devices, capture frames, verify a runtime or trace source, or
 /// claim live evidence.
@@ -39,6 +40,67 @@ fn workbench_backend_config(
 }
 
 ///|
+struct WorkbenchBackendProjectState {
+  document_store : @document.WorkbenchProjectDocumentStore
+  mut runtime_store : @runtime.WorkbenchRuntimeStore
+  mut contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore
+  mut runner_store : @runner.WorkbenchRunnerStore
+}
+
+///|
+struct WorkbenchRunnerTaskHandle {
+  session_id : String
+  project_revision : Int
+  active : Ref[Bool]
+  task : @async.Task[Unit]
+}
+
+///|
+priv enum WorkbenchBoundedRequestText {
+  Text(String)
+  TooLarge(Int)
+  InvalidUtf8
+}
+
+///|
+fn WorkbenchBackendProjectState::new(
+  project : @project.IsoProject,
+) -> WorkbenchBackendProjectState {
+  let document_store = @document.WorkbenchProjectDocumentStore::new(project)
+  let revision = document_store.current().project_revision
+  {
+    document_store,
+    runtime_store: workbench_backend_runtime_store(project),
+    contract_monitor_store: workbench_backend_contract_monitor_store(project),
+    runner_store: workbench_backend_runner_store(project, revision),
+  }
+}
+
+///|
+fn WorkbenchBackendProjectState::activate(
+  self : WorkbenchBackendProjectState,
+  request : @document.WorkbenchProjectActivateRequest,
+  blocker : String,
+) -> @document.WorkbenchProjectActivationResponse {
+  let outcome = self.document_store.activate(request, blocker~)
+  match outcome.project {
+    Some(project) => {
+      let revision = outcome.response.current.project_revision
+      self.runtime_store = @runtime.WorkbenchRuntimeStore::new(project)
+      self.contract_monitor_store = @contract_monitor.workbench_axis_contract_monitor_store(
+        project,
+      )
+      self.runner_store = @runner.WorkbenchRunnerStore::new(
+        project,
+        project_revision=revision,
+      )
+    }
+    None => ()
+  }
+  outcome.response
+}
+
+///|
 fn workbench_backend_addr(config : WorkbenchBackendConfig) -> String {
   "\{config.workbench_config.host}:\{config.workbench_config.port}"
 }
@@ -49,20 +111,25 @@ fn workbench_backend_project() -> @project.IsoProject {
 }
 
 ///|
-fn workbench_backend_runtime_store() -> @runtime.WorkbenchRuntimeStore {
-  @runtime.WorkbenchRuntimeStore::new(workbench_backend_project())
+fn workbench_backend_runtime_store(
+  project : @project.IsoProject,
+) -> @runtime.WorkbenchRuntimeStore {
+  @runtime.WorkbenchRuntimeStore::new(project)
 }
 
 ///|
-fn workbench_backend_contract_monitor_store() -> @contract_monitor.WorkbenchContractMonitorStore {
-  @contract_monitor.workbench_axis_contract_monitor_store(
-    workbench_backend_project(),
-  )
+fn workbench_backend_contract_monitor_store(
+  project : @project.IsoProject,
+) -> @contract_monitor.WorkbenchContractMonitorStore {
+  @contract_monitor.workbench_axis_contract_monitor_store(project)
 }
 
 ///|
-fn workbench_backend_runner_store() -> @runner.WorkbenchRunnerStore {
-  @runner.WorkbenchRunnerStore::new(workbench_backend_project())
+fn workbench_backend_runner_store(
+  project : @project.IsoProject,
+  project_revision : Int,
+) -> @runner.WorkbenchRunnerStore {
+  @runner.WorkbenchRunnerStore::new(project, project_revision~)
 }
 
 ///|
@@ -71,13 +138,13 @@ fn workbench_backend_interface_store() -> @interfaces.WorkbenchInterfaceDiscover
 }
 
 ///|
-fn workbench_backend_project_tree_json() -> String {
-  @view.workbench_project_tree_resource(workbench_backend_project()).to_json_text()
+fn workbench_backend_project_tree_json(project : @project.IsoProject) -> String {
+  @view.workbench_project_tree_resource(project).to_json_text()
 }
 
 ///|
-fn workbench_backend_tasks_json() -> String {
-  @view.workbench_task_resource(workbench_backend_project()).to_json_text()
+fn workbench_backend_tasks_json(project : @project.IsoProject) -> String {
+  @view.workbench_task_resource(project).to_json_text()
 }
 
 ///|
@@ -121,18 +188,16 @@ fn workbench_backend_not_found_text(path : String) -> String {
 async fn handle_workbench_request(
   root : @async.TaskGroup[Unit],
   config : WorkbenchBackendConfig,
-  runtime_store : @runtime.WorkbenchRuntimeStore,
-  contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore,
-  runner_store : @runner.WorkbenchRunnerStore,
+  project_state : WorkbenchBackendProjectState,
   interface_store : @interfaces.WorkbenchInterfaceDiscoveryStore,
-  runner_task_slot : Ref[@async.Task[Unit]?],
+  runner_task_slot : Ref[WorkbenchRunnerTaskHandle?],
   request : @http.Request,
   body : &@io.Reader,
   conn : @http.ServerConnection,
 ) -> Unit {
   if request.meth == Get &&
     request.path.has_prefix("/api/runtime/runner/stream") {
-    respond_runner_stream(request, conn, runner_store)
+    respond_runner_stream(request, conn, project_state.runner_store)
     return
   }
   match (request.meth, request.path) {
@@ -162,13 +227,34 @@ async fn handle_workbench_request(
         "application/json; charset=utf-8",
         workbench_backend_refresh_interfaces_json(interface_store),
       )
+    (Get, "/api/project/document") =>
+      send_content(
+        conn,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        project_state.document_store.current().to_json_text(),
+      )
+    (Post, "/api/project/document/preview") =>
+      respond_project_document_preview(
+        request,
+        conn,
+        project_state.document_store,
+        body,
+      )
+    (Post, "/api/project/document/activate") =>
+      respond_project_document_activate(
+        conn, project_state, runner_task_slot, body,
+      )
     (Get, "/api/project/tree") =>
       send_content(
         conn,
         200,
         "OK",
         "application/json; charset=utf-8",
-        workbench_backend_project_tree_json(),
+        workbench_backend_project_tree_json(
+          project_state.document_store.project(),
+        ),
       )
     (Get, "/api/tasks") =>
       send_content(
@@ -176,7 +262,7 @@ async fn handle_workbench_request(
         200,
         "OK",
         "application/json; charset=utf-8",
-        workbench_backend_tasks_json(),
+        workbench_backend_tasks_json(project_state.document_store.project()),
       )
     (Get, "/api/runtime") =>
       send_content(
@@ -184,7 +270,7 @@ async fn handle_workbench_request(
         200,
         "OK",
         "application/json; charset=utf-8",
-        runtime_store.resources().to_json_text(),
+        project_state.runtime_store.resources().to_json_text(),
       )
     (Get, "/api/runtime/snapshot") =>
       send_content(
@@ -192,7 +278,7 @@ async fn handle_workbench_request(
         200,
         "OK",
         "application/json; charset=utf-8",
-        runtime_store.snapshot().to_json_text(),
+        project_state.runtime_store.snapshot().to_json_text(),
       )
     (Get, "/api/runtime/diagnostics") =>
       send_content(
@@ -200,7 +286,7 @@ async fn handle_workbench_request(
         200,
         "OK",
         "application/json; charset=utf-8",
-        runtime_store.diagnostics().to_json_text(),
+        project_state.runtime_store.diagnostics().to_json_text(),
       )
     (Get, "/api/runtime/evidence") =>
       send_content(
@@ -208,7 +294,7 @@ async fn handle_workbench_request(
         200,
         "OK",
         "application/json; charset=utf-8",
-        runtime_store.evidence().to_json_text(),
+        project_state.runtime_store.evidence().to_json_text(),
       )
     (Get, "/api/runtime/contracts") =>
       send_content(
@@ -216,7 +302,7 @@ async fn handle_workbench_request(
         200,
         "OK",
         "application/json; charset=utf-8",
-        contract_monitor_store.resource().to_json_text(),
+        project_state.contract_monitor_store.resource().to_json_text(),
       )
     (Get, "/api/runtime/runner") =>
       send_content(
@@ -224,20 +310,33 @@ async fn handle_workbench_request(
         200,
         "OK",
         "application/json; charset=utf-8",
-        runner_store.resource().to_json_text(),
+        project_state.runner_store.resource().to_json_text(),
       )
     (Post, "/api/runtime/runner/start") =>
       respond_runner_start(
-        root, conn, runner_store, runner_task_slot, runtime_store, contract_monitor_store,
+        root,
+        conn,
+        project_state.runner_store,
+        runner_task_slot,
+        project_state.runtime_store,
+        project_state.contract_monitor_store,
         body,
       )
     (Post, "/api/runtime/runner/stop") =>
-      respond_runner_stop(conn, runner_store, runner_task_slot, runtime_store)
+      respond_runner_stop(
+        conn,
+        project_state.runner_store,
+        runner_task_slot,
+        project_state.runtime_store,
+      )
     (Post, "/api/runtime/observations") =>
-      respond_runtime_observation(conn, runtime_store, body)
+      respond_runtime_observation(conn, project_state.runtime_store, body)
     (Post, "/api/runtime/contracts/observations") =>
       respond_contract_monitor_observation(
-        conn, contract_monitor_store, runtime_store, body,
+        conn,
+        project_state.contract_monitor_store,
+        project_state.runtime_store,
+        body,
       )
     (Post, "/api/provider/profinet/scan") =>
       respond_live_action(conn, @view.ProfinetScan, interface_store, body)
@@ -265,11 +364,132 @@ async fn handle_workbench_request(
 }
 
 ///|
+async fn respond_project_document_preview(
+  request : @http.Request,
+  conn : @http.ServerConnection,
+  document_store : @document.WorkbenchProjectDocumentStore,
+  body : &@io.Reader,
+) -> Unit {
+  let byte_capacity = @document.workbench_project_document_byte_capacity()
+  let response = if request_declared_body_exceeds(request, byte_capacity) {
+    document_store.reject_too_large(byte_capacity + 1)
+  } else {
+    match read_bounded_request_text(body, byte_capacity) {
+      Text(raw_body) => document_store.preview(raw_body)
+      TooLarge(observed_byte_count) =>
+        document_store.reject_too_large(observed_byte_count)
+      InvalidUtf8 => document_store.preview("")
+    }
+  }
+  send_content(
+    conn,
+    response.http_status,
+    http_reason(response.http_status),
+    "application/json; charset=utf-8",
+    response.to_json_text(),
+  )
+}
+
+///|
+fn request_declared_body_exceeds(
+  request : @http.Request,
+  byte_capacity : Int,
+) -> Bool {
+  guard request.headers.get("content-length") is Some(text) else {
+    return false
+  }
+  let bytes = @utf8.encode(text)
+  guard !bytes.is_empty() else { return false }
+  let mut value = 0
+  for byte in bytes {
+    if byte < b'0' || byte > b'9' {
+      return false
+    }
+    value = value * 10 + byte.to_int() - b'0'.to_int()
+    if value > byte_capacity {
+      return true
+    }
+  }
+  false
+}
+
+///|
+async fn read_bounded_request_text(
+  body : &@io.Reader,
+  byte_capacity : Int,
+) -> WorkbenchBoundedRequestText {
+  let limit = byte_capacity + 1
+  let buffer = FixedArray::make(limit, b'0')
+  let mut received = 0
+  while received < limit {
+    let count = body.read(buffer, offset=received, max_len=limit - received)
+    if count == 0 {
+      break
+    }
+    received += count
+  }
+  if received > byte_capacity {
+    return TooLarge(received)
+  }
+  let bytes = buffer.unsafe_reinterpret_as_bytes()[:received]
+  let text = @utf8.decode(bytes) catch { _ => return InvalidUtf8 }
+  Text(text)
+}
+
+///|
+async fn respond_project_document_activate(
+  conn : @http.ServerConnection,
+  project_state : WorkbenchBackendProjectState,
+  runner_task_slot : Ref[WorkbenchRunnerTaskHandle?],
+  body : &@io.Reader,
+) -> Unit {
+  let raw_body = body.read_all().text() catch { _ => "" }
+  guard @document.workbench_project_activate_request_from_json(raw_body)
+    is Some(request) else {
+    let response = @document.workbench_project_activation_invalid_json_response(
+      project_state.document_store,
+    )
+    send_content(
+      conn,
+      response.http_status,
+      http_reason(response.http_status),
+      "application/json; charset=utf-8",
+      response.to_json_text(),
+    )
+    return
+  }
+  let runner_resource = project_state.runner_store.resource()
+  let mut blocker = ""
+  if !runner_resource.is_terminal() {
+    blocker = "project activation is blocked while the deterministic runner is active"
+  } else {
+    match runner_task_slot.val {
+      Some(handle) =>
+        if handle.active.val {
+          blocker = "project activation is blocked while the runner task slot is active"
+        } else {
+          handle.task.cancel()
+          runner_task_slot.val = None
+        }
+      None => ()
+    }
+  }
+  let response = project_state.activate(request, blocker)
+  send_content(
+    conn,
+    response.http_status,
+    http_reason(response.http_status),
+    "application/json; charset=utf-8",
+    response.to_json_text(),
+  )
+}
+
+///|
 async fn respond_runner_start(
   root : @async.TaskGroup[Unit],
   conn : @http.ServerConnection,
   runner_store : @runner.WorkbenchRunnerStore,
-  runner_task_slot : Ref[@async.Task[Unit]?],
+  runner_task_slot : Ref[WorkbenchRunnerTaskHandle?],
   runtime_store : @runtime.WorkbenchRuntimeStore,
   contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore,
   body : &@io.Reader,
@@ -289,10 +509,22 @@ async fn respond_runner_start(
   match outcome.session {
     Some(session) => {
       match runner_task_slot.val {
-        Some(previous) => previous.cancel()
+        Some(previous) => previous.task.cancel()
         None => ()
       }
+      let task_active = Ref(true)
       let task = root.spawn(no_wait=true, allow_failure=true, () => {
+        defer {
+          task_active.val = false
+          match runner_task_slot.val {
+            Some(current) =>
+              if current.session_id == session.id() &&
+                current.project_revision == session.project_revision() {
+                runner_task_slot.val = None
+              }
+            None => ()
+          }
+        }
         try {
           guard runner_store.mark_running(session, runtime_store) else {
             return
@@ -319,7 +551,12 @@ async fn respond_runner_start(
             )
         }
       })
-      runner_task_slot.val = Some(task)
+      runner_task_slot.val = Some({
+        session_id: session.id(),
+        project_revision: session.project_revision(),
+        active: task_active,
+        task,
+      })
     }
     None => ()
   }
@@ -330,16 +567,20 @@ async fn respond_runner_start(
 async fn respond_runner_stop(
   conn : @http.ServerConnection,
   runner_store : @runner.WorkbenchRunnerStore,
-  runner_task_slot : Ref[@async.Task[Unit]?],
+  runner_task_slot : Ref[WorkbenchRunnerTaskHandle?],
   runtime_store : @runtime.WorkbenchRuntimeStore,
 ) -> Unit {
   let response = runner_store.stop(runtime_store)
   if response.status == "stopped" {
     match runner_task_slot.val {
-      Some(task) => task.cancel()
+      Some(handle) => {
+        handle.task.cancel()
+        handle.task.wait() catch {
+          _ => ()
+        }
+      }
       None => ()
     }
-    runner_task_slot.val = None
   }
   send_runner_action(conn, response)
 }
@@ -364,7 +605,21 @@ async fn respond_runner_stream(
   conn : @http.ServerConnection,
   runner_store : @runner.WorkbenchRunnerStore,
 ) -> Unit {
-  let session_id = runner_store.resource().source_session_id
+  let resource = runner_store.resource()
+  let session_id = resource.source_session_id
+  let requested_revision = runner_stream_revision(request.path)
+  if requested_revision != resource.project_revision {
+    send_content(
+      conn,
+      409,
+      "Conflict",
+      "application/json; charset=utf-8",
+      "{\"schema\":\"isoproject.workbench.runner-stream-error.v1\",\"status\":\"project-revision-mismatch\",\"project_revision\":" +
+      resource.project_revision.to_string() +
+      ",\"live_evidence_claim\":false}",
+    )
+    return
+  }
   if session_id.length() == 0 {
     send_content(
       conn, 409, "Conflict", "application/json; charset=utf-8", "{\"schema\":\"isoproject.workbench.runner-stream-error.v1\",\"status\":\"no-session\",\"live_evidence_claim\":false}",
@@ -400,13 +655,23 @@ async fn respond_runner_stream(
 
 ///|
 fn runner_stream_cursor(path : String) -> Int {
+  runner_stream_query_int(path, "after")
+}
+
+///|
+fn runner_stream_revision(path : String) -> Int {
+  runner_stream_query_int(path, "revision")
+}
+
+///|
+fn runner_stream_query_int(path : String, name : String) -> Int {
   let path_parts = path.split("?").to_array()
   if path_parts.length() < 2 {
     return 0
   }
   for field in path_parts[1].split("&") {
     let pair = field.split("=").to_array()
-    if pair.length() == 2 && pair[0] == "after" {
+    if pair.length() == 2 && pair[0] == name {
       return parse_positive_int_text(pair[1].to_owned())
     }
   }
@@ -520,6 +785,7 @@ fn workbench_live_action_response_from_text(
 ///|
 fn http_reason(status : Int) -> String {
   match status {
+    413 => "Content Too Large"
     202 => "Accepted"
     400 => "Bad Request"
     409 => "Conflict"
@@ -654,11 +920,11 @@ fn bool_text(value : Bool) -> String {
 ///|
 async fn main {
   let config = parse_backend_config(@env.args())
-  let runtime_store = workbench_backend_runtime_store()
-  let contract_monitor_store = workbench_backend_contract_monitor_store()
-  let runner_store = workbench_backend_runner_store()
+  let project_state = WorkbenchBackendProjectState::new(
+    workbench_backend_project(),
+  )
   let interface_store = workbench_backend_interface_store()
-  let runner_task_slot : Ref[@async.Task[Unit]?] = Ref(None)
+  let runner_task_slot : Ref[WorkbenchRunnerTaskHandle?] = Ref(None)
   let addr = workbench_backend_addr(config)
   let server = @http.Server::new(@socket.Addr::parse(addr), reuse_addr=true, headers={
     "Server": "isoproject-workbench-backend",
@@ -669,8 +935,8 @@ async fn main {
   @async.with_task_group(root => {
     server.run_forever((request, body, conn) => {
       handle_workbench_request(
-        root, config, runtime_store, contract_monitor_store, runner_store, interface_store,
-        runner_task_slot, request, body, conn,
+        root, config, project_state, interface_store, runner_task_slot, request,
+        body, conn,
       )
     })
   }) catch {

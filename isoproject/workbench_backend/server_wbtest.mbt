@@ -109,8 +109,9 @@ test "plan endpoint preserves no-live boundary" {
 
 ///|
 test "readonly project and task resources preserve not observed boundary" {
-  let project = workbench_backend_project_tree_json()
-  let tasks = workbench_backend_tasks_json()
+  let fixture = workbench_backend_project()
+  let project = workbench_backend_project_tree_json(fixture)
+  let tasks = workbench_backend_tasks_json(fixture)
   assert_true(project.contains("isoproject.workbench.project-tree.v1"))
   assert_true(project.contains("\"project_id\":\"iso.demo.axis\""))
   assert_true(project.contains("\"live_observed\":false"))
@@ -122,7 +123,7 @@ test "readonly project and task resources preserve not observed boundary" {
 
 ///|
 test "runtime resources start not observed and unverified" {
-  let store = workbench_backend_runtime_store()
+  let store = workbench_backend_runtime_store(workbench_backend_project())
   let snapshot = store.snapshot()
   let diagnostics = store.diagnostics()
   let evidence = store.evidence()
@@ -141,7 +142,9 @@ test "runtime resources start not observed and unverified" {
 
 ///|
 test "contract monitor starts configured not observed and unverified" {
-  let store = workbench_backend_contract_monitor_store()
+  let store = workbench_backend_contract_monitor_store(
+    workbench_backend_project(),
+  )
   let resource = store.resource()
   assert_eq(resource.status, "not-observed")
   assert_eq(resource.project_id, "iso.demo.axis")
@@ -160,11 +163,12 @@ test "contract monitor starts configured not observed and unverified" {
 
 ///|
 test "runner resource starts idle and stream cursor is bounded" {
-  let store = workbench_backend_runner_store()
+  let store = workbench_backend_runner_store(workbench_backend_project(), 1)
   let resource = store.resource()
   assert_eq(resource.status, "idle")
   assert_eq(resource.project_id, "iso.demo.axis")
   assert_eq(resource.adapter, "cia402-scenario-loop")
+  assert_eq(resource.project_revision, 1)
   assert_true(resource.passes_no_live_boundary())
   assert_eq(runner_stream_cursor("/api/runtime/runner/stream"), 0)
   assert_eq(runner_stream_cursor("/api/runtime/runner/stream?after=17"), 17)
@@ -174,11 +178,66 @@ test "runner resource starts idle and stream cursor is bounded" {
   )
   assert_eq(runner_stream_cursor("/api/runtime/runner/stream?after=-1"), 0)
   assert_eq(runner_stream_cursor("/api/runtime/runner/stream?after=bad"), 0)
+  assert_eq(
+    runner_stream_revision("/api/runtime/runner/stream?after=17&revision=3"),
+    3,
+  )
+  assert_eq(runner_stream_revision("/api/runtime/runner/stream"), 0)
+}
+
+///|
+test "project preview content length preflight is bounded" {
+  let at_capacity : @http.Request = {
+    meth: Post,
+    path: "/api/project/document/preview",
+    headers: { "content-length": "65536" },
+  }
+  let above_capacity : @http.Request = {
+    meth: Post,
+    path: "/api/project/document/preview",
+    headers: { "content-length": "65537" },
+  }
+  let chunked : @http.Request = {
+    meth: Post,
+    path: "/api/project/document/preview",
+    headers: { "transfer-encoding": "chunked" },
+  }
+  assert_false(request_declared_body_exceeds(at_capacity, 65_536))
+  assert_true(request_declared_body_exceeds(above_capacity, 65_536))
+  assert_false(request_declared_body_exceeds(chunked, 65_536))
+}
+
+///|
+async test "project preview reader stops at capacity plus one" {
+  @async.with_task_group(root => {
+    let (reader, writer) = @io.pipe()
+    defer reader.close()
+    root.spawn_bg(() => {
+      defer writer.close()
+      writer.write(b"abcd")
+    })
+    match read_bounded_request_text(reader, 4) {
+      Text(text) => assert_eq(text, "abcd")
+      _ => abort("at-capacity request was not retained")
+    }
+  })
+  @async.with_task_group(root => {
+    let (reader, writer) = @io.pipe()
+    defer reader.close()
+    root.spawn_bg(() => {
+      defer writer.close()
+      writer.write(b"abcde")
+    })
+    match read_bounded_request_text(reader, 4) {
+      TooLarge(observed) => assert_eq(observed, 5)
+      _ => abort("capacity-plus-one request was not rejected")
+    }
+  })
 }
 
 ///|
 test "runtime handler maps invalid validation accepted and stale states" {
-  let store = workbench_backend_runtime_store()
+  let store = workbench_backend_runtime_store(workbench_backend_project())
   let invalid = workbench_runtime_response_from_text(store, "{")
   assert_eq(invalid.http_status, 400)
   assert_eq(invalid.status, "invalid-json")
@@ -272,8 +331,9 @@ test "runtime handler maps invalid validation accepted and stale states" {
 
 ///|
 test "contract monitor handler binds runtime and preserves accepted state" {
-  let runtime_store = workbench_backend_runtime_store()
-  let monitor_store = workbench_backend_contract_monitor_store()
+  let fixture = workbench_backend_project()
+  let runtime_store = workbench_backend_runtime_store(fixture)
+  let monitor_store = workbench_backend_contract_monitor_store(fixture)
   let invalid = workbench_contract_monitor_response_from_text(
     monitor_store, runtime_store, "{",
   )
@@ -353,12 +413,85 @@ test "contract monitor handler binds runtime and preserves accepted state" {
 }
 
 ///|
+test "project activation replaces every project-dependent backend store" {
+  let state = WorkbenchBackendProjectState::new(workbench_backend_project())
+  let current = state.document_store.current()
+  assert_eq(current.project_revision, 1)
+  accept_backend_runtime(state.runtime_store)
+  let monitor_response = state.contract_monitor_store.ingest(
+    backend_positive_contract_request(1),
+    state.runtime_store.snapshot(),
+  )
+  assert_eq(monitor_response.status, "accepted")
+  assert_eq(state.runtime_store.snapshot().sequence, 1)
+  assert_eq(state.contract_monitor_store.resource().monitor_sequence, 1)
+
+  let preview = state.document_store.preview(current.document_text)
+  assert_eq(preview.status, "preview-ready")
+  let activated = state.activate(
+    @document.WorkbenchProjectActivateRequest::make(
+      preview_sequence=preview.preview_sequence,
+      preview_digest=preview.document_digest,
+    ),
+    "",
+  )
+  assert_eq(activated.status, "activated")
+  assert_eq(activated.current.project_revision, 2)
+  assert_true(activated.project_tree_reset)
+  assert_true(activated.runtime_store_reset)
+  assert_true(activated.contract_monitor_reset)
+  assert_true(activated.runner_store_reset)
+  assert_eq(state.runtime_store.snapshot().sequence, 0)
+  assert_eq(state.runtime_store.snapshot().project_id, "iso.demo.axis")
+  assert_eq(state.contract_monitor_store.resource().monitor_sequence, 0)
+  assert_eq(state.runner_store.resource().project_revision, 2)
+  assert_eq(state.runner_store.resource().status, "idle")
+  assert_true(
+    workbench_backend_project_tree_json(state.document_store.project()).contains(
+      "\"project_id\":\"iso.demo.axis\"",
+    ),
+  )
+
+  let invalid = @document.workbench_project_activation_invalid_json_response(
+    state.document_store,
+  )
+  assert_eq(invalid.status, "invalid-json")
+  assert_eq(invalid.http_status, 400)
+  assert_eq(invalid.current.project_revision, 2)
+  assert_true(invalid.passes_no_live_boundary())
+}
+
+///|
 test "browser shell loads runtime object contract and live action controls" {
   assert_true(workbench_index_html.contains("IsoProject Workbench"))
   assert_true(workbench_index_html.contains("id=\"project-tree\""))
+  assert_true(workbench_index_html.contains("id=\"project-editor\""))
+  assert_true(workbench_index_html.contains("id=\"project-open\""))
+  assert_true(workbench_index_html.contains("id=\"project-preview\""))
+  assert_true(workbench_index_html.contains("id=\"project-activate\""))
+  assert_true(workbench_index_html.contains("id=\"project-lint\""))
   assert_true(workbench_index_html.contains("id=\"task-body\""))
   assert_true(workbench_index_html.contains("src=\"/workbench.js\""))
   assert_true(workbench_frontend_js.contains("/api/project/tree"))
+  assert_true(workbench_frontend_js.contains("/api/project/document/preview"))
+  assert_true(workbench_frontend_js.contains("/api/project/document/activate"))
+  assert_true(workbench_frontend_js.contains("readProjectFile"))
+  assert_true(
+    workbench_frontend_js.contains(
+      "project_revision: state.projectDocument.project_revision",
+    ),
+  )
+  assert_true(workbench_frontend_js.contains("&revision=${revision}"))
+  assert_true(
+    workbench_frontend_js.contains(
+      "value.project_revision !== state.projectDocument?.project_revision",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "const revisionChanged = state.runner?.project_revision !== resource.project_revision",
+    ),
+  )
   assert_true(workbench_frontend_js.contains("/api/tasks"))
   assert_true(
     workbench_frontend_js.contains(

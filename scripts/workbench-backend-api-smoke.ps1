@@ -150,6 +150,60 @@ function Invoke-WorkbenchEndpoint {
   return "endpoint method=$Method path=$Path status=$status match=$($ExpectedText -join ',')"
 }
 
+function Invoke-WorkbenchChunkedPreview {
+  param(
+    [int]$ByteCount
+  )
+
+  $uri = "http://${HostName}:$Port/api/project/document/preview"
+  Write-Host "smoke request method=Post path=/api/project/document/preview transfer=chunked bytes=$ByteCount expected=413"
+  $request = [System.Net.HttpWebRequest]::Create($uri)
+  $request.Method = "POST"
+  $request.ContentType = "text/plain; charset=utf-8"
+  $request.SendChunked = $true
+  $request.AllowWriteStreamBuffering = $false
+  $request.Proxy = $null
+  $request.Timeout = $RequestTimeoutSec * 1000
+  $request.ReadWriteTimeout = $RequestTimeoutSec * 1000
+  $chunk = [System.Text.Encoding]::ASCII.GetBytes("x" * 4096)
+  $stream = $request.GetRequestStream()
+  try {
+    $remaining = $ByteCount
+    while ($remaining -gt 0) {
+      $count = [Math]::Min($remaining, $chunk.Length)
+      $stream.Write($chunk, 0, $count)
+      $remaining -= $count
+    }
+  } finally {
+    $stream.Dispose()
+  }
+  $response = $null
+  try {
+    $response = $request.GetResponse()
+  } catch [System.Net.WebException] {
+    $response = $_.Exception.Response
+    if ($response -eq $null) {
+      throw
+    }
+  }
+  try {
+    $status = [int]$response.StatusCode
+    $reader = [System.IO.StreamReader]::new($response.GetResponseStream())
+    try {
+      $content = $reader.ReadToEnd()
+    } finally {
+      $reader.Dispose()
+    }
+  } finally {
+    $response.Dispose()
+  }
+  if ($status -ne 413 -or $content -notlike '*"status":"too-large"*' -or $content -notlike '*"input_byte_count":65537*') {
+    throw "Chunked preview bound mismatch: status=$status body=$content"
+  }
+  Write-Host "smoke response method=Post path=/api/project/document/preview transfer=chunked status=413"
+  return "endpoint method=Post path=/api/project/document/preview transfer=chunked bytes=$ByteCount status=413 bounded_read=true"
+}
+
 function Assert-InterfaceDiscoverySnapshot {
   param(
     [object]$Snapshot,
@@ -200,14 +254,15 @@ function Assert-InterfaceDiscoverySnapshot {
 function Receive-WorkbenchRunnerStream {
   param(
     [int]$AfterSequence,
+    [int]$ProjectRevision = 1,
     [int]$TimeoutMs = 5000
   )
 
   $client = [System.Net.WebSockets.ClientWebSocket]::new()
   $messages = [System.Collections.Generic.List[string]]::new()
   try {
-    $uri = [System.Uri]::new("ws://${HostName}:$Port/api/runtime/runner/stream?after=$AfterSequence")
-    Write-Host "smoke websocket phase=connect after=$AfterSequence"
+    $uri = [System.Uri]::new("ws://${HostName}:$Port/api/runtime/runner/stream?after=$AfterSequence&revision=$ProjectRevision")
+    Write-Host "smoke websocket phase=connect after=$AfterSequence revision=$ProjectRevision"
     $connect = $client.ConnectAsync($uri, [System.Threading.CancellationToken]::None)
     if (-not $connect.Wait($TimeoutMs)) {
       throw "Timed out connecting runner WebSocket after cursor $AfterSequence"
@@ -293,6 +348,36 @@ try {
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/evidence" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runtime-evidence.v1"', '"artifact_count":0', '"verified_count":0')
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/contracts" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.contract-monitor.v1"', '"status":"not-observed"', '"object_count":4', '"binding_count":5', '"trace_source_verified":false')
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/runner" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runner.v1"', '"status":"idle"', '"actual_runner_executed":false', '"runtime_observation_verified":false', '"trace_source_verified":false', '"live_evidence_claim":false')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/project/document" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.project-document.v1"', '"project_revision":1', '"lint_status":"pass"', '"server_opens_nic_now":false')
+  $projectDocumentUri = "http://${HostName}:$Port/api/project/document"
+  $projectDocument = Invoke-RestMethod -Method Get -Uri $projectDocumentUri -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ($projectDocument.summary.project_id -ne "iso.demo.axis" -or -not $projectDocument.summary.deterministic_runner_compatible) {
+    throw "Initial project document summary mismatch"
+  }
+  $lintInvalidProject = $projectDocument.document_text | ConvertFrom-Json
+  $lintInvalidProject.tasks[0].runtime_profile_id = "missing-profile"
+  $lintInvalidText = $lintInvalidProject | ConvertTo-Json -Depth 20 -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/preview" -ExpectedStatus 400 -ExpectedText @('"status":"parse-error"', '"activation_ready":false') -Body "{" -ContentType "text/plain; charset=utf-8"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/preview" -ExpectedStatus 422 -ExpectedText @('"status":"lint-invalid"', '"activation_ready":false', 'unknown-runtime-profile') -Body $lintInvalidText -ContentType "text/plain; charset=utf-8"
+  $oversizedProjectText = "x" * 65537
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/preview" -ExpectedStatus 413 -ExpectedText @('"status":"too-large"', 'document-too-large', '"input_byte_count":65537') -Body $oversizedProjectText -ContentType "text/plain; charset=utf-8"
+  $lines += Invoke-WorkbenchChunkedPreview -ByteCount 65537
+  Write-Host "smoke project-document phase=preview-ready"
+  $projectPreview = Invoke-RestMethod -Method Post -Uri "${projectDocumentUri}/preview" -Proxy $null -TimeoutSec $RequestTimeoutSec -ContentType "text/plain; charset=utf-8" -Body $projectDocument.document_text
+  if ($projectPreview.status -ne "preview-ready" -or -not $projectPreview.activation_ready -or [int]$projectPreview.base_project_revision -ne 1) {
+    throw "Ready project preview mismatch"
+  }
+  $activationBody = @{
+    preview_sequence = [int]$projectPreview.preview_sequence
+    preview_digest = [string]$projectPreview.document_digest
+  } | ConvertTo-Json -Compress
+  $mismatchedActivationBody = @{
+    preview_sequence = [int]$projectPreview.preview_sequence
+    preview_digest = "wrong-digest"
+  } | ConvertTo-Json -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 400 -ExpectedText @('"status":"invalid-json"', '"project_revision":1') -Body "{" -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 409 -ExpectedText @('"status":"stale-preview"', 'latest preview') -Body $mismatchedActivationBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/runner/stream?after=0&revision=0" -ExpectedStatus 409 -ExpectedText @('"status":"project-revision-mismatch"', '"project_revision":1')
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/workbench/live-route" -ExpectedStatus 403 -ExpectedText "status=refused"
 
   $runtimeInvalidSourceBody = @{
@@ -520,18 +605,21 @@ try {
 
   $runnerInvalidBody = @{
     project_id = "iso.demo.axis"
+    project_revision = 1
     seed = -1
     variant = "unknown"
     pace_ms = 0
   } | ConvertTo-Json -Compress
   $runnerStartBody = @{
     project_id = "iso.demo.axis"
+    project_revision = 1
     seed = 73
     variant = "nominal"
     pace_ms = 80
   } | ConvertTo-Json -Compress
   $runnerConflictBody = @{
     project_id = "iso.demo.axis"
+    project_revision = 1
     seed = 74
     variant = "stale-command"
     pace_ms = 80
@@ -561,8 +649,8 @@ try {
     throw "Runner completion crossed the no-live trust boundary"
   }
   $streamAfter = [int]$runnerResource.session_first_sequence - 1
-  $streamA = @(Receive-WorkbenchRunnerStream -AfterSequence $streamAfter)
-  $streamB = @(Receive-WorkbenchRunnerStream -AfterSequence $streamAfter)
+  $streamA = @(Receive-WorkbenchRunnerStream -AfterSequence $streamAfter -ProjectRevision 1)
+  $streamB = @(Receive-WorkbenchRunnerStream -AfterSequence $streamAfter -ProjectRevision 1)
   if ($streamA.Count -lt 10 -or $streamA.Count -ne $streamB.Count) {
     throw "Independent runner WebSocket replay count mismatch: A=$($streamA.Count) B=$($streamB.Count)"
   }
@@ -579,13 +667,60 @@ try {
 
   $runnerRestartBody = @{
     project_id = "iso.demo.axis"
+    project_revision = 1
     seed = 75
     variant = "injected-fault"
     pace_ms = 250
   } | ConvertTo-Json -Compress
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 202 -ExpectedText @('"status":"accepted"', '"session_sequence":2') -Body $runnerRestartBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 409 -ExpectedText @('"status":"runner-active"', 'deterministic runner is active') -Body $activationBody -ContentType "application/json"
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/stop" -ExpectedStatus 202 -ExpectedText @('"status":"stopped"', '"session_sequence":2', '"live_evidence_claim":false')
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/runner" -ExpectedStatus 200 -ExpectedText @('"status":"stopped"', '"session_sequence":2', '"live_evidence_claim":false')
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 202 -ExpectedText @('"status":"activated"', '"project_revision":2', '"runtime_store_reset":true', '"runner_store_reset":true') -Body $activationBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime" -ExpectedStatus 200 -ExpectedText @('"sequence":0', '"not_observed_count":1', '"artifact_count":0')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/contracts" -ExpectedStatus 200 -ExpectedText @('"status":"not-observed"', '"monitor_sequence":0')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/runner" -ExpectedStatus 200 -ExpectedText @('"status":"idle"', '"project_revision":2', '"session_sequence":0')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/runner/stream?after=0&revision=1" -ExpectedStatus 409 -ExpectedText @('"status":"project-revision-mismatch"', '"project_revision":2')
+  $staleRevisionRunnerBody = @{
+    project_id = "iso.demo.axis"
+    project_revision = 1
+    seed = 76
+    variant = "nominal"
+    pace_ms = 20
+  } | ConvertTo-Json -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 422 -ExpectedText @('"status":"validation-error"', 'project_revision does not match') -Body $staleRevisionRunnerBody -ContentType "application/json"
+
+  $revisionTwoDocument = Invoke-RestMethod -Method Get -Uri $projectDocumentUri -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $incompatibleProject = $revisionTwoDocument.document_text | ConvertFrom-Json
+  $incompatibleProject.id = "iso.imported.axis"
+  $incompatibleProject.tasks[0].id = "slow-cycle"
+  foreach ($application in @($incompatibleProject.applications)) {
+    $application.task_ids = @($application.task_ids | ForEach-Object { if ($_ -eq "fast-cycle") { "slow-cycle" } else { $_ } })
+  }
+  $incompatibleText = $incompatibleProject | ConvertTo-Json -Depth 20 -Compress
+  $incompatiblePreview = Invoke-RestMethod -Method Post -Uri "${projectDocumentUri}/preview" -Proxy $null -TimeoutSec $RequestTimeoutSec -ContentType "text/plain; charset=utf-8" -Body $incompatibleText
+  if ($incompatiblePreview.status -ne "preview-ready" -or $incompatiblePreview.summary.deterministic_runner_compatible) {
+    throw "Incompatible project preview did not expose runner compatibility"
+  }
+  $incompatibleActivationBody = @{
+    preview_sequence = [int]$incompatiblePreview.preview_sequence
+    preview_digest = [string]$incompatiblePreview.document_digest
+  } | ConvertTo-Json -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 202 -ExpectedText @('"status":"activated"', '"project_revision":3') -Body $incompatibleActivationBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/project/tree" -ExpectedStatus 200 -ExpectedText @('"project_id":"iso.imported.axis"', '"status":"ok"')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/tasks" -ExpectedStatus 200 -ExpectedText @('"project_id":"iso.imported.axis"', '"id":"slow-cycle"')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime" -ExpectedStatus 200 -ExpectedText @('"project_id":"iso.imported.axis"', '"sequence":0')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/contracts" -ExpectedStatus 200 -ExpectedText @('"project_id":"iso.imported.axis"', '"monitor_sequence":0')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/runner" -ExpectedStatus 200 -ExpectedText @('"project_id":"iso.imported.axis"', '"project_revision":3', '"compatible_project":false', '"status":"idle"')
+  $incompatibleRunnerBody = @{
+    project_id = "iso.imported.axis"
+    project_revision = 3
+    seed = 77
+    variant = "nominal"
+    pace_ms = 20
+  } | ConvertTo-Json -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 422 -ExpectedText @('"status":"validation-error"', 'deterministic runner requires exactly the fast-cycle task') -Body $incompatibleRunnerBody -ContentType "application/json"
+  $lines += "project-document revisions=1,2,3 project_ids=iso.demo.axis,iso.imported.axis preview_parse=400 preview_lint=422 preview_size=413 stale=409 runner_conflict=409 stores_reset=true incompatible_runner=422 live_evidence_claim=false"
 } finally {
   Write-Host "smoke phase=cleanup host=$HostName port=$Port pid=$($process.Id)"
   Stop-WorkbenchServer -RootProcess $process -Address $HostName -Port $Port

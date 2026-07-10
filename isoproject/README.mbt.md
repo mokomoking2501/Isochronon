@@ -160,14 +160,16 @@ scan controls, commissioning, and diagnostics capture controls. E5C5 calls the
 actual Lockwire Npcap interface-list report once at backend startup, projects a
 bounded typed inventory into the interface datalist, and exposes status, source,
 raw/retained counts, and a process-local sequence. The same origin serves
-`GET /workbench.js`, `GET /api/project/tree`, `GET /api/tasks`,
+`GET /workbench.js`, `GET /api/project/document`, bounded plain-text
+`POST /api/project/document/preview`, digest-bound
+`POST /api/project/document/activate`, `GET /api/project/tree`, `GET /api/tasks`,
 `GET /api/runtime` (an atomic resource bundle),
 `GET /api/runtime/snapshot`, `GET /api/runtime/diagnostics`,
 `GET /api/runtime/evidence`, `POST /api/runtime/observations`,
 `GET /api/runtime/contracts`, `POST /api/runtime/contracts/observations`,
 `GET /api/runtime/runner`, `POST /api/runtime/runner/start`,
 `POST /api/runtime/runner/stop`, the cursor-resumable WebSocket
-`GET /api/runtime/runner/stream?after=N`,
+`GET /api/runtime/runner/stream?after=N&revision=R`,
 `GET /api/workbench/plan`, read-only-current `GET /api/interfaces`, explicit
 host re-enumeration `POST /api/interfaces/refresh`, the legacy deliberately
 refused `POST /api/workbench/live-route`, and typed action handlers:
@@ -176,6 +178,23 @@ refused `POST /api/workbench/live-route`, and typed action handlers:
 - `POST /api/provider/moonecat/scan`
 - `POST /api/commissioning/live`
 - `POST /api/diagnostics/capture`
+
+The E5C6 project document panel accepts at most 64 KiB of JSON or the E2
+YAML-like text format. Preview parses and lints without changing the active
+project, returns a canonical JSON digest and bounded issue list, and activation
+requires the latest preview sequence plus exact digest. A successful activation
+increments the process-local project revision even when the project id is
+unchanged, then replaces the project tree/tasks and resets the runtime,
+diagnostics, evidence, contract monitor, deterministic runner session, and
+runner journal. Runner start requests, resources, events, gap frames, session
+ids, and WebSocket cursors all carry that revision; stale stream revisions are
+rejected. Projects without exactly one `fast-cycle` task expose
+`compatible_project=false` and reject deterministic runner start. File input is
+read by the browser into the draft editor; the backend never receives or reads
+a filesystem path.
+The backend rejects an oversized declared `Content-Length` before reading the
+body and reads at most 65,537 bytes for chunked or unknown-length preview
+requests, so the 64 KiB limit is also a transport memory bound.
 
 Selecting an observed interface only fills the interface input; the operator
 must still type the exact confirmation independently and enable the live handoff
@@ -207,7 +226,10 @@ The script builds the native package, starts the generated backend executable
 directly, checks the browser assets, read resources, runtime and contract
 invalid/validation/accepted/stale transitions, contract PASS/FAIL coverage,
 persisted unverified resources, runner invalid/conflict/completion/stop/restart,
-two independent WebSocket cursor consumers, invalid/refused/blocked action
+two independent revision-bound WebSocket cursor consumers, project document
+parse/lint/size errors, stale activation, active-runner refusal, revision reset,
+old-stream rejection, chunked-body bounding, different-project resource
+replacement, incompatible runner validation, invalid/refused/blocked action
 requests, interface GET/refresh sequence and count invariants, an actual
 `\Device\NPF_...` candidate when Npcap reports an available inventory, and all
 four handoff-ready action routes. Each request, runner poll, and WebSocket phase

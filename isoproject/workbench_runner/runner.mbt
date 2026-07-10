@@ -20,6 +20,7 @@ priv enum RunnerVariant {
 ///|
 pub struct WorkbenchRunnerSession {
   priv project_id : String
+  priv project_revision : Int
   priv source_id : String
   priv source_session_id : String
   priv session_sequence : Int
@@ -36,6 +37,13 @@ pub fn WorkbenchRunnerSession::id(self : WorkbenchRunnerSession) -> String {
 ///|
 pub fn WorkbenchRunnerSession::pace_ms(self : WorkbenchRunnerSession) -> Int {
   self.pace_ms
+}
+
+///|
+pub fn WorkbenchRunnerSession::project_revision(
+  self : WorkbenchRunnerSession,
+) -> Int {
+  self.project_revision
 }
 
 ///|
@@ -59,6 +67,7 @@ pub fn WorkbenchRunnerExecution::event_count(
 ///|
 pub struct WorkbenchRunnerStore {
   priv project_id : String
+  priv project_revision : Int
   priv compatible_project : Bool
   priv mut status : String
   priv mut source_id : String
@@ -86,9 +95,11 @@ pub struct WorkbenchRunnerStore {
 ///|
 pub fn WorkbenchRunnerStore::new(
   project : @project.IsoProject,
+  project_revision? : Int = 1,
 ) -> WorkbenchRunnerStore {
   {
     project_id: project.id,
+    project_revision,
     compatible_project: project.tasks.length() == 1 &&
     project.tasks[0].id == "fast-cycle",
     status: "idle",
@@ -134,6 +145,8 @@ pub fn WorkbenchRunnerStore::resource(
     schema: "isoproject.workbench.runner.v1",
     status: self.status,
     project_id: self.project_id,
+    project_revision: self.project_revision,
+    compatible_project: self.compatible_project,
     adapter: "cia402-scenario-loop",
     source_id: self.source_id,
     source_session_id: self.source_session_id,
@@ -189,7 +202,9 @@ pub fn WorkbenchRunnerStore::start(
   self.session_sequence += 1
   self.status = "starting"
   self.source_id = "cia402-deterministic-runner"
-  self.source_session_id = "cia402-session-" +
+  self.source_session_id = "cia402-project-" +
+    self.project_revision.to_string() +
+    "-session-" +
     self.session_sequence.to_string() +
     "-seed-" +
     request.seed.to_string()
@@ -210,6 +225,7 @@ pub fn WorkbenchRunnerStore::start(
   self.session_first_sequence = self.stream_sequence + 1
   let session = WorkbenchRunnerSession::{
     project_id: request.project_id,
+    project_revision: request.project_revision,
     source_id: self.source_id,
     source_session_id: self.source_session_id,
     session_sequence: self.session_sequence,
@@ -553,6 +569,7 @@ pub fn WorkbenchRunnerStore::events_after(
   }
   {
     schema: "isoproject.workbench.runner-event-page.v1",
+    project_revision: self.project_revision,
     session_id,
     requested_after_sequence: requested,
     next_sequence,
@@ -593,6 +610,9 @@ fn validate_runner_start(
   let issues : Array[String] = []
   if request.project_id != store.project_id {
     issues.push("project_id does not match current workbench project")
+  }
+  if request.project_revision != store.project_revision {
+    issues.push("project_revision does not match current workbench project")
   }
   if !store.compatible_project {
     issues.push("deterministic runner requires exactly the fast-cycle task")
@@ -742,6 +762,7 @@ fn append_runner_event(
   store.stream_sequence += 1
   let entry : WorkbenchRunnerEvent = {
     schema: "isoproject.workbench.runner-event.v1",
+    project_revision: store.project_revision,
     stream_sequence: store.stream_sequence,
     session_id: store.source_session_id,
     kind,
@@ -832,6 +853,7 @@ fn runner_session_matches_active(
   store.source_session_id == session.source_session_id &&
   store.session_sequence == session.session_sequence &&
   store.project_id == session.project_id &&
+  store.project_revision == session.project_revision &&
   store.source_id == session.source_id
 }
 

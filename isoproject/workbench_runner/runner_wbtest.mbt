@@ -57,11 +57,14 @@ test "runner starts idle and rejects malformed or incompatible requests" {
   let (store, _, _) = runner_test_stores()
   let initial = store.resource()
   assert_eq(initial.status, "idle")
+  assert_eq(initial.project_revision, 1)
+  assert_true(initial.compatible_project)
   assert_eq(initial.adapter, "cia402-scenario-loop")
   assert_true(initial.passes_no_live_boundary())
   let invalid = store.start(
     WorkbenchRunnerStartRequest::make(
       project_id="wrong-project",
+      project_revision=0,
       seed=-1,
       variant="unknown",
       pace_ms=0,
@@ -69,7 +72,7 @@ test "runner starts idle and rejects malformed or incompatible requests" {
   )
   assert_eq(invalid.response.status, "validation-error")
   assert_eq(invalid.response.http_status, 422)
-  assert_eq(invalid.response.issue_count, 4)
+  assert_eq(invalid.response.issue_count, 5)
   assert_true(invalid.session is None)
   assert_true(store.resource() == initial)
   assert_true(workbench_runner_start_request_from_json("{") is None)
@@ -85,6 +88,11 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
   let session = runner_test_start(store, seed=31)
   let starting = store.resource()
   assert_eq(starting.status, "starting")
+  assert_eq(starting.project_revision, 1)
+  assert_eq(session.project_revision(), 1)
+  assert_true(
+    starting.source_session_id.has_prefix("cia402-project-1-session-"),
+  )
   assert_true(!starting.actual_runner_executed)
   assert_true(starting.source_session_id == session.id())
   let conflict = store.start(
@@ -203,15 +211,50 @@ test "bounded journal reports gaps and supports independent cursors" {
   assert_eq(first_reader.gap_count, 7)
   assert_eq(first_reader.event_count, 64)
   assert_eq(first_reader.next_sequence, 71)
+  assert_eq(first_reader.project_revision, 1)
+  assert_true(first_reader.events.all(event => event.project_revision == 1))
   assert_true(first_reader.passes_no_live_boundary())
   guard first_reader.gap_frame() is Some(gap) else {
     abort("evicted cursor did not produce a gap frame")
   }
   assert_eq(gap.next_available_sequence, 8)
+  assert_eq(gap.project_revision, 1)
   assert_eq(gap.gap_count, 7)
   assert_true(gap.passes_no_live_boundary())
   let caught_up = store.events_after(session.id(), 71)
   assert_eq(caught_up.gap_count, 0)
   assert_eq(caught_up.event_count, 0)
   assert_true(caught_up.gap_frame() is None)
+}
+
+///|
+test "runner revision rejects stale starts and scopes session identity" {
+  let project = @project.iso_project_fixture()
+  let store = WorkbenchRunnerStore::new(project, project_revision=7)
+  let stale = store.start(
+    WorkbenchRunnerStartRequest::make(
+      project_id="iso.demo.axis",
+      project_revision=6,
+      seed=71,
+      pace_ms=1,
+    ),
+  )
+  assert_eq(stale.response.status, "validation-error")
+  assert_eq(stale.response.issue_count, 1)
+  assert_true(stale.session is None)
+  let accepted = store.start(
+    WorkbenchRunnerStartRequest::make(
+      project_id="iso.demo.axis",
+      project_revision=7,
+      seed=72,
+      pace_ms=1,
+    ),
+  )
+  guard accepted.session is Some(session) else {
+    abort("revision-bound runner start did not return a session")
+  }
+  assert_eq(session.project_revision(), 7)
+  assert_true(session.id().has_prefix("cia402-project-7-session-"))
+  assert_eq(accepted.response.resource.project_revision, 7)
+  assert_true(accepted.response.passes_no_live_boundary())
 }

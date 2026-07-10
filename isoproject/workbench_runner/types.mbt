@@ -4,6 +4,7 @@
 ///|
 pub(all) struct WorkbenchRunnerStartRequest {
   project_id : String
+  project_revision : Int
   seed : Int
   variant : String
   pace_ms : Int
@@ -12,11 +13,12 @@ pub(all) struct WorkbenchRunnerStartRequest {
 ///|
 pub fn WorkbenchRunnerStartRequest::make(
   project_id~ : String,
+  project_revision? : Int = 1,
   seed~ : Int,
   variant? : String = "nominal",
   pace_ms? : Int = 20,
 ) -> WorkbenchRunnerStartRequest {
-  { project_id, seed, variant, pace_ms }
+  { project_id, project_revision, seed, variant, pace_ms }
 }
 
 ///|
@@ -29,6 +31,7 @@ pub fn WorkbenchRunnerStartRequest::to_json_text(
 ///|
 pub(all) struct WorkbenchRunnerEvent {
   schema : String
+  project_revision : Int
   stream_sequence : Int
   session_id : String
   kind : String
@@ -61,6 +64,7 @@ pub fn WorkbenchRunnerEvent::passes_no_live_boundary(
   self : WorkbenchRunnerEvent,
 ) -> Bool {
   self.stream_sequence > 0 &&
+  self.project_revision > 0 &&
   self.session_id.length() > 0 &&
   !self.runtime_observation_verified &&
   !self.trace_source_verified &&
@@ -72,6 +76,8 @@ pub(all) struct WorkbenchRunnerResource {
   schema : String
   status : String
   project_id : String
+  project_revision : Int
+  compatible_project : Bool
   adapter : String
   source_id : String
   source_session_id : String
@@ -122,6 +128,7 @@ pub fn WorkbenchRunnerResource::passes_no_live_boundary(
   self : WorkbenchRunnerResource,
 ) -> Bool {
   self.journal_capacity == runner_journal_capacity() &&
+  self.project_revision > 0 &&
   self.retained_event_count >= 0 &&
   self.retained_event_count <= self.journal_capacity &&
   self.dropped_event_count >= 0 &&
@@ -151,6 +158,7 @@ pub fn WorkbenchRunnerResource::passes_no_live_boundary(
 ///|
 pub(all) struct WorkbenchRunnerEventPage {
   schema : String
+  project_revision : Int
   session_id : String
   requested_after_sequence : Int
   next_sequence : Int
@@ -175,18 +183,23 @@ pub fn WorkbenchRunnerEventPage::passes_no_live_boundary(
   self : WorkbenchRunnerEventPage,
 ) -> Bool {
   self.requested_after_sequence >= 0 &&
+  self.project_revision > 0 &&
   self.next_sequence >= self.requested_after_sequence &&
   self.gap_count >= 0 &&
   self.event_count == self.events.length() &&
   !self.runtime_observation_verified &&
   !self.trace_source_verified &&
   !self.live_evidence_claim &&
-  self.events.all(event => event.passes_no_live_boundary())
+  self.events.all(event => {
+    event.project_revision == self.project_revision &&
+    event.passes_no_live_boundary()
+  })
 }
 
 ///|
 pub(all) struct WorkbenchRunnerGap {
   schema : String
+  project_revision : Int
   session_id : String
   requested_after_sequence : Int
   next_available_sequence : Int
@@ -210,6 +223,7 @@ pub fn WorkbenchRunnerEventPage::gap_frame(
   }
   Some({
     schema: "isoproject.workbench.runner-gap.v1",
+    project_revision: self.project_revision,
     session_id: self.session_id,
     requested_after_sequence: self.requested_after_sequence,
     next_available_sequence,
@@ -230,6 +244,7 @@ pub fn WorkbenchRunnerGap::passes_no_live_boundary(
   self : WorkbenchRunnerGap,
 ) -> Bool {
   self.session_id.length() > 0 &&
+  self.project_revision > 0 &&
   self.requested_after_sequence >= 0 &&
   self.next_available_sequence > self.requested_after_sequence &&
   self.gap_count > 0 &&

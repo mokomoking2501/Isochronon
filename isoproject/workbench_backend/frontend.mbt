@@ -20,7 +20,7 @@ let workbench_index_html : String =
   #|      * { box-sizing: border-box; }
   #|      html, body { margin: 0; min-height: 100%; }
   #|      body { min-width: 320px; background: #eef1f4; }
-  #|      button, input, select { font: inherit; }
+  #|      button, input, select, textarea { font: inherit; }
   #|      button:focus-visible { outline: 2px solid #007c83; outline-offset: 2px; }
   #|      .workbench {
   #|        height: 100vh;
@@ -136,6 +136,32 @@ let workbench_index_html : String =
   #|      }
   #|      .project-meta strong { display: block; font-size: 13px; line-height: 1.35; }
   #|      .project-meta span { display: block; margin-top: 2px; color: #6b747e; font-size: 11px; }
+  #|      .project-document { padding: 10px 12px; border-bottom: 1px solid #e0e4e8; background: #fbfcfc; }
+  #|      .project-document-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+  #|      .project-document-head strong { font-size: 11px; }
+  #|      .project-document-actions { display: flex; gap: 5px; }
+  #|      .project-document-actions .action-button { min-height: 28px; padding: 4px 7px; font-size: 10px; }
+  #|      .project-editor {
+  #|        width: 100%;
+  #|        height: 132px;
+  #|        min-height: 90px;
+  #|        max-height: 260px;
+  #|        resize: vertical;
+  #|        padding: 7px 8px;
+  #|        border: 1px solid #aeb6c0;
+  #|        border-radius: 4px;
+  #|        background: #ffffff;
+  #|        color: #27313a;
+  #|        font: 10px/1.4 Consolas, "Courier New", monospace;
+  #|        overflow-wrap: normal;
+  #|        white-space: pre;
+  #|      }
+  #|      .project-editor:focus { outline: 2px solid #007c83; outline-offset: 1px; }
+  #|      .project-document-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 3px 7px; margin-top: 7px; font-size: 9px; }
+  #|      .project-document-meta span:nth-child(odd) { color: #707984; text-transform: uppercase; }
+  #|      .project-document-meta span:nth-child(even) { min-width: 0; overflow-wrap: anywhere; text-align: right; }
+  #|      .project-lint { max-height: 76px; margin: 7px 0 0; padding: 0; overflow: auto; list-style: none; color: #7b302a; font-size: 9px; line-height: 1.4; }
+  #|      .project-lint li + li { margin-top: 3px; }
   #|      .tree { margin: 0; padding: 7px 0 18px; list-style: none; }
   #|      .tree-item { position: relative; }
   #|      .tree-row {
@@ -479,6 +505,12 @@ let workbench_index_html : String =
   #|        <aside class="pane explorer" aria-label="Project explorer">
   #|          <div class="pane-header"><h1>Project</h1><span class="count-label" id="node-count">0 nodes</span></div>
   #|          <div class="project-meta"><strong id="project-name">Loading</strong><span id="project-source">typed model</span></div>
+  #|          <section class="project-document" aria-label="Project document">
+  #|            <div class="project-document-head"><strong>Project document</strong><div class="project-document-actions"><input id="project-file" type="file" accept=".json,.yaml,.yml,application/json,text/yaml,text/plain" hidden /><button class="action-button" id="project-open" type="button">Open</button><button class="action-button" id="project-preview" type="button">Preview</button><button class="action-button" id="project-activate" type="button" disabled>Activate</button></div></div>
+  #|            <textarea class="project-editor" id="project-editor" spellcheck="false" aria-label="IsoProject JSON or YAML-like document"></textarea>
+  #|            <div class="project-document-meta"><span>Revision</span><span id="project-revision">0</span><span>Status</span><span id="project-preview-status">not previewed</span><span>Digest</span><span id="project-document-digest">none</span><span>Bytes</span><span id="project-document-bytes">0</span></div>
+  #|            <ul class="project-lint" id="project-lint" aria-live="polite"></ul>
+  #|          </section>
   #|          <ul class="tree" id="project-tree" role="tree"><li class="loading">Loading project tree...</li></ul>
   #|        </aside>
   #|        <section class="pane monitor" aria-label="Runtime monitor">
@@ -634,6 +666,11 @@ let workbench_frontend_js : String =
   #|"use strict";
   #|
   #|const state = {
+  #|  projectDocument: null,
+  #|  projectPreview: null,
+  #|  projectAction: null,
+  #|  projectDocumentBusy: false,
+  #|  projectDocumentDirty: false,
   #|  project: null,
   #|  tasks: null,
   #|  runtime: null,
@@ -710,6 +747,145 @@ let workbench_frontend_js : String =
   #|    throw error;
   #|  } finally {
   #|    window.clearTimeout(timeout);
+  #|  }
+  #|}
+  #|
+  #|function renderProjectDocument() {
+  #|  const current = state.projectDocument;
+  #|  const preview = state.projectPreview;
+  #|  const action = state.projectAction;
+  #|  const editor = byId("project-editor");
+  #|  const byteCount = new TextEncoder().encode(editor.value).length;
+  #|  setText("project-revision", current?.project_revision || 0);
+  #|  setText("project-preview-status", action?.status || preview?.status || current?.status || "not loaded");
+  #|  setText("project-document-digest", preview?.document_digest || current?.document_digest || "none");
+  #|  setText("project-document-bytes", byteCount);
+  #|  const issues = preview?.issues || (action?.issues || []).map((message) => ({ code: action.status, target: "activation", message }));
+  #|  const lint = byId("project-lint");
+  #|  lint.replaceChildren();
+  #|  for (const issue of issues) {
+  #|    lint.appendChild(make("li", "", `${issue.code} / ${issue.target}: ${issue.message}`));
+  #|  }
+  #|  const busy = state.projectDocumentBusy;
+  #|  byId("project-open").disabled = busy;
+  #|  byId("project-preview").disabled = busy || byteCount === 0;
+  #|  byId("project-activate").disabled = busy || !preview?.activation_ready || preview.base_project_revision !== current?.project_revision || runnerIsActive();
+  #|  editor.disabled = busy;
+  #|}
+  #|
+  #|function applyProjectDocument(resource, replaceText = false) {
+  #|  if (resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.runtime_observation_verified || resource.live_evidence_claim) {
+  #|    throw new Error("project document boundary mismatch");
+  #|  }
+  #|  const revisionChanged = state.projectDocument && state.projectDocument.project_revision !== resource.project_revision;
+  #|  state.projectDocument = resource;
+  #|  if (revisionChanged) {
+  #|    state.projectPreview = null;
+  #|    state.projectAction = null;
+  #|  }
+  #|  if (replaceText || revisionChanged || !state.projectDocumentDirty) {
+  #|    byId("project-editor").value = resource.document_text;
+  #|    state.projectDocumentDirty = false;
+  #|  }
+  #|  renderProjectDocument();
+  #|}
+  #|
+  #|function setProjectDocumentBusy(busy) {
+  #|  state.projectDocumentBusy = busy;
+  #|  renderProjectDocument();
+  #|}
+  #|
+  #|function readProjectFile(file) {
+  #|  return new Promise((resolve, reject) => {
+  #|    const reader = new FileReader();
+  #|    reader.addEventListener("load", () => resolve(String(reader.result || "")));
+  #|    reader.addEventListener("error", () => reject(reader.error || new Error("project file read failed")));
+  #|    reader.readAsText(file);
+  #|  });
+  #|}
+  #|
+  #|async function previewProjectDocument() {
+  #|  if (state.projectDocumentBusy) return;
+  #|  setProjectDocumentBusy(true);
+  #|  try {
+  #|    const response = await fetchWithTimeout("/api/project/document/preview", {
+  #|      method: "POST",
+  #|      headers: { "Content-Type": "text/plain; charset=utf-8" },
+  #|      body: byId("project-editor").value,
+  #|    });
+  #|    const value = await response.json();
+  #|    if (value.schema !== "isoproject.workbench.project-preview.v1") throw new Error("project preview schema mismatch");
+  #|    if (value.http_status !== response.status) throw new Error("project preview status mismatch");
+  #|    state.projectPreview = value;
+  #|    state.projectAction = null;
+  #|    setStatus(`Project preview ${value.status} (${response.status}), ${value.lint_issue_count} lint issues`);
+  #|  } catch (error) {
+  #|    setStatus(error instanceof Error ? error.message : String(error), true);
+  #|  } finally {
+  #|    setProjectDocumentBusy(false);
+  #|  }
+  #|}
+  #|
+  #|async function fetchProjectResources() {
+  #|  const [documentResource, project, tasks, runtimeResources, contractMonitor, runner] = await Promise.all([
+  #|    fetchResource("/api/project/document", "isoproject.workbench.project-document.v1"),
+  #|    fetchResource("/api/project/tree", "isoproject.workbench.project-tree.v1"),
+  #|    fetchResource("/api/tasks", "isoproject.workbench.tasks.v1"),
+  #|    fetchRuntimeResources(),
+  #|    fetchContractMonitor(),
+  #|    fetchRunner(),
+  #|  ]);
+  #|  if (documentResource.summary.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id) {
+  #|    throw new Error("project-dependent resource identity mismatch");
+  #|  }
+  #|  if (runner.project_revision !== documentResource.project_revision) {
+  #|    throw new Error("runner project revision mismatch");
+  #|  }
+  #|  return { documentResource, project, tasks, runtimeResources, contractMonitor, runner };
+  #|}
+  #|
+  #|function applyProjectResources(resources, replaceDocumentText = false) {
+  #|  applyProjectDocument(resources.documentResource, replaceDocumentText);
+  #|  state.project = resources.project;
+  #|  state.tasks = resources.tasks;
+  #|  if (!state.selectedId || !resources.project.nodes.some((node) => node.id === state.selectedId)) {
+  #|    state.selectedId = resources.project.root_id;
+  #|  }
+  #|  renderProject();
+  #|  applyRuntimeResources(resources.runtimeResources);
+  #|  applyContractMonitor(resources.contractMonitor);
+  #|  applyRunner(resources.runner);
+  #|  renderInspector();
+  #|}
+  #|
+  #|async function activateProjectDocument() {
+  #|  const preview = state.projectPreview;
+  #|  if (state.projectDocumentBusy || !preview?.activation_ready) return;
+  #|  setProjectDocumentBusy(true);
+  #|  try {
+  #|    const response = await fetchWithTimeout("/api/project/document/activate", {
+  #|      method: "POST",
+  #|      headers: { "Content-Type": "application/json" },
+  #|      body: JSON.stringify({ preview_sequence: preview.preview_sequence, preview_digest: preview.document_digest }),
+  #|    });
+  #|    const value = await response.json();
+  #|    if (value.schema !== "isoproject.workbench.project-activation.v1") throw new Error("project activation schema mismatch");
+  #|    if (value.http_status !== response.status) throw new Error("project activation status mismatch");
+  #|    state.projectAction = value;
+  #|    if (!value.activated) {
+  #|      setStatus(`Project activation ${value.status} (${response.status}): ${value.issues.join(", ")}`, true);
+  #|      return;
+  #|    }
+  #|    const resources = await fetchProjectResources();
+  #|    state.projectPreview = null;
+  #|    state.projectAction = null;
+  #|    state.projectDocumentDirty = false;
+  #|    applyProjectResources(resources, true);
+  #|    setConnection(true, `Activated project revision ${resources.documentResource.project_revision}; runtime, contracts, and runner reset`);
+  #|  } catch (error) {
+  #|    setStatus(error instanceof Error ? error.message : String(error), true);
+  #|  } finally {
+  #|    setProjectDocumentBusy(false);
   #|  }
   #|}
   #|
@@ -899,11 +1075,11 @@ let workbench_frontend_js : String =
   #|  for (const control of document.querySelectorAll("[data-runner-control]")) {
   #|    control.disabled = state.runnerBusy || active;
   #|  }
-  #|  byId("runner-start").disabled = state.runnerBusy || active || !state.project;
+  #|  byId("runner-start").disabled = state.runnerBusy || active || !state.project || !state.projectDocument || !resource?.compatible_project;
   #|  byId("runner-stop").disabled = state.runnerBusy || !active;
   #|  if (!resource) return;
   #|  setText("runner-session", resource.source_session_id || "none");
-  #|  setText("runner-adapter", `${resource.adapter} / ${resource.status} / seed ${resource.seed} / ${resource.variant}`);
+  #|  setText("runner-adapter", `${resource.adapter} / ${resource.status} / revision ${resource.project_revision} / ${resource.compatible_project ? `seed ${resource.seed} / ${resource.variant}` : "incompatible project"}`);
   #|  setText("runner-scenario", resource.scenario_conformance_status);
   #|  setText("runner-execution", `actual runner ${resource.actual_runner_executed} / ${resource.trace_event_count} events`);
   #|  setText("runner-contract", `${resource.project_contract_status} / ${resource.project_contract_violation_count} violations`);
@@ -939,7 +1115,8 @@ let workbench_frontend_js : String =
   #|  if (!state.runnerSession || !runnerNeedsStream()) return;
   #|  disconnectRunnerStream();
   #|  const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-  #|  const socket = new WebSocket(`${protocol}//${window.location.host}/api/runtime/runner/stream?after=${state.runnerCursor}`);
+  #|  const revision = state.projectDocument?.project_revision || 0;
+  #|  const socket = new WebSocket(`${protocol}//${window.location.host}/api/runtime/runner/stream?after=${state.runnerCursor}&revision=${revision}`);
   #|  state.runnerSocket = socket;
   #|  state.runnerSocketOpenCount += 1;
   #|  byId("monitor-runner").dataset.streamConnections = String(state.runnerSocketOpenCount);
@@ -950,7 +1127,7 @@ let workbench_frontend_js : String =
   #|    } catch (_) {
   #|      return;
   #|    }
-  #|    if (value.session_id !== state.runnerSession) return;
+  #|    if (value.session_id !== state.runnerSession || value.project_revision !== state.projectDocument?.project_revision) return;
   #|    if (value.schema === "isoproject.workbench.runner-gap.v1") {
   #|      state.runnerGapCount += value.gap_count;
   #|      state.runnerCursor = Math.max(state.runnerCursor, value.next_available_sequence - 1);
@@ -973,7 +1150,8 @@ let workbench_frontend_js : String =
   #|}
   #|
   #|function applyRunner(resource) {
-  #|  const sessionChanged = state.runnerSession !== resource.source_session_id;
+  #|  const revisionChanged = state.runner?.project_revision !== resource.project_revision;
+  #|  const sessionChanged = revisionChanged || state.runnerSession !== resource.source_session_id;
   #|  state.runner = resource;
   #|  if (sessionChanged) {
   #|    disconnectRunnerStream();
@@ -999,6 +1177,7 @@ let workbench_frontend_js : String =
   #|    if (path.endsWith("/start")) {
   #|      options.body = JSON.stringify({
   #|        project_id: state.project.project_id,
+  #|        project_revision: state.projectDocument.project_revision,
   #|        seed: Number.parseInt(byId("runner-seed").value, 10),
   #|        variant: byId("runner-variant").value,
   #|        pace_ms: Number.parseInt(byId("runner-pace").value, 10),
@@ -1439,7 +1618,7 @@ let workbench_frontend_js : String =
   #|}
   #|
   #|async function refreshRuntime() {
-  #|  if (state.loading || state.runtimeLoading || !state.tasks) return;
+  #|  if (state.loading || state.runtimeLoading || state.projectDocumentBusy || !state.tasks) return;
   #|  state.runtimeLoading = true;
   #|  try {
   #|    const [resources, contractMonitor, runner] = await Promise.all([
@@ -1455,6 +1634,9 @@ let workbench_frontend_js : String =
   #|    }
   #|    if (state.project && runner.project_id !== state.project.project_id) {
   #|      throw new Error("runner does not match project resource");
+  #|    }
+  #|    if (state.projectDocument && runner.project_revision !== state.projectDocument.project_revision) {
+  #|      throw new Error("runner does not match project revision");
   #|    }
   #|    applyRuntimeResources(resources);
   #|    applyContractMonitor(contractMonitor);
@@ -1483,36 +1665,15 @@ let workbench_frontend_js : String =
   #|  byId("refresh-interfaces").disabled = true;
   #|  setConnection(false, "Refreshing project resources");
   #|  try {
-  #|    const [project, tasks, runtimeResources, contractMonitor, runner, interfaceDiscovery] = await Promise.all([
-  #|      fetchResource("/api/project/tree", "isoproject.workbench.project-tree.v1"),
-  #|      fetchResource("/api/tasks", "isoproject.workbench.tasks.v1"),
-  #|      fetchRuntimeResources(),
-  #|      fetchContractMonitor(),
-  #|      fetchRunner(),
+  #|    const [resources, interfaceDiscovery] = await Promise.all([
+  #|      fetchProjectResources(),
   #|      fetchInterfaceDiscovery(),
   #|    ]);
-  #|    if (runtimeResources.runtime.project_id !== project.project_id) {
-  #|      throw new Error("runtime snapshot does not match project resource");
-  #|    }
-  #|    if (contractMonitor.project_id !== project.project_id) {
-  #|      throw new Error("contract monitor does not match project resource");
-  #|    }
-  #|    if (runner.project_id !== project.project_id) {
-  #|      throw new Error("runner does not match project resource");
-  #|    }
-  #|    state.project = project;
-  #|    state.tasks = tasks;
-  #|    if (!state.selectedId || !project.nodes.some((node) => node.id === state.selectedId)) {
-  #|      state.selectedId = project.root_id;
-  #|    }
-  #|    renderProject();
-  #|    applyRuntimeResources(runtimeResources);
-  #|    applyContractMonitor(contractMonitor);
-  #|    applyRunner(runner);
+  #|    const revisionChanged = state.projectDocument && state.projectDocument.project_revision !== resources.documentResource.project_revision;
+  #|    applyProjectResources(resources, !state.projectDocument || !state.projectDocumentDirty || revisionChanged);
   #|    applyInterfaceDiscovery(interfaceDiscovery);
-  #|    renderInspector();
   #|    state.runtimeError = false;
-  #|    setConnection(true, `Loaded ${project.node_count} nodes, ${tasks.task_count} tasks, runtime sequence ${runtimeResources.runtime.sequence}, interfaces ${interfaceDiscovery.status} (${interfaceDiscovery.retained_interface_count})`);
+  #|    setConnection(true, `Loaded revision ${resources.documentResource.project_revision}, ${resources.project.node_count} nodes, ${resources.tasks.task_count} tasks, runtime sequence ${resources.runtimeResources.runtime.sequence}, interfaces ${interfaceDiscovery.status} (${interfaceDiscovery.retained_interface_count})`);
   #|  } catch (error) {
   #|    setConnection(false, error instanceof Error ? error.message : String(error));
   #|  } finally {
@@ -1534,12 +1695,37 @@ let workbench_frontend_js : String =
   #|for (const button of document.querySelectorAll("[data-monitor-view]")) {
   #|  button.addEventListener("click", () => selectMonitorView(button.dataset.monitorView));
   #|}
+  #|byId("project-editor").addEventListener("input", () => {
+  #|  state.projectDocumentDirty = true;
+  #|  state.projectPreview = null;
+  #|  state.projectAction = null;
+  #|  renderProjectDocument();
+  #|});
+  #|byId("project-open").addEventListener("click", () => byId("project-file").click());
+  #|byId("project-file").addEventListener("change", async (event) => {
+  #|  const file = event.target.files?.[0];
+  #|  event.target.value = "";
+  #|  if (!file) return;
+  #|  try {
+  #|    byId("project-editor").value = await readProjectFile(file);
+  #|    state.projectDocumentDirty = true;
+  #|    state.projectPreview = null;
+  #|    state.projectAction = null;
+  #|    renderProjectDocument();
+  #|    setStatus(`Loaded ${file.name} into project draft`);
+  #|  } catch (error) {
+  #|    setStatus(error instanceof Error ? error.message : String(error), true);
+  #|  }
+  #|});
+  #|byId("project-preview").addEventListener("click", previewProjectDocument);
+  #|byId("project-activate").addEventListener("click", activateProjectDocument);
   #|byId("runner-start").addEventListener("click", () => submitRunnerAction("/api/runtime/runner/start"));
   #|byId("runner-stop").addEventListener("click", () => submitRunnerAction("/api/runtime/runner/stop"));
   #|byId("refresh-interfaces").addEventListener("click", refreshInterfaces);
   #|byId("refresh").addEventListener("click", refresh);
   #|renderDraftGate();
   #|renderInterfaceDiscovery();
+  #|renderProjectDocument();
   #|renderRunner();
   #|selectMonitorView("tasks");
   #|refresh();
