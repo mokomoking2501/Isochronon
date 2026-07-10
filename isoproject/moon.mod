@@ -7,6 +7,7 @@ import {
   "afate/fieldbus_core@0.1.0",
   "afate/isocontract@0.1.0",
   "afate/lockwire@0.1.0",
+  "moonbitlang/async@0.16.8",
 }
 
 readme = "README.mbt.md"

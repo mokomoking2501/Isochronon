@@ -97,6 +97,23 @@ prints the deployment plan that a later native workbench server should expose.
 Even when the plan is `live-ready`, this command only emits handoff commands and
 keeps `server_executes_live_io_now=false` and `live_evidence_claim=false`.
 
+`afate/isoproject/workbench_backend` is the E5B native HTTP listener around that
+contract. Start it with
+`moon run --target native isoproject/workbench_backend -- --host 127.0.0.1 --port 8765`
+from an x64 MSVC-initialized shell on Windows, and stop the foreground server
+with `Ctrl-C`. It currently serves
+`GET /api/workbench/plan`, `GET /api/interfaces`, and the deliberately refused
+`POST /api/workbench/live-route`; it still does not enumerate Npcap interfaces,
+open a NIC, execute a live route, or claim live evidence.
+
+Run the repeatable localhost API check with
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-backend-api-smoke.ps1`.
+The script builds the native package, starts the generated backend executable
+directly, checks all three endpoints, stops that process, and only reports
+`PASS` after the listener port has been released. When the standard Visual
+Studio installation is present, the script initializes `vcvars64.bat`
+automatically.
+
 ```mbt check
 ///|
 test "isoproject fixture is lint clean" {

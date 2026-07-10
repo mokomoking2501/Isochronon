@@ -1,0 +1,15 @@
+import {
+  "afate/isoproject/workbench_server" @workbench,
+  "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/async",
+  "moonbitlang/async/http",
+  "moonbitlang/async/io",
+  "moonbitlang/async/socket",
+}
+
+supported_targets = "+native"
+
+options(
+  "is-main": true,
+)
