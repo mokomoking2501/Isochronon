@@ -170,7 +170,93 @@ try {
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/interfaces" -ExpectedStatus 200 -ExpectedText "server_opens_nic_now=false"
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/project/tree" -ExpectedStatus 200 -ExpectedText "isoproject.workbench.project-tree.v1"
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/tasks" -ExpectedStatus 200 -ExpectedText '"runtime_status":"not-observed"'
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runtime-resources.v1"', '"sequence":0', '"runtime_observation_verified":false', '"live_evidence_claim":false')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/snapshot" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runtime-snapshot.v1"', '"sequence":0', '"not_observed_count":1', '"runtime_observation_verified":false')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/diagnostics" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runtime-diagnostics.v1"', '"event_count":0', '"live_evidence_claim":false')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/evidence" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runtime-evidence.v1"', '"artifact_count":0', '"verified_count":0')
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/workbench/live-route" -ExpectedStatus 403 -ExpectedText "status=refused"
+
+  $runtimeInvalidSourceBody = @{
+    project_id = "iso.demo.axis"
+    source_id = "api-smoke-runner"
+    source_kind = "simulation"
+    source_session_id = "api-smoke-session"
+    source_status = "connected"
+    sequence = 1
+    observed_at_ns = "1000000"
+    tasks = @(
+      @{
+        task_id = "fast-cycle"
+        status = "not-observed"
+        cycle_count = 0
+        last_period_ns = $null
+        max_jitter_ns = $null
+        deadline_miss_count = 0
+        observation_age_ns = $null
+        error_message = ""
+      }
+    )
+    diagnostics = @()
+    artifacts = @()
+  } | ConvertTo-Json -Depth 8 -Compress
+  $runtimeReadyBody = @{
+    project_id = "iso.demo.axis"
+    source_id = "api-smoke-runner"
+    source_kind = "simulation"
+    source_session_id = "api-smoke-session"
+    source_status = "connected"
+    sequence = 1
+    observed_at_ns = "1000000"
+    tasks = @(
+      @{
+        task_id = "fast-cycle"
+        status = "running"
+        cycle_count = 64
+        last_period_ns = "1000000"
+        max_jitter_ns = "900"
+        deadline_miss_count = 1
+        observation_age_ns = "2500"
+        error_message = ""
+      }
+    )
+    diagnostics = @(
+      @{
+        id = "api-smoke-diag"
+        severity = "warning"
+        code = "deadline-near"
+        task_id = "fast-cycle"
+        message = "runner reports reduced deadline margin"
+        observed_at_ns = "999000"
+      }
+    )
+    artifacts = @(
+      @{
+        id = "api-smoke-trace"
+        kind = "trace"
+        status = "reported"
+        route = "_build/runtime/api-smoke-trace.json"
+        sha256 = ""
+        blocker_id = ""
+      },
+      @{
+        id = "api-smoke-pcap"
+        kind = "pcap"
+        status = "blocked"
+        route = ""
+        sha256 = ""
+        blocker_id = "E5V-WORKBENCH-LIVE-EVIDENCE"
+      }
+    )
+  } | ConvertTo-Json -Depth 8 -Compress
+
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/observations" -ExpectedStatus 400 -ExpectedText @('"status":"invalid-json"', '"runtime_observation_verified":false') -Body "{" -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/observations" -ExpectedStatus 422 -ExpectedText @('"status":"validation-error"', 'connected-source-has-not-observed-task') -Body $runtimeInvalidSourceBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/observations" -ExpectedStatus 202 -ExpectedText @('"status":"accepted"', '"current_sequence":1', '"runner_reported":true', '"live_evidence_claim":false') -Body $runtimeReadyBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime" -ExpectedStatus 200 -ExpectedText @('"sequence":1', '"running_count":1', '"event_count":1', '"artifact_count":2', '"verified_count":0')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/snapshot" -ExpectedStatus 200 -ExpectedText @('"sequence":1', '"running_count":1', '"cycle_count":64', '"runtime_observation_verified":false')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/diagnostics" -ExpectedStatus 200 -ExpectedText @('"event_count":1', '"code":"deadline-near"', '"verified":false')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/evidence" -ExpectedStatus 200 -ExpectedText @('"artifact_count":2', '"reported_count":1', '"blocked_count":1', '"verified_count":0')
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/observations" -ExpectedStatus 409 -ExpectedText @('"status":"stale-sequence"', '"current_sequence":1') -Body $runtimeReadyBody -ContentType "application/json"
 
   $invalidBody = "{"
   $noLiveBody = @{

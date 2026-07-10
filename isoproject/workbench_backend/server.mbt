@@ -2,9 +2,10 @@
 /// Native HTTP backend for the IsoProject engineering workbench.
 ///
 /// This server exposes the E5A workbench plan, E5C1 read-only project/task
-/// resources, the browser shell, and E5C2 typed live-action handoffs. It starts
-/// a localhost listener, but it does not enumerate Npcap, run a handoff
-/// command, open a NIC, execute live I/O, or claim live evidence.
+/// resources, the browser shell, E5C2 typed live-action handoffs, and the E5C3A
+/// runner-reported runtime observation store. It starts a localhost listener,
+/// but it does not enumerate Npcap, run a handoff command, open a NIC, execute
+/// live I/O, verify a runtime observation, or claim live evidence.
 
 ///|
 struct WorkbenchBackendConfig {
@@ -40,13 +41,23 @@ fn workbench_backend_addr(config : WorkbenchBackendConfig) -> String {
 }
 
 ///|
+fn workbench_backend_project() -> @project.IsoProject {
+  @project.iso_project_fixture()
+}
+
+///|
+fn workbench_backend_runtime_store() -> @runtime.WorkbenchRuntimeStore {
+  @runtime.WorkbenchRuntimeStore::new(workbench_backend_project())
+}
+
+///|
 fn workbench_backend_project_tree_json() -> String {
-  @view.workbench_project_tree_resource(@project.iso_project_fixture()).to_json_text()
+  @view.workbench_project_tree_resource(workbench_backend_project()).to_json_text()
 }
 
 ///|
 fn workbench_backend_tasks_json() -> String {
-  @view.workbench_task_resource(@project.iso_project_fixture()).to_json_text()
+  @view.workbench_task_resource(workbench_backend_project()).to_json_text()
 }
 
 ///|
@@ -88,6 +99,7 @@ fn workbench_backend_not_found_text(path : String) -> String {
 ///|
 async fn handle_workbench_request(
   config : WorkbenchBackendConfig,
+  runtime_store : @runtime.WorkbenchRuntimeStore,
   request : @http.Request,
   body : &@io.Reader,
   conn : @http.ServerConnection,
@@ -121,6 +133,40 @@ async fn handle_workbench_request(
         "application/json; charset=utf-8",
         workbench_backend_tasks_json(),
       )
+    (Get, "/api/runtime") =>
+      send_content(
+        conn,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        runtime_store.resources().to_json_text(),
+      )
+    (Get, "/api/runtime/snapshot") =>
+      send_content(
+        conn,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        runtime_store.snapshot().to_json_text(),
+      )
+    (Get, "/api/runtime/diagnostics") =>
+      send_content(
+        conn,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        runtime_store.diagnostics().to_json_text(),
+      )
+    (Get, "/api/runtime/evidence") =>
+      send_content(
+        conn,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        runtime_store.evidence().to_json_text(),
+      )
+    (Post, "/api/runtime/observations") =>
+      respond_runtime_observation(conn, runtime_store, body)
     (Post, "/api/provider/profinet/scan") =>
       respond_live_action(conn, @view.ProfinetScan, body)
     (Post, "/api/provider/moonecat/scan") =>
@@ -142,6 +188,37 @@ async fn handle_workbench_request(
         404,
         "NotFound",
         workbench_backend_not_found_text(request.path),
+      )
+  }
+}
+
+///|
+async fn respond_runtime_observation(
+  conn : @http.ServerConnection,
+  runtime_store : @runtime.WorkbenchRuntimeStore,
+  body : &@io.Reader,
+) -> Unit {
+  let raw_body = body.read_all().text() catch { _ => "" }
+  let response = workbench_runtime_response_from_text(runtime_store, raw_body)
+  send_content(
+    conn,
+    response.http_status,
+    http_reason(response.http_status),
+    "application/json; charset=utf-8",
+    response.to_json_text(),
+  )
+}
+
+///|
+fn workbench_runtime_response_from_text(
+  runtime_store : @runtime.WorkbenchRuntimeStore,
+  raw_body : String,
+) -> @runtime.WorkbenchRuntimeIngestResponse {
+  match @runtime.workbench_runtime_observation_request_from_json(raw_body) {
+    Some(request) => runtime_store.ingest(request)
+    None =>
+      @runtime.workbench_runtime_invalid_json_response(
+        runtime_store.snapshot().sequence,
       )
   }
 }
@@ -179,6 +256,7 @@ fn http_reason(status : Int) -> String {
   match status {
     202 => "Accepted"
     400 => "Bad Request"
+    409 => "Conflict"
     403 => "Forbidden"
     422 => "Unprocessable Entity"
     _ => "Error"
@@ -323,6 +401,7 @@ fn bool_text(value : Bool) -> String {
 ///|
 async fn main {
   let config = parse_backend_config(@env.args())
+  let runtime_store = workbench_backend_runtime_store()
   let addr = workbench_backend_addr(config)
   let server = @http.Server::new(@socket.Addr::parse(addr), reuse_addr=true, headers={
     "Server": "isoproject-workbench-backend",
@@ -331,7 +410,7 @@ async fn main {
     "schema=isoproject.workbench-backend.start.v1 status=listening addr=http://\{addr}",
   )
   server.run_forever((request, body, conn) => {
-    handle_workbench_request(config, request, body, conn)
+    handle_workbench_request(config, runtime_store, request, body, conn)
   }) catch {
     err =>
       println(

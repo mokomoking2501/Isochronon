@@ -107,6 +107,17 @@ owns the E5C2 `isoproject.workbench.live-action.v1` request/response contract.
 It converts E5A gate results into `400 invalid-json`, `403 refused`, `422 blocked`,
 or `202 handoff-ready` without executing the returned command preview.
 
+`afate/isoproject/workbench_runtime` owns the E5C3A runner-fed observation
+contract and in-memory current-state store. A complete observation batch names
+the project, source/session, monotonically increasing sequence, all configured
+tasks, diagnostic events, and artifact facts. The store rejects malformed,
+invalid, and stale input as typed `400`, `422`, and `409` responses; accepted
+batches return `202`. Period, jitter, age, and observation timestamps remain
+decimal strings in JSON. Every accepted batch is still self-reported:
+`runner_reported=true`, `runtime_observation_verified=false`, and
+`live_evidence_claim=false`. The package does not authenticate a producer, read
+artifact files, verify hashes, execute a runtime, or open a network interface.
+
 `afate/isoproject/workbench_backend` is the native HTTP listener and browser
 workbench around that contract. Start it with
 `moon run --target native isoproject/workbench_backend -- --host 127.0.0.1 --port 8765`
@@ -116,6 +127,9 @@ monitor, and selection inspector. E5C2 adds manual Windows/Npcap interface
 input, exact confirmation, an explicit live-handoff toggle, PROFINET/MoonECAT
 scan controls, commissioning, and diagnostics capture controls. The same origin
 serves `GET /workbench.js`, `GET /api/project/tree`, `GET /api/tasks`,
+`GET /api/runtime` (an atomic resource bundle),
+`GET /api/runtime/snapshot`, `GET /api/runtime/diagnostics`,
+`GET /api/runtime/evidence`, `POST /api/runtime/observations`,
 `GET /api/workbench/plan`, `GET /api/interfaces`, the legacy deliberately
 refused `POST /api/workbench/live-route`, and typed action handlers:
 
@@ -129,17 +143,22 @@ The interface input is operator-provided and the UI keeps
 `202 handoff-ready` response only exposes the E5A command preview and keeps
 `server_executes_live_io_now=false`, `server_opens_nic_now=false`, and
 `live_evidence_claim=false`. The server still does not run the command, open a
-NIC, scan a device, capture a pcap, observe a runtime task, or claim live
-evidence.
+NIC, scan a device, capture a pcap, verify task timing, or claim live evidence.
+The browser polls the aggregate runtime bundle every two seconds and merges
+the current task snapshot into Tasks, Diagnostics, and Evidence views. Runtime
+state is process-local: restarting the backend returns all configured tasks to
+`not-observed`. Binding a real runner and bounded push stream remains E5C3B;
+real Npcap/device/pcap evidence remains E5V.
 
 Run the repeatable localhost API check with
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-backend-api-smoke.ps1`.
 The script builds the native package, starts the generated backend executable
-directly, checks the browser assets, read resources, invalid/refused/blocked
-requests, and all four handoff-ready action routes, stops that process, and only reports
-`PASS` after the listener port has been released. When the standard Visual
-Studio installation is present, the script initializes `vcvars64.bat`
-automatically.
+directly, checks the browser assets, read resources, runtime
+invalid/validation/accepted/stale transitions, persisted unverified runtime
+resources, invalid/refused/blocked action requests, and all four handoff-ready
+action routes. It stops that process and only reports `PASS` after the listener
+port has been released. When the standard Visual Studio installation is
+present, the script initializes `vcvars64.bat` automatically.
 
 ```mbt check
 ///|

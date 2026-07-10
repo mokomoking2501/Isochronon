@@ -21,15 +21,136 @@ test "readonly project and task resources preserve not observed boundary" {
 }
 
 ///|
-test "browser shell loads read resources and typed live controls" {
+test "runtime resources start not observed and unverified" {
+  let store = workbench_backend_runtime_store()
+  let snapshot = store.snapshot()
+  let diagnostics = store.diagnostics()
+  let evidence = store.evidence()
+  let resources = store.resources()
+  assert_eq(snapshot.project_id, "iso.demo.axis")
+  assert_eq(snapshot.sequence, 0)
+  assert_eq(snapshot.not_observed_count, 1)
+  assert_true(snapshot.passes_no_evidence_boundary())
+  assert_true(diagnostics.passes_no_evidence_boundary())
+  assert_true(evidence.passes_no_evidence_boundary())
+  assert_true(resources.passes_no_evidence_boundary())
+  assert_eq(resources.sequence, 0)
+  assert_true(snapshot.to_json_text().contains("runtime_observation_verified"))
+  assert_true(evidence.to_json_text().contains("\"verified_count\":0"))
+}
+
+///|
+test "runtime handler maps invalid validation accepted and stale states" {
+  let store = workbench_backend_runtime_store()
+  let invalid = workbench_runtime_response_from_text(store, "{")
+  assert_eq(invalid.http_status, 400)
+  assert_eq(invalid.status, "invalid-json")
+  let invalid_source = @runtime.WorkbenchRuntimeObservationRequest::make(
+    project_id="iso.demo.axis",
+    source_id="runner",
+    source_kind="simulation",
+    source_session_id="session-1",
+    source_status="connected",
+    sequence=1,
+    observed_at_ns="1000000",
+    tasks=[
+      @runtime.WorkbenchRuntimeTaskInput::make(
+        task_id="fast-cycle",
+        status="not-observed",
+      ),
+    ],
+  )
+  let validation = workbench_runtime_response_from_text(
+    store,
+    invalid_source.to_json_text(),
+  )
+  assert_eq(validation.http_status, 422)
+  assert_eq(validation.status, "validation-error")
+  let request = @runtime.WorkbenchRuntimeObservationRequest::make(
+    project_id="iso.demo.axis",
+    source_id="runner",
+    source_kind="simulation",
+    source_session_id="session-1",
+    source_status="connected",
+    sequence=1,
+    observed_at_ns="1000000",
+    tasks=[
+      @runtime.WorkbenchRuntimeTaskInput::make(
+        task_id="fast-cycle",
+        status="running",
+        cycle_count=12,
+        last_period_ns="1000000",
+        max_jitter_ns="500",
+        observation_age_ns="1000",
+      ),
+    ],
+    diagnostics=[
+      @runtime.WorkbenchRuntimeDiagnosticInput::make(
+        id="backend-diag",
+        severity="info",
+        code="runner-connected",
+        task_id="fast-cycle",
+        message="runner observation accepted",
+        observed_at_ns="999000",
+      ),
+    ],
+    artifacts=[
+      @runtime.WorkbenchRuntimeArtifactInput::make(
+        id="backend-trace",
+        kind="trace",
+        status="reported",
+        route="_build/runtime/backend-trace.json",
+      ),
+    ],
+  )
+  let accepted = workbench_runtime_response_from_text(
+    store,
+    request.to_json_text(),
+  )
+  assert_eq(accepted.http_status, 202)
+  assert_eq(accepted.status, "accepted")
+  assert_eq(store.snapshot().running_count, 1)
+  assert_eq(store.diagnostics().event_count, 1)
+  assert_eq(store.evidence().reported_count, 1)
+  assert_true(store.snapshot().passes_no_evidence_boundary())
+  assert_true(store.evidence().passes_no_evidence_boundary())
+  let before = store.resources()
+  let invalid_after_state = workbench_runtime_response_from_text(store, "{")
+  assert_eq(invalid_after_state.http_status, 400)
+  assert_true(store.resources() == before)
+  let validation_after_state = workbench_runtime_response_from_text(
+    store,
+    invalid_source.to_json_text(),
+  )
+  assert_eq(validation_after_state.http_status, 422)
+  assert_true(store.resources() == before)
+  let stale = workbench_runtime_response_from_text(
+    store,
+    request.to_json_text(),
+  )
+  assert_eq(stale.http_status, 409)
+  assert_eq(stale.status, "stale-sequence")
+  assert_true(store.resources() == before)
+}
+
+///|
+test "browser shell loads read live action and runtime observation controls" {
   assert_true(workbench_index_html.contains("IsoProject Workbench"))
   assert_true(workbench_index_html.contains("id=\"project-tree\""))
   assert_true(workbench_index_html.contains("id=\"task-body\""))
   assert_true(workbench_index_html.contains("src=\"/workbench.js\""))
   assert_true(workbench_frontend_js.contains("/api/project/tree"))
   assert_true(workbench_frontend_js.contains("/api/tasks"))
+  assert_true(
+    workbench_frontend_js.contains(
+      "fetchResource(\"/api/runtime\", \"isoproject.workbench.runtime-resources.v1\")",
+    ),
+  )
+  assert_false(workbench_frontend_js.contains("/api/runtime/snapshot"))
+  assert_false(workbench_frontend_js.contains("/api/runtime/diagnostics"))
+  assert_false(workbench_frontend_js.contains("/api/runtime/evidence"))
   assert_true(workbench_frontend_js.contains("runtime_status"))
-  assert_true(workbench_index_html.contains("not observed"))
+  assert_true(workbench_index_html.contains("Not observed"))
   assert_true(workbench_index_html.contains("id=\"live-interface\""))
   assert_true(workbench_index_html.contains("id=\"live-confirm\""))
   assert_true(workbench_index_html.contains("id=\"allow-live\""))
@@ -43,6 +164,26 @@ test "browser shell loads read resources and typed live controls" {
   assert_true(workbench_frontend_js.contains("command_handoff_ready"))
   assert_true(workbench_frontend_js.contains("server_opens_nic_now"))
   assert_true(workbench_frontend_js.contains("live_evidence_claim"))
+  assert_true(workbench_index_html.contains("data-monitor-view=\"tasks\""))
+  assert_true(
+    workbench_index_html.contains("data-monitor-view=\"diagnostics\""),
+  )
+  assert_true(workbench_index_html.contains("data-monitor-view=\"evidence\""))
+  assert_true(workbench_index_html.contains("id=\"diagnostic-body\""))
+  assert_true(workbench_index_html.contains("id=\"evidence-body\""))
+  assert_true(workbench_index_html.contains("id=\"runtime-source-status\""))
+  assert_true(workbench_index_html.contains("id=\"runtime-observed-at\""))
+  assert_true(
+    workbench_frontend_js.contains("runtime resource sequence mismatch"),
+  )
+  assert_true(workbench_frontend_js.contains("window.setInterval"))
+  assert_true(workbench_frontend_js.contains("observation_age_ns"))
+  assert_true(
+    workbench_frontend_js.contains(
+      "runtime sequence ${resources.runtime.sequence}",
+    ),
+  )
+  assert_true(workbench_frontend_js.contains("textContent"))
 }
 
 ///|
