@@ -23,6 +23,7 @@ let workbench_index_html : String =
   #|      button, input { font: inherit; }
   #|      button:focus-visible { outline: 2px solid #007c83; outline-offset: 2px; }
   #|      .workbench {
+  #|        height: 100vh;
   #|        min-height: 100vh;
   #|        display: grid;
   #|        grid-template-rows: 58px minmax(0, 1fr) 30px;
@@ -189,7 +190,7 @@ let workbench_index_html : String =
   #|      .metric strong.failed { color: #a3312c; }
   #|      .monitor-tabs {
   #|        display: grid;
-  #|        grid-template-columns: repeat(3, minmax(0, 1fr));
+  #|        grid-template-columns: repeat(4, minmax(0, 1fr));
   #|        padding: 6px 10px;
   #|        border-bottom: 1px solid #d9dde2;
   #|        background: #f7f8f9;
@@ -257,6 +258,32 @@ let workbench_index_html : String =
   #|      .badge.stopped, .badge.missing, .badge.info { border-color: #aeb6c0; background: #f1f3f5; color: #4d5862; }
   #|      .badge.failed, .badge.error { border-color: #c77d77; background: #faeae8; color: #8a2823; }
   #|      .badge.warning, .badge.blocked, .badge.unverified { border-color: #d1ab66; background: #fff5df; color: #77500b; }
+  #|      .badge.pass, .badge.matched { border-color: #78a990; background: #eaf5ef; color: #17633f; }
+  #|      .badge.partial, .badge.missing, .badge.orphan { border-color: #d1ab66; background: #fff5df; color: #77500b; }
+  #|      .badge.fail, .badge.violated, .badge.mismatch, .badge.duplicate { border-color: #c77d77; background: #faeae8; color: #8a2823; }
+  #|      .contract-view { min-height: 0; overflow: auto; }
+  #|      .contract-metrics {
+  #|        display: grid;
+  #|        grid-template-columns: repeat(4, minmax(0, 1fr));
+  #|        border-bottom: 1px solid #d9dde2;
+  #|        background: #fbfcfc;
+  #|      }
+  #|      .contract-metric { min-width: 0; padding: 9px 12px; border-right: 1px solid #e0e4e8; }
+  #|      .contract-metric:last-child { border-right: 0; }
+  #|      .contract-metric span { display: block; color: #6f7781; font-size: 9px; text-transform: uppercase; }
+  #|      .contract-metric strong { display: block; margin-top: 3px; font-size: 15px; overflow-wrap: anywhere; }
+  #|      .contract-metric .metric-detail { margin-top: 3px; color: #727b84; font-size: 9px; text-transform: none; overflow-wrap: anywhere; }
+  #|      .table-section-title {
+  #|        margin: 0;
+  #|        padding: 9px 12px;
+  #|        border-top: 1px solid #d9dde2;
+  #|        border-bottom: 1px solid #d9dde2;
+  #|        background: #f7f8f9;
+  #|        color: #59636d;
+  #|        font-size: 10px;
+  #|        font-weight: 700;
+  #|        text-transform: uppercase;
+  #|      }
   #|      .inspector-body { padding: 14px; }
   #|      .selection-title { margin: 0; font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
   #|      .selection-subtitle { margin: 3px 0 14px; color: #6d7680; font-size: 11px; overflow-wrap: anywhere; }
@@ -359,7 +386,7 @@ let workbench_index_html : String =
   #|        .live-form .full { grid-column: 1 / -1; }
   #|      }
   #|      @media (max-width: 720px) {
-  #|        .workbench { grid-template-rows: auto auto 34px; }
+  #|        .workbench { height: auto; grid-template-rows: auto auto 34px; }
   #|        .topbar { min-height: 64px; padding: 9px 10px; align-items: flex-start; }
   #|        .topbar { flex-wrap: wrap; }
   #|        .top-tools { width: 100%; justify-content: flex-start; }
@@ -369,8 +396,11 @@ let workbench_index_html : String =
   #|        .explorer { min-height: 250px; }
   #|        .monitor { min-height: 360px; }
   #|        .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #|        .contract-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .metric:nth-child(2) { border-right: 0; }
   #|        .metric:nth-child(-n+2) { border-bottom: 1px solid #e0e4e8; }
+  #|        .contract-metric:nth-child(2) { border-right: 0; }
+  #|        .contract-metric:nth-child(-n+2) { border-bottom: 1px solid #e0e4e8; }
   #|        .task-table, .task-table tbody { display: block; }
   #|        .task-table thead { display: none; }
   #|        .task-table tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid #d9dde2; }
@@ -419,6 +449,7 @@ let workbench_index_html : String =
   #|          </div>
   #|          <nav class="monitor-tabs" aria-label="Runtime monitor views">
   #|            <button class="monitor-tab" type="button" data-monitor-view="tasks" aria-selected="true">Tasks</button>
+  #|            <button class="monitor-tab" type="button" data-monitor-view="objects" aria-selected="false">Objects</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="diagnostics" aria-selected="false">Diagnostics</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="evidence" aria-selected="false">Evidence</button>
   #|          </nav>
@@ -426,6 +457,29 @@ let workbench_index_html : String =
   #|            <table class="task-table">
   #|              <thead><tr><th style="width:22%">Task</th><th style="width:16%">Profile</th><th style="width:20%">Configured</th><th style="width:21%">Observed</th><th style="width:21%">Runtime</th></tr></thead>
   #|              <tbody id="task-body"><tr><td colspan="5" class="loading">Loading task configuration...</td></tr></tbody>
+  #|            </table>
+  #|          </div>
+  #|          <div class="monitor-view contract-view" id="monitor-objects" hidden>
+  #|            <div class="contract-metrics">
+  #|              <div class="contract-metric"><span>Objects</span><strong id="contract-object-count">0</strong><span class="metric-detail" id="contract-binding-count">0 bindings</span></div>
+  #|              <div class="contract-metric"><span>Covered</span><strong id="contract-covered-count">0 / 0</strong><span class="metric-detail" id="contract-trace-count">0 matched / 0 unmatched</span></div>
+  #|              <div class="contract-metric"><span>Violations</span><strong id="contract-violation-count">0</strong><span class="metric-detail" id="contract-checked-count">0 events checked</span></div>
+  #|              <div class="contract-metric"><span>Actions</span><strong id="contract-action-count">0 / 0</strong><span class="metric-detail" id="contract-action-detail">0 observed / 0 evaluated</span></div>
+  #|            </div>
+  #|            <h3 class="table-section-title">Object contracts</h3>
+  #|            <table class="task-table">
+  #|              <thead><tr><th style="width:20%">Object</th><th style="width:22%">Contract</th><th style="width:20%">Timing</th><th style="width:20%">Safety</th><th style="width:18%">Observation</th></tr></thead>
+  #|              <tbody id="contract-object-body"><tr><td colspan="5" class="loading">Loading object contracts...</td></tr></tbody>
+  #|            </table>
+  #|            <h3 class="table-section-title">Violations</h3>
+  #|            <table class="task-table">
+  #|              <thead><tr><th style="width:18%">Kind</th><th style="width:22%">Object</th><th style="width:16%">Event</th><th style="width:44%">Reason</th></tr></thead>
+  #|              <tbody id="contract-violation-body"><tr><td colspan="4" class="loading">Loading contract violations...</td></tr></tbody>
+  #|            </table>
+  #|            <h3 class="table-section-title">Timeout actions</h3>
+  #|            <table class="task-table">
+  #|              <thead><tr><th style="width:20%">Status</th><th style="width:22%">Object</th><th style="width:16%">Trigger</th><th style="width:42%">Expected / observed</th></tr></thead>
+  #|              <tbody id="contract-action-body"><tr><td colspan="4" class="loading">Loading timeout actions...</td></tr></tbody>
   #|            </table>
   #|          </div>
   #|          <div class="table-wrap monitor-view" id="monitor-diagnostics" hidden>
@@ -459,6 +513,18 @@ let workbench_index_html : String =
   #|                <div class="boundary-row"><span>Observed at</span><span class="boundary-value" id="runtime-observed-at">not observed</span></div>
   #|                <div class="boundary-row"><span>Observation</span><span class="boundary-value" id="runtime-trust">unverified</span></div>
   #|                <div class="boundary-row"><span>Evidence</span><span class="boundary-value" id="runtime-evidence-boundary">not claimed</span></div>
+  #|              </div>
+  #|            </div>
+  #|            <div>
+  #|              <h3 class="section-label">Contract monitor</h3>
+  #|              <div class="boundary-list">
+  #|                <div class="boundary-row"><span>Asset</span><span class="boundary-value" id="contract-asset">not loaded</span></div>
+  #|                <div class="boundary-row"><span>Source</span><span class="boundary-value" id="contract-source">none</span></div>
+  #|                <div class="boundary-row"><span>Runtime sequence</span><span class="boundary-value" id="contract-runtime-sequence">0</span></div>
+  #|                <div class="boundary-row"><span>Monitor sequence</span><span class="boundary-value" id="contract-monitor-sequence">0</span></div>
+  #|                <div class="boundary-row"><span>Observed at</span><span class="boundary-value" id="contract-observed-at">not observed</span></div>
+  #|                <div class="boundary-row"><span>Verdict</span><span class="boundary-value" id="contract-verdict">not-observed</span></div>
+  #|                <div class="boundary-row"><span>Trace source</span><span class="boundary-value" id="contract-trust">unverified</span></div>
   #|              </div>
   #|            </div>
   #|            <div class="live-controls">
@@ -508,6 +574,7 @@ let workbench_frontend_js : String =
   #|  runtime: null,
   #|  diagnostics: null,
   #|  evidence: null,
+  #|  contractMonitor: null,
   #|  selectedId: null,
   #|  monitorView: "tasks",
   #|  loading: false,
@@ -769,6 +836,19 @@ let workbench_frontend_js : String =
   #|  setText("runtime-evidence-boundary", runtime.live_evidence_claim ? "claimed" : "not claimed");
   #|}
   #|
+  #|function renderContractBoundary() {
+  #|  const resource = state.contractMonitor;
+  #|  if (!resource) return;
+  #|  const staleRuntime = state.runtime && resource.runtime_sequence !== state.runtime.sequence;
+  #|  setText("contract-asset", resource.asset_id);
+  #|  setText("contract-source", resource.source_id ? `${resource.source_id} / ${resource.source_session_id}` : "no source");
+  #|  setText("contract-runtime-sequence", staleRuntime ? `${resource.runtime_sequence} / stale` : resource.runtime_sequence);
+  #|  setText("contract-monitor-sequence", resource.monitor_sequence);
+  #|  setText("contract-observed-at", resource.runner_reported ? formatNanoseconds(resource.observed_at_ns) : "not observed");
+  #|  setText("contract-verdict", staleRuntime ? `${resource.status} / stale-runtime` : resource.status);
+  #|  setText("contract-trust", resource.trace_source_verified ? "verified" : resource.runner_reported ? "runner-reported / unverified" : "unverified");
+  #|}
+  #|
   #|function renderTasks() {
   #|  const resource = state.tasks;
   #|  const runtimeResource = state.runtime;
@@ -881,12 +961,102 @@ let workbench_frontend_js : String =
   #|  }
   #|}
   #|
+  #|function renderContracts() {
+  #|  const resource = state.contractMonitor;
+  #|  if (!resource) return;
+  #|  setText("contract-object-count", resource.object_count);
+  #|  setText("contract-binding-count", `${resource.binding_count} bindings`);
+  #|  setText("contract-covered-count", `${resource.covered_object_count} / ${resource.monitorable_object_count}`);
+  #|  setText("contract-trace-count", `${resource.matched_trace_event_count} matched / ${resource.unmatched_trace_event_count} unmatched`);
+  #|  setText("contract-violation-count", resource.violation_count);
+  #|  setText("contract-checked-count", `${resource.checked_event_count} events checked`);
+  #|  setText("contract-action-count", `${resource.timeout_action_matched_count} / ${resource.timeout_action_evaluation_count}`);
+  #|  setText("contract-action-detail", `${resource.timeout_action_observation_count} observed / ${resource.timeout_action_evaluation_count} evaluated`);
+  #|
+  #|  const objectBody = byId("contract-object-body");
+  #|  objectBody.replaceChildren();
+  #|  if (resource.objects.length === 0) {
+  #|    const row = document.createElement("tr");
+  #|    const cell = make("td", "empty", "No configured object contracts");
+  #|    cell.colSpan = 5;
+  #|    row.appendChild(cell);
+  #|    objectBody.appendChild(row);
+  #|  }
+  #|  for (const object of resource.objects) {
+  #|    const row = document.createElement("tr");
+  #|    const name = document.createElement("td");
+  #|    addCellCopy(name, object.id, `${object.kind} / ${object.binding_count} bindings`);
+  #|    row.appendChild(name);
+  #|    const contract = document.createElement("td");
+  #|    addCellCopy(contract, object.schema, object.bindings.map((binding) => `${binding.kind}:${binding.medium_id}/${binding.direction}`).join(", ") || "unbound");
+  #|    row.appendChild(contract);
+  #|    const timing = document.createElement("td");
+  #|    const timingPrimary = object.period_ns ? `period ${formatNanoseconds(object.period_ns)}` : object.max_age_ns ? `max age ${formatNanoseconds(object.max_age_ns)}` : "no period/max age";
+  #|    const timingDetails = [];
+  #|    if (object.deadline_ns) timingDetails.push(`deadline ${formatNanoseconds(object.deadline_ns)}`);
+  #|    if (object.valid_for_ns) timingDetails.push(`valid ${formatNanoseconds(object.valid_for_ns)}`);
+  #|    addCellCopy(timing, timingPrimary, timingDetails.join(" / ") || "no deadline/validity");
+  #|    row.appendChild(timing);
+  #|    const safety = document.createElement("td");
+  #|    const range = object.min_payload_digest === null || object.min_payload_digest === undefined ? "no payload range" : `payload ${object.min_payload_digest}..${object.max_payload_digest}`;
+  #|    addCellCopy(safety, object.authority, `${range} / timeout ${object.timeout_action}`);
+  #|    row.appendChild(safety);
+  #|    const observation = document.createElement("td");
+  #|    observation.appendChild(make("span", `badge ${object.status}`, object.status));
+  #|    observation.appendChild(make("span", "cell-secondary", `events ${object.matched_event_count} / violations ${object.violation_count} / actions ${object.timeout_action_issue_count}`));
+  #|    row.appendChild(observation);
+  #|    objectBody.appendChild(row);
+  #|  }
+  #|
+  #|  const violationBody = byId("contract-violation-body");
+  #|  violationBody.replaceChildren();
+  #|  if (resource.violations.length === 0) {
+  #|    const row = document.createElement("tr");
+  #|    const cell = make("td", "empty", resource.evaluation_performed ? "No contract violations" : "Contract trace not observed");
+  #|    cell.colSpan = 4;
+  #|    row.appendChild(cell);
+  #|    violationBody.appendChild(row);
+  #|  }
+  #|  for (const violation of resource.violations) {
+  #|    const row = document.createElement("tr");
+  #|    const kind = document.createElement("td");
+  #|    kind.appendChild(make("span", "badge violated", violation.kind));
+  #|    row.appendChild(kind);
+  #|    row.appendChild(make("td", "", violation.object_id));
+  #|    row.appendChild(make("td", "", violation.event_id ?? "none"));
+  #|    row.appendChild(make("td", "", violation.reason));
+  #|    violationBody.appendChild(row);
+  #|  }
+  #|
+  #|  const actionBody = byId("contract-action-body");
+  #|  actionBody.replaceChildren();
+  #|  if (resource.timeout_actions.length === 0) {
+  #|    const row = document.createElement("tr");
+  #|    const cell = make("td", "empty", resource.evaluation_performed ? "No timeout actions required" : "Timeout actions not observed");
+  #|    cell.colSpan = 4;
+  #|    row.appendChild(cell);
+  #|    actionBody.appendChild(row);
+  #|  }
+  #|  for (const action of resource.timeout_actions) {
+  #|    const row = document.createElement("tr");
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${action.status}`, action.status));
+  #|    row.appendChild(status);
+  #|    row.appendChild(make("td", "", action.object_id));
+  #|    row.appendChild(make("td", "", action.trigger_event_id));
+  #|    const value = document.createElement("td");
+  #|    addCellCopy(value, action.expected_action, `${action.observed_action || "not observed"} / count ${action.observation_count}`);
+  #|    row.appendChild(value);
+  #|    actionBody.appendChild(row);
+  #|  }
+  #|}
+  #|
   #|function selectMonitorView(view) {
-  #|  state.monitorView = ["tasks", "diagnostics", "evidence"].includes(view) ? view : "tasks";
+  #|  state.monitorView = ["tasks", "objects", "diagnostics", "evidence"].includes(view) ? view : "tasks";
   #|  for (const button of document.querySelectorAll("[data-monitor-view]")) {
   #|    button.setAttribute("aria-selected", String(button.dataset.monitorView === state.monitorView));
   #|  }
-  #|  for (const name of ["tasks", "diagnostics", "evidence"]) {
+  #|  for (const name of ["tasks", "objects", "diagnostics", "evidence"]) {
   #|    byId(`monitor-${name}`).hidden = name !== state.monitorView;
   #|  }
   #|}
@@ -951,6 +1121,10 @@ let workbench_frontend_js : String =
   #|  return { runtime, diagnostics, evidence };
   #|}
   #|
+  #|async function fetchContractMonitor() {
+  #|  return await fetchResource("/api/runtime/contracts", "isoproject.workbench.contract-monitor.v1");
+  #|}
+  #|
   #|function applyRuntimeResources(resources) {
   #|  state.runtime = resources.runtime;
   #|  state.diagnostics = resources.diagnostics;
@@ -959,20 +1133,36 @@ let workbench_frontend_js : String =
   #|  renderDiagnostics();
   #|  renderEvidence();
   #|  renderRuntimeBoundary();
+  #|  renderContractBoundary();
   #|  selectMonitorView(state.monitorView);
-  #|  if (state.project && state.tasks) {
-  #|    setText("status-message", `Loaded ${state.project.node_count} nodes, ${state.tasks.task_count} tasks, runtime sequence ${resources.runtime.sequence}`);
-  #|  }
+  #|}
+  #|
+  #|function applyContractMonitor(resource) {
+  #|  state.contractMonitor = resource;
+  #|  renderContracts();
+  #|  renderContractBoundary();
+  #|  selectMonitorView(state.monitorView);
   #|}
   #|
   #|async function refreshRuntime() {
   #|  if (state.loading || state.runtimeLoading || !state.tasks) return;
   #|  state.runtimeLoading = true;
   #|  try {
-  #|    const resources = await fetchRuntimeResources();
+  #|    const [resources, contractMonitor] = await Promise.all([
+  #|      fetchRuntimeResources(),
+  #|      fetchContractMonitor(),
+  #|    ]);
+  #|    if (state.project && resources.runtime.project_id !== state.project.project_id) {
+  #|      throw new Error("runtime snapshot does not match project resource");
+  #|    }
+  #|    if (state.project && contractMonitor.project_id !== state.project.project_id) {
+  #|      throw new Error("contract monitor does not match project resource");
+  #|    }
   #|    applyRuntimeResources(resources);
+  #|    applyContractMonitor(contractMonitor);
+  #|    setText("status-message", `Runtime sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence}`);
   #|    if (state.runtimeError) {
-  #|      setConnection(true, `Runtime polling recovered at sequence ${resources.runtime.sequence}`);
+  #|      setConnection(true, `Runtime polling recovered at sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence}`);
   #|    }
   #|    state.runtimeError = false;
   #|  } catch (error) {
@@ -993,24 +1183,29 @@ let workbench_frontend_js : String =
   #|  byId("refresh").disabled = true;
   #|  setConnection(false, "Refreshing project resources");
   #|  try {
-  #|    const [project, tasks, runtimeResources] = await Promise.all([
+  #|    const [project, tasks, runtimeResources, contractMonitor] = await Promise.all([
   #|      fetchResource("/api/project/tree", "isoproject.workbench.project-tree.v1"),
   #|      fetchResource("/api/tasks", "isoproject.workbench.tasks.v1"),
   #|      fetchRuntimeResources(),
+  #|      fetchContractMonitor(),
   #|    ]);
-  #|    state.project = project;
-  #|    state.tasks = tasks;
   #|    if (runtimeResources.runtime.project_id !== project.project_id) {
   #|      throw new Error("runtime snapshot does not match project resource");
   #|    }
+  #|    if (contractMonitor.project_id !== project.project_id) {
+  #|      throw new Error("contract monitor does not match project resource");
+  #|    }
+  #|    state.project = project;
+  #|    state.tasks = tasks;
   #|    if (!state.selectedId || !project.nodes.some((node) => node.id === state.selectedId)) {
   #|      state.selectedId = project.root_id;
   #|    }
   #|    renderProject();
   #|    applyRuntimeResources(runtimeResources);
+  #|    applyContractMonitor(contractMonitor);
   #|    renderInspector();
   #|    state.runtimeError = false;
-  #|    setConnection(true, `Loaded ${project.node_count} nodes, ${tasks.task_count} tasks, runtime sequence ${runtimeResources.runtime.sequence}`);
+  #|    setConnection(true, `Loaded ${project.node_count} nodes, ${tasks.task_count} tasks, runtime sequence ${runtimeResources.runtime.sequence}, contract monitor ${contractMonitor.monitor_sequence}`);
   #|  } catch (error) {
   #|    setConnection(false, error instanceof Error ? error.message : String(error));
   #|  } finally {

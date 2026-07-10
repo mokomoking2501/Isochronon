@@ -413,6 +413,13 @@ fn lint_safety(
   issues : Array[ContractLintIssue],
   object : ObjectContract,
 ) -> Unit {
+  if object.safety.timeout_action.trim().length() == 0 {
+    issues.push({
+      object_id: Some(object.id),
+      binding_id: None,
+      message: "timeout_action must not be empty",
+    })
+  }
   if object.kind is Command && object.safety.authority is ReadOnly {
     issues.push({
       object_id: Some(object.id),
@@ -557,7 +564,26 @@ fn lint_binding_object_shape(
 }
 
 ///|
+pub(all) enum ObjectViolationKind {
+  AuthorityViolation
+  TimingViolation
+  PayloadRangeViolation
+  TerminalFaultViolation
+} derive(Eq, Debug)
+
+///|
+pub fn ObjectViolationKind::label(self : ObjectViolationKind) -> String {
+  match self {
+    AuthorityViolation => "authority"
+    TimingViolation => "timing"
+    PayloadRangeViolation => "payload-range"
+    TerminalFaultViolation => "terminal-fault"
+  }
+}
+
+///|
 pub(all) struct ObjectViolation {
+  kind : ObjectViolationKind
   object_id : String
   event_id : Int?
   reason : String
@@ -572,6 +598,75 @@ pub(all) struct ObjectMonitorReport {
 ///|
 pub fn ObjectMonitorReport::passes(self : ObjectMonitorReport) -> Bool {
   self.violations.length() == 0
+}
+
+///|
+pub(all) struct ObjectTimeoutActionObservation {
+  object_id : String
+  trigger_event_id : Int
+  action : String
+} derive(Eq, Debug)
+
+///|
+pub fn ObjectTimeoutActionObservation::make(
+  object_id~ : String,
+  trigger_event_id~ : Int,
+  action~ : String,
+) -> ObjectTimeoutActionObservation {
+  { object_id, trigger_event_id, action }
+}
+
+///|
+pub(all) enum ObjectTimeoutActionStatus {
+  TimeoutActionMatched
+  TimeoutActionMissing
+  TimeoutActionMismatch
+  TimeoutActionDuplicate
+  TimeoutActionOrphan
+} derive(Eq, Debug)
+
+///|
+pub fn ObjectTimeoutActionStatus::label(
+  self : ObjectTimeoutActionStatus,
+) -> String {
+  match self {
+    TimeoutActionMatched => "matched"
+    TimeoutActionMissing => "missing"
+    TimeoutActionMismatch => "mismatch"
+    TimeoutActionDuplicate => "duplicate"
+    TimeoutActionOrphan => "orphan"
+  }
+}
+
+///|
+pub(all) struct ObjectTimeoutActionEvaluation {
+  object_id : String
+  trigger_event_id : Int
+  expected_action : String
+  observed_action : String
+  observation_count : Int
+  status : ObjectTimeoutActionStatus
+} derive(Eq, Debug)
+
+///|
+pub(all) struct ObjectMonitorAssessment {
+  object_report : ObjectMonitorReport
+  timeout_action_observation_count : Int
+  timeout_action_evaluations : Array[ObjectTimeoutActionEvaluation]
+  timeout_action_matched_count : Int
+  timeout_action_missing_count : Int
+  timeout_action_mismatch_count : Int
+  timeout_action_duplicate_count : Int
+  timeout_action_orphan_count : Int
+} derive(Eq, Debug)
+
+///|
+pub fn ObjectMonitorAssessment::passes(self : ObjectMonitorAssessment) -> Bool {
+  self.object_report.passes() &&
+  self.timeout_action_missing_count == 0 &&
+  self.timeout_action_mismatch_count == 0 &&
+  self.timeout_action_duplicate_count == 0 &&
+  self.timeout_action_orphan_count == 0
 }
 
 ///|
@@ -605,6 +700,7 @@ pub fn ObjectMonitor::check_trace(
           check_payload_digest_range(violations, object, event)
           if object.kind is Command && terminal_fault_seen {
             violations.push({
+              kind: TerminalFaultViolation,
               object_id: object.id,
               event_id: Some(event.event_id),
               reason: "command observed after terminal fault",
@@ -615,6 +711,45 @@ pub fn ObjectMonitor::check_trace(
     }
   }
   { checked_events, violations }
+}
+
+///|
+pub fn ObjectMonitor::assess_trace(
+  self : ObjectMonitor,
+  log : @trace.TraceLog,
+  timeout_actions : ArrayView[ObjectTimeoutActionObservation],
+) -> ObjectMonitorAssessment {
+  let object_report = self.check_trace(log)
+  let evaluations = evaluate_timeout_actions(
+    self.registry,
+    object_report.violations,
+    timeout_actions,
+  )
+  {
+    object_report,
+    timeout_action_observation_count: timeout_actions.length(),
+    timeout_action_evaluations: evaluations,
+    timeout_action_matched_count: count_timeout_action_status(
+      evaluations,
+      TimeoutActionMatched,
+    ),
+    timeout_action_missing_count: count_timeout_action_status(
+      evaluations,
+      TimeoutActionMissing,
+    ),
+    timeout_action_mismatch_count: count_timeout_action_status(
+      evaluations,
+      TimeoutActionMismatch,
+    ),
+    timeout_action_duplicate_count: count_timeout_action_status(
+      evaluations,
+      TimeoutActionDuplicate,
+    ),
+    timeout_action_orphan_count: count_timeout_action_status(
+      evaluations,
+      TimeoutActionOrphan,
+    ),
+  }
 }
 
 ///|
@@ -631,6 +766,7 @@ fn check_authority(
     }
     if !authority.allows(event.node_id) {
       violations.push({
+        kind: AuthorityViolation,
         object_id: object.id,
         event_id: Some(event.event_id),
         reason: "authority denied for node " + event.node_id,
@@ -649,6 +785,7 @@ fn check_timing(
   match object.timing.max_age_ns {
     Some(limit) if age_ns > limit =>
       violations.push({
+        kind: TimingViolation,
         object_id: object.id,
         event_id: Some(event.event_id),
         reason: "max_age_ns exceeded",
@@ -658,6 +795,7 @@ fn check_timing(
   match object.timing.valid_for_ns {
     Some(limit) if age_ns > limit =>
       violations.push({
+        kind: TimingViolation,
         object_id: object.id,
         event_id: Some(event.event_id),
         reason: "valid_for_ns exceeded",
@@ -665,8 +803,9 @@ fn check_timing(
     _ => ()
   }
   match object.timing.deadline_ns {
-    Some(deadline) if event.raw_ns > deadline =>
+    Some(deadline) if age_ns > deadline =>
       violations.push({
+        kind: TimingViolation,
         object_id: object.id,
         event_id: Some(event.event_id),
         reason: "deadline_ns exceeded",
@@ -686,6 +825,7 @@ fn check_payload_digest_range(
       match object.safety.min_payload_digest {
         Some(min_value) if digest < min_value =>
           violations.push({
+            kind: PayloadRangeViolation,
             object_id: object.id,
             event_id: Some(event.event_id),
             reason: "payload digest below range",
@@ -695,6 +835,7 @@ fn check_payload_digest_range(
       match object.safety.max_payload_digest {
         Some(max_value) if digest > max_value =>
           violations.push({
+            kind: PayloadRangeViolation,
             object_id: object.id,
             event_id: Some(event.event_id),
             reason: "payload digest above range",
@@ -714,6 +855,142 @@ fn event_age_ns(event : @trace.TraceEvent) -> Int64 {
   } else {
     age
   }
+}
+
+///|
+fn evaluate_timeout_actions(
+  registry : ContractRegistry,
+  violations : ArrayView[ObjectViolation],
+  observations : ArrayView[ObjectTimeoutActionObservation],
+) -> Array[ObjectTimeoutActionEvaluation] {
+  let evaluations : Array[ObjectTimeoutActionEvaluation] = []
+  let required_objects : Array[String] = []
+  let required_events : Array[Int] = []
+  for violation in violations {
+    guard violation.kind == TimingViolation else { continue }
+    guard violation.event_id is Some(event_id) else { continue }
+    if !object_event_pair_exists(
+        required_objects,
+        required_events,
+        violation.object_id,
+        event_id,
+      ) {
+      required_objects.push(violation.object_id)
+      required_events.push(event_id)
+    }
+  }
+  for i in 0..<required_objects.length() {
+    let object_id = required_objects[i]
+    let event_id = required_events[i]
+    let expected = contract_timeout_action(registry, object_id)
+    let matches = timeout_action_observations_for(
+      observations, object_id, event_id,
+    )
+    let observed = if matches.is_empty() { "" } else { matches[0].action }
+    let status = if matches.is_empty() {
+      TimeoutActionMissing
+    } else if matches.length() > 1 {
+      TimeoutActionDuplicate
+    } else if observed == expected {
+      TimeoutActionMatched
+    } else {
+      TimeoutActionMismatch
+    }
+    evaluations.push({
+      object_id,
+      trigger_event_id: event_id,
+      expected_action: expected,
+      observed_action: observed,
+      observation_count: matches.length(),
+      status,
+    })
+  }
+  let processed_objects : Array[String] = []
+  let processed_events : Array[Int] = []
+  for observation in observations {
+    if object_event_pair_exists(
+        required_objects,
+        required_events,
+        observation.object_id,
+        observation.trigger_event_id,
+      ) ||
+      object_event_pair_exists(
+        processed_objects,
+        processed_events,
+        observation.object_id,
+        observation.trigger_event_id,
+      ) {
+      continue
+    }
+    let matches = timeout_action_observations_for(
+      observations,
+      observation.object_id,
+      observation.trigger_event_id,
+    )
+    evaluations.push({
+      object_id: observation.object_id,
+      trigger_event_id: observation.trigger_event_id,
+      expected_action: "",
+      observed_action: observation.action,
+      observation_count: matches.length(),
+      status: if matches.length() > 1 {
+        TimeoutActionDuplicate
+      } else {
+        TimeoutActionOrphan
+      },
+    })
+    processed_objects.push(observation.object_id)
+    processed_events.push(observation.trigger_event_id)
+  }
+  evaluations
+}
+
+///|
+fn object_event_pair_exists(
+  object_ids : ArrayView[String],
+  event_ids : ArrayView[Int],
+  object_id : String,
+  event_id : Int,
+) -> Bool {
+  for i in 0..<object_ids.length() {
+    if object_ids[i] == object_id && event_ids[i] == event_id {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn timeout_action_observations_for(
+  observations : ArrayView[ObjectTimeoutActionObservation],
+  object_id : String,
+  event_id : Int,
+) -> Array[ObjectTimeoutActionObservation] {
+  observations.filter(fn(observation) {
+    observation.object_id == object_id &&
+    observation.trigger_event_id == event_id
+  })
+}
+
+///|
+fn contract_timeout_action(
+  registry : ContractRegistry,
+  object_id : String,
+) -> String {
+  for object in registry.objects {
+    if object.id == object_id {
+      return object.safety.timeout_action
+    }
+  }
+  ""
+}
+
+///|
+fn count_timeout_action_status(
+  evaluations : ArrayView[ObjectTimeoutActionEvaluation],
+  status : ObjectTimeoutActionStatus,
+) -> Int {
+  evaluations.filter(fn(evaluation) { evaluation.status == status }).length()
 }
 
 ///|

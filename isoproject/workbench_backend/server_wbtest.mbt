@@ -1,4 +1,104 @@
 ///|
+fn backend_contract_trace_event(
+  event_id : Int,
+  label : String,
+  direction : String,
+  node_id? : String = "controller",
+  vtime_ns? : String = "0",
+  raw_ns? : String = "0",
+  payload_digest? : Int,
+  parent_id? : Int,
+) -> @contract_monitor.WorkbenchContractTraceEventInput {
+  {
+    event_id,
+    parent_id,
+    vtime_ns,
+    clock_domain: "sim",
+    raw_ns,
+    node_id,
+    medium_id: "trace",
+    channel_id: None,
+    direction,
+    payload_digest,
+    rng_step: event_id,
+    seed: 42,
+    backend: "sim-native",
+    label,
+  }
+}
+
+///|
+fn backend_positive_contract_request(
+  monitor_sequence : Int,
+) -> @contract_monitor.WorkbenchContractTraceRequest {
+  @contract_monitor.WorkbenchContractTraceRequest::make(
+    project_id="iso.demo.axis",
+    asset_id="axis-object-contracts",
+    source_id="runner",
+    source_session_id="session-1",
+    runtime_sequence=1,
+    monitor_sequence~,
+    observed_at_ns=monitor_sequence.to_string() + "000000",
+    events=[
+      backend_contract_trace_event(1, "axis.lifecycle.enable", "tx"),
+      backend_contract_trace_event(
+        2,
+        "axis.statusword.ack",
+        "rx",
+        vtime_ns="100",
+        raw_ns="100",
+        payload_digest=10,
+        parent_id=1,
+      ),
+      backend_contract_trace_event(
+        3,
+        "axis.target_position.command",
+        "tx",
+        vtime_ns="200",
+        raw_ns="200",
+        payload_digest=123,
+        parent_id=2,
+      ),
+      backend_contract_trace_event(
+        4,
+        "axis.actual_position.signal",
+        "rx",
+        vtime_ns="300",
+        raw_ns="300",
+        payload_digest=120,
+        parent_id=3,
+      ),
+    ],
+  )
+}
+
+///|
+fn accept_backend_runtime(store : @runtime.WorkbenchRuntimeStore) -> Unit {
+  let request = @runtime.WorkbenchRuntimeObservationRequest::make(
+    project_id="iso.demo.axis",
+    source_id="runner",
+    source_kind="simulation",
+    source_session_id="session-1",
+    source_status="connected",
+    sequence=1,
+    observed_at_ns="1000000",
+    tasks=[
+      @runtime.WorkbenchRuntimeTaskInput::make(
+        task_id="fast-cycle",
+        status="running",
+        cycle_count=12,
+        last_period_ns="1000000",
+        max_jitter_ns="500",
+        observation_age_ns="1000",
+      ),
+    ],
+  )
+  if store.ingest(request).status != "accepted" {
+    abort("backend runtime fixture was not accepted")
+  }
+}
+
+///|
 test "plan endpoint preserves no-live boundary" {
   let body = workbench_backend_plan_text(workbench_backend_config())
   assert_true(body.contains("schema=isoproject.workbench-backend.plan-api.v1"))
@@ -37,6 +137,25 @@ test "runtime resources start not observed and unverified" {
   assert_eq(resources.sequence, 0)
   assert_true(snapshot.to_json_text().contains("runtime_observation_verified"))
   assert_true(evidence.to_json_text().contains("\"verified_count\":0"))
+}
+
+///|
+test "contract monitor starts configured not observed and unverified" {
+  let store = workbench_backend_contract_monitor_store()
+  let resource = store.resource()
+  assert_eq(resource.status, "not-observed")
+  assert_eq(resource.project_id, "iso.demo.axis")
+  assert_eq(resource.asset_id, "axis-object-contracts")
+  assert_eq(resource.object_count, 4)
+  assert_eq(resource.binding_count, 5)
+  assert_eq(resource.covered_object_count, 0)
+  assert_true(
+    resource.objects.any(object => {
+      object.id == "axis.target_position" &&
+      object.timeout_action == "hold_last"
+    }),
+  )
+  assert_true(resource.passes_no_live_boundary())
 }
 
 ///|
@@ -134,7 +253,89 @@ test "runtime handler maps invalid validation accepted and stale states" {
 }
 
 ///|
-test "browser shell loads read live action and runtime observation controls" {
+test "contract monitor handler binds runtime and preserves accepted state" {
+  let runtime_store = workbench_backend_runtime_store()
+  let monitor_store = workbench_backend_contract_monitor_store()
+  let invalid = workbench_contract_monitor_response_from_text(
+    monitor_store, runtime_store, "{",
+  )
+  assert_eq(invalid.http_status, 400)
+  let request = backend_positive_contract_request(1)
+  let before_runtime = workbench_contract_monitor_response_from_text(
+    monitor_store,
+    runtime_store,
+    request.to_json_text(),
+  )
+  assert_eq(before_runtime.http_status, 422)
+  assert_true(
+    before_runtime.issues.any(issue => {
+      issue.contains("runtime snapshot has not been observed")
+    }),
+  )
+  accept_backend_runtime(runtime_store)
+  let accepted = workbench_contract_monitor_response_from_text(
+    monitor_store,
+    runtime_store,
+    request.to_json_text(),
+  )
+  assert_eq(accepted.http_status, 202)
+  assert_eq(accepted.status, "accepted")
+  assert_eq(monitor_store.resource().status, "pass")
+  assert_eq(monitor_store.resource().covered_object_count, 4)
+  let populated = monitor_store.resource()
+  let invalid_after = workbench_contract_monitor_response_from_text(
+    monitor_store, runtime_store, "{",
+  )
+  assert_eq(invalid_after.http_status, 400)
+  assert_true(monitor_store.resource() == populated)
+  let stale = workbench_contract_monitor_response_from_text(
+    monitor_store,
+    runtime_store,
+    request.to_json_text(),
+  )
+  assert_eq(stale.http_status, 409)
+  assert_true(monitor_store.resource() == populated)
+  let violating = @contract_monitor.WorkbenchContractTraceRequest::make(
+    project_id="iso.demo.axis",
+    asset_id="axis-object-contracts",
+    source_id="runner",
+    source_session_id="session-1",
+    runtime_sequence=1,
+    monitor_sequence=2,
+    observed_at_ns="2000000",
+    events=[
+      backend_contract_trace_event(
+        9,
+        "axis.target_position.command",
+        "tx",
+        node_id="remote",
+        raw_ns="2000001",
+        payload_digest=1000001,
+      ),
+    ],
+    timeout_actions=[
+      @contract_monitor.WorkbenchContractTimeoutActionInput::make(
+        object_id="axis.target_position",
+        trigger_event_id=9,
+        action="hold_last",
+      ),
+    ],
+  )
+  let evaluated = workbench_contract_monitor_response_from_text(
+    monitor_store,
+    runtime_store,
+    violating.to_json_text(),
+  )
+  assert_eq(evaluated.http_status, 202)
+  let resource = monitor_store.resource()
+  assert_eq(resource.status, "fail")
+  assert_eq(resource.violation_count, 4)
+  assert_eq(resource.timeout_action_matched_count, 1)
+  assert_true(resource.passes_no_live_boundary())
+}
+
+///|
+test "browser shell loads runtime object contract and live action controls" {
   assert_true(workbench_index_html.contains("IsoProject Workbench"))
   assert_true(workbench_index_html.contains("id=\"project-tree\""))
   assert_true(workbench_index_html.contains("id=\"task-body\""))
@@ -165,12 +366,28 @@ test "browser shell loads read live action and runtime observation controls" {
   assert_true(workbench_frontend_js.contains("server_opens_nic_now"))
   assert_true(workbench_frontend_js.contains("live_evidence_claim"))
   assert_true(workbench_index_html.contains("data-monitor-view=\"tasks\""))
+  assert_true(workbench_index_html.contains("data-monitor-view=\"objects\""))
   assert_true(
     workbench_index_html.contains("data-monitor-view=\"diagnostics\""),
   )
   assert_true(workbench_index_html.contains("data-monitor-view=\"evidence\""))
   assert_true(workbench_index_html.contains("id=\"diagnostic-body\""))
   assert_true(workbench_index_html.contains("id=\"evidence-body\""))
+  assert_true(workbench_index_html.contains("id=\"contract-object-body\""))
+  assert_true(workbench_index_html.contains("id=\"contract-violation-body\""))
+  assert_true(workbench_index_html.contains("id=\"contract-action-body\""))
+  assert_true(workbench_index_html.contains("id=\"contract-binding-count\""))
+  assert_true(workbench_index_html.contains("id=\"contract-trace-count\""))
+  assert_true(workbench_index_html.contains("id=\"contract-checked-count\""))
+  assert_true(workbench_index_html.contains("id=\"contract-action-detail\""))
+  assert_true(workbench_index_html.contains("id=\"contract-monitor-sequence\""))
+  assert_true(workbench_index_html.contains("id=\"contract-trust\""))
+  assert_true(workbench_index_html.contains("height: 100vh"))
+  assert_true(
+    workbench_index_html.contains(
+      ".workbench { height: auto; grid-template-rows: auto auto 34px; }",
+    ),
+  )
   assert_true(workbench_index_html.contains("id=\"runtime-source-status\""))
   assert_true(workbench_index_html.contains("id=\"runtime-observed-at\""))
   assert_true(
@@ -180,7 +397,24 @@ test "browser shell loads read live action and runtime observation controls" {
   assert_true(workbench_frontend_js.contains("observation_age_ns"))
   assert_true(
     workbench_frontend_js.contains(
-      "runtime sequence ${resources.runtime.sequence}",
+      "fetchResource(\"/api/runtime/contracts\", \"isoproject.workbench.contract-monitor.v1\")",
+    ),
+  )
+  assert_true(workbench_frontend_js.contains("stale-runtime"))
+  assert_true(workbench_frontend_js.contains("timeout_action"))
+  assert_true(workbench_frontend_js.contains("trace_source_verified"))
+  assert_true(workbench_frontend_js.contains("matched_trace_event_count"))
+  assert_true(workbench_frontend_js.contains("unmatched_trace_event_count"))
+  assert_true(workbench_frontend_js.contains("checked_event_count"))
+  assert_true(workbench_frontend_js.contains("timeout_action_observation_count"))
+  assert_true(
+    workbench_frontend_js.contains(
+      "contract monitor does not match project resource",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "Runtime sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence}",
     ),
   )
   assert_true(workbench_frontend_js.contains("textContent"))

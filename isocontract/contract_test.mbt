@@ -159,6 +159,181 @@ test "object monitor rejects command after fault" {
 }
 
 ///|
+fn stale_target_trace(event_id : Int) -> @trace.TraceLog {
+  let log = @trace.TraceLog::new()
+  log.append(
+    trace_event(
+      event_id,
+      "axis.target_position.command",
+      "controller",
+      @trace.Tx,
+      0L,
+      2_000_001L,
+      Some(123),
+    ),
+  )
+  log
+}
+
+///|
+test "timeout action match preserves original timing violations" {
+  let monitor = @isocontract.ObjectMonitor::new(
+    registry=@isocontract.axis_authority_contracts(),
+  )
+  let assessment = monitor.assess_trace(stale_target_trace(30), [
+    @isocontract.ObjectTimeoutActionObservation::make(
+      object_id="axis.target_position",
+      trigger_event_id=30,
+      action="hold_last",
+    ),
+  ])
+  assert_eq(assessment.object_report.violations.length(), 2)
+  assert_true(
+    assessment.object_report.violations.all(fn(violation) {
+      violation.kind == @isocontract.TimingViolation
+    }),
+  )
+  assert_eq(assessment.timeout_action_evaluations.length(), 1)
+  assert_eq(assessment.timeout_action_matched_count, 1)
+  assert_eq(assessment.timeout_action_missing_count, 0)
+  assert_true(!assessment.passes())
+}
+
+///|
+test "timeout action assessment reports missing and mismatch" {
+  let monitor = @isocontract.ObjectMonitor::new(
+    registry=@isocontract.axis_authority_contracts(),
+  )
+  let missing = monitor.assess_trace(stale_target_trace(31), [])
+  assert_eq(missing.timeout_action_missing_count, 1)
+  assert_eq(missing.timeout_action_evaluations[0].expected_action, "hold_last")
+  let mismatch = monitor.assess_trace(stale_target_trace(32), [
+    @isocontract.ObjectTimeoutActionObservation::make(
+      object_id="axis.target_position",
+      trigger_event_id=32,
+      action="stop",
+    ),
+  ])
+  assert_eq(mismatch.timeout_action_mismatch_count, 1)
+  assert_eq(mismatch.timeout_action_evaluations[0].observed_action, "stop")
+}
+
+///|
+test "timeout action assessment rejects duplicate and orphan observations" {
+  let monitor = @isocontract.ObjectMonitor::new(
+    registry=@isocontract.axis_authority_contracts(),
+  )
+  let duplicate = monitor.assess_trace(stale_target_trace(33), [
+    @isocontract.ObjectTimeoutActionObservation::make(
+      object_id="axis.target_position",
+      trigger_event_id=33,
+      action="hold_last",
+    ),
+    @isocontract.ObjectTimeoutActionObservation::make(
+      object_id="axis.target_position",
+      trigger_event_id=33,
+      action="hold_last",
+    ),
+  ])
+  assert_eq(duplicate.timeout_action_duplicate_count, 1)
+  assert_eq(duplicate.timeout_action_evaluations[0].observation_count, 2)
+  let orphan = monitor.assess_trace(positive_axis_trace(), [
+    @isocontract.ObjectTimeoutActionObservation::make(
+      object_id="axis.target_position",
+      trigger_event_id=3,
+      action="hold_last",
+    ),
+  ])
+  assert_true(orphan.object_report.passes())
+  assert_eq(orphan.timeout_action_orphan_count, 1)
+  assert_true(!orphan.passes())
+}
+
+///|
+test "deadline compares event age instead of absolute raw time" {
+  let contract = @isocontract.ObjectContract::make(
+    id="axis.deadline_signal",
+    kind=@isocontract.Signal,
+    schema=@isocontract.I32,
+    timing=@isocontract.TimingContract::make(
+      max_age_ns=10_000L,
+      deadline_ns=1_000L,
+    ),
+    safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.deadline_signal",
+      binding_id="trace.axis.deadline_signal",
+      medium_id="trace",
+      label="axis.deadline.signal",
+      direction=@trace.Rx,
+    ),
+  )
+  let monitor = @isocontract.ObjectMonitor::new(
+    registry=@isocontract.ContractRegistry::new().with_object(contract),
+  )
+  let on_time = @trace.TraceLog::new()
+  on_time.append(
+    trace_event(
+      40,
+      "axis.deadline.signal",
+      "controller",
+      @trace.Rx,
+      10_000_000L,
+      10_000_500L,
+      Some(1),
+    ),
+  )
+  assert_true(monitor.check_trace(on_time).passes())
+  let late = @trace.TraceLog::new()
+  late.append(
+    trace_event(
+      41,
+      "axis.deadline.signal",
+      "controller",
+      @trace.Rx,
+      10_000_000L,
+      10_001_001L,
+      Some(1),
+    ),
+  )
+  let report = monitor.check_trace(late)
+  assert_true(!report.passes())
+  assert_eq(report.violations.length(), 1)
+  assert_eq(report.violations[0].reason, "deadline_ns exceeded")
+}
+
+///|
+test "contract lint rejects empty timeout action" {
+  let contract = @isocontract.ObjectContract::make(
+    id="axis.empty_timeout_action",
+    kind=@isocontract.Command,
+    schema=@isocontract.I32,
+    timing=@isocontract.TimingContract::make(valid_for_ns=1_000L),
+    safety=@isocontract.SafetyContract::make(
+      authority=@isocontract.Role("controller"),
+      timeout_action="",
+    ),
+  ).with_binding(
+    @isocontract.ObjectBinding::make(
+      object_id="axis.empty_timeout_action",
+      binding_id="trace.axis.empty_timeout_action",
+      medium_id="trace",
+      label="axis.empty-timeout.command",
+      direction=@trace.Tx,
+      authority=@isocontract.Role("controller"),
+    ),
+  )
+  let report = @isocontract.ContractRegistry::new().with_object(contract).lint()
+  assert_true(!report.passes())
+  assert_true(
+    report.issues.any(issue => {
+      issue.message == "timeout_action must not be empty"
+    }),
+  )
+}
+
+///|
 test "contract lint rejects duplicates and invalid timing" {
   let bad_contract = @isocontract.ObjectContract::make(
     id="axis.target_position",

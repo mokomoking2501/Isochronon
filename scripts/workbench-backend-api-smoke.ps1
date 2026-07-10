@@ -25,6 +25,7 @@ $buildCommand = "moon build --target native isoproject\workbench_backend"
 if (Test-Path -LiteralPath $vcvars) {
   $buildCommand = "call `"$vcvars`" >nul && $buildCommand"
 }
+Write-Host "smoke phase=build package=isoproject/workbench_backend"
 & cmd.exe /d /s /c $buildCommand
 if ($LASTEXITCODE -ne 0) {
   throw "Failed to build workbench backend; exit=$LASTEXITCODE"
@@ -102,6 +103,7 @@ function Invoke-WorkbenchEndpoint {
   )
 
   $uri = "http://${HostName}:$Port$Path"
+  Write-Host "smoke request method=$Method path=$Path expected=$ExpectedStatus"
   $response = $null
   $request = @{
     UseBasicParsing = $true
@@ -124,7 +126,11 @@ function Invoke-WorkbenchEndpoint {
     }
     $response = $_.Exception.Response
     $status = [int]$response.StatusCode
-    $reader = [System.IO.StreamReader]::new($response.GetResponseStream())
+    $responseStream = $response.GetResponseStream()
+    if ($responseStream.CanTimeout) {
+      $responseStream.ReadTimeout = $RequestTimeoutSec * 1000
+    }
+    $reader = [System.IO.StreamReader]::new($responseStream)
     try {
       $content = $reader.ReadToEnd()
     } finally {
@@ -140,10 +146,12 @@ function Invoke-WorkbenchEndpoint {
       throw "Expected $Method $Path body to contain '$text'"
     }
   }
+  Write-Host "smoke response method=$Method path=$Path status=$status"
   return "endpoint method=$Method path=$Path status=$status match=$($ExpectedText -join ',')"
 }
 
 try {
+  Write-Host "smoke phase=ready host=$HostName port=$Port pid=$($process.Id)"
   $baseUri = "http://${HostName}:$Port/api/workbench/plan"
   $ready = $false
   for ($i = 0; $i -lt 40; $i++) {
@@ -161,7 +169,6 @@ try {
   if (-not $ready) {
     throw "workbench backend did not become ready on $baseUri"
   }
-
   $lines = @()
   $lines += "schema=isoproject.workbench-backend-api-smoke.v1 status=running host=$HostName port=$Port"
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/" -ExpectedStatus 200 -ExpectedText "IsoProject Workbench"
@@ -174,6 +181,7 @@ try {
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/snapshot" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runtime-snapshot.v1"', '"sequence":0', '"not_observed_count":1', '"runtime_observation_verified":false')
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/diagnostics" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runtime-diagnostics.v1"', '"event_count":0', '"live_evidence_claim":false')
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/evidence" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.runtime-evidence.v1"', '"artifact_count":0', '"verified_count":0')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/contracts" -ExpectedStatus 200 -ExpectedText @('"schema":"isoproject.workbench.contract-monitor.v1"', '"status":"not-observed"', '"object_count":4', '"binding_count":5', '"trace_source_verified":false')
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/workbench/live-route" -ExpectedStatus 403 -ExpectedText "status=refused"
 
   $runtimeInvalidSourceBody = @{
@@ -249,6 +257,73 @@ try {
     )
   } | ConvertTo-Json -Depth 8 -Compress
 
+  $contractEvent = {
+    param(
+      [int]$EventId,
+      [string]$Label,
+      [string]$Direction,
+      [string]$NodeId = "controller",
+      [string]$VtimeNs = "0",
+      [string]$RawNs = "0",
+      [Nullable[int]]$PayloadDigest = $null,
+      [Nullable[int]]$ParentId = $null
+    )
+    @{
+      event_id = $EventId
+      parent_id = $ParentId
+      vtime_ns = $VtimeNs
+      clock_domain = "sim"
+      raw_ns = $RawNs
+      node_id = $NodeId
+      medium_id = "trace"
+      channel_id = $null
+      direction = $Direction
+      payload_digest = $PayloadDigest
+      rng_step = $EventId
+      seed = 42
+      backend = "sim-native"
+      label = $Label
+    }
+  }
+  $contractReadyRequest = @{
+    project_id = "iso.demo.axis"
+    asset_id = "axis-object-contracts"
+    source_id = "api-smoke-runner"
+    source_session_id = "api-smoke-session"
+    runtime_sequence = 1
+    monitor_sequence = 1
+    observed_at_ns = "1000000"
+    events = @(
+      & $contractEvent 1 "axis.lifecycle.enable" "tx"
+      & $contractEvent 2 "axis.statusword.ack" "rx" "controller" "100" "100" 10 1
+      & $contractEvent 3 "axis.target_position.command" "tx" "controller" "200" "200" 123 2
+      & $contractEvent 4 "axis.actual_position.signal" "rx" "controller" "300" "300" 120 3
+    )
+    timeout_actions = @()
+  } | ConvertTo-Json -Depth 10 -Compress
+  $contractViolationRequest = @{
+    project_id = "iso.demo.axis"
+    asset_id = "axis-object-contracts"
+    source_id = "api-smoke-runner"
+    source_session_id = "api-smoke-session"
+    runtime_sequence = 1
+    monitor_sequence = 2
+    observed_at_ns = "2000000"
+    events = @(
+      & $contractEvent 9 "axis.target_position.command" "tx" "remote" "0" "2000001" 1000001
+    )
+    timeout_actions = @(
+      @{
+        object_id = "axis.target_position"
+        trigger_event_id = 9
+        action = "hold_last"
+      }
+    )
+  } | ConvertTo-Json -Depth 10 -Compress
+
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/contracts/observations" -ExpectedStatus 400 -ExpectedText @('"status":"invalid-json"', '"trace_source_verified":false') -Body "{" -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/contracts/observations" -ExpectedStatus 422 -ExpectedText @('"status":"validation-error"', 'runtime snapshot has not been observed') -Body $contractReadyRequest -ContentType "application/json"
+
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/observations" -ExpectedStatus 400 -ExpectedText @('"status":"invalid-json"', '"runtime_observation_verified":false') -Body "{" -ContentType "application/json"
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/observations" -ExpectedStatus 422 -ExpectedText @('"status":"validation-error"', 'connected-source-has-not-observed-task') -Body $runtimeInvalidSourceBody -ContentType "application/json"
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/observations" -ExpectedStatus 202 -ExpectedText @('"status":"accepted"', '"current_sequence":1', '"runner_reported":true', '"live_evidence_claim":false') -Body $runtimeReadyBody -ContentType "application/json"
@@ -256,6 +331,11 @@ try {
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/snapshot" -ExpectedStatus 200 -ExpectedText @('"sequence":1', '"running_count":1', '"cycle_count":64', '"runtime_observation_verified":false')
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/diagnostics" -ExpectedStatus 200 -ExpectedText @('"event_count":1', '"code":"deadline-near"', '"verified":false')
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/evidence" -ExpectedStatus 200 -ExpectedText @('"artifact_count":2', '"reported_count":1', '"blocked_count":1', '"verified_count":0')
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/contracts/observations" -ExpectedStatus 202 -ExpectedText @('"status":"accepted"', '"current_monitor_sequence":1', '"evaluation_performed":true', '"trace_source_verified":false') -Body $contractReadyRequest -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/contracts" -ExpectedStatus 200 -ExpectedText @('"status":"pass"', '"monitor_sequence":1', '"covered_object_count":4', '"violation_count":0', '"live_evidence_claim":false')
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/contracts/observations" -ExpectedStatus 409 -ExpectedText @('"status":"stale-sequence"', '"current_monitor_sequence":1') -Body $contractReadyRequest -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/contracts/observations" -ExpectedStatus 202 -ExpectedText @('"status":"accepted"', '"current_monitor_sequence":2', '"evaluation_performed":true') -Body $contractViolationRequest -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/contracts" -ExpectedStatus 200 -ExpectedText @('"status":"fail"', '"monitor_sequence":2', '"violation_count":4', '"timeout_action_matched_count":1', '"trace_source_verified":false')
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/observations" -ExpectedStatus 409 -ExpectedText @('"status":"stale-sequence"', '"current_sequence":1') -Body $runtimeReadyBody -ContentType "application/json"
 
   $invalidBody = "{"
@@ -301,6 +381,7 @@ try {
     $lines += Invoke-WorkbenchEndpoint -Method Post -Path $path -ExpectedStatus 202 -ExpectedText @('"status":"handoff-ready"', '"command_handoff_ready":true', '"server_opens_nic_now":false', '"live_evidence_claim":false') -Body $readyBody -ContentType "application/json"
   }
 } finally {
+  Write-Host "smoke phase=cleanup host=$HostName port=$Port pid=$($process.Id)"
   Stop-WorkbenchServer -RootProcess $process -Address $HostName -Port $Port
 }
 

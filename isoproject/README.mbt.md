@@ -118,6 +118,20 @@ decimal strings in JSON. Every accepted batch is still self-reported:
 `live_evidence_claim=false`. The package does not authenticate a producer, read
 artifact files, verify hashes, execute a runtime, or open a network interface.
 
+`afate/isoproject/workbench_contract_monitor` owns the E5C4 object-contract
+read model and trace ingest store. It projects the configured
+`axis_authority_contracts()` registry, binds every trace batch to the current
+project, contract asset, runner source/session, and runtime sequence, then runs
+the real `isocontract.ObjectMonitor`. A `pass` verdict requires a non-empty
+trace that covers every bound object and has no contract or timeout-action
+issues; partial coverage remains `partial`. Timing checks compare event age
+(`raw_ns - vtime_ns`) with max-age, validity, and deadline limits. Expected
+timeout actions are evaluated as matched, missing, mismatch, duplicate, or
+orphan, and a matched action never removes the timing violation that triggered
+it. The store is deterministic but not a trust boundary: accepted input remains
+`runner_reported=true`, `trace_source_verified=false`, and
+`live_evidence_claim=false`.
+
 `afate/isoproject/workbench_backend` is the native HTTP listener and browser
 workbench around that contract. Start it with
 `moon run --target native isoproject/workbench_backend -- --host 127.0.0.1 --port 8765`
@@ -130,6 +144,7 @@ serves `GET /workbench.js`, `GET /api/project/tree`, `GET /api/tasks`,
 `GET /api/runtime` (an atomic resource bundle),
 `GET /api/runtime/snapshot`, `GET /api/runtime/diagnostics`,
 `GET /api/runtime/evidence`, `POST /api/runtime/observations`,
+`GET /api/runtime/contracts`, `POST /api/runtime/contracts/observations`,
 `GET /api/workbench/plan`, `GET /api/interfaces`, the legacy deliberately
 refused `POST /api/workbench/live-route`, and typed action handlers:
 
@@ -144,21 +159,27 @@ The interface input is operator-provided and the UI keeps
 `server_executes_live_io_now=false`, `server_opens_nic_now=false`, and
 `live_evidence_claim=false`. The server still does not run the command, open a
 NIC, scan a device, capture a pcap, verify task timing, or claim live evidence.
-The browser polls the aggregate runtime bundle every two seconds and merges
-the current task snapshot into Tasks, Diagnostics, and Evidence views. Runtime
-state is process-local: restarting the backend returns all configured tasks to
-`not-observed`. Binding a real runner and bounded push stream remains E5C3B;
-real Npcap/device/pcap evidence remains E5V.
+The browser polls the aggregate runtime bundle and atomic contract resource
+every two seconds. Tasks, Objects, Diagnostics, and Evidence views expose the
+current sequences, coverage, contract violations, timeout-action evaluations,
+and unverified source provenance. A contract resource from an older runtime
+sequence is displayed as stale instead of being misreported as transport
+failure. Runtime state is process-local: restarting the backend returns tasks
+and contract observations to `not-observed`. Binding a real runner and bounded
+push stream remains E5C3B; real Npcap/device/pcap evidence remains E5V.
 
 Run the repeatable localhost API check with
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-backend-api-smoke.ps1`.
 The script builds the native package, starts the generated backend executable
-directly, checks the browser assets, read resources, runtime
-invalid/validation/accepted/stale transitions, persisted unverified runtime
-resources, invalid/refused/blocked action requests, and all four handoff-ready
-action routes. It stops that process and only reports `PASS` after the listener
-port has been released. When the standard Visual Studio installation is
-present, the script initializes `vcvars64.bat` automatically.
+directly, checks the browser assets, read resources, runtime and contract
+invalid/validation/accepted/stale transitions, contract PASS/FAIL coverage,
+persisted unverified resources, invalid/refused/blocked action requests, and all
+four handoff-ready action routes. Each request prints start/finish progress and
+has a response/read timeout, so a failing endpoint does not look like an
+indefinite hang. The script stops the process in `finally` and only reports
+`PASS` after the listener port has been released. When the standard Visual
+Studio installation is present, the script initializes `vcvars64.bat`
+automatically.
 
 ```mbt check
 ///|

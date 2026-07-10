@@ -3,9 +3,10 @@
 ///
 /// This server exposes the E5A workbench plan, E5C1 read-only project/task
 /// resources, the browser shell, E5C2 typed live-action handoffs, and the E5C3A
-/// runner-reported runtime observation store. It starts a localhost listener,
-/// but it does not enumerate Npcap, run a handoff command, open a NIC, execute
-/// live I/O, verify a runtime observation, or claim live evidence.
+/// runner-reported runtime observation store, and the E5C4 Object Contract
+/// monitor. It starts a localhost listener, but it does not enumerate Npcap,
+/// run a handoff command, open a NIC, execute live I/O, verify a runtime or
+/// trace source, or claim live evidence.
 
 ///|
 struct WorkbenchBackendConfig {
@@ -48,6 +49,13 @@ fn workbench_backend_project() -> @project.IsoProject {
 ///|
 fn workbench_backend_runtime_store() -> @runtime.WorkbenchRuntimeStore {
   @runtime.WorkbenchRuntimeStore::new(workbench_backend_project())
+}
+
+///|
+fn workbench_backend_contract_monitor_store() -> @contract_monitor.WorkbenchContractMonitorStore {
+  @contract_monitor.workbench_axis_contract_monitor_store(
+    workbench_backend_project(),
+  )
 }
 
 ///|
@@ -100,6 +108,7 @@ fn workbench_backend_not_found_text(path : String) -> String {
 async fn handle_workbench_request(
   config : WorkbenchBackendConfig,
   runtime_store : @runtime.WorkbenchRuntimeStore,
+  contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore,
   request : @http.Request,
   body : &@io.Reader,
   conn : @http.ServerConnection,
@@ -165,8 +174,20 @@ async fn handle_workbench_request(
         "application/json; charset=utf-8",
         runtime_store.evidence().to_json_text(),
       )
+    (Get, "/api/runtime/contracts") =>
+      send_content(
+        conn,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        contract_monitor_store.resource().to_json_text(),
+      )
     (Post, "/api/runtime/observations") =>
       respond_runtime_observation(conn, runtime_store, body)
+    (Post, "/api/runtime/contracts/observations") =>
+      respond_contract_monitor_observation(
+        conn, contract_monitor_store, runtime_store, body,
+      )
     (Post, "/api/provider/profinet/scan") =>
       respond_live_action(conn, @view.ProfinetScan, body)
     (Post, "/api/provider/moonecat/scan") =>
@@ -219,6 +240,42 @@ fn workbench_runtime_response_from_text(
     None =>
       @runtime.workbench_runtime_invalid_json_response(
         runtime_store.snapshot().sequence,
+      )
+  }
+}
+
+///|
+async fn respond_contract_monitor_observation(
+  conn : @http.ServerConnection,
+  contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore,
+  runtime_store : @runtime.WorkbenchRuntimeStore,
+  body : &@io.Reader,
+) -> Unit {
+  let raw_body = body.read_all().text() catch { _ => "" }
+  let response = workbench_contract_monitor_response_from_text(
+    contract_monitor_store, runtime_store, raw_body,
+  )
+  send_content(
+    conn,
+    response.http_status,
+    http_reason(response.http_status),
+    "application/json; charset=utf-8",
+    response.to_json_text(),
+  )
+}
+
+///|
+fn workbench_contract_monitor_response_from_text(
+  contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore,
+  runtime_store : @runtime.WorkbenchRuntimeStore,
+  raw_body : String,
+) -> @contract_monitor.WorkbenchContractMonitorIngestResponse {
+  match @contract_monitor.workbench_contract_trace_request_from_json(raw_body) {
+    Some(request) =>
+      contract_monitor_store.ingest(request, runtime_store.snapshot())
+    None =>
+      @contract_monitor.workbench_contract_monitor_invalid_json_response(
+        contract_monitor_store.resource().monitor_sequence,
       )
   }
 }
@@ -402,6 +459,7 @@ fn bool_text(value : Bool) -> String {
 async fn main {
   let config = parse_backend_config(@env.args())
   let runtime_store = workbench_backend_runtime_store()
+  let contract_monitor_store = workbench_backend_contract_monitor_store()
   let addr = workbench_backend_addr(config)
   let server = @http.Server::new(@socket.Addr::parse(addr), reuse_addr=true, headers={
     "Server": "isoproject-workbench-backend",
@@ -410,7 +468,9 @@ async fn main {
     "schema=isoproject.workbench-backend.start.v1 status=listening addr=http://\{addr}",
   )
   server.run_forever((request, body, conn) => {
-    handle_workbench_request(config, runtime_store, request, body, conn)
+    handle_workbench_request(
+      config, runtime_store, contract_monitor_store, request, body, conn,
+    )
   }) catch {
     err =>
       println(

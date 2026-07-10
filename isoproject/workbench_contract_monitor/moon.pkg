@@ -1,0 +1,10 @@
+import {
+  "afate/isoproject" @project,
+  "afate/isoproject/workbench_runtime" @runtime,
+  "afate/isocontract" @contract,
+  "afate/lockwire/core",
+  "afate/lockwire/trace",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}
