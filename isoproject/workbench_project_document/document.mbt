@@ -371,6 +371,8 @@ fn project_summary(
     incompatible_capability_binding_count: lint.incompatible_capability_binding_count,
     unresolved_object_contract_registry_count: lint.unresolved_object_contract_registry_count,
     incompatible_object_contract_binding_count: lint.incompatible_object_contract_binding_count,
+    unresolved_protocol_session_count: lint.unresolved_protocol_session_count,
+    incompatible_protocol_edge_count: lint.incompatible_protocol_edge_count,
     deterministic_runner_compatible: project.tasks.length() == 1 &&
     project.tasks[0].id == "fast-cycle",
   }
@@ -475,6 +477,22 @@ fn canonical_project_json(project : @project.IsoProject) -> String {
     write_sorted_string_array(buf, app.object_set_assets)
     buf.write_string(",\"protocol_session_assets\":")
     write_sorted_string_array(buf, app.protocol_session_assets)
+    buf.write_string(",\"protocol_role_bindings\":[")
+    let role_bindings = app.protocol_role_bindings.copy()
+    role_bindings.sort_by((left, right) => {
+      protocol_role_binding_key(left).compare(protocol_role_binding_key(right))
+    })
+    for binding_index, binding in role_bindings {
+      write_separator(buf, binding_index)
+      buf.write_string("{\"protocol_asset_id\":")
+      write_json_string(buf, binding.protocol_asset_id)
+      buf.write_string(",\"role\":")
+      write_json_string(buf, binding.role)
+      buf.write_string(",\"device_id\":")
+      write_json_string(buf, binding.device_id)
+      buf.write_char('}')
+    }
+    buf.write_char(']')
     buf.write_string(",\"library_assets\":")
     write_sorted_string_array(buf, app.library_assets)
     buf.write_char('}')
@@ -636,6 +654,7 @@ fn copy_project(project : @project.IsoProject) -> @project.IsoProject {
         task_ids=app.task_ids.copy(),
         object_set_assets=app.object_set_assets.copy(),
         protocol_session_assets=app.protocol_session_assets.copy(),
+        protocol_role_bindings=app.protocol_role_bindings.copy(),
         library_assets=app.library_assets.copy(),
       )
     }),
@@ -646,4 +665,16 @@ fn copy_project(project : @project.IsoProject) -> @project.IsoProject {
     ),
     runtime_profiles=project.runtime_profiles.copy(),
   )
+}
+
+///|
+fn protocol_role_binding_key(binding : @project.ProtocolRoleBinding) -> String {
+  key_part(binding.protocol_asset_id) +
+  key_part(binding.role) +
+  key_part(binding.device_id)
+}
+
+///|
+fn key_part(value : String) -> String {
+  value.length().to_string() + ":" + value + "|"
 }

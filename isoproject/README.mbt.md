@@ -197,7 +197,7 @@ Import never activates a project, restores report or runner state, or promotes
 evidence; a later exact sequence+digest Activate remains mandatory.
 
 `afate/isoproject/workbench_shared` is the E5C7 target-independent HTTP contract
-owner. Its 38-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
+owner. Its 39-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
 request media/field shape, response schema, status set, statefulness, stream
 classification, and no-live boundary. It also owns the browser write DTOs
 `WorkbenchProjectActivateRequest`, `WorkbenchRunnerStartRequest`, and
@@ -303,6 +303,20 @@ plan text/digest, the typed run-plan inspection, project validation, and the rev
 static: it does not load source files or symbols, connect providers, observe a
 link, open a NIC, or claim verified capability or live evidence.
 
+E11 binds each declared Protocol Contract role to one project device through
+`ProtocolRoleBinding`. An explicit package/symbol catalog resolves the real
+Concord `GlobalProtocol` and defensive copies, while the application Object
+Contract catalog resolves each message object. Full lint rejects missing,
+duplicate, unknown, or orphan role bindings; unresolved objects; sender-role
+authority mismatches; bounded message timing on either unbounded endpoint; and
+physical-clock requirements when either endpoint lacks physical sync. These
+checks gate preview activation and enter canonical E3 plan text/digest. The
+revision-bound `GET /api/project/protocol-sessions` resource and Protocols view
+show sessions, role/device capability bindings, message edges, and stable
+issues. Both catalogs are static: they do not load source files, connect a
+provider, execute the protocol, observe capability, open a NIC, or claim live
+evidence.
+
 Build the JS member before a clean native backend build:
 
 ```powershell
@@ -327,7 +341,8 @@ raw/retained counts, and a process-local sequence. The same origin serves
 `POST /api/project/document/activate`, `GET /api/project/tree`,
 `GET /api/project/libraries`, `GET /api/project/run-plans`,
 `GET /api/project/validation`, `GET /api/project/capabilities`,
-`GET /api/project/contract-requirements`, `GET /api/tasks`,
+`GET /api/project/contract-requirements`,
+`GET /api/project/protocol-sessions`, `GET /api/tasks`,
 `GET /api/runtime` (an atomic resource bundle),
 `GET /api/runtime/snapshot`, `GET /api/runtime/diagnostics`,
 `GET /api/runtime/evidence`, `POST /api/runtime/observations`,
@@ -393,16 +408,17 @@ response only exposes the E5A command preview and keeps
 open a NIC, scan a device, capture a pcap, verify task timing, or claim live
 evidence.
 The browser loads the project validation graph, capability matrix, Object
-Contract requirements, library registry, and run-profile plan with each project
+Contract requirements, Protocol Contract sessions, library registry, and
+run-profile plan with each project
 refresh or activation. It polls the aggregate runtime
 bundle, atomic contract resource, runner resource, report collection, and
 artifact resource every two seconds. Tasks, Validation, Libraries, Profiles,
-Objects, Runner, Diagnostics, Evidence, and Reports views expose the current sequences,
+Objects, Protocols, Runner, Diagnostics, Evidence, and Reports views expose the current sequences,
 coverage, declared object timing/capability compatibility, contract violations,
 timeout-action evaluations, runner
 session/verdict/journal state, report digest/history/blockers, and unverified
-source provenance. The ten views are Tasks, Validation, Capabilities, Libraries,
-Profiles, Objects, Runner, Diagnostics, Evidence, and Reports. The Runner tab can start and stop the local adapter and uses
+source provenance. The eleven views are Tasks, Validation, Capabilities, Libraries,
+Profiles, Objects, Protocols, Runner, Diagnostics, Evidence, and Reports. The Runner tab can start and stop the local adapter and uses
 the WebSocket only for low-latency event display; REST resources remain the
 state truth. The Reports tab enables Generate only for a reportable terminal
 runner and downloads the retained current sequence through the shared export
@@ -424,7 +440,7 @@ Run the repeatable localhost API check with
 The script builds the complete JS frontend and native package, starts the generated
 backend executable directly, decompresses and executes the single served bundle,
 checks typed builders plus shared method/media/status metadata, executes the
-typed response decoder against 18 served state resources, 15 action responses,
+typed response decoder against 19 served state resources, 15 action responses,
 two attachment errors, and actual runner WebSocket frames, verifies Npcap
 inventory refresh without opening an interface, and proves both declared
 Content-Length and chunked requests receive 413 plus `Connection: close` and EOF
@@ -436,7 +452,7 @@ roundtrip/tamper verification, 262,145-byte artifact verify bounds,
 revision 2 without changing active report/artifact state, manual preview
 replacement, explicit import activation,
 active-runner activation refusal, report/bundle revision reset, old-stream rejection,
-different-project replacement, revision 1 through 4 Object Contract requirement
+different-project replacement, revision 1 through 4 Object Contract requirement and Protocol Contract session
 replacement, detached-import non-mutation, and incompatible-runner binding. Ordinary HTTP
 status and validation matrices are intentionally left to Hurl. Each phase has a timeout;
 the script stops the process in `finally` and only reports `PASS` after the
@@ -463,8 +479,8 @@ old contract route 404, active-runner report
 refusal, missing exports, digest-bound
 activation, revision 1 to 2, report/bundle reset, stale stream/start rejection,
 revision-bound library-registry, run-plan, project-validation, capability-matrix,
-and Object Contract requirement replacement, including mismatch preview and
-activation refusal,
+and Object/Protocol Contract replacement, including capability mismatch preview
+and activation refusal,
 malformed/unsupported detached import, plus all no-live response fields. The
 wrapper owns process cleanup and port release; the
 broader PowerShell lifecycle smoke remains responsible for WebSocket

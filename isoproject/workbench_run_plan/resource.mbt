@@ -79,6 +79,15 @@ pub(all) struct WorkbenchRunPlanResource {
   unresolved_object_contract_requirement_count : Int
   object_contract_issue_count : Int
   object_contract_assessment : @object_binding.ObjectContractCapabilityAssessment
+  protocol_session_status : String
+  protocol_session_binding_count : Int
+  protocol_session_role_count : Int
+  protocol_session_edge_count : Int
+  compatible_protocol_edge_count : Int
+  incompatible_protocol_edge_count : Int
+  unresolved_protocol_edge_count : Int
+  protocol_session_issue_count : Int
+  protocol_session_assessment : @protocol_binding.ProtocolSessionCapabilityAssessment
   artifact_count : Int
   offline_artifact_count : Int
   live_profile_count : Int
@@ -152,6 +161,32 @@ pub fn WorkbenchRunPlanResource::passes_no_live_boundary(
   })
   .length() &&
   object_contract_issues_match(self) &&
+  self.protocol_session_assessment.passes_static_boundary() &&
+  self.protocol_session_assessment.project_id == self.project_id &&
+  self.protocol_session_status == self.protocol_session_assessment.status &&
+  self.protocol_session_binding_count ==
+  self.protocol_session_assessment.session_binding_count &&
+  self.protocol_session_role_count ==
+  self.protocol_session_assessment.declared_role_count &&
+  self.protocol_session_edge_count ==
+  self.protocol_session_assessment.message_edge_count &&
+  self.compatible_protocol_edge_count ==
+  self.protocol_session_assessment.compatible_edge_count &&
+  self.incompatible_protocol_edge_count ==
+  self.protocol_session_assessment.incompatible_edge_count &&
+  self.unresolved_protocol_edge_count ==
+  self.protocol_session_assessment.unresolved_edge_count &&
+  self.protocol_session_issue_count ==
+  self.protocol_session_assessment.issue_count &&
+  self.protocol_session_issue_count ==
+  self.issues
+  .filter(issue => {
+    issue.target_kind == "protocol-session" ||
+    issue.target_kind == "protocol-role" ||
+    issue.target_kind == "protocol-edge"
+  })
+  .length() &&
+  protocol_session_issues_match(self) &&
   self.artifact_count == self.artifacts.length() &&
   self.artifact_count == sum_profile_artifacts(self.profiles) &&
   self.offline_artifact_count ==
@@ -236,6 +271,16 @@ pub fn workbench_run_plan_resource(
   let issues : Array[WorkbenchRunPlanIssue] = []
   append_declaration_issues(project, issues)
   for issue in plan.object_contract_assessment.issues {
+    push_issue(
+      issues,
+      severity=issue.severity,
+      code=issue.code,
+      target_kind=issue.target_kind,
+      target_id=issue.target_id,
+      message=issue.message,
+    )
+  }
+  for issue in plan.protocol_session_assessment.issues {
     push_issue(
       issues,
       severity=issue.severity,
@@ -338,6 +383,21 @@ pub fn workbench_run_plan_resource(
     })
     .length(),
     object_contract_assessment: plan.object_contract_assessment,
+    protocol_session_status: plan.protocol_session_assessment.status,
+    protocol_session_binding_count: plan.protocol_session_assessment.session_binding_count,
+    protocol_session_role_count: plan.protocol_session_assessment.declared_role_count,
+    protocol_session_edge_count: plan.protocol_session_assessment.message_edge_count,
+    compatible_protocol_edge_count: plan.protocol_session_assessment.compatible_edge_count,
+    incompatible_protocol_edge_count: plan.protocol_session_assessment.incompatible_edge_count,
+    unresolved_protocol_edge_count: plan.protocol_session_assessment.unresolved_edge_count,
+    protocol_session_issue_count: issues
+    .filter(issue => {
+      issue.target_kind == "protocol-session" ||
+      issue.target_kind == "protocol-role" ||
+      issue.target_kind == "protocol-edge"
+    })
+    .length(),
+    protocol_session_assessment: plan.protocol_session_assessment,
     artifact_count: artifacts.length(),
     offline_artifact_count: artifacts
     .filter(artifact => artifact.offline_only)
@@ -604,7 +664,10 @@ fn valid_issue(issue : WorkbenchRunPlanIssue) -> Bool {
     issue.target_kind == "runtime-profile" ||
     issue.target_kind == "task" ||
     issue.target_kind == "object-set-binding" ||
-    issue.target_kind == "object-requirement"
+    issue.target_kind == "object-requirement" ||
+    issue.target_kind == "protocol-session" ||
+    issue.target_kind == "protocol-role" ||
+    issue.target_kind == "protocol-edge"
   ) &&
   issue.code.length() > 0 &&
   issue.target_id.length() > 0 &&
@@ -614,6 +677,19 @@ fn valid_issue(issue : WorkbenchRunPlanIssue) -> Bool {
 ///|
 fn object_contract_issues_match(resource : WorkbenchRunPlanResource) -> Bool {
   resource.object_contract_assessment.issues.all(issue => {
+    resource.issues.contains({
+      severity: issue.severity,
+      code: issue.code,
+      target_kind: issue.target_kind,
+      target_id: issue.target_id,
+      message: issue.message,
+    })
+  })
+}
+
+///|
+fn protocol_session_issues_match(resource : WorkbenchRunPlanResource) -> Bool {
+  resource.protocol_session_assessment.issues.all(issue => {
     resource.issues.contains({
       severity: issue.severity,
       code: issue.code,

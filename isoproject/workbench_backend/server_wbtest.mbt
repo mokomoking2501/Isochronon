@@ -112,7 +112,7 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
   let manifest = @shared.workbench_api_contract_manifest()
   assert_true(manifest.passes_no_live_boundary())
   let manifest_text = @shared.workbench_api_contract_manifest_json()
-  assert_true(manifest_text.contains("\"endpoint_count\":38"))
+  assert_true(manifest_text.contains("\"endpoint_count\":39"))
   assert_true(manifest_text.contains("\"id\":\"project-activate\""))
   assert_true(manifest_text.contains("\"id\":\"project-artifact-import\""))
   assert_true(manifest_text.contains("\"id\":\"project-libraries\""))
@@ -122,6 +122,7 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
   assert_true(
     manifest_text.contains("\"id\":\"project-contract-requirements\""),
   )
+  assert_true(manifest_text.contains("\"id\":\"project-protocol-sessions\""))
   assert_true(manifest_text.contains("\"server_opens_nic_now\":false"))
   let get : @http.Request = {
     meth: Get,
@@ -206,6 +207,12 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
       "GET", "/api/project/contract-requirements",
     )
     is Some(@shared.ProjectContractRequirements),
+  )
+  assert_true(
+    @shared.workbench_api_endpoint_for_request(
+      "GET", "/api/project/protocol-sessions",
+    )
+    is Some(@shared.ProjectProtocolSessions),
   )
   assert_eq(
     runner_stream_query_text(
@@ -310,6 +317,23 @@ test "contract requirements are revision-bound static declaration evidence" {
   assert_true(text.contains("\"requirement_count\":4"))
   assert_true(text.contains("\"compatible_requirement_count\":4"))
   assert_true(text.contains("\"registry_source_verified\":false"))
+  assert_true(text.contains("\"provider_runtime_verified\":false"))
+  assert_true(text.contains("\"server_opens_nic_now\":false"))
+}
+
+///|
+test "protocol sessions are revision-bound static capability evidence" {
+  let text = workbench_backend_protocol_sessions_json(
+    workbench_backend_project(),
+    9,
+  )
+  assert_true(text.contains("isoproject.workbench.protocol-sessions.v1"))
+  assert_true(text.contains("\"project_id\":\"iso.demo.axis\""))
+  assert_true(text.contains("\"project_revision\":9"))
+  assert_true(text.contains("\"session_binding_count\":1"))
+  assert_true(text.contains("\"declared_role_count\":2"))
+  assert_true(text.contains("\"message_edge_count\":4"))
+  assert_true(text.contains("\"compatible_edge_count\":4"))
   assert_true(text.contains("\"provider_runtime_verified\":false"))
   assert_true(text.contains("\"server_opens_nic_now\":false"))
 }

@@ -351,10 +351,11 @@ const projectRunPlans = contract.endpoints.find((endpoint) => endpoint.id === "p
 const projectValidation = contract.endpoints.find((endpoint) => endpoint.id === "project-validation");
 const projectCapabilities = contract.endpoints.find((endpoint) => endpoint.id === "project-capabilities");
 const projectContractRequirements = contract.endpoints.find((endpoint) => endpoint.id === "project-contract-requirements");
-if (!api || !responses || typeof responses.decode !== "function" || !guards || contract.endpoint_count !== 38) process.exit(2);
+const projectProtocolSessions = contract.endpoints.find((endpoint) => endpoint.id === "project-protocol-sessions");
+if (!api || !responses || typeof responses.decode !== "function" || !guards || contract.endpoint_count !== 39) process.exit(2);
 const manifestText = JSON.stringify(contract);
 const acceptedManifest = responses.decode("workbench-contract", 200, manifestText);
-if (!acceptedManifest.accepted || !acceptedManifest.state_write_allowed || JSON.parse(acceptedManifest.canonical_json).endpoint_count !== 38) process.exit(20);
+if (!acceptedManifest.accepted || !acceptedManifest.state_write_allowed || JSON.parse(acceptedManifest.canonical_json).endpoint_count !== 39) process.exit(20);
 if (responses.decode("workbench-contract", 201, manifestText).accepted) process.exit(21);
 if (responses.decode("workbench-contract", 200, "{}").accepted) process.exit(22);
 if (responses.decode("workbench-contract", 200, JSON.stringify({ ...contract, server_opens_nic_now: true })).accepted) process.exit(23);
@@ -367,6 +368,7 @@ if (!projectRunPlans || projectRunPlans.http_method !== "GET" || projectRunPlans
 if (!projectValidation || projectValidation.http_method !== "GET" || projectValidation.path !== "/api/project/validation" || !projectValidation.status_codes.includes(200)) process.exit(26);
 if (!projectCapabilities || projectCapabilities.http_method !== "GET" || projectCapabilities.path !== "/api/project/capabilities" || !projectCapabilities.status_codes.includes(200)) process.exit(27);
 if (!projectContractRequirements || projectContractRequirements.http_method !== "GET" || projectContractRequirements.path !== "/api/project/contract-requirements" || !projectContractRequirements.status_codes.includes(200)) process.exit(28);
+if (!projectProtocolSessions || projectProtocolSessions.http_method !== "GET" || projectProtocolSessions.path !== "/api/project/protocol-sessions" || !projectProtocolSessions.status_codes.includes(200)) process.exit(29);
 const project = api.projectActivate(7, "digest");
 const runner = api.runnerStart("iso.demo.axis", 3, 42, "nominal", 20);
 const live = api.liveAction("windows-npcap", "iface", "iface", true, "out");
@@ -431,6 +433,7 @@ async function verifyServedTypedResponses() {
     ["project-validation", "/api/project/validation"],
     ["project-capabilities", "/api/project/capabilities"],
     ["project-contract-requirements", "/api/project/contract-requirements"],
+    ["project-protocol-sessions", "/api/project/protocol-sessions"],
     ["tasks", "/api/tasks"],
     ["runtime-resources", "/api/runtime"],
     ["runtime-snapshot", "/api/runtime/snapshot"],
@@ -488,7 +491,7 @@ Promise.all([verifyAwaitRace(), verifyReportReplacementRace(), verifyRefreshReje
   if ($LASTEXITCODE -ne 0) {
     throw "Served workbench typed request builders failed runtime validation"
   }
-  $lines += "browser-js single_frontend_bundle=node-check gzip=true cache=no-cache vary=Accept-Encoding obsolete_routes=absent typed_builders=PASS typed_response_decoder=PASS served_state_responses=18 served_action_responses=15 typed_attachment_errors=2 malformed_rejected=true undeclared_status_rejected=true no_live_flip_rejected=true operation_guards=PASS await_race=PASS report_replacement_race=PASS refresh_rejection_race=PASS import_await_race=PASS endpoint_count=38 method_media_status=shared report_builder=PASS artifact_builder=PASS library_registry=PASS run_plan=PASS project_validation=PASS capability_matrix=PASS contract_requirements=PASS"
+  $lines += "browser-js single_frontend_bundle=node-check gzip=true cache=no-cache vary=Accept-Encoding obsolete_routes=absent typed_builders=PASS typed_response_decoder=PASS served_state_responses=19 served_action_responses=15 typed_attachment_errors=2 malformed_rejected=true undeclared_status_rejected=true no_live_flip_rejected=true operation_guards=PASS await_race=PASS report_replacement_race=PASS refresh_rejection_race=PASS import_await_race=PASS endpoint_count=39 method_media_status=shared report_builder=PASS artifact_builder=PASS library_registry=PASS run_plan=PASS project_validation=PASS capability_matrix=PASS contract_requirements=PASS protocol_sessions=PASS"
 
   # Npcap enumeration is host inventory only; no interface is opened.
   $interfaceUri = "http://${HostName}:$Port/api/interfaces"
@@ -526,6 +529,10 @@ Promise.all([verifyAwaitRace(), verifyReportReplacementRace(), verifyRefreshReje
   $contractRequirementsInitial = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/contract-requirements" -Proxy $null -TimeoutSec $RequestTimeoutSec
   if ($contractRequirementsInitial.project_id -ne "iso.demo.axis" -or [int]$contractRequirementsInitial.project_revision -ne 1 -or $contractRequirementsInitial.status -ne "valid" -or [int]$contractRequirementsInitial.assessment.object_set_binding_count -ne 1 -or [int]$contractRequirementsInitial.assessment.resolved_registry_count -ne 1 -or [int]$contractRequirementsInitial.assessment.requirement_count -ne 4 -or [int]$contractRequirementsInitial.assessment.compatible_requirement_count -ne 4 -or [int]$contractRequirementsInitial.assessment.issue_count -ne 0 -or $contractRequirementsInitial.assessment.capability_observed -or $contractRequirementsInitial.assessment.capability_verified -or $contractRequirementsInitial.server_opens_nic_now -or $contractRequirementsInitial.live_evidence_claim) {
     throw "Object Contract requirements revision 1 mismatch"
+  }
+  $protocolSessionsInitial = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/protocol-sessions" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ($protocolSessionsInitial.project_id -ne "iso.demo.axis" -or [int]$protocolSessionsInitial.project_revision -ne 1 -or $protocolSessionsInitial.status -ne "valid" -or [int]$protocolSessionsInitial.assessment.session_binding_count -ne 1 -or [int]$protocolSessionsInitial.assessment.resolved_session_count -ne 1 -or [int]$protocolSessionsInitial.assessment.declared_role_count -ne 2 -or [int]$protocolSessionsInitial.assessment.resolved_role_count -ne 2 -or [int]$protocolSessionsInitial.assessment.message_edge_count -ne 4 -or [int]$protocolSessionsInitial.assessment.compatible_edge_count -ne 4 -or [int]$protocolSessionsInitial.assessment.issue_count -ne 0 -or $protocolSessionsInitial.assessment.capability_observed -or $protocolSessionsInitial.assessment.capability_verified -or $protocolSessionsInitial.assessment.protocol_executed -or $protocolSessionsInitial.server_opens_nic_now -or $protocolSessionsInitial.live_evidence_claim) {
+    throw "Protocol Contract sessions revision 1 mismatch"
   }
   $projectPreview = Invoke-RestMethod -Method Post -Uri "${projectDocumentUri}/preview" -Proxy $null -TimeoutSec $RequestTimeoutSec -ContentType "text/plain; charset=utf-8" -Body $projectDocument.document_text
   if ($projectPreview.status -ne "preview-ready" -or -not $projectPreview.activation_ready) {
@@ -718,6 +725,7 @@ for (const frame of frames) {
   $validationAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/validation" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $capabilitiesAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/capabilities" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $contractRequirementsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/contract-requirements" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $protocolSessionsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/protocol-sessions" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runtimeAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $contractsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/contracts" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runnerAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec
@@ -729,6 +737,9 @@ for (const frame of frames) {
   if ($runPlansAfterReset.object_contract_status -ne "valid" -or [int]$runPlansAfterReset.object_contract_binding_count -ne 1 -or [int]$runPlansAfterReset.object_contract_requirement_count -ne 4 -or [int]$runPlansAfterReset.compatible_object_contract_requirement_count -ne 4 -or [int]$runPlansAfterReset.object_contract_issue_count -ne 0) {
     throw "Run plan Object Contract summary revision 2 mismatch"
   }
+  if ($runPlansAfterReset.protocol_session_status -ne "valid" -or [int]$runPlansAfterReset.protocol_session_binding_count -ne 1 -or [int]$runPlansAfterReset.protocol_session_role_count -ne 2 -or [int]$runPlansAfterReset.protocol_session_edge_count -ne 4 -or [int]$runPlansAfterReset.compatible_protocol_edge_count -ne 4 -or [int]$runPlansAfterReset.protocol_session_issue_count -ne 0) {
+    throw "Run plan Protocol Contract summary revision 2 mismatch"
+  }
   if ($validationAfterReset.project_id -ne "iso.demo.axis" -or [int]$validationAfterReset.project_revision -ne 2 -or $validationAfterReset.status -ne "valid" -or [int]$validationAfterReset.declaration_count -ne 14 -or [int]$validationAfterReset.binding_count -ne 12 -or [int]$validationAfterReset.resolved_binding_count -ne 12 -or [int]$validationAfterReset.issue_count -ne 0 -or $validationAfterReset.source_files_verified -or $validationAfterReset.provider_runtime_verified -or $validationAfterReset.runtime_observation_verified -or $validationAfterReset.server_opens_nic_now -or $validationAfterReset.live_evidence_claim) {
     throw "Project validation revision 2 mismatch"
   }
@@ -737,6 +748,9 @@ for (const frame of frames) {
   }
   if ($contractRequirementsAfterReset.project_id -ne "iso.demo.axis" -or [int]$contractRequirementsAfterReset.project_revision -ne 2 -or $contractRequirementsAfterReset.status -ne "valid" -or [int]$contractRequirementsAfterReset.assessment.object_set_binding_count -ne 1 -or [int]$contractRequirementsAfterReset.assessment.resolved_registry_count -ne 1 -or [int]$contractRequirementsAfterReset.assessment.requirement_count -ne 4 -or [int]$contractRequirementsAfterReset.assessment.compatible_requirement_count -ne 4 -or [int]$contractRequirementsAfterReset.assessment.issue_count -ne 0 -or $contractRequirementsAfterReset.assessment.capability_observed -or $contractRequirementsAfterReset.assessment.capability_verified -or $contractRequirementsAfterReset.server_opens_nic_now -or $contractRequirementsAfterReset.live_evidence_claim) {
     throw "Object Contract requirements revision 2 mismatch"
+  }
+  if ($protocolSessionsAfterReset.project_id -ne "iso.demo.axis" -or [int]$protocolSessionsAfterReset.project_revision -ne 2 -or $protocolSessionsAfterReset.status -ne "valid" -or [int]$protocolSessionsAfterReset.assessment.session_binding_count -ne 1 -or [int]$protocolSessionsAfterReset.assessment.declared_role_count -ne 2 -or [int]$protocolSessionsAfterReset.assessment.message_edge_count -ne 4 -or [int]$protocolSessionsAfterReset.assessment.compatible_edge_count -ne 4 -or [int]$protocolSessionsAfterReset.assessment.issue_count -ne 0 -or $protocolSessionsAfterReset.assessment.capability_verified -or $protocolSessionsAfterReset.assessment.protocol_executed -or $protocolSessionsAfterReset.server_opens_nic_now -or $protocolSessionsAfterReset.live_evidence_claim) {
+    throw "Protocol Contract sessions revision 2 mismatch"
   }
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path $reportExportPath -ExpectedStatus 409 -ExpectedText @('"status":"stale-context"', '"report_sequence":1')
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/artifacts" -ExpectedStatus 409 -ExpectedText @('"status":"stale-context"', 'active project revision') -Body $artifactBody -ContentType "application/json"
@@ -804,6 +818,7 @@ for (const frame of frames) {
   $validationBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/validation" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $capabilitiesBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/capabilities" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $contractRequirementsBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/contract-requirements" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
+  $protocolSessionsBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/protocol-sessions" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runtimeBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runnerBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $reportsBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
@@ -818,12 +833,13 @@ for (const frame of frames) {
   $validationAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/validation" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $capabilitiesAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/capabilities" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $contractRequirementsAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/contract-requirements" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
+  $protocolSessionsAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/protocol-sessions" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runtimeAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runnerAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $reportsAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $artifactsAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
-  if ($documentAfterImportText -cne $documentBeforeImportText -or $librariesAfterImportText -cne $librariesBeforeImportText -or $runPlansAfterImportText -cne $runPlansBeforeImportText -or $validationAfterImportText -cne $validationBeforeImportText -or $capabilitiesAfterImportText -cne $capabilitiesBeforeImportText -or $contractRequirementsAfterImportText -cne $contractRequirementsBeforeImportText -or $runtimeAfterImportText -cne $runtimeBeforeImportText -or $runnerAfterImportText -cne $runnerBeforeImportText -or $reportsAfterImportText -cne $reportsBeforeImportText -or $artifactsAfterImportText -cne $artifactsBeforeImportText) {
-    throw "Detached artifact import mutated active project/library/run-plan/validation/capability/contract-requirement/runtime/runner/report/artifact state"
+  if ($documentAfterImportText -cne $documentBeforeImportText -or $librariesAfterImportText -cne $librariesBeforeImportText -or $runPlansAfterImportText -cne $runPlansBeforeImportText -or $validationAfterImportText -cne $validationBeforeImportText -or $capabilitiesAfterImportText -cne $capabilitiesBeforeImportText -or $contractRequirementsAfterImportText -cne $contractRequirementsBeforeImportText -or $protocolSessionsAfterImportText -cne $protocolSessionsBeforeImportText -or $runtimeAfterImportText -cne $runtimeBeforeImportText -or $runnerAfterImportText -cne $runnerBeforeImportText -or $reportsAfterImportText -cne $reportsBeforeImportText -or $artifactsAfterImportText -cne $artifactsBeforeImportText) {
+    throw "Detached artifact import mutated active project/library/run-plan/validation/capability/contract-requirement/protocol-session/runtime/runner/report/artifact state"
   }
   $detachedActivationBody = @{
     preview_sequence = [int]$detachedImport.preview.preview_sequence
@@ -849,6 +865,7 @@ for (const frame of frames) {
   $revisionThreeValidation = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/validation" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $revisionThreeCapabilities = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/capabilities" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $revisionThreeContractRequirements = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/contract-requirements" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $revisionThreeProtocolSessions = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/protocol-sessions" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $revisionThreeReports = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $revisionThreeArtifacts = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec
   if ([int]$revisionThreeDocument.project_revision -ne 3 -or $revisionThreeDocument.summary.project_id -ne "iso.demo.axis" -or $revisionThreeLibraries.project_id -ne "iso.demo.axis" -or [int]$revisionThreeLibraries.project_revision -ne 3 -or [int]$revisionThreeLibraries.asset_count -ne 5 -or $revisionThreeRunPlans.project_id -ne "iso.demo.axis" -or [int]$revisionThreeRunPlans.project_revision -ne 3 -or [int]$revisionThreeRunPlans.profile_count -ne 2 -or [int]$revisionThreeRunPlans.artifact_count -ne 9 -or $revisionThreeRunPlans.runtime_executed -or [int]$revisionThreeReports.report_count -ne 0 -or [int]$revisionThreeReports.project_revision -ne 3 -or $revisionThreeArtifacts.status -ne "empty" -or [int]$revisionThreeArtifacts.project_revision -ne 3) {
@@ -856,6 +873,9 @@ for (const frame of frames) {
   }
   if ($revisionThreeRunPlans.object_contract_status -ne "valid" -or [int]$revisionThreeRunPlans.object_contract_binding_count -ne 1 -or [int]$revisionThreeRunPlans.object_contract_requirement_count -ne 4 -or [int]$revisionThreeRunPlans.object_contract_issue_count -ne 0) {
     throw "Run plan Object Contract summary revision 3 mismatch"
+  }
+  if ($revisionThreeRunPlans.protocol_session_status -ne "valid" -or [int]$revisionThreeRunPlans.protocol_session_binding_count -ne 1 -or [int]$revisionThreeRunPlans.protocol_session_role_count -ne 2 -or [int]$revisionThreeRunPlans.protocol_session_edge_count -ne 4 -or [int]$revisionThreeRunPlans.compatible_protocol_edge_count -ne 4 -or [int]$revisionThreeRunPlans.protocol_session_issue_count -ne 0) {
+    throw "Run plan Protocol Contract summary revision 3 mismatch"
   }
   if ($revisionThreeValidation.project_id -ne "iso.demo.axis" -or [int]$revisionThreeValidation.project_revision -ne 3 -or [int]$revisionThreeValidation.declaration_count -ne 14 -or [int]$revisionThreeValidation.binding_count -ne 12 -or [int]$revisionThreeValidation.unresolved_binding_count -ne 0 -or [int]$revisionThreeValidation.issue_count -ne 0 -or $revisionThreeValidation.provider_runtime_verified -or $revisionThreeValidation.server_opens_nic_now) {
     throw "Project validation revision 3 mismatch"
@@ -866,7 +886,10 @@ for (const frame of frames) {
   if ($revisionThreeContractRequirements.project_id -ne "iso.demo.axis" -or [int]$revisionThreeContractRequirements.project_revision -ne 3 -or [int]$revisionThreeContractRequirements.assessment.requirement_count -ne 4 -or [int]$revisionThreeContractRequirements.assessment.compatible_requirement_count -ne 4 -or [int]$revisionThreeContractRequirements.assessment.issue_count -ne 0 -or $revisionThreeContractRequirements.assessment.capability_verified -or $revisionThreeContractRequirements.live_evidence_claim) {
     throw "Object Contract requirements revision 3 mismatch"
   }
-  $lines += "offline-artifact import source_revision=1 active_revision=2 detached_integrity=true source_context_current=false active_project_library_run_plan_validation_capability_contract_requirement_runtime_runner_report_artifact_canonical_json_unchanged=true manual_preview_replacement=409 explicit_activation_revision=3 stores_reset=true live_evidence_claim=false"
+  if ($revisionThreeProtocolSessions.project_id -ne "iso.demo.axis" -or [int]$revisionThreeProtocolSessions.project_revision -ne 3 -or [int]$revisionThreeProtocolSessions.assessment.session_binding_count -ne 1 -or [int]$revisionThreeProtocolSessions.assessment.declared_role_count -ne 2 -or [int]$revisionThreeProtocolSessions.assessment.message_edge_count -ne 4 -or [int]$revisionThreeProtocolSessions.assessment.compatible_edge_count -ne 4 -or [int]$revisionThreeProtocolSessions.assessment.issue_count -ne 0 -or $revisionThreeProtocolSessions.assessment.capability_verified -or $revisionThreeProtocolSessions.assessment.protocol_executed -or $revisionThreeProtocolSessions.live_evidence_claim) {
+    throw "Protocol Contract sessions revision 3 mismatch"
+  }
+  $lines += "offline-artifact import source_revision=1 active_revision=2 detached_integrity=true source_context_current=false active_project_library_run_plan_validation_capability_contract_requirement_protocol_session_runtime_runner_report_artifact_canonical_json_unchanged=true manual_preview_replacement=409 explicit_activation_revision=3 stores_reset=true live_evidence_claim=false"
 
   $incompatibleProject = $revisionTwoDocument.document_text | ConvertFrom-Json
   $incompatibleProject.id = "iso.imported.axis"
@@ -891,6 +914,7 @@ for (const frame of frames) {
   $validation = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/validation" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $capabilities = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/capabilities" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $contractRequirements = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/contract-requirements" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $protocolSessions = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/protocol-sessions" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $tasks = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/tasks" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runtime = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $contracts = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/contracts" -Proxy $null -TimeoutSec $RequestTimeoutSec
@@ -903,6 +927,9 @@ for (const frame of frames) {
   if ($runPlans.object_contract_status -ne "valid" -or [int]$runPlans.object_contract_binding_count -ne 1 -or [int]$runPlans.object_contract_requirement_count -ne 4 -or [int]$runPlans.object_contract_issue_count -ne 0) {
     throw "Run plan Object Contract summary revision 4 mismatch"
   }
+  if ($runPlans.protocol_session_status -ne "valid" -or [int]$runPlans.protocol_session_binding_count -ne 1 -or [int]$runPlans.protocol_session_role_count -ne 2 -or [int]$runPlans.protocol_session_edge_count -ne 4 -or [int]$runPlans.compatible_protocol_edge_count -ne 4 -or [int]$runPlans.protocol_session_issue_count -ne 0) {
+    throw "Run plan Protocol Contract summary revision 4 mismatch"
+  }
   if ($validation.project_id -ne "iso.imported.axis" -or [int]$validation.project_revision -ne 4 -or $validation.status -ne "valid" -or [int]$validation.declaration_count -ne 14 -or [int]$validation.binding_count -ne 12 -or [int]$validation.resolved_binding_count -ne 12 -or [int]$validation.issue_count -ne 0 -or $validation.source_files_verified -or $validation.provider_runtime_verified -or $validation.runtime_observation_verified -or $validation.server_opens_nic_now -or $validation.live_evidence_claim) {
     throw "Project validation revision 4 mismatch"
   }
@@ -912,6 +939,9 @@ for (const frame of frames) {
   if ($contractRequirements.project_id -ne "iso.imported.axis" -or [int]$contractRequirements.project_revision -ne 4 -or $contractRequirements.status -ne "valid" -or [int]$contractRequirements.assessment.object_set_binding_count -ne 1 -or [int]$contractRequirements.assessment.resolved_registry_count -ne 1 -or [int]$contractRequirements.assessment.requirement_count -ne 4 -or [int]$contractRequirements.assessment.compatible_requirement_count -ne 4 -or [int]$contractRequirements.assessment.issue_count -ne 0 -or $contractRequirements.assessment.capability_observed -or $contractRequirements.assessment.capability_verified -or $contractRequirements.server_opens_nic_now -or $contractRequirements.live_evidence_claim) {
     throw "Object Contract requirements revision 4 mismatch"
   }
+  if ($protocolSessions.project_id -ne "iso.imported.axis" -or [int]$protocolSessions.project_revision -ne 4 -or $protocolSessions.status -ne "valid" -or [int]$protocolSessions.assessment.session_binding_count -ne 1 -or [int]$protocolSessions.assessment.declared_role_count -ne 2 -or [int]$protocolSessions.assessment.message_edge_count -ne 4 -or [int]$protocolSessions.assessment.compatible_edge_count -ne 4 -or [int]$protocolSessions.assessment.issue_count -ne 0 -or $protocolSessions.assessment.capability_observed -or $protocolSessions.assessment.capability_verified -or $protocolSessions.assessment.protocol_executed -or $protocolSessions.server_opens_nic_now -or $protocolSessions.live_evidence_claim) {
+    throw "Protocol Contract sessions revision 4 mismatch"
+  }
   $incompatibleRunnerBody = @{
     project_id = "iso.imported.axis"
     project_revision = 4
@@ -920,7 +950,7 @@ for (const frame of frames) {
     pace_ms = 20
   } | ConvertTo-Json -Compress
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 422 -ExpectedText @('"status":"validation-error"', 'deterministic runner requires exactly the fast-cycle task') -Body $incompatibleRunnerBody -ContentType "application/json"
-  $lines += "project-lifecycle revisions=1,2,3,4 project_ids=iso.demo.axis,iso.imported.axis library_registry_revision_bound=true run_plan_revision_bound=true project_validation_revision_bound=true capability_matrix_revision_bound=true contract_requirements_revision_bound=true declarations=14 bindings=12 validation_issues=0 capability_devices=2 capability_issues=0 object_contract_bindings=1 object_contract_requirements=4 object_contract_issues=0 plan_generated=true runtime_executed=false provider_connected=false runner_active_activation=409 stores_reset=true incompatible_runner=422 live_evidence_claim=false"
+  $lines += "project-lifecycle revisions=1,2,3,4 project_ids=iso.demo.axis,iso.imported.axis library_registry_revision_bound=true run_plan_revision_bound=true project_validation_revision_bound=true capability_matrix_revision_bound=true contract_requirements_revision_bound=true protocol_sessions_revision_bound=true declarations=14 bindings=12 validation_issues=0 capability_devices=2 capability_issues=0 object_contract_bindings=1 object_contract_requirements=4 object_contract_issues=0 protocol_sessions=1 protocol_roles=2 protocol_edges=4 protocol_issues=0 plan_generated=true runtime_executed=false provider_connected=false runner_active_activation=409 stores_reset=true incompatible_runner=422 live_evidence_claim=false"
 } finally {
   Write-Host "smoke phase=cleanup host=$HostName port=$Port pid=$($process.Id)"
   Stop-WorkbenchServer -RootProcess $process -Address $HostName -Port $Port

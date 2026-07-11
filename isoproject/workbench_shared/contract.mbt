@@ -41,6 +41,7 @@ pub(all) enum WorkbenchApiEndpoint {
   ProjectValidation
   ProjectCapabilities
   ProjectContractRequirements
+  ProjectProtocolSessions
   WorkbenchLiveRoute
 } derive(Eq, Debug)
 
@@ -139,7 +140,7 @@ pub fn WorkbenchApiContractManifest::passes_no_live_boundary(
 ) -> Bool {
   self.schema == "isoproject.workbench.api-contract.v1" &&
   self.endpoint_count == self.endpoints.length() &&
-  self.endpoint_count == 38 &&
+  self.endpoint_count == 39 &&
   self.endpoints.all(endpoint => endpoint.passes_no_live_boundary()) &&
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&
@@ -509,6 +510,14 @@ pub fn WorkbenchApiEndpoint::contract(
         ["isoproject.workbench.contract-requirements.v1"],
         [200],
       )
+    ProjectProtocolSessions =>
+      endpoint_contract(
+        "project-protocol-sessions",
+        "GET",
+        "/api/project/protocol-sessions",
+        ["isoproject.workbench.protocol-sessions.v1"],
+        [200],
+      )
     WorkbenchLiveRoute =>
       endpoint_contract(
         "workbench-live-route",
@@ -581,6 +590,7 @@ pub fn workbench_api_endpoints() -> Array[WorkbenchApiEndpoint] {
     ProjectValidation,
     ProjectCapabilities,
     ProjectContractRequirements,
+    ProjectProtocolSessions,
     WorkbenchLiveRoute,
   ]
 }

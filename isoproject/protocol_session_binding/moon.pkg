@@ -1,0 +1,9 @@
+import {
+  "afate/concord" @protocol,
+  "afate/isocontract" @contract,
+  "afate/isoproject" @project,
+  "afate/isoproject/object_contract_binding" @object_binding,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+  "moonbitlang/core/string",
+}

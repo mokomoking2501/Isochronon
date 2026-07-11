@@ -143,6 +143,93 @@ test "project validation output is independent of declaration order" {
 }
 
 ///|
+test "project validation preserves protocol session role and edge ownership" {
+  let base = @project.iso_project_fixture()
+  let application = base.applications[0]
+  let missing_role = {
+    ..base,
+    applications: [
+      {
+        ..application,
+        protocol_role_bindings: [application.protocol_role_bindings[0]],
+      },
+    ],
+  }
+  let role_resource = workbench_project_validation_resource(missing_role, 1)
+  assert_true(
+    role_resource.issues.any(issue => {
+      issue.code == "missing-protocol-role-binding" &&
+      issue.target_kind == "protocol-role"
+    }),
+  )
+  let assets = base.libraries.assets.map(asset => {
+    if asset.id == "cia402-enable-fault-reset" {
+      { ..asset, symbol: "missing_protocol_symbol" }
+    } else {
+      asset
+    }
+  })
+  let missing_session = {
+    ..base,
+    libraries: @project.LibraryRegistry::make(
+      assets~,
+      provider_slots=base.libraries.provider_slots,
+    ),
+  }
+  let session_resource = workbench_project_validation_resource(
+    missing_session, 1,
+  )
+  assert_true(
+    session_resource.issues.any(issue => {
+      issue.code == "unresolved-protocol-contract" &&
+      issue.target_kind == "protocol-session"
+    }),
+  )
+  let weak = @project.DeviceNode::make(
+    id="edge-weak",
+    label="Weak edge",
+    family="edge",
+    provider_slot="sim-provider",
+    runtime_target="sim-wasm",
+    parent_id="cell-0",
+    capabilities=@project.LinkCapabilityVector::make(
+      single_initiator=false,
+      bounded_delay=false,
+      total_order_delivery=false,
+      partition_possible=true,
+      clock_sync=@project.Causal,
+    ),
+  )
+  let edge_project = {
+    ..base,
+    device_tree: @project.DeviceTree::make(
+      root_id=base.device_tree.root_id,
+      devices=base.device_tree.devices + [weak],
+    ),
+    applications: [
+      {
+        ..application,
+        protocol_role_bindings: application.protocol_role_bindings.map(binding => {
+          if binding.role == "controller" {
+            { ..binding, device_id: weak.id }
+          } else {
+            binding
+          }
+        }),
+      },
+    ],
+  }
+  let edge_resource = workbench_project_validation_resource(edge_project, 1)
+  assert_true(
+    edge_resource.issues.any(issue => {
+      issue.code == "protocol-bounded-message-on-unbounded-sender" &&
+      issue.target_kind == "protocol-edge"
+    }),
+  )
+  assert_true(edge_resource.passes_no_live_boundary())
+}
+
+///|
 test "project validation JSON round trips and rejects typed tampering" {
   let resource = workbench_project_validation_resource(
     @project.iso_project_fixture(),

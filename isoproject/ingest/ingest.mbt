@@ -84,6 +84,16 @@ pub fn lint_ingested_project(
       message: issue.message,
     })
   }
+  let protocol_sessions = @protocol_binding.assess_protocol_session_capabilities(
+    project,
+  )
+  for issue in protocol_sessions.issues {
+    issues.push({
+      code: issue.code,
+      target: issue.target_id,
+      message: issue.message,
+    })
+  }
   {
     project_id: base.project_id,
     issue_count: issues.length(),
@@ -94,10 +104,13 @@ pub fn lint_ingested_project(
     missing_capability_count: base.missing_capability_count,
     invalid_binding_count: base.invalid_binding_count +
     duplicate_count +
-    object_contracts.issue_count,
+    object_contracts.issue_count +
+    protocol_sessions.issue_count,
     incompatible_capability_binding_count: base.incompatible_capability_binding_count,
     unresolved_object_contract_registry_count: object_contracts.unresolved_registry_count,
     incompatible_object_contract_binding_count: object_contracts.incompatible_requirement_count,
+    unresolved_protocol_session_count: protocol_sessions.unresolved_session_count,
+    incompatible_protocol_edge_count: protocol_sessions.incompatible_edge_count,
     live_profile_count: base.live_profile_count,
     issues,
   }
@@ -164,8 +177,31 @@ fn parse_application_json(
     protocol_session_assets=json_required_string_array(
       json, "protocol_session_assets",
     ),
+    protocol_role_bindings=parse_protocol_role_bindings_json(json),
     library_assets=json_required_string_array(json, "library_assets"),
   )
+}
+
+///|
+fn parse_protocol_role_bindings_json(
+  json : Json,
+) -> Array[@project.ProtocolRoleBinding] raise ProjectIngestError {
+  match json {
+    { "protocol_role_bindings": Array(values), .. } => {
+      let bindings : Array[@project.ProtocolRoleBinding] = []
+      for value in values {
+        bindings.push(
+          @project.ProtocolRoleBinding::make(
+            protocol_asset_id=json_required_string(value, "protocol_asset_id"),
+            role=json_required_string(value, "role"),
+            device_id=json_required_string(value, "device_id"),
+          ),
+        )
+      }
+      bindings
+    }
+    _ => []
+  }
 }
 
 ///|
@@ -344,6 +380,29 @@ fn parse_applications_fields(
       apps.push(parse_application_row(value))
     }
   }
+  for field in fields {
+    let (key, value) = field
+    if key == "protocol_role" {
+      let (application_id, binding) = parse_protocol_role_row(value)
+      let matches = apps
+        .filter(application => application.id == application_id)
+        .length()
+      guard matches == 1 else {
+        raise ProjectIngestError::InvalidField(
+          "protocol_role.application_id", application_id,
+        )
+      }
+      for index, application in apps {
+        if application.id == application_id {
+          apps[index] = {
+            ..application,
+            protocol_role_bindings: application.protocol_role_bindings +
+            [binding],
+          }
+        }
+      }
+    }
+  }
   apps
 }
 
@@ -360,6 +419,22 @@ fn parse_application_row(
     object_set_assets=parse_list(parts[4].trim().to_owned()),
     protocol_session_assets=parse_list(parts[5].trim().to_owned()),
     library_assets=parse_list(parts[6].trim().to_owned()),
+  )
+}
+
+///|
+fn parse_protocol_role_row(
+  value : String,
+) -> (String, @project.ProtocolRoleBinding) raise ProjectIngestError {
+  let parts = split_row(value, "protocol_role", 4)
+  let application_id = clean_value(parts[0].trim().to_owned())
+  (
+    application_id,
+    @project.ProtocolRoleBinding::make(
+      protocol_asset_id=clean_value(parts[1].trim().to_owned()),
+      role=clean_value(parts[2].trim().to_owned()),
+      device_id=clean_value(parts[3].trim().to_owned()),
+    ),
   )
 }
 
@@ -916,6 +991,9 @@ fn json_optional_string(
 ) -> String? raise ProjectIngestError {
   match (field, json) {
     ("id", { "id": value, .. }) => Some(decode_json_string(value, field))
+    ("protocol_asset_id", { "protocol_asset_id": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("role", { "role": value, .. }) => Some(decode_json_string(value, field))
     ("name", { "name": value, .. }) => Some(decode_json_string(value, field))
     ("root_id", { "root_id": value, .. }) =>
       Some(decode_json_string(value, field))

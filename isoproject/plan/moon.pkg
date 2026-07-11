@@ -1,6 +1,7 @@
 import {
   "afate/isoproject" @project,
   "afate/isoproject/object_contract_binding" @object_binding,
+  "afate/isoproject/protocol_session_binding" @protocol_binding,
   "afate/lockwire/core",
   "afate/lockwire/wasm",
 }

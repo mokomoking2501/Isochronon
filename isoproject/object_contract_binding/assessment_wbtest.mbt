@@ -153,6 +153,22 @@ test "catalog owns defensive registry copies" {
     catalog~,
   )
   assert_eq(second.requirement_count, 4)
+  guard catalog.registry_for(
+      package_id="afate/isocontract",
+      symbol="axis_authority_contracts",
+    )
+    is Some(resolved) else {
+    abort("catalog registry missing")
+  }
+  resolved.objects.clear()
+  guard catalog.registry_for(
+      package_id="afate/isocontract",
+      symbol="axis_authority_contracts",
+    )
+    is Some(resolved_again) else {
+    abort("catalog registry missing after mutation")
+  }
+  assert_eq(resolved_again.objects.length(), 4)
 }
 
 ///|

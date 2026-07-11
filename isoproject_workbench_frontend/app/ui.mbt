@@ -216,7 +216,7 @@ let workbench_document_html : String =
   #|      .metric strong.failed { color: #a3312c; }
   #|      .monitor-tabs {
   #|        display: grid;
-  #|        grid-template-columns: repeat(10, minmax(86px, 1fr));
+  #|        grid-template-columns: repeat(11, minmax(86px, 1fr));
   #|        overflow-x: auto;
   #|        padding: 6px 10px;
   #|        border-bottom: 1px solid #d9dde2;
@@ -464,7 +464,7 @@ let workbench_document_html : String =
   #|        .pane { max-height: none; overflow: visible; border: 0; border-bottom: 1px solid #cfd5db; }
   #|        .explorer { min-height: 250px; }
   #|        .monitor { min-height: 360px; }
-  #|        .monitor-tabs { grid-template-columns: repeat(10, minmax(86px, 1fr)); overflow-x: auto; }
+  #|        .monitor-tabs { grid-template-columns: repeat(11, minmax(86px, 1fr)); overflow-x: auto; }
   #|        .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .contract-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .runner-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -532,6 +532,7 @@ let workbench_document_html : String =
   #|            <button class="monitor-tab" type="button" data-monitor-view="libraries" aria-selected="false">Libraries</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="profiles" aria-selected="false">Profiles</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="objects" aria-selected="false">Objects</button>
+  #|            <button class="monitor-tab" type="button" data-monitor-view="protocols" aria-selected="false">Protocols</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="runner" aria-selected="false">Runner</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="diagnostics" aria-selected="false">Diagnostics</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="evidence" aria-selected="false">Evidence</button>
@@ -635,6 +636,22 @@ let workbench_document_html : String =
   #|              <thead><tr><th style="width:20%">Status</th><th style="width:22%">Object</th><th style="width:16%">Trigger</th><th style="width:42%">Expected / observed</th></tr></thead>
   #|              <tbody id="contract-action-body"><tr><td colspan="4" class="loading">Loading timeout actions...</td></tr></tbody>
   #|            </table>
+  #|          </div>
+  #|          <div class="monitor-view library-view" id="monitor-protocols" hidden>
+  #|            <div class="contract-metrics">
+  #|              <div class="contract-metric"><span>Sessions</span><strong id="protocol-session-count">0</strong><span class="metric-detail" id="protocol-session-status">pending</span></div>
+  #|              <div class="contract-metric"><span>Roles</span><strong id="protocol-role-count">0 / 0</strong><span class="metric-detail" id="protocol-role-status">0 unresolved</span></div>
+  #|              <div class="contract-metric"><span>Edges</span><strong id="protocol-edge-count">0</strong><span class="metric-detail" id="protocol-edge-status">0 compatible / 0 incompatible</span></div>
+  #|              <div class="contract-metric"><span>Issues</span><strong id="protocol-issue-count">0</strong><span class="metric-detail" id="protocol-boundary-status">catalog declaration only / unverified</span></div>
+  #|            </div>
+  #|            <h3 class="table-section-title">Protocol sessions</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:22%">Application</th><th style="width:24%">Asset / protocol</th><th style="width:32%">Package / symbol</th><th style="width:22%">Status</th></tr></thead><tbody id="protocol-session-body"></tbody></table>
+  #|            <h3 class="table-section-title">Role capability bindings</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:24%">Protocol / role</th><th style="width:22%">Device</th><th style="width:32%">Capability</th><th style="width:22%">Status</th></tr></thead><tbody id="protocol-role-body"></tbody></table>
+  #|            <h3 class="table-section-title">Message edges</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:22%">Message / object</th><th style="width:26%">Route</th><th style="width:32%">Requirement / capability</th><th style="width:20%">Status</th></tr></thead><tbody id="protocol-edge-body"></tbody></table>
+  #|            <h3 class="table-section-title">Issues</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:14%">Severity</th><th style="width:26%">Code</th><th style="width:22%">Target</th><th style="width:38%">Message</th></tr></thead><tbody id="protocol-issue-body"></tbody></table>
   #|          </div>
   #|          <div class="monitor-view runner-view" id="monitor-runner" hidden>
   #|            <div class="runner-toolbar">
@@ -870,6 +887,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  projectValidation: null,
   #|  capabilities: null,
   #|  contractRequirements: null,
+  #|  protocolSessions: null,
   #|  libraries: null,
   #|  runPlans: null,
   #|  tasks: null,
@@ -1093,12 +1111,13 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|async function fetchProjectResources() {
-  #|  const [documentResource, project, projectValidation, capabilities, contractRequirements, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
+  #|  const [documentResource, project, projectValidation, capabilities, contractRequirements, protocolSessions, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
   #|    fetchResource("project-document"),
   #|    fetchResource("project-tree"),
   #|    fetchResource("project-validation"),
   #|    fetchResource("project-capabilities"),
   #|    fetchResource("project-contract-requirements"),
+  #|    fetchResource("project-protocol-sessions"),
   #|    fetchResource("project-libraries"),
   #|    fetchResource("project-run-plans"),
   #|    fetchResource("tasks"),
@@ -1108,7 +1127,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    fetchReports(),
   #|    fetchArtifacts(),
   #|  ]);
-  #|  if (documentResource.summary.project_id !== project.project_id || projectValidation.project_id !== project.project_id || capabilities.project_id !== project.project_id || contractRequirements.project_id !== project.project_id || libraries.project_id !== project.project_id || runPlans.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
+  #|  if (documentResource.summary.project_id !== project.project_id || projectValidation.project_id !== project.project_id || capabilities.project_id !== project.project_id || contractRequirements.project_id !== project.project_id || protocolSessions.project_id !== project.project_id || libraries.project_id !== project.project_id || runPlans.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
   #|    throw new Error("project-dependent resource identity mismatch");
   #|  }
   #|  if (projectValidation.project_revision !== documentResource.project_revision) {
@@ -1119,6 +1138,9 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  }
   #|  if (contractRequirements.project_revision !== documentResource.project_revision) {
   #|    throw new Error("contract requirement project revision mismatch");
+  #|  }
+  #|  if (protocolSessions.project_revision !== documentResource.project_revision) {
+  #|    throw new Error("protocol session project revision mismatch");
   #|  }
   #|  if (libraries.project_revision !== documentResource.project_revision) {
   #|    throw new Error("library registry project revision mismatch");
@@ -1135,7 +1157,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  if (artifacts.project_revision !== documentResource.project_revision) {
   #|    throw new Error("offline artifacts project revision mismatch");
   #|  }
-  #|  return { documentResource, project, projectValidation, capabilities, contractRequirements, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
+  #|  return { documentResource, project, projectValidation, capabilities, contractRequirements, protocolSessions, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
   #|}
   #|
   #|function applyProjectResources(resources, replaceDocumentText = false) {
@@ -1144,6 +1166,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  applyProjectValidation(resources.projectValidation);
   #|  applyCapabilities(resources.capabilities);
   #|  applyContractRequirements(resources.contractRequirements);
+  #|  applyProtocolSessions(resources.protocolSessions);
   #|  applyLibraries(resources.libraries);
   #|  applyRunPlans(resources.runPlans);
   #|  state.tasks = resources.tasks;
@@ -1805,6 +1828,104 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  const issueBody = byId("contract-requirement-issue-body");
   #|  issueBody.replaceChildren();
   #|  if (!assessment.issues.length) appendRegistryEmpty(issueBody, 4, "No Object Contract capability issues");
+  #|  for (const issue of assessment.issues) {
+  #|    const row = document.createElement("tr");
+  #|    const severity = document.createElement("td");
+  #|    severity.appendChild(make("span", `badge ${issue.severity}`, issue.severity));
+  #|    row.appendChild(severity);
+  #|    row.appendChild(make("td", "", issue.code));
+  #|    const target = document.createElement("td");
+  #|    addCellCopy(target, issue.target_kind, issue.target_id);
+  #|    row.appendChild(target);
+  #|    row.appendChild(make("td", "", issue.message));
+  #|    issueBody.appendChild(row);
+  #|  }
+  #|}
+  #|
+  #|function applyProtocolSessions(resource) {
+  #|  const assessment = resource.assessment;
+  #|  if (!resource.declaration_checked || resource.source_files_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim || assessment.protocol_source_verified || assessment.object_source_verified || assessment.provider_runtime_verified || assessment.capability_observed || assessment.capability_verified || assessment.protocol_executed || assessment.server_executes_live_io_now || assessment.server_opens_nic_now || assessment.live_evidence_claim) {
+  #|    throw new Error("Protocol Contract session boundary mismatch");
+  #|  }
+  #|  state.protocolSessions = resource;
+  #|  renderProtocolSessions();
+  #|}
+  #|
+  #|function renderProtocolSessions() {
+  #|  const resource = state.protocolSessions;
+  #|  if (!resource) return;
+  #|  const assessment = resource.assessment;
+  #|  setText("protocol-session-count", assessment.session_binding_count);
+  #|  setText("protocol-session-status", `${assessment.status} / revision ${resource.project_revision} / ${assessment.unresolved_session_count} unresolved`);
+  #|  setText("protocol-role-count", `${assessment.resolved_role_count} / ${assessment.declared_role_count}`);
+  #|  setText("protocol-role-status", `${assessment.unresolved_role_count} unresolved`);
+  #|  setText("protocol-edge-count", assessment.message_edge_count);
+  #|  setText("protocol-edge-status", `${assessment.compatible_edge_count} compatible / ${assessment.incompatible_edge_count} incompatible / ${assessment.unresolved_edge_count} unresolved`);
+  #|  setText("protocol-issue-count", assessment.issue_count);
+  #|  setText("protocol-boundary-status", "explicit protocol/object catalogs / source, provider, capability unverified");
+  #|
+  #|  const sessionBody = byId("protocol-session-body");
+  #|  sessionBody.replaceChildren();
+  #|  if (!assessment.sessions.length) appendRegistryEmpty(sessionBody, 4, "No Protocol Contract session bindings");
+  #|  for (const session of assessment.sessions) {
+  #|    const row = document.createElement("tr");
+  #|    const app = document.createElement("td");
+  #|    addCellCopy(app, session.application_id, session.application_device_id);
+  #|    row.appendChild(app);
+  #|    const protocol = document.createElement("td");
+  #|    addCellCopy(protocol, session.asset_id, session.protocol_id || "unresolved protocol");
+  #|    row.appendChild(protocol);
+  #|    const owner = document.createElement("td");
+  #|    addCellCopy(owner, session.package_id || "unresolved package", session.symbol || "unresolved symbol");
+  #|    row.appendChild(owner);
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${session.status === "resolved" ? "valid" : "error"}`, session.status));
+  #|    status.appendChild(make("span", "cell-secondary", `${session.role_binding_count} / ${session.declared_role_count} roles / ${session.message_count} edges / ${session.issue_count} issues`));
+  #|    row.appendChild(status);
+  #|    sessionBody.appendChild(row);
+  #|  }
+  #|
+  #|  const roleBody = byId("protocol-role-body");
+  #|  roleBody.replaceChildren();
+  #|  if (!assessment.roles.length) appendRegistryEmpty(roleBody, 4, "No resolved protocol role bindings");
+  #|  for (const role of assessment.roles) {
+  #|    const row = document.createElement("tr");
+  #|    const identity = document.createElement("td");
+  #|    addCellCopy(identity, `${role.protocol_id} / ${role.role}`, `${role.application_id} / ${role.asset_id}`);
+  #|    row.appendChild(identity);
+  #|    row.appendChild(make("td", "", role.device_id || "unresolved device"));
+  #|    row.appendChild(make("td", "", role.capability_declared ? `${role.bounded_delay ? "bounded" : "unbounded"} / ${role.clock_sync}` : "capability missing"));
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${role.status === "resolved" ? "valid" : "error"}`, role.status));
+  #|    status.appendChild(make("span", "cell-secondary", `${role.issue_count} issues`));
+  #|    row.appendChild(status);
+  #|    roleBody.appendChild(row);
+  #|  }
+  #|
+  #|  const edgeBody = byId("protocol-edge-body");
+  #|  edgeBody.replaceChildren();
+  #|  if (!assessment.edges.length) appendRegistryEmpty(edgeBody, 4, "No resolved protocol message edges");
+  #|  for (const edge of assessment.edges) {
+  #|    const row = document.createElement("tr");
+  #|    const identity = document.createElement("td");
+  #|    addCellCopy(identity, `${edge.step_index}. ${edge.label}`, `${edge.object_id} / ${edge.object_kind} / ${edge.object_authority}`);
+  #|    row.appendChild(identity);
+  #|    const route = document.createElement("td");
+  #|    addCellCopy(route, `${edge.from_role} -> ${edge.to_role}`, `${edge.from_device_id || "unresolved"} -> ${edge.to_device_id || "unresolved"}`);
+  #|    row.appendChild(route);
+  #|    const timing = [edge.max_age_ns ? `max age ${edge.max_age_ns} ns` : "", edge.deadline_ns ? `deadline ${edge.deadline_ns} ns` : ""].filter(Boolean).join(", ");
+  #|    const requirements = [edge.requires_bounded_delay ? timing : "no bounded timing", edge.requires_physical_clock ? "physical clock" : "any clock", `${edge.from_bounded_delay ? "bounded" : "unbounded"}/${edge.from_clock_sync} -> ${edge.to_bounded_delay ? "bounded" : "unbounded"}/${edge.to_clock_sync}`].join(" / ");
+  #|    row.appendChild(make("td", "", requirements));
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${edge.status}`, edge.status));
+  #|    status.appendChild(make("span", "cell-secondary", `${edge.issue_count} issues`));
+  #|    row.appendChild(status);
+  #|    edgeBody.appendChild(row);
+  #|  }
+  #|
+  #|  const issueBody = byId("protocol-issue-body");
+  #|  issueBody.replaceChildren();
+  #|  if (!assessment.issues.length) appendRegistryEmpty(issueBody, 4, "No protocol session capability issues");
   #|  for (const issue of assessment.issues) {
   #|    const row = document.createElement("tr");
   #|    const severity = document.createElement("td");
@@ -2545,11 +2666,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|function selectMonitorView(view) {
-  #|  state.monitorView = ["tasks", "validation", "capabilities", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"].includes(view) ? view : "tasks";
+  #|  state.monitorView = ["tasks", "validation", "capabilities", "libraries", "profiles", "objects", "protocols", "runner", "diagnostics", "evidence", "reports"].includes(view) ? view : "tasks";
   #|  for (const button of document.querySelectorAll("[data-monitor-view]")) {
   #|    button.setAttribute("aria-selected", String(button.dataset.monitorView === state.monitorView));
   #|  }
-  #|  for (const name of ["tasks", "validation", "capabilities", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"]) {
+  #|  for (const name of ["tasks", "validation", "capabilities", "libraries", "profiles", "objects", "protocols", "runner", "diagnostics", "evidence", "reports"]) {
   #|    byId(`monitor-${name}`).hidden = name !== state.monitorView;
   #|  }
   #|}

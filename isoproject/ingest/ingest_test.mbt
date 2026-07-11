@@ -46,6 +46,18 @@ fn axis_project_json_fixture() -> String {
     #|      "task_ids": ["fast-cycle"],
     #|      "object_set_assets": ["axis-object-contracts"],
     #|      "protocol_session_assets": ["cia402-enable-fault-reset"],
+    #|      "protocol_role_bindings": [
+    #|        {
+    #|          "protocol_asset_id": "cia402-enable-fault-reset",
+    #|          "role": "controller",
+    #|          "device_id": "cell-0"
+    #|        },
+    #|        {
+    #|          "protocol_asset_id": "cia402-enable-fault-reset",
+    #|          "role": "drive",
+    #|          "device_id": "axis-1"
+    #|        }
+    #|      ],
     #|      "library_assets": [
     #|        "fieldbus-core-cia402",
     #|        "lockwire-runtime-substrate"
@@ -159,7 +171,16 @@ fn axis_project_yaml_fixture() -> String {
     #|device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0, true, true, true, false, physical
     #|task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim
     #|application: axis-control, Axis control, axis-1, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, fieldbus-core-cia402|lockwire-runtime-substrate
+    #|protocol_role: axis-control, cia402-enable-fault-reset, controller, cell-0
+    #|protocol_role: axis-control, cia402-enable-fault-reset, drive, axis-1
   text
+}
+
+///|
+test "isoproject YAML rejects protocol role for unknown application" {
+  let text = axis_project_yaml_fixture() +
+    "\nprotocol_role: missing-app, cia402-enable-fault-reset, controller, cell-0\n"
+  assert_eq(parse_error(text), "protocol_role.application_id:missing-app")
 }
 
 ///|
@@ -235,6 +256,30 @@ test "isoproject full lint rejects bounded object contracts on unbounded link" {
   assert_eq(report.incompatible_object_contract_binding_count, 4)
   assert_true(lint_has_code(report, "object-bounded-timing-on-unbounded-link"))
   assert_false(lint_has_code(report, "hard-deadline-on-unbounded-link"))
+}
+
+///|
+test "isoproject full lint rejects bounded protocol edges on weak role path" {
+  let text = axis_project_yaml_fixture()
+    .replace(
+      old="device: cell-0, Demo cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical",
+      new="device: cell-0, Demo cell, workcell, sim-provider, sim-wasm, , true, false, false, true, causal",
+    )
+    .replace(
+      old="task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim",
+      new="task: fast-cycle, sim-wasm, 1000000, 5, , sim",
+    )
+  let report = lint_ingested_project(parse_iso_project_yaml(text))
+  assert_false(report.passes())
+  assert_eq(report.unresolved_protocol_session_count, 0)
+  assert_eq(report.incompatible_protocol_edge_count, 4)
+  assert_eq(report.incompatible_object_contract_binding_count, 0)
+  assert_true(
+    lint_has_code(report, "protocol-bounded-message-on-unbounded-sender"),
+  )
+  assert_true(
+    lint_has_code(report, "protocol-bounded-message-on-unbounded-receiver"),
+  )
 }
 
 ///|

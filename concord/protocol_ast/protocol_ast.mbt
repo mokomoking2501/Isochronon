@@ -68,6 +68,15 @@ pub fn GlobalProtocol::new(protocol_id~ : String) -> GlobalProtocol {
 }
 
 ///|
+pub fn GlobalProtocol::copy(self : GlobalProtocol) -> GlobalProtocol {
+  {
+    protocol_id: self.protocol_id,
+    messages: copy_messages(self.messages),
+    terminal_labels: copy_strings(self.terminal_labels),
+  }
+}
+
+///|
 pub fn GlobalProtocol::send(
   self : GlobalProtocol,
   from~ : Role,

@@ -229,6 +229,22 @@ pub fn TaskConfig::make(
 }
 
 ///|
+pub(all) struct ProtocolRoleBinding {
+  protocol_asset_id : String
+  role : String
+  device_id : String
+} derive(Eq, Debug)
+
+///|
+pub fn ProtocolRoleBinding::make(
+  protocol_asset_id~ : String,
+  role~ : String,
+  device_id~ : String,
+) -> ProtocolRoleBinding {
+  { protocol_asset_id, role, device_id }
+}
+
+///|
 pub(all) struct Application {
   id : String
   label : String
@@ -236,6 +252,7 @@ pub(all) struct Application {
   task_ids : Array[String]
   object_set_assets : Array[String]
   protocol_session_assets : Array[String]
+  protocol_role_bindings : Array[ProtocolRoleBinding]
   library_assets : Array[String]
 } derive(Eq, Debug)
 
@@ -247,6 +264,7 @@ pub fn Application::make(
   task_ids~ : Array[String],
   object_set_assets? : Array[String] = [],
   protocol_session_assets? : Array[String] = [],
+  protocol_role_bindings? : Array[ProtocolRoleBinding] = [],
   library_assets? : Array[String] = [],
 ) -> Application {
   {
@@ -256,6 +274,7 @@ pub fn Application::make(
     task_ids,
     object_set_assets,
     protocol_session_assets,
+    protocol_role_bindings,
     library_assets,
   }
 }
@@ -381,6 +400,8 @@ pub(all) struct ProjectLintReport {
   incompatible_capability_binding_count : Int
   unresolved_object_contract_registry_count : Int
   incompatible_object_contract_binding_count : Int
+  unresolved_protocol_session_count : Int
+  incompatible_protocol_edge_count : Int
   live_profile_count : Int
   issues : Array[ProjectLintIssue]
 } derive(Eq, Debug)
@@ -487,6 +508,8 @@ pub fn IsoProject::lint(self : IsoProject) -> ProjectLintReport {
     incompatible_capability_binding_count,
     unresolved_object_contract_registry_count: 0,
     incompatible_object_contract_binding_count: 0,
+    unresolved_protocol_session_count: 0,
+    incompatible_protocol_edge_count: 0,
     live_profile_count: self.runtime_profiles
     .filter(fn(profile) { profile.live_io_required })
     .length(),
@@ -538,6 +561,18 @@ pub fn iso_project_fixture() -> IsoProject {
         task_ids=["fast-cycle"],
         object_set_assets=["axis-object-contracts"],
         protocol_session_assets=["cia402-enable-fault-reset"],
+        protocol_role_bindings=[
+          ProtocolRoleBinding::make(
+            protocol_asset_id="cia402-enable-fault-reset",
+            role="controller",
+            device_id="cell-0",
+          ),
+          ProtocolRoleBinding::make(
+            protocol_asset_id="cia402-enable-fault-reset",
+            role="drive",
+            device_id="axis-1",
+          ),
+        ],
         library_assets=["fieldbus-core-cia402", "lockwire-runtime-substrate"],
       ),
     ],

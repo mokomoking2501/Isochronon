@@ -1,0 +1,6 @@
+import {
+  "afate/isoproject" @project,
+  "afate/isoproject/protocol_session_binding" @protocol_binding,
+  "afate/isoproject/workbench_shared" @shared,
+  "moonbitlang/core/json",
+}

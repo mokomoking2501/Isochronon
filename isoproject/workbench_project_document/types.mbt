@@ -18,6 +18,8 @@ pub(all) struct WorkbenchProjectDocumentSummary {
   incompatible_capability_binding_count : Int
   unresolved_object_contract_registry_count : Int
   incompatible_object_contract_binding_count : Int
+  unresolved_protocol_session_count : Int
+  incompatible_protocol_edge_count : Int
   deterministic_runner_compatible : Bool
 } derive(Eq, Debug, ToJson, FromJson)
 

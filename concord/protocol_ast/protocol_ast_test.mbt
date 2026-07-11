@@ -90,6 +90,16 @@ test "axis authority protocol projects and lints" {
 }
 
 ///|
+test "GlobalProtocol copy owns defensive arrays" {
+  let original = @protocol_ast.axis_authority_protocol()
+  let copied = original.copy()
+  original.messages.clear()
+  original.terminal_labels.clear()
+  assert_eq(copied.messages.length(), 4)
+  assert_true(copied.terminal_labels == ["axis.lifecycle.fault"])
+}
+
+///|
 test "same trace passes object monitor and protocol monitor" {
   let trace = positive_axis_trace()
   let object_report = @isocontract.ObjectMonitor::new(

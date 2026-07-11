@@ -7,6 +7,9 @@ test "run plan fixture covers four offline runtime profiles" {
   assert_true(plan.device_capabilities.all(capability => capability.declared))
   assert_eq(plan.object_contract_assessment.requirement_count, 4)
   assert_eq(plan.object_contract_assessment.issue_count, 0)
+  assert_eq(plan.protocol_session_assessment.declared_role_count, 2)
+  assert_eq(plan.protocol_session_assessment.message_edge_count, 4)
+  assert_eq(plan.protocol_session_assessment.issue_count, 0)
   assert_true(plan.passes_offline_boundary())
   assert_eq(plan.live_profile_count, 0)
   assert_eq(plan.bottom_layer_operator_artifact_count, 4)
@@ -48,6 +51,8 @@ test "run plan digest and text report are deterministic" {
   assert_true(first.to_text().contains("e2_strength=strong-delta"))
   assert_true(first.to_text().contains("object_contract_requirement_count=4"))
   assert_true(first.to_text().contains("object_requirement=12:axis-control|"))
+  assert_true(first.to_text().contains("protocol_session_edge_count=4"))
+  assert_true(first.to_text().contains("protocol_edge=12:axis-control|"))
   assert_true(
     first.to_text().contains("bottom_layer_operator_artifact_count=4"),
   )
@@ -61,7 +66,12 @@ test "run plan is independent of semantic declaration order" {
     ..base,
     runtime_profiles: base.runtime_profiles.rev(),
     tasks: base.tasks.rev(),
-    applications: base.applications.rev(),
+    applications: base.applications
+    .rev()
+    .map(application => {
+      ..application,
+      protocol_role_bindings: application.protocol_role_bindings.rev(),
+    }),
     device_tree: @project.DeviceTree::make(
       root_id=base.device_tree.root_id,
       devices=base.device_tree.devices.rev(),
@@ -143,6 +153,34 @@ test "run plan digest records unresolved Object Contract catalog requirements" {
     unresolved.to_text().contains("unresolved-object-contract-registry"),
   )
   assert_true(unresolved.passes_offline_boundary())
+}
+
+///|
+test "run plan digest records protocol role device bindings" {
+  let base = @project.iso_project_fixture()
+  let application = base.applications[0]
+  let changed = {
+    ..base,
+    applications: [
+      {
+        ..application,
+        protocol_role_bindings: application.protocol_role_bindings.map(binding => {
+          ..binding,
+          device_id: if binding.device_id == "cell-0" {
+            "axis-1"
+          } else {
+            "cell-0"
+          },
+        }),
+      },
+    ],
+  }
+  let first = iso_project_run_test_plan(base, seed=907)
+  let second = iso_project_run_test_plan(changed, seed=907)
+  assert_true(first.digest != second.digest)
+  assert_true(first.to_text() != second.to_text())
+  assert_eq(second.protocol_session_assessment.status, "valid")
+  assert_true(second.passes_offline_boundary())
 }
 
 ///|

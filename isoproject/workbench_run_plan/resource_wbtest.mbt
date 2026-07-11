@@ -16,6 +16,13 @@ test "E1 fixture plan is deterministic warning-only declaration evidence" {
   assert_eq(resource.compatible_object_contract_requirement_count, 4)
   assert_eq(resource.object_contract_issue_count, 0)
   assert_true(resource.object_contract_assessment.passes_static_boundary())
+  assert_eq(resource.protocol_session_status, "valid")
+  assert_eq(resource.protocol_session_binding_count, 1)
+  assert_eq(resource.protocol_session_role_count, 2)
+  assert_eq(resource.protocol_session_edge_count, 4)
+  assert_eq(resource.compatible_protocol_edge_count, 4)
+  assert_eq(resource.protocol_session_issue_count, 0)
+  assert_true(resource.protocol_session_assessment.passes_static_boundary())
   assert_eq(resource.artifact_count, 9)
   assert_eq(resource.offline_artifact_count, 9)
   assert_eq(resource.wasm_timeline_artifact_count, 2)
@@ -58,6 +65,41 @@ test "run plan inspection rejects incompatible Object Contract requirements" {
   assert_eq(resource.incompatible_object_contract_requirement_count, 4)
   assert_eq(resource.object_contract_issue_count, 4)
   assert_true(has_issue(resource, "object-bounded-timing-on-unbounded-link"))
+}
+
+///|
+test "run plan inspection rejects incompatible protocol role paths" {
+  let base = @project.iso_project_fixture()
+  let weak = {
+    ..base.device_tree.devices[0],
+    capabilities: Some(
+      @project.LinkCapabilityVector::make(
+        single_initiator=false,
+        bounded_delay=false,
+        total_order_delivery=false,
+        partition_possible=true,
+        clock_sync=@project.Causal,
+      ),
+    ),
+  }
+  let project = {
+    ..base,
+    device_tree: @project.DeviceTree::make(root_id=base.device_tree.root_id, devices=[
+      weak,
+      base.device_tree.devices[1],
+    ]),
+    tasks: [{ ..base.tasks[0], deadline_ns: None }],
+  }
+  let resource = workbench_run_plan_resource(project, 9)
+  assert_true(resource.passes_no_live_boundary())
+  assert_eq(resource.status, "invalid")
+  assert_false(resource.declaration_valid)
+  assert_eq(resource.protocol_session_status, "invalid")
+  assert_eq(resource.protocol_session_edge_count, 4)
+  assert_eq(resource.incompatible_protocol_edge_count, 4)
+  assert_true(
+    has_issue(resource, "protocol-bounded-message-on-unbounded-sender"),
+  )
 }
 
 ///|
@@ -210,11 +252,23 @@ test "run plan JSON round trips and rejects verification flips" {
     { ..resource, object_contract_requirement_count: 99 }.passes_no_live_boundary(),
   )
   assert_false(
+    { ..resource, protocol_session_edge_count: 99 }.passes_no_live_boundary(),
+  )
+  assert_false(
     {
       ..resource,
       object_contract_assessment: {
         ..resource.object_contract_assessment,
         capability_verified: true,
+      },
+    }.passes_no_live_boundary(),
+  )
+  assert_false(
+    {
+      ..resource,
+      protocol_session_assessment: {
+        ..resource.protocol_session_assessment,
+        protocol_executed: true,
       },
     }.passes_no_live_boundary(),
   )

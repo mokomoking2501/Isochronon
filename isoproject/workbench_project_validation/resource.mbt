@@ -52,6 +52,8 @@ pub(all) struct WorkbenchProjectValidationResource {
   incompatible_capability_binding_count : Int
   unresolved_object_contract_registry_count : Int
   incompatible_object_contract_binding_count : Int
+  unresolved_protocol_session_count : Int
+  incompatible_protocol_edge_count : Int
   live_profile_count : Int
   declaration_count : Int
   device_count : Int
@@ -111,6 +113,8 @@ pub fn WorkbenchProjectValidationResource::passes_no_live_boundary(
   self.incompatible_capability_binding_count >= 0 &&
   self.unresolved_object_contract_registry_count >= 0 &&
   self.incompatible_object_contract_binding_count >= 0 &&
+  self.unresolved_protocol_session_count >= 0 &&
+  self.incompatible_protocol_edge_count >= 0 &&
   self.live_profile_count >= 0 &&
   self.declaration_count == self.declarations.length() &&
   declaration_kind_count(self.declarations, "project") == 1 &&
@@ -198,6 +202,8 @@ pub fn workbench_project_validation_resource(
     incompatible_capability_binding_count: lint.incompatible_capability_binding_count,
     unresolved_object_contract_registry_count: lint.unresolved_object_contract_registry_count,
     incompatible_object_contract_binding_count: lint.incompatible_object_contract_binding_count,
+    unresolved_protocol_session_count: lint.unresolved_protocol_session_count,
+    incompatible_protocol_edge_count: lint.incompatible_protocol_edge_count,
     live_profile_count: lint.live_profile_count,
     declaration_count: declarations.length(),
     device_count: project.device_tree.devices.length(),
@@ -626,12 +632,46 @@ fn valid_model_issue_code(code : String) -> Bool {
   code == "ambiguous-object-requirement-device" ||
   code == "missing-object-requirement-capability" ||
   code == "object-bounded-timing-on-unbounded-link" ||
-  code == "object-physical-clock-without-physical-sync"
+  code == "object-physical-clock-without-physical-sync" ||
+  is_protocol_session_issue_code(code)
+}
+
+///|
+fn is_protocol_session_issue_code(code : String) -> Bool {
+  code == "duplicate-protocol-session-binding" ||
+  code == "missing-protocol-session-asset" ||
+  code == "ambiguous-protocol-session-asset" ||
+  code == "protocol-session-asset-kind-mismatch" ||
+  code == "unresolved-protocol-contract" ||
+  code == "ambiguous-protocol-contract" ||
+  code == "invalid-protocol-contract" ||
+  code == "orphan-protocol-role-binding" ||
+  code == "unknown-protocol-role-binding" ||
+  code == "missing-protocol-role-binding" ||
+  code == "duplicate-protocol-role-binding" ||
+  code == "missing-protocol-role-device" ||
+  code == "ambiguous-protocol-role-device" ||
+  code == "missing-protocol-role-capability" ||
+  code == "protocol-edge-sender-unresolved" ||
+  code == "protocol-edge-receiver-unresolved" ||
+  code == "missing-protocol-message-object" ||
+  code == "ambiguous-protocol-message-object" ||
+  code == "protocol-message-authority-mismatch" ||
+  code == "protocol-bounded-message-on-unbounded-sender" ||
+  code == "protocol-bounded-message-on-unbounded-receiver" ||
+  code == "protocol-physical-message-without-sender-sync" ||
+  code == "protocol-physical-message-without-receiver-sync"
 }
 
 ///|
 fn model_issue_target_kind(code : String) -> String {
-  if code == "duplicate-device-id" ||
+  if is_protocol_session_target_issue_code(code) {
+    "protocol-session"
+  } else if is_protocol_role_target_issue_code(code) {
+    "protocol-role"
+  } else if is_protocol_edge_target_issue_code(code) {
+    "protocol-edge"
+  } else if code == "duplicate-device-id" ||
     code == "unknown-provider-slot" ||
     code == "missing-capability-vector" {
     "device"
@@ -670,6 +710,41 @@ fn model_issue_target_kind(code : String) -> String {
   } else {
     "project"
   }
+}
+
+///|
+fn is_protocol_session_target_issue_code(code : String) -> Bool {
+  code == "duplicate-protocol-session-binding" ||
+  code == "missing-protocol-session-asset" ||
+  code == "ambiguous-protocol-session-asset" ||
+  code == "protocol-session-asset-kind-mismatch" ||
+  code == "unresolved-protocol-contract" ||
+  code == "ambiguous-protocol-contract" ||
+  code == "invalid-protocol-contract"
+}
+
+///|
+fn is_protocol_role_target_issue_code(code : String) -> Bool {
+  code == "orphan-protocol-role-binding" ||
+  code == "unknown-protocol-role-binding" ||
+  code == "missing-protocol-role-binding" ||
+  code == "duplicate-protocol-role-binding" ||
+  code == "missing-protocol-role-device" ||
+  code == "ambiguous-protocol-role-device" ||
+  code == "missing-protocol-role-capability"
+}
+
+///|
+fn is_protocol_edge_target_issue_code(code : String) -> Bool {
+  code == "protocol-edge-sender-unresolved" ||
+  code == "protocol-edge-receiver-unresolved" ||
+  code == "missing-protocol-message-object" ||
+  code == "ambiguous-protocol-message-object" ||
+  code == "protocol-message-authority-mismatch" ||
+  code == "protocol-bounded-message-on-unbounded-sender" ||
+  code == "protocol-bounded-message-on-unbounded-receiver" ||
+  code == "protocol-physical-message-without-sender-sync" ||
+  code == "protocol-physical-message-without-receiver-sync"
 }
 
 ///|

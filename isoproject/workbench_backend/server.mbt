@@ -225,6 +225,16 @@ fn workbench_backend_contract_requirements_json(
 }
 
 ///|
+fn workbench_backend_protocol_sessions_json(
+  project : @project.IsoProject,
+  project_revision : Int,
+) -> String {
+  @protocol_sessions.workbench_protocol_session_resource(
+    project, project_revision,
+  ).to_json_text()
+}
+
+///|
 fn workbench_backend_plan_text(config : WorkbenchBackendConfig) -> String {
   let plan = @workbench.workbench_server_plan(config=config.workbench_config)
   "schema=" +
@@ -444,6 +454,18 @@ async fn handle_workbench_request(
         "OK",
         "application/json; charset=utf-8",
         workbench_backend_contract_requirements_json(
+          project_state.document_store.project(),
+          project_state.document_store.current().project_revision,
+        ),
+      )
+    @shared.ProjectProtocolSessions =>
+      send_api_content(
+        conn,
+        @shared.ProjectProtocolSessions,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        workbench_backend_protocol_sessions_json(
           project_state.document_store.project(),
           project_state.document_store.current().project_revision,
         ),

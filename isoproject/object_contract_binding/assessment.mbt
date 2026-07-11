@@ -38,6 +38,18 @@ pub fn ObjectContractAssetCatalog::with_registry(
 }
 
 ///|
+pub fn ObjectContractAssetCatalog::registry_for(
+  self : ObjectContractAssetCatalog,
+  package_id~ : String,
+  symbol~ : String,
+) -> @contract.ContractRegistry? {
+  match self.resolve(package_id, symbol) {
+    RegistryResolved(registry) => Some(registry)
+    RegistryMissing | RegistryAmbiguous => None
+  }
+}
+
+///|
 pub fn default_object_contract_asset_catalog() -> ObjectContractAssetCatalog {
   ObjectContractAssetCatalog::new().with_registry(
     package_id="afate/isocontract",
