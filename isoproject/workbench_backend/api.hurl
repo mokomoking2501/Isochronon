@@ -1,8 +1,21 @@
-# Shared contract bootstrap is served separately from the browser behavior.
-GET {{base_url}}/workbench-contract.js
+# The backend owns only the mount shell; the JS member owns the full UI.
+GET {{base_url}}/
+HTTP 200
+[Asserts]
+header "Content-Type" contains "text/html"
+body contains "id=\"workbench-root\""
+body contains "src=\"/frontend.js\""
+body not contains "id=\"project-tree\""
+body not contains "/workbench-contract.js"
+
+GET {{base_url}}/frontend.js
+Accept-Encoding: gzip
 HTTP 200
 [Asserts]
 header "Content-Type" contains "text/javascript"
+header "Content-Encoding" == "gzip"
+header "Vary" contains "Accept-Encoding"
+header "Cache-Control" == "no-cache"
 body contains "IsoProjectWorkbenchApiContract"
 body contains "IsoProjectWorkbenchApiRequests"
 body contains "projectActivate"
@@ -10,11 +23,7 @@ body contains "runnerStart"
 body contains "liveAction"
 body contains "commissioningReportGenerate"
 body contains "offlineArtifactBundleGenerate"
-
-GET {{base_url}}/workbench.js
-HTTP 200
-[Asserts]
-header "Content-Type" contains "text/javascript"
+body contains "workbench frontend document template is incomplete"
 body contains "API_REQUESTS.projectActivate"
 body contains "API_REQUESTS.runnerStart"
 body contains "API_REQUESTS.liveAction"
@@ -27,6 +36,13 @@ body contains "fetchResource(\"project-tree\")"
 body contains "method: endpoint.http_method"
 body contains "headers[\"Content-Type\"] = endpoint.request_media_type"
 body contains "endpoint.status_codes.includes(response.status)"
+body not contains "/workbench-contract.js"
+body not contains "/workbench.js"
+
+GET {{base_url}}/workbench-contract.js
+HTTP 404
+[Asserts]
+body contains "status=not-found"
 
 GET {{base_url}}/api/workbench/contract
 HTTP 200

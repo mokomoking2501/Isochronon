@@ -162,6 +162,7 @@ $summaryLines = @(
   "schema=isoproject.workbench-hurl-api.v1 status=$status",
   "host=$HostName port=$Port server_stopped=true",
   "hurl_file=isoproject/workbench_backend/api.hurl",
+  "frontend_asset=single-gzip-bundle content_encoding=gzip cache_control=no-cache vary=Accept-Encoding obsolete_contract_route=404",
   "status_codes=200,202,400,403,404,409,413,422",
   "project_revisions=1,2 report_gate=empty,invalid-json,validation-error,not-ready,stale-context,invalid-query,not-found artifact_gate=empty,invalid-json,validation-error,not-found,reset import_gate=invalid-json,unsupported-schema live_evidence_claim=false"
 )

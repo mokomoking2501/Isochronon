@@ -1,0 +1,112 @@
+param(
+  [string]$OutDir = "_build\workbench-frontend-bundle-check"
+)
+
+$ErrorActionPreference = "Stop"
+
+$root = (Resolve-Path -LiteralPath ".").Path
+$resolvedOutDir = [System.IO.Path]::GetFullPath((Join-Path $root $OutDir))
+if (-not $resolvedOutDir.StartsWith($root, [System.StringComparison]::OrdinalIgnoreCase)) {
+  throw "Refusing to write frontend bundle artifacts outside the workspace: $resolvedOutDir"
+}
+New-Item -ItemType Directory -Force -Path $resolvedOutDir | Out-Null
+
+$frontendInput = Join-Path $root "_build\js\release\build\afate\isoproject_workbench_frontend\app\app.js"
+$first = Join-Path $resolvedOutDir "frontend-first.js.gz"
+$second = Join-Path $resolvedOutDir "frontend-second.js.gz"
+$expanded = Join-Path $resolvedOutDir "frontend.js"
+foreach ($path in @($first, $second, $expanded)) {
+  if (Test-Path -LiteralPath $path) {
+    Remove-Item -LiteralPath $path -Force
+  }
+}
+
+Write-Host "frontend-bundle-check phase=build package=isoproject_workbench_frontend/app"
+& moon build --target js --release isoproject_workbench_frontend\app
+if ($LASTEXITCODE -ne 0) {
+  throw "Failed to build workbench frontend JS; exit=$LASTEXITCODE"
+}
+if (-not (Test-Path -LiteralPath $frontendInput)) {
+  throw "Workbench frontend JS output not found: $frontendInput"
+}
+
+function New-WorkbenchFrontendGzip {
+  param([string]$Output)
+  & moon run `
+    --target-dir _build\workbench-frontend-scripts `
+    --target js `
+    scripts\build-workbench-frontend.mbtx `
+    $frontendInput `
+    $Output
+  if ($LASTEXITCODE -ne 0) {
+    throw "Failed to postprocess workbench frontend JS; exit=$LASTEXITCODE"
+  }
+}
+
+Write-Host "frontend-bundle-check phase=reproducibility"
+New-WorkbenchFrontendGzip -Output $first
+New-WorkbenchFrontendGzip -Output $second
+$firstBytes = [System.IO.File]::ReadAllBytes($first)
+$secondBytes = [System.IO.File]::ReadAllBytes($second)
+if (-not [System.Linq.Enumerable]::SequenceEqual([byte[]]$firstBytes, [byte[]]$secondBytes)) {
+  throw "Repeated frontend gzip generation produced different bytes"
+}
+if ($firstBytes.Length -lt 10 -or $firstBytes[0] -ne 0x1f -or $firstBytes[1] -ne 0x8b) {
+  throw "Frontend artifact is not gzip"
+}
+if ($firstBytes[4] -ne 0 -or $firstBytes[5] -ne 0 -or $firstBytes[6] -ne 0 -or $firstBytes[7] -ne 0 -or $firstBytes[9] -ne 255) {
+  throw "Frontend gzip deterministic header mismatch"
+}
+
+$inputStream = [System.IO.MemoryStream]::new($firstBytes, $false)
+$gzipStream = [System.IO.Compression.GZipStream]::new(
+  $inputStream,
+  [System.IO.Compression.CompressionMode]::Decompress
+)
+$outputStream = [System.IO.MemoryStream]::new()
+try {
+  $gzipStream.CopyTo($outputStream)
+} finally {
+  $gzipStream.Dispose()
+  $inputStream.Dispose()
+}
+$source = [System.Text.Encoding]::UTF8.GetString($outputStream.ToArray())
+$outputStream.Dispose()
+[System.IO.File]::WriteAllText($expanded, $source, [System.Text.UTF8Encoding]::new($false))
+
+$requiredTokens = @(
+  "IsoProjectWorkbenchApiContract",
+  "IsoProjectWorkbenchApiRequests",
+  "workbench frontend document template is incomplete",
+  "method: endpoint.http_method",
+  "endpoint.status_codes.includes(response.status)",
+  'apiFetch("project-artifact-import"',
+  "window.setInterval(refreshRuntime"
+)
+foreach ($token in $requiredTokens) {
+  if ($source.IndexOf($token, [System.StringComparison]::Ordinal) -lt 0) {
+    throw "Expanded frontend bundle is missing token: $token"
+  }
+}
+foreach ($obsolete in @("/workbench-contract.js", "/workbench.js")) {
+  if ($source.IndexOf($obsolete, [System.StringComparison]::Ordinal) -ge 0) {
+    throw "Expanded frontend bundle still contains obsolete route: $obsolete"
+  }
+}
+
+$node = Get-Command node -ErrorAction SilentlyContinue
+if ($null -eq $node) {
+  throw "node is required for frontend bundle syntax validation"
+}
+& $node.Source --check $expanded
+if ($LASTEXITCODE -ne 0) {
+  throw "Expanded frontend bundle failed node --check"
+}
+
+$digest = (Get-FileHash -LiteralPath $first -Algorithm SHA256).Hash.ToLowerInvariant()
+@(
+  "schema=isoproject.workbench-frontend-bundle-check.v1 status=PASS",
+  "input=$frontendInput",
+  "gzip_bytes=$($firstBytes.Length) gzip_sha256=$digest deterministic_header=true repeated_bytes_equal=true",
+  "expanded_bytes=$([System.Text.Encoding]::UTF8.GetByteCount($source)) node_syntax=PASS obsolete_routes=absent live_evidence_claim=false"
+)

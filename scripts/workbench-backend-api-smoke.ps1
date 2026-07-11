@@ -14,10 +14,9 @@ New-Item -ItemType Directory -Force -Path $resolvedOutDir | Out-Null
 $stdout = Join-Path $resolvedOutDir "server.stdout.log"
 $stderr = Join-Path $resolvedOutDir "server.stderr.log"
 $summary = Join-Path $resolvedOutDir "summary.txt"
-$servedContractJs = Join-Path $resolvedOutDir "workbench-contract.js"
-$servedBehaviorJs = Join-Path $resolvedOutDir "workbench.js"
+$servedFrontendJs = Join-Path $resolvedOutDir "frontend.js"
 $typedBuilderScript = Join-Path $resolvedOutDir "typed-builder-check.js"
-foreach ($path in @($stdout, $stderr, $summary, $servedContractJs, $servedBehaviorJs, $typedBuilderScript)) {
+foreach ($path in @($stdout, $stderr, $summary, $servedFrontendJs, $typedBuilderScript)) {
   if (Test-Path -LiteralPath $path) {
     Remove-Item -LiteralPath $path -Force
   }
@@ -314,24 +313,25 @@ try {
   $lines = @("schema=isoproject.workbench-backend-api-smoke.v1 status=running host=$HostName port=$Port")
 
   # Browser asset checks complement Hurl with syntax and executed typed builders.
-  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/" -ExpectedStatus 200 -ExpectedText "IsoProject Workbench"
-  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/workbench-contract.js" -ExpectedStatus 200 -ExpectedText @("IsoProjectWorkbenchApiContract", "IsoProjectWorkbenchApiRequests")
-  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/workbench.js" -ExpectedStatus 200 -ExpectedText @("method: endpoint.http_method", "endpoint.status_codes.includes(response.status)")
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/" -ExpectedStatus 200 -ExpectedText @("IsoProject Workbench", 'id="workbench-root"', 'src="/frontend.js"')
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/workbench-contract.js" -ExpectedStatus 404 -ExpectedText "status=not-found"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/frontend.js" -ExpectedStatus 200 -ExpectedText @("IsoProjectWorkbenchApiContract", "IsoProjectWorkbenchApiRequests", "method: endpoint.http_method", "endpoint.status_codes.includes(response.status)")
   $node = Get-Command node -ErrorAction SilentlyContinue
   if ($null -eq $node) {
     throw "node is required to validate served workbench JavaScript"
   }
-  $contractSource = (Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/workbench-contract.js" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content
-  $behaviorSource = (Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/workbench.js" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content
-  [System.IO.File]::WriteAllText($servedContractJs, $contractSource, [System.Text.UTF8Encoding]::new($false))
-  [System.IO.File]::WriteAllText($servedBehaviorJs, $behaviorSource, [System.Text.UTF8Encoding]::new($false))
-  & $node.Source --check $servedContractJs
-  if ($LASTEXITCODE -ne 0) {
-    throw "Served workbench contract JavaScript failed node --check"
+  $frontendResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/frontend.js" -Headers @{ "Accept-Encoding" = "gzip" } -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ($frontendResponse.Headers["Content-Encoding"] -ne "gzip" -or $frontendResponse.Headers["Vary"] -notcontains "Accept-Encoding" -or $frontendResponse.Headers["Cache-Control"] -ne "no-cache") {
+    throw "Served workbench frontend gzip/cache/Vary headers mismatch"
   }
-  & $node.Source --check $servedBehaviorJs
+  $frontendSource = $frontendResponse.Content
+  if ($frontendSource.IndexOf("/workbench-contract.js", [System.StringComparison]::Ordinal) -ge 0 -or $frontendSource.IndexOf("/workbench.js", [System.StringComparison]::Ordinal) -ge 0) {
+    throw "Served workbench frontend still contains obsolete script routes"
+  }
+  [System.IO.File]::WriteAllText($servedFrontendJs, $frontendSource, [System.Text.UTF8Encoding]::new($false))
+  & $node.Source --check $servedFrontendJs
   if ($LASTEXITCODE -ne 0) {
-    throw "Served workbench behavior JavaScript failed node --check"
+    throw "Served workbench frontend JavaScript failed node --check"
   }
   $typedBuilderCheck = @'
 require(process.argv[2]);
@@ -403,11 +403,11 @@ async function verifyImportAwaitRace() {
 Promise.all([verifyAwaitRace(), verifyReportReplacementRace(), verifyRefreshRejectionRace(), verifyImportAwaitRace()]).catch(() => process.exit(17));
 '@
   [System.IO.File]::WriteAllText($typedBuilderScript, $typedBuilderCheck, [System.Text.UTF8Encoding]::new($false))
-  & $node.Source $typedBuilderScript $servedContractJs
+  & $node.Source $typedBuilderScript $servedFrontendJs
   if ($LASTEXITCODE -ne 0) {
     throw "Served workbench typed request builders failed runtime validation"
   }
-  $lines += "browser-js contract_bundle=node-check behavior=node-check typed_builders=PASS operation_guards=PASS await_race=PASS report_replacement_race=PASS refresh_rejection_race=PASS import_await_race=PASS endpoint_count=33 method_media_status=shared report_builder=PASS artifact_builder=PASS"
+  $lines += "browser-js single_frontend_bundle=node-check gzip=true cache=no-cache vary=Accept-Encoding obsolete_routes=absent typed_builders=PASS operation_guards=PASS await_race=PASS report_replacement_race=PASS refresh_rejection_race=PASS import_await_race=PASS endpoint_count=33 method_media_status=shared report_builder=PASS artifact_builder=PASS"
 
   # Npcap enumeration is host inventory only; no interface is opened.
   $interfaceUri = "http://${HostName}:$Port/api/interfaces"

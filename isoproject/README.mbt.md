@@ -209,10 +209,14 @@ report generation, and artifact generation execute those shared validators
 before their feature-owned state checks. Domain packages still own their
 response/state machines but read route and schema values from shared.
 
-`afate/isoproject_workbench_frontend/app` is the JS-target shared-contract
-consumer. It compiles the manifest and typed DTO serializers into `app.js`; the
-backend embeds that generated bundle and serves it as
-`GET /workbench-contract.js` before the behavior script. The page therefore
+E5C11 makes `afate/isoproject_workbench_frontend/app` the complete JS-target UI
+owner. It compiles the document template, CSS, existing DOM/fetch/WebSocket
+behavior, shared manifest, typed DTO serializers, and operation guards into one
+`app.js`. A deterministic local postprocessor normalizes that release output,
+writes gzip with a fixed timestamp/OS header, and the backend embeds those bytes
+as the single `GET /frontend.js` resource. The native package now owns only a
+353-byte mount shell plus HTTP/API handling; it no longer owns business UI
+behavior or serves a separate `/workbench-contract.js`. The page therefore
 calls `IsoProjectWorkbenchApiRequests.projectActivate`, `runnerStart`,
 `liveAction`, `commissioningReportGenerate`, and
 `offlineArtifactBundleGenerate` instead of maintaining a positional or
@@ -221,6 +225,10 @@ reads the HTTP method, request media type, allowed response status set, and
 structured export query from the same endpoint entry. Backend API responses
 pass through the shared status-set gate before they are written.
 `GET /api/workbench/contract` exposes the same typed manifest as JSON.
+The frontend response uses `Content-Encoding: gzip`, `Vary: Accept-Encoding`,
+`Cache-Control: no-cache`, `text/javascript`, and `nosniff`. `isoproject`
+uses `moonbitlang/async@0.19.2` because the previous 0.16.8 sender discarded
+`Content-Encoding`; no manual raw-HTTP bypass is used.
 Build the JS member before a clean native backend build:
 
 ```powershell
@@ -238,8 +246,8 @@ scan controls, commissioning, and diagnostics capture controls. E5C5 calls the
 actual Lockwire Npcap interface-list report once at backend startup, projects a
 bounded typed inventory into the interface datalist, and exposes status, source,
 raw/retained counts, and a process-local sequence. The same origin serves
-`GET /workbench-contract.js`, `GET /workbench.js`,
-`GET /api/workbench/contract`, `GET /api/project/document`, bounded plain-text
+`GET /frontend.js`, `GET /api/workbench/contract`,
+`GET /api/project/document`, bounded plain-text
 `POST /api/project/document/preview`, bounded raw-bundle
 `POST /api/project/document/import-artifact`, digest-bound
 `POST /api/project/document/activate`, `GET /api/project/tree`, `GET /api/tasks`,
@@ -331,8 +339,8 @@ Npcap/device/timing/pcap evidence remains E5V.
 
 Run the repeatable localhost API check with
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-backend-api-smoke.ps1`.
-The script builds the JS contract member and native package, starts the generated
-backend executable directly, executes the served contract/behavior JavaScript,
+The script builds the complete JS frontend and native package, starts the generated
+backend executable directly, decompresses and executes the single served bundle,
 checks typed builders plus shared method/media/status metadata, verifies Npcap
 inventory refresh without opening an interface, and proves both declared
 Content-Length and chunked requests receive 413 plus `Connection: close` and EOF
@@ -350,14 +358,25 @@ the script stops the process in `finally` and only reports `PASS` after the
 listener port has been released. When the standard Visual Studio installation
 is present, it initializes `vcvars64.bat` automatically.
 
+Run the deterministic static artifact gate independently with
+`powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\check-workbench-frontend-bundle.ps1`.
+It builds the release JS once, postprocesses the same input twice, requires exact
+gzip byte/SHA256 equality and a fixed gzip header, decompresses the result,
+runs `node --check`, checks contract/UI/race-gate tokens, and rejects either old
+script route. This proves build reproducibility for the same input, not source
+authentication or live evidence.
+
 Run the stateful black-box HTTP gate with
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-hurl-api.ps1`.
 It generates an untracked 65,537-byte body under `_build`, builds the JS/native
 chain, starts the backend, and runs `isoproject/workbench_backend/api.hurl`.
 Hurl covers 200/202/400/403/404/409/413/422, shared project/live/report/artifact
-validation, active-runner report refusal, missing exports, digest-bound
+validation, the thin shell, gzip/cache/Vary response headers, decompressed
+single-bundle contract/UI content, old contract route 404, active-runner report
+refusal, missing exports, digest-bound
 activation, revision 1 to 2, report/bundle reset, stale stream/start rejection, and
-malformed/unsupported detached import plus all no-live response fields. The wrapper owns process cleanup and port release; the
+malformed/unsupported detached import plus all no-live response fields. The
+wrapper owns process cleanup and port release; the
 broader PowerShell lifecycle smoke remains responsible for WebSocket
 multi-consumer replay, stalled declared-length and chunked input, Npcap host
 inventory, successful report and bundle generation/export/verify/tamper gates,

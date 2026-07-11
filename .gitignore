@@ -1,4 +1,5 @@
 _build/
+isoproject/workbench_backend/embedded_workbench_frontend.js.gz
 .repos/
 .mooncakes/
 *.wasm
@@ -7,4 +8,4 @@ References/
 .moon-hooks/
 
 pkg.generated.mbti
-isoproject/workbench_backend/embedded_workbench_contract_frontend.mbt
+isoproject/workbench_backend/embedded_workbench_frontend.mbt

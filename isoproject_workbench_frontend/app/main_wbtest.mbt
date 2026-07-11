@@ -36,3 +36,23 @@ test "JS frontend member imports the shared API contract" {
     ).contains("\"report_digest\":\"report-digest-2\""),
   )
 }
+
+///|
+test "JS frontend member owns the complete workbench document" {
+  assert_true(workbench_document_html.contains("<style>"))
+  assert_true(workbench_document_html.contains("class=\"workbench\""))
+  assert_true(workbench_document_html.contains("id=\"project-tree\""))
+  assert_true(workbench_document_html.contains("id=\"project-editor\""))
+  assert_true(workbench_document_html.contains("id=\"project-import\""))
+  assert_true(workbench_document_html.contains("id=\"task-body\""))
+  assert_true(workbench_document_html.contains("id=\"runner-event-body\""))
+  assert_true(workbench_document_html.contains("id=\"report-body\""))
+  assert_true(workbench_document_html.contains("id=\"live-interface\""))
+  assert_true(
+    workbench_document_html.contains("data-action-endpoint=\"profinet-scan\""),
+  )
+  assert_true(workbench_document_html.contains("height: 100vh"))
+  assert_false(workbench_document_html.contains("/workbench-contract.js"))
+  assert_false(workbench_document_html.contains("/workbench.js"))
+  assert_false(workbench_document_available())
+}

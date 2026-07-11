@@ -122,4 +122,8 @@ fn main {
     frontend_commissioning_report_generate_request_text,
     frontend_offline_artifact_bundle_generate_request_text,
   )
+  if workbench_document_available() {
+    install_workbench_document(workbench_document_html)
+    install_workbench_behavior()
+  }
 }

@@ -7,8 +7,9 @@
 /// the E5C3B1 local deterministic runner stream, E5C5 bounded Npcap interface
 /// discovery, E5C6 bounded project document preview/activation, and E5C8
 /// process-local offline commissioning report history plus deterministic
-/// attachment export, E5C9 revision-bound offline artifact bundles, and E5C10
-/// detached bundle import-to-preview. It
+/// attachment export, E5C9 revision-bound offline artifact bundles, E5C10
+/// detached bundle import-to-preview, and the E5C11 frontend-owned gzip bundle.
+/// It
 /// starts a localhost listener and enumerates host
 /// interface names, but it does not run a handoff command, open a NIC, execute
 /// live I/O, scan devices, capture frames, verify a runtime or trace source, or
@@ -40,6 +41,15 @@ fn workbench_backend_config(
       artifact_dir~,
     ),
   }
+}
+
+///|
+let workbench_frontend_headers : Map[String, String] = {
+  "Cache-Control": "no-cache",
+  "Content-Encoding": "gzip",
+  "Content-Type": "text/javascript; charset=utf-8",
+  "Vary": "Accept-Encoding",
+  "X-Content-Type-Options": "nosniff",
 }
 
 ///|
@@ -214,14 +224,6 @@ fn workbench_backend_not_found_text(path : String) -> String {
 }
 
 ///|
-fn workbench_backend_contract_js() -> String {
-  @utf8.decode(embedded_workbench_contract_frontend_js) catch {
-    _ =>
-      "\"use strict\";throw new Error(\"embedded workbench contract frontend is not UTF-8\");\n"
-  }
-}
-
-///|
 fn workbench_backend_http_method(request : @http.Request) -> String {
   match request.meth {
     Get => "GET"
@@ -247,19 +249,9 @@ async fn handle_workbench_request(
     )
     return
   }
-  if request.meth == Get && request.path == "/workbench-contract.js" {
-    send_content(
-      conn,
-      200,
-      "OK",
-      "text/javascript; charset=utf-8",
-      workbench_backend_contract_js(),
-    )
-    return
-  }
-  if request.meth == Get && request.path == "/workbench.js" {
-    send_content(
-      conn, 200, "OK", "text/javascript; charset=utf-8", workbench_frontend_js,
+  if request.meth == Get && request.path == "/frontend.js" {
+    send_binary(
+      conn, 200, "OK", workbench_frontend_headers, embedded_workbench_frontend_js_gz,
     )
     return
   }
@@ -1571,6 +1563,20 @@ async fn send_content(
 }
 
 ///|
+async fn send_binary(
+  conn : @http.ServerConnection,
+  code : Int,
+  reason : String,
+  headers : Map[String, String],
+  body : Bytes,
+) -> Unit {
+  conn
+  ..send_response(code, reason, extra_headers=headers)
+  ..write(body)
+  .end_response()
+}
+
+///|
 /// A bounded rejection must not leave an unread oversized body on a keep-alive
 /// connection. Closing after the complete response prevents the async HTTP
 /// server from trying to drain an attacker-controlled remainder before the next
@@ -1697,7 +1703,7 @@ async fn main {
   let interface_store = workbench_backend_interface_store()
   let runner_task_slot : Ref[WorkbenchRunnerTaskHandle?] = Ref(None)
   let addr = workbench_backend_addr(config)
-  let server = @http.Server::new(@socket.Addr::parse(addr), reuse_addr=true, headers={
+  let server = @http.Server(@socket.Addr::parse(addr), reuse_addr=true, headers={
     "Server": "isoproject-workbench-backend",
   })
   println(

@@ -22,14 +22,25 @@ import {
 supported_targets = "+native"
 
 rule(
-  name: "embed-workbench-contract-frontend",
-  command: ":embed --binary --name embedded_workbench_contract_frontend_js --input $input --output $output",
+  name: "postprocess-workbench-frontend",
+  command: "moon run --target-dir ../_build/workbench-frontend-scripts --target=js ../scripts/build-workbench-frontend.mbtx $input $output",
 )
 
 dev_build(
-  rule: "embed-workbench-contract-frontend",
+  rule: "postprocess-workbench-frontend",
   input: "../../_build/js/release/build/afate/isoproject_workbench_frontend/app/app.js",
-  output: "embedded_workbench_contract_frontend.mbt",
+  output: "embedded_workbench_frontend.js.gz",
+)
+
+rule(
+  name: "embed-workbench-frontend-gzip",
+  command: ":embed --binary --name embedded_workbench_frontend_js_gz --input $input --output $output",
+)
+
+dev_build(
+  rule: "embed-workbench-frontend-gzip",
+  input: "embedded_workbench_frontend.js.gz",
+  output: "embedded_workbench_frontend.mbt",
 )
 
 options(

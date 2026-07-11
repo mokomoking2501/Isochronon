@@ -111,12 +111,6 @@ test "plan endpoint preserves no-live boundary" {
 test "backend dispatch and browser bootstrap use the shared API inventory" {
   let manifest = @shared.workbench_api_contract_manifest()
   assert_true(manifest.passes_no_live_boundary())
-  let contract_js = workbench_backend_contract_js()
-  assert_true(contract_js.contains("IsoProjectWorkbenchApiContract"))
-  assert_true(contract_js.contains("IsoProjectWorkbenchApiRequests"))
-  assert_true(contract_js.contains("projectActivate"))
-  assert_true(contract_js.contains("commissioningReportGenerate"))
-  assert_true(contract_js.contains("offlineArtifactBundleGenerate"))
   let manifest_text = @shared.workbench_api_contract_manifest_json()
   assert_true(manifest_text.contains("\"endpoint_count\":33"))
   assert_true(manifest_text.contains("\"id\":\"project-activate\""))
@@ -196,18 +190,6 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
     ),
     "session/one",
   )
-  assert_true(workbench_frontend_js.contains("method: endpoint.http_method"))
-  assert_true(
-    workbench_frontend_js.contains(
-      "headers[\"Content-Type\"] = endpoint.request_media_type",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "endpoint.status_codes.includes(response.status)",
-    ),
-  )
-  assert_false(workbench_frontend_js.contains("method: \"POST\""))
 }
 
 ///|
@@ -660,308 +642,28 @@ test "all rejected artifact imports preserve the latest project preview" {
 }
 
 ///|
-test "browser shell loads runtime object contract and live action controls" {
+test "backend owns only thin shell and embedded gzip frontend delivery" {
   assert_true(workbench_index_html.contains("IsoProject Workbench"))
-  assert_true(workbench_index_html.contains("id=\"project-tree\""))
-  assert_true(workbench_index_html.contains("id=\"project-editor\""))
-  assert_true(workbench_index_html.contains("id=\"project-open\""))
-  assert_true(workbench_index_html.contains("id=\"project-import\""))
-  assert_true(workbench_index_html.contains("id=\"project-artifact-file\""))
-  assert_true(workbench_index_html.contains("id=\"project-import-source\""))
-  assert_true(workbench_index_html.contains("id=\"project-import-context\""))
-  assert_true(workbench_index_html.contains("id=\"project-preview\""))
-  assert_true(workbench_index_html.contains("id=\"project-activate\""))
-  assert_true(workbench_index_html.contains("id=\"project-lint\""))
-  assert_true(workbench_index_html.contains("id=\"task-body\""))
-  assert_true(workbench_index_html.contains("id=\"artifact-generate\""))
-  assert_true(workbench_index_html.contains("id=\"artifact-download\""))
-  assert_true(workbench_index_html.contains("id=\"artifact-verify\""))
-  assert_true(workbench_index_html.contains("id=\"artifact-file\""))
-  assert_true(workbench_index_html.contains("src=\"/workbench-contract.js\""))
-  assert_true(workbench_index_html.contains("src=\"/workbench.js\""))
-  assert_true(workbench_frontend_js.contains("IsoProjectWorkbenchApiContract"))
-  assert_true(workbench_frontend_js.contains("function apiEndpoint"))
-  assert_true(workbench_frontend_js.contains("IsoProjectWorkbenchApiRequests"))
-  assert_true(workbench_frontend_js.contains("API_REQUESTS.projectActivate"))
-  assert_true(workbench_frontend_js.contains("API_REQUESTS.runnerStart"))
-  assert_true(workbench_frontend_js.contains("API_REQUESTS.liveAction"))
-  assert_true(
-    workbench_frontend_js.contains("API_REQUESTS.commissioningReportGenerate"),
+  assert_true(workbench_index_html.contains("id=\"workbench-root\""))
+  assert_true(workbench_index_html.contains("src=\"/frontend.js\""))
+  assert_false(workbench_index_html.contains("id=\"project-tree\""))
+  assert_false(workbench_index_html.contains("/workbench-contract.js"))
+  assert_false(workbench_index_html.contains("/workbench.js"))
+  assert_eq(workbench_frontend_headers["Cache-Control"], "no-cache")
+  assert_eq(workbench_frontend_headers["Content-Encoding"], "gzip")
+  assert_eq(
+    workbench_frontend_headers["Content-Type"],
+    "text/javascript; charset=utf-8",
   )
-  assert_true(
-    workbench_frontend_js.contains("API_REQUESTS.offlineArtifactBundleGenerate"),
-  )
-  assert_true(workbench_frontend_js.contains("fetchArtifacts()"))
-  assert_true(workbench_frontend_js.contains("applyArtifacts(artifacts"))
-  assert_true(
-    workbench_frontend_js.contains(
-      "resource.bundle_sequence < state.artifacts.bundle_sequence",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains("OPERATION_GUARDS.artifactCurrent"),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return;\n    const value = await response.json();\n    if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "const blob = await response.blob();\n    if (!offlineArtifactOperationCurrent(operationEpoch, identity)) return",
-    ),
-  )
-  assert_true(workbench_frontend_js.contains("if (file.size > 262144)"))
-  assert_true(
-    workbench_frontend_js.contains(
-      "} catch (error) {\n    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;\n    state.runtimeError = true",
-    ),
-  )
-  assert_true(workbench_frontend_js.contains("projectEpoch"))
-  assert_true(
-    workbench_frontend_js.contains(
-      "OPERATION_GUARDS.epochCurrent(state.projectEpoch, expectedEpoch)",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "resource.next_report_sequence < state.reports.next_report_sequence",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "project_revision: String(current.project_revision)",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "source_session_id: current.runner_session_id",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "state.loading || state.interfaceLoading || state.projectDocumentBusy",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "const blob = await response.blob();\n    if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return",
-    ),
-  )
-  assert_true(workbench_frontend_js.contains("fetchResource(\"project-tree\")"))
-  assert_true(workbench_frontend_js.contains("apiFetch(\"project-preview\""))
-  assert_true(
-    workbench_frontend_js.contains("apiFetch(\"project-artifact-import\""),
-  )
-  assert_true(workbench_frontend_js.contains("apiFetch(\"project-activate\""))
-  assert_true(
-    workbench_frontend_js.contains(
-      "if (file.size > 262144) {\n    setStatus(\"Offline artifact bundle exceeds the 262144-byte import limit\"",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "const text = await readProjectFile(file);\n    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;\n    const response = await apiFetch(\"project-artifact-import\"",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "const value = await response.json();\n    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return",
-    ),
-  )
-  assert_true(workbench_frontend_js.contains("state.projectImport = null"))
-  assert_true(workbench_frontend_js.contains("readProjectFile"))
-  assert_true(
-    workbench_frontend_js.contains("state.projectDocument.project_revision"),
-  )
-  assert_false(workbench_frontend_js.contains("preview_sequence:"))
-  assert_false(workbench_frontend_js.contains("interface_name:"))
-  assert_true(workbench_frontend_js.contains("&revision=${revision}"))
-  assert_true(
-    workbench_frontend_js.contains(
-      "value.project_revision !== state.projectDocument?.project_revision",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "const revisionChanged = state.runner?.project_revision !== resource.project_revision",
-    ),
-  )
-  assert_true(workbench_frontend_js.contains("fetchResource(\"tasks\")"))
-  assert_true(
-    workbench_frontend_js.contains("fetchResource(\"runtime-resources\")"),
-  )
-  assert_false(workbench_frontend_js.contains("/api/runtime/snapshot"))
-  assert_false(workbench_frontend_js.contains("/api/runtime/diagnostics"))
-  assert_false(workbench_frontend_js.contains("/api/runtime/evidence"))
-  assert_true(workbench_frontend_js.contains("runtime_status"))
-  assert_true(workbench_index_html.contains("Not observed"))
-  assert_true(workbench_index_html.contains("id=\"live-interface\""))
-  assert_true(workbench_index_html.contains("id=\"live-confirm\""))
-  assert_true(workbench_index_html.contains("id=\"allow-live\""))
-  assert_true(workbench_index_html.contains("id=\"npcap-interface-options\""))
-  assert_true(workbench_index_html.contains("id=\"refresh-interfaces\""))
-  assert_true(
-    workbench_index_html.contains("id=\"interface-discovery-status\""),
-  )
-  assert_true(workbench_index_html.contains("id=\"interface-discovery-count\""))
-  assert_true(
-    workbench_index_html.contains("id=\"interface-discovery-sequence\""),
-  )
-  assert_true(workbench_frontend_js.contains("fetchResource(\"interfaces\")"))
-  assert_true(workbench_frontend_js.contains("apiPath(\"interfaces-refresh\")"))
-  assert_true(
-    workbench_frontend_js.contains("interface discovery boundary mismatch"),
-  )
-  assert_true(workbench_frontend_js.contains("selectedInterfaceObserved()"))
-  assert_true(
-    workbench_frontend_js.contains(
-      "if (state.loading || state.interfaceLoading || state.actionBusy) return",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "Sequence is process-local; mutual exclusion handles in-process refresh ordering",
-    ),
-  )
-  assert_false(
-    workbench_frontend_js.contains("incomingSequence >= currentSequence"),
-  )
-  assert_true(
-    workbench_index_html.contains("data-action-endpoint=\"profinet-scan\""),
-  )
-  assert_true(
-    workbench_index_html.contains("data-action-endpoint=\"moonecat-scan\""),
-  )
-  assert_true(
-    workbench_index_html.contains("data-action-endpoint=\"live-commissioning\""),
-  )
-  assert_true(
-    workbench_index_html.contains(
-      "data-action-endpoint=\"diagnostics-capture\"",
-    ),
-  )
-  assert_true(workbench_frontend_js.contains("actionBusy"))
-  assert_true(workbench_frontend_js.contains("AbortController"))
-  assert_true(workbench_frontend_js.contains("timed out after"))
-  assert_true(workbench_frontend_js.contains("command_handoff_ready"))
-  assert_true(workbench_frontend_js.contains("server_opens_nic_now"))
-  assert_true(workbench_frontend_js.contains("live_evidence_claim"))
-  assert_true(workbench_index_html.contains("data-monitor-view=\"tasks\""))
-  assert_true(workbench_index_html.contains("data-monitor-view=\"objects\""))
-  assert_true(workbench_index_html.contains("data-monitor-view=\"runner\""))
-  assert_true(
-    workbench_index_html.contains("data-monitor-view=\"diagnostics\""),
-  )
-  assert_true(workbench_index_html.contains("data-monitor-view=\"evidence\""))
-  assert_true(workbench_index_html.contains("data-monitor-view=\"reports\""))
-  assert_true(workbench_index_html.contains("id=\"diagnostic-body\""))
-  assert_true(workbench_index_html.contains("id=\"evidence-body\""))
-  assert_true(workbench_index_html.contains("id=\"report-body\""))
-  assert_true(workbench_index_html.contains("id=\"report-generate\""))
-  assert_true(workbench_index_html.contains("id=\"report-download\""))
-  assert_true(
-    workbench_frontend_js.contains("apiFetch(\"commissioning-report-generate\""),
-  )
-  assert_true(
-    workbench_frontend_js.contains("apiFetch(\"commissioning-report-export\""),
-  )
-  assert_true(workbench_frontend_js.contains("URL.createObjectURL"))
-  assert_true(workbench_index_html.contains("id=\"contract-object-body\""))
-  assert_true(workbench_index_html.contains("id=\"contract-violation-body\""))
-  assert_true(workbench_index_html.contains("id=\"contract-action-body\""))
-  assert_true(workbench_index_html.contains("id=\"contract-binding-count\""))
-  assert_true(workbench_index_html.contains("id=\"contract-trace-count\""))
-  assert_true(workbench_index_html.contains("id=\"contract-checked-count\""))
-  assert_true(workbench_index_html.contains("id=\"contract-action-detail\""))
-  assert_true(workbench_index_html.contains("id=\"contract-monitor-sequence\""))
-  assert_true(workbench_index_html.contains("id=\"contract-trust\""))
-  assert_true(workbench_index_html.contains("id=\"runner-seed\""))
-  assert_true(workbench_index_html.contains("id=\"runner-variant\""))
-  assert_true(workbench_index_html.contains("id=\"runner-pace\""))
-  assert_true(workbench_index_html.contains("id=\"runner-start\""))
-  assert_true(workbench_index_html.contains("id=\"runner-stop\""))
-  assert_true(workbench_index_html.contains("id=\"runner-event-body\""))
-  assert_true(workbench_index_html.contains("height: 100vh"))
-  assert_true(
-    workbench_index_html.contains(
-      ".workbench { height: auto; grid-template-rows: auto auto 34px; }",
-    ),
-  )
-  assert_true(workbench_index_html.contains("id=\"runtime-source-status\""))
-  assert_true(workbench_index_html.contains("id=\"runtime-observed-at\""))
-  assert_true(
-    workbench_frontend_js.contains("runtime resource sequence mismatch"),
-  )
-  assert_true(workbench_frontend_js.contains("window.setInterval"))
-  assert_true(
-    workbench_frontend_js.contains("fetchResource(\"runtime-runner\")"),
-  )
-  assert_true(workbench_frontend_js.contains("runtime-runner-start"))
-  assert_true(workbench_frontend_js.contains("runtime-runner-stop"))
-  assert_true(
-    workbench_frontend_js.contains("apiPath(\"runtime-runner-stream\")"),
-  )
-  assert_true(
-    workbench_frontend_js.contains("apiSchema(\"runtime-runner-stream\", 1)"),
-  )
-  assert_true(
-    workbench_frontend_js.contains("apiSchema(\"runtime-runner-stream\", 0)"),
-  )
-  assert_true(workbench_frontend_js.contains("actual_runner_executed"))
-  assert_true(workbench_frontend_js.contains("function runnerNeedsStream"))
-  assert_true(
-    workbench_frontend_js.contains(
-      "if (state.runnerCursor < resource.newest_stream_sequence) return true",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "if (runnerNeedsStream()) window.setTimeout(connectRunnerStream, 250)",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "runnerIsActive(resource) && !state.runnerStreamTerminal",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "[\"completed\", \"failed\", \"stopped\"].includes(value.status)",
-    ),
-  )
-  assert_true(workbench_frontend_js.contains("runnerSocketOpenCount += 1"))
-  assert_true(workbench_frontend_js.contains("observation_age_ns"))
-  assert_true(
-    workbench_frontend_js.contains("fetchResource(\"runtime-contracts\")"),
-  )
-  assert_false(workbench_frontend_js.contains("/api/"))
-  assert_false(workbench_frontend_js.contains("isoproject.workbench."))
-  assert_true(workbench_frontend_js.contains("stale-runtime"))
-  assert_true(workbench_frontend_js.contains("timeout_action"))
-  assert_true(workbench_frontend_js.contains("trace_source_verified"))
-  assert_true(workbench_frontend_js.contains("matched_trace_event_count"))
-  assert_true(workbench_frontend_js.contains("unmatched_trace_event_count"))
-  assert_true(workbench_frontend_js.contains("checked_event_count"))
-  assert_true(
-    workbench_frontend_js.contains("timeout_action_observation_count"),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "contract monitor does not match project resource",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
-      "Runtime sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence}",
-    ),
-  )
-  assert_true(workbench_frontend_js.contains("textContent"))
+  assert_eq(workbench_frontend_headers["Vary"], "Accept-Encoding")
+  assert_true(embedded_workbench_frontend_js_gz.length() > 10)
+  assert_eq(embedded_workbench_frontend_js_gz[0], 0x1f)
+  assert_eq(embedded_workbench_frontend_js_gz[1], 0x8b)
+  assert_eq(embedded_workbench_frontend_js_gz[4], 0)
+  assert_eq(embedded_workbench_frontend_js_gz[5], 0)
+  assert_eq(embedded_workbench_frontend_js_gz[6], 0)
+  assert_eq(embedded_workbench_frontend_js_gz[7], 0)
+  assert_eq(embedded_workbench_frontend_js_gz[9], 0xff)
 }
 
 ///|
