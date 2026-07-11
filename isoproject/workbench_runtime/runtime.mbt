@@ -209,7 +209,7 @@ pub(all) struct WorkbenchRuntimeTaskObservation {
   observation_age_ns : String?
   error_message : String
   runner_reported : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchRuntimeSnapshot {
@@ -233,7 +233,7 @@ pub(all) struct WorkbenchRuntimeSnapshot {
   runtime_observation_verified : Bool
   live_evidence_claim : Bool
   tasks : Array[WorkbenchRuntimeTaskObservation]
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchRuntimeSnapshot::to_json_text(
@@ -270,7 +270,7 @@ pub(all) struct WorkbenchRuntimeDiagnosticEvent {
   observed_at_ns : String
   runner_reported : Bool
   verified : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchRuntimeDiagnosticsResource {
@@ -290,7 +290,7 @@ pub(all) struct WorkbenchRuntimeDiagnosticsResource {
   runtime_observation_verified : Bool
   live_evidence_claim : Bool
   events : Array[WorkbenchRuntimeDiagnosticEvent]
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchRuntimeDiagnosticsResource::to_json_text(
@@ -322,7 +322,7 @@ pub(all) struct WorkbenchRuntimeArtifactFact {
   blocker_id : String
   runner_reported : Bool
   verified : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchRuntimeEvidenceResource {
@@ -342,7 +342,7 @@ pub(all) struct WorkbenchRuntimeEvidenceResource {
   runtime_observation_verified : Bool
   live_evidence_claim : Bool
   artifacts : Array[WorkbenchRuntimeArtifactFact]
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchRuntimeEvidenceResource::to_json_text(
@@ -376,7 +376,7 @@ pub(all) struct WorkbenchRuntimeResourceBundle {
   snapshot : WorkbenchRuntimeSnapshot
   diagnostics : WorkbenchRuntimeDiagnosticsResource
   evidence : WorkbenchRuntimeEvidenceResource
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchRuntimeResourceBundle::to_json_text(
@@ -414,7 +414,7 @@ pub(all) struct WorkbenchRuntimeIngestResponse {
   runner_reported : Bool
   runtime_observation_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchRuntimeIngestResponse::to_json_text(

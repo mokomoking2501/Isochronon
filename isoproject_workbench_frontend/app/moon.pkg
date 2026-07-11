@@ -1,4 +1,5 @@
 import {
+  "afate/isoproject/workbench_response_boundary" @response_boundary,
   "afate/isoproject/workbench_shared" @shared,
 }
 

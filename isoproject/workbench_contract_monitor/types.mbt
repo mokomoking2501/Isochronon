@@ -127,7 +127,7 @@ pub(all) struct WorkbenchContractBindingResource {
   channel : String
   key : String
   authority : String
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchObjectContractResource {
@@ -148,7 +148,7 @@ pub(all) struct WorkbenchObjectContractResource {
   timeout_action_issue_count : Int
   status : String
   bindings : Array[WorkbenchContractBindingResource]
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchContractViolationResource {
@@ -156,7 +156,7 @@ pub(all) struct WorkbenchContractViolationResource {
   object_id : String
   event_id : Int?
   reason : String
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchContractTimeoutActionResource {
@@ -166,7 +166,7 @@ pub(all) struct WorkbenchContractTimeoutActionResource {
   observed_action : String
   observation_count : Int
   status : String
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchContractMonitorResource {
@@ -203,7 +203,7 @@ pub(all) struct WorkbenchContractMonitorResource {
   objects : Array[WorkbenchObjectContractResource]
   violations : Array[WorkbenchContractViolationResource]
   timeout_actions : Array[WorkbenchContractTimeoutActionResource]
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchContractMonitorResource::to_json_text(
@@ -261,7 +261,7 @@ pub(all) struct WorkbenchContractMonitorIngestResponse {
   evaluation_performed : Bool
   trace_source_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchContractMonitorIngestResponse::to_json_text(

@@ -1,0 +1,119 @@
+///|
+test "typed response boundary accepts canonical shared manifest" {
+  let text = @shared.workbench_api_contract_manifest_json()
+  let decoded = workbench_decode_state_response("workbench-contract", 200, text)
+  assert_true(decoded.accepted)
+  assert_true(decoded.state_write_allowed)
+  assert_eq(decoded.canonical_json, text)
+  assert_true(decoded.passes_no_live_boundary())
+}
+
+///|
+test "typed response boundary rejects unknown endpoint and undeclared status" {
+  let text = @shared.workbench_api_contract_manifest_json()
+  let unknown = workbench_decode_state_response("missing", 200, text)
+  assert_false(unknown.accepted)
+  assert_true(unknown.issues == ["unknown-endpoint"])
+  let wrong_status = workbench_decode_state_response(
+    "workbench-contract", 201, text,
+  )
+  assert_false(wrong_status.accepted)
+  assert_true(wrong_status.issues == ["undeclared-http-status"])
+}
+
+///|
+test "typed response boundary rejects missing field wrong type and no-live flip" {
+  let text = @shared.workbench_api_contract_manifest_json()
+  let missing = workbench_decode_state_response("workbench-contract", 200, "{}")
+  assert_false(missing.accepted)
+  let wrong_type = workbench_decode_state_response(
+    "workbench-contract",
+    200,
+    text.replace(old="\"endpoint_count\":33", new="\"endpoint_count\":\"33\""),
+  )
+  assert_false(wrong_type.accepted)
+  let manifest = @shared.workbench_api_contract_manifest()
+  let no_live_flip = { ..manifest, server_opens_nic_now: true }
+  let flipped = workbench_decode_state_response(
+    "workbench-contract",
+    200,
+    no_live_flip.to_json_text(),
+  )
+  assert_false(flipped.accepted)
+  assert_true(flipped.issues == ["response-boundary-mismatch"])
+}
+
+///|
+test "typed runner stream accepts event and gap but rejects malformed frame" {
+  let event : @runner.WorkbenchRunnerEvent = {
+    schema: @shared.RuntimeRunnerStream.response_schema(),
+    project_revision: 1,
+    stream_sequence: 1,
+    session_id: "session-1",
+    kind: "lifecycle",
+    status: "running",
+    message: "runner started",
+    event_id: None,
+    label: "",
+    direction: "",
+    vtime_ns: "0",
+    raw_ns: "0",
+    actual_runner_executed: true,
+    scenario_conformance_status: "not-evaluated",
+    project_contract_status: "not-evaluated",
+    runtime_sequence: 0,
+    monitor_sequence: 0,
+    runtime_observation_verified: false,
+    trace_source_verified: false,
+    live_evidence_claim: false,
+  }
+  let decoded_event = workbench_decode_state_response(
+    "runtime-runner-stream",
+    101,
+    event.to_json_text(),
+  )
+  assert_true(decoded_event.accepted)
+  let gap : @runner.WorkbenchRunnerGap = {
+    schema: @shared.RuntimeRunnerStream.response_schema(index=1),
+    project_revision: 1,
+    session_id: "session-1",
+    requested_after_sequence: 1,
+    next_available_sequence: 3,
+    gap_count: 1,
+    runtime_observation_verified: false,
+    trace_source_verified: false,
+    live_evidence_claim: false,
+  }
+  let decoded_gap = workbench_decode_state_response(
+    "runtime-runner-stream",
+    101,
+    gap.to_json_text(),
+  )
+  assert_true(decoded_gap.accepted)
+  let malformed = workbench_decode_state_response(
+    "runtime-runner-stream", 101, "{\"schema\":\"bad\"}",
+  )
+  assert_false(malformed.accepted)
+}
+
+///|
+test "typed attachment error is readable but cannot enter state" {
+  let error : @report.WorkbenchCommissioningReportExportError = {
+    schema: @shared.CommissioningReportExport.response_schema(index=1),
+    status: "not-found",
+    http_status: 404,
+    report_sequence: 1,
+    issues: ["report not found"],
+    server_executes_live_io_now: false,
+    server_opens_nic_now: false,
+    live_evidence_claim: false,
+  }
+  let decoded = workbench_decode_state_response(
+    "commissioning-report-export",
+    404,
+    error.to_json_text(),
+  )
+  assert_true(decoded.accepted)
+  assert_false(decoded.state_write_allowed)
+  assert_true(decoded.passes_no_live_boundary())
+}

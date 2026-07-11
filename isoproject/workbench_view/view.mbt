@@ -15,7 +15,7 @@ pub(all) struct WorkbenchProjectNode {
   application_ids : Array[String]
   task_ids : Array[String]
   source_status : String
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchProjectTreeResource {
@@ -29,13 +29,28 @@ pub(all) struct WorkbenchProjectTreeResource {
   application_count : Int
   live_observed : Bool
   nodes : Array[WorkbenchProjectNode]
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchProjectTreeResource::to_json_text(
   self : WorkbenchProjectTreeResource,
 ) -> String {
   self.to_json().stringify()
+}
+
+///|
+pub fn WorkbenchProjectTreeResource::passes_no_live_boundary(
+  self : WorkbenchProjectTreeResource,
+) -> Bool {
+  self.schema == @shared.ProjectTree.response_schema() &&
+  self.status == "ok" &&
+  self.source == "isoproject.typed-model" &&
+  self.project_id.length() > 0 &&
+  self.root_id.length() > 0 &&
+  self.node_count == self.nodes.length() &&
+  self.application_count >= 0 &&
+  !self.live_observed &&
+  self.nodes.all(node => node.source_status == "configured")
 }
 
 ///|
@@ -52,7 +67,7 @@ pub(all) struct WorkbenchTaskItem {
   configuration_status : String
   runtime_status : String
   live_io_required : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchTaskResource {
@@ -70,13 +85,32 @@ pub(all) struct WorkbenchTaskResource {
   not_observed_count : Int
   live_observed : Bool
   tasks : Array[WorkbenchTaskItem]
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchTaskResource::to_json_text(
   self : WorkbenchTaskResource,
 ) -> String {
   self.to_json().stringify()
+}
+
+///|
+pub fn WorkbenchTaskResource::passes_no_live_boundary(
+  self : WorkbenchTaskResource,
+) -> Bool {
+  self.schema == @shared.Tasks.response_schema() &&
+  self.status == "ok" &&
+  self.source == "isoproject.typed-model" &&
+  self.project_id.length() > 0 &&
+  (self.lint_status == "pass" || self.lint_status == "fail") &&
+  self.lint_issue_count >= 0 &&
+  self.task_count == self.tasks.length() &&
+  self.task_count == self.configured_count + self.invalid_count &&
+  self.running_count == 0 &&
+  self.failed_count == 0 &&
+  self.not_observed_count == self.task_count &&
+  !self.live_observed &&
+  self.tasks.all(task => task.runtime_status == "not-observed")
 }
 
 ///|

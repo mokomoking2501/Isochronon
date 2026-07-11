@@ -77,9 +77,12 @@ $outputStream.Dispose()
 $requiredTokens = @(
   "IsoProjectWorkbenchApiContract",
   "IsoProjectWorkbenchApiRequests",
+  "IsoProjectWorkbenchApiResponses",
   "workbench frontend document template is incomplete",
   "method: endpoint.http_method",
   "endpoint.status_codes.includes(response.status)",
+  "typed response rejected",
+  "decodeRunnerFrame",
   'apiFetch("project-artifact-import"',
   "window.setInterval(refreshRuntime"
 )
@@ -91,6 +94,11 @@ foreach ($token in $requiredTokens) {
 foreach ($obsolete in @("/workbench-contract.js", "/workbench.js")) {
   if ($source.IndexOf($obsolete, [System.StringComparison]::Ordinal) -ge 0) {
     throw "Expanded frontend bundle still contains obsolete route: $obsolete"
+  }
+}
+foreach ($rawDecode in @("response.json()", "JSON.parse(message.data)")) {
+  if ($source.IndexOf($rawDecode, [System.StringComparison]::Ordinal) -ge 0) {
+    throw "Expanded frontend bundle bypasses typed response boundary: $rawDecode"
   }
 }
 
@@ -108,5 +116,5 @@ $digest = (Get-FileHash -LiteralPath $first -Algorithm SHA256).Hash.ToLowerInvar
   "schema=isoproject.workbench-frontend-bundle-check.v1 status=PASS",
   "input=$frontendInput",
   "gzip_bytes=$($firstBytes.Length) gzip_sha256=$digest deterministic_header=true repeated_bytes_equal=true",
-  "expanded_bytes=$([System.Text.Encoding]::UTF8.GetByteCount($source)) node_syntax=PASS obsolete_routes=absent live_evidence_claim=false"
+  "expanded_bytes=$([System.Text.Encoding]::UTF8.GetByteCount($source)) node_syntax=PASS typed_response_boundary=present raw_state_decode=absent obsolete_routes=absent live_evidence_claim=false"
 )

@@ -62,7 +62,7 @@ pub(all) struct WorkbenchLiveActionResponse {
   live_evidence_claim : Bool
   artifact_dir : String
   blocker : String?
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchLiveActionResponse::to_json_text(

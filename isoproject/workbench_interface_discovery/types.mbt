@@ -8,7 +8,7 @@ pub(all) struct WorkbenchNpcapInterface {
   display_label : String
   selectable : Bool
   observed : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchInterfaceDiscoverySnapshot {
@@ -39,7 +39,7 @@ pub(all) struct WorkbenchInterfaceDiscoverySnapshot {
   runtime_observation_verified : Bool
   live_evidence_claim : Bool
   interfaces : Array[WorkbenchNpcapInterface]
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchInterfaceDiscoverySnapshot::to_json_text(

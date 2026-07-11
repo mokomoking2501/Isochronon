@@ -229,6 +229,19 @@ The frontend response uses `Content-Encoding: gzip`, `Vary: Accept-Encoding`,
 `Cache-Control: no-cache`, `text/javascript`, and `nosniff`. `isoproject`
 uses `moonbitlang/async@0.19.2` because the previous 0.16.8 sender discarded
 `Content-Encoding`; no manual raw-HTTP bypass is used.
+
+E5C12 adds `afate/isoproject/workbench_response_boundary` as the
+target-independent response consumer. Feature packages continue to own and
+serialize their domain response types, but those response types now also derive
+`FromJson`. Before browser state changes, `IsoProjectWorkbenchApiResponses`
+selects the type by endpoint id, rejects undeclared HTTP status, malformed or
+wrongly typed JSON, missing required fields, schema drift, and no-live boundary
+flips, then returns canonical JSON. REST state paths use `apiJson`; runner
+WebSocket messages use the same decoder with the stream endpoint. Attachment
+success bodies, raw artifact upload/download, and plain-text plan/live-route
+remain with their media owners. Typed attachment error JSON is readable but is
+marked `state_write_allowed=false`.
+
 Build the JS member before a clean native backend build:
 
 ```powershell
@@ -341,7 +354,9 @@ Run the repeatable localhost API check with
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-backend-api-smoke.ps1`.
 The script builds the complete JS frontend and native package, starts the generated
 backend executable directly, decompresses and executes the single served bundle,
-checks typed builders plus shared method/media/status metadata, verifies Npcap
+checks typed builders plus shared method/media/status metadata, executes the
+typed response decoder against 13 served state resources, 15 action responses,
+two attachment errors, and actual runner WebSocket frames, verifies Npcap
 inventory refresh without opening an interface, and proves both declared
 Content-Length and chunked requests receive 413 plus `Connection: close` and EOF
 without completing their bodies. It then covers deterministic runner teardown,
@@ -362,9 +377,10 @@ Run the deterministic static artifact gate independently with
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\check-workbench-frontend-bundle.ps1`.
 It builds the release JS once, postprocesses the same input twice, requires exact
 gzip byte/SHA256 equality and a fixed gzip header, decompresses the result,
-runs `node --check`, checks contract/UI/race-gate tokens, and rejects either old
-script route. This proves build reproducibility for the same input, not source
-authentication or live evidence.
+runs `node --check`, checks contract/UI/typed-response/race-gate tokens, rejects
+direct `response.json()` and `JSON.parse(message.data)` state paths, and rejects
+either old script route. This proves build reproducibility for the same input,
+not source authentication or live evidence.
 
 Run the stateful black-box HTTP gate with
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-hurl-api.ps1`.
@@ -372,7 +388,8 @@ It generates an untracked 65,537-byte body under `_build`, builds the JS/native
 chain, starts the backend, and runs `isoproject/workbench_backend/api.hurl`.
 Hurl covers 200/202/400/403/404/409/413/422, shared project/live/report/artifact
 validation, the thin shell, gzip/cache/Vary response headers, decompressed
-single-bundle contract/UI content, old contract route 404, active-runner report
+single-bundle contract/UI/typed-response content, absence of raw state decode,
+old contract route 404, active-runner report
 refusal, missing exports, digest-bound
 activation, revision 1 to 2, report/bundle reset, stale stream/start rejection, and
 malformed/unsupported detached import plus all no-live response fields. The

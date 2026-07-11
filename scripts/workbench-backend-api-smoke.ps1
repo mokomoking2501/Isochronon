@@ -16,7 +16,9 @@ $stderr = Join-Path $resolvedOutDir "server.stderr.log"
 $summary = Join-Path $resolvedOutDir "summary.txt"
 $servedFrontendJs = Join-Path $resolvedOutDir "frontend.js"
 $typedBuilderScript = Join-Path $resolvedOutDir "typed-builder-check.js"
-foreach ($path in @($stdout, $stderr, $summary, $servedFrontendJs, $typedBuilderScript)) {
+$typedStreamScript = Join-Path $resolvedOutDir "typed-stream-check.js"
+$typedStreamFrames = Join-Path $resolvedOutDir "typed-stream-frames.json"
+foreach ($path in @($stdout, $stderr, $summary, $servedFrontendJs, $typedBuilderScript, $typedStreamScript, $typedStreamFrames)) {
   if (Test-Path -LiteralPath $path) {
     Remove-Item -LiteralPath $path -Force
   }
@@ -315,7 +317,7 @@ try {
   # Browser asset checks complement Hurl with syntax and executed typed builders.
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/" -ExpectedStatus 200 -ExpectedText @("IsoProject Workbench", 'id="workbench-root"', 'src="/frontend.js"')
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/workbench-contract.js" -ExpectedStatus 404 -ExpectedText "status=not-found"
-  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/frontend.js" -ExpectedStatus 200 -ExpectedText @("IsoProjectWorkbenchApiContract", "IsoProjectWorkbenchApiRequests", "method: endpoint.http_method", "endpoint.status_codes.includes(response.status)")
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/frontend.js" -ExpectedStatus 200 -ExpectedText @("IsoProjectWorkbenchApiContract", "IsoProjectWorkbenchApiRequests", "IsoProjectWorkbenchApiResponses", "method: endpoint.http_method", "endpoint.status_codes.includes(response.status)", "typed response rejected", "decodeRunnerFrame")
   $node = Get-Command node -ErrorAction SilentlyContinue
   if ($null -eq $node) {
     throw "node is required to validate served workbench JavaScript"
@@ -336,13 +338,21 @@ try {
   $typedBuilderCheck = @'
 require(process.argv[2]);
 const api = globalThis.IsoProjectWorkbenchApiRequests;
+const responses = globalThis.IsoProjectWorkbenchApiResponses;
 const contract = globalThis.IsoProjectWorkbenchApiContract;
 const guards = globalThis.IsoProjectWorkbenchOperationGuards;
+const baseUrl = process.argv[3];
 const preview = contract.endpoints.find((endpoint) => endpoint.id === "project-preview");
 const artifactImport = contract.endpoints.find((endpoint) => endpoint.id === "project-artifact-import");
 const reportGenerate = contract.endpoints.find((endpoint) => endpoint.id === "commissioning-report-generate");
 const artifactGenerate = contract.endpoints.find((endpoint) => endpoint.id === "commissioning-artifact-generate");
-if (!api || !guards || contract.endpoint_count !== 33) process.exit(2);
+if (!api || !responses || typeof responses.decode !== "function" || !guards || contract.endpoint_count !== 33) process.exit(2);
+const manifestText = JSON.stringify(contract);
+const acceptedManifest = responses.decode("workbench-contract", 200, manifestText);
+if (!acceptedManifest.accepted || !acceptedManifest.state_write_allowed || JSON.parse(acceptedManifest.canonical_json).endpoint_count !== 33) process.exit(20);
+if (responses.decode("workbench-contract", 201, manifestText).accepted) process.exit(21);
+if (responses.decode("workbench-contract", 200, "{}").accepted) process.exit(22);
+if (responses.decode("workbench-contract", 200, JSON.stringify({ ...contract, server_opens_nic_now: true })).accepted) process.exit(23);
 if (!preview || preview.http_method !== "POST" || preview.request_media_type !== "text/plain; charset=utf-8" || !preview.status_codes.includes(413)) process.exit(3);
 if (!artifactImport || artifactImport.http_method !== "POST" || artifactImport.request_media_type !== "application/json" || !artifactImport.status_codes.includes(200) || artifactImport.status_codes.includes(409)) process.exit(18);
 if (!reportGenerate || !reportGenerate.status_codes.includes(201)) process.exit(4);
@@ -400,14 +410,70 @@ async function verifyImportAwaitRace() {
   resolveImport();
   if (await pending) process.exit(19);
 }
-Promise.all([verifyAwaitRace(), verifyReportReplacementRace(), verifyRefreshRejectionRace(), verifyImportAwaitRace()]).catch(() => process.exit(17));
+async function verifyServedTypedResponses() {
+  const fixtures = [
+    ["workbench-contract", "/api/workbench/contract"],
+    ["interfaces", "/api/interfaces"],
+    ["project-document", "/api/project/document"],
+    ["project-tree", "/api/project/tree"],
+    ["tasks", "/api/tasks"],
+    ["runtime-resources", "/api/runtime"],
+    ["runtime-snapshot", "/api/runtime/snapshot"],
+    ["runtime-diagnostics", "/api/runtime/diagnostics"],
+    ["runtime-evidence", "/api/runtime/evidence"],
+    ["runtime-contracts", "/api/runtime/contracts"],
+    ["runtime-runner", "/api/runtime/runner"],
+    ["commissioning-reports", "/api/commissioning/reports"],
+    ["commissioning-artifacts", "/api/commissioning/artifacts"],
+  ];
+  for (const [endpointId, path] of fixtures) {
+    const response = await fetch(baseUrl + path);
+    const decoded = responses.decode(endpointId, response.status, await response.text());
+    if (!decoded.accepted || !decoded.state_write_allowed || !decoded.canonical_json) throw new Error(`typed response rejected for ${endpointId}`);
+  }
+  const documentResponse = await fetch(baseUrl + "/api/project/document");
+  const document = JSON.parse((responses.decode("project-document", documentResponse.status, await documentResponse.text())).canonical_json);
+  const actions = [
+    ["interfaces-refresh", "/api/interfaces/refresh", undefined, undefined],
+    ["project-preview", "/api/project/document/preview", document.document_text, "text/plain; charset=utf-8"],
+    ["project-artifact-import", "/api/project/document/import-artifact", "{", "application/json"],
+    ["project-activate", "/api/project/document/activate", "{", "application/json"],
+    ["runtime-runner-start", "/api/runtime/runner/start", "{", "application/json"],
+    ["runtime-runner-stop", "/api/runtime/runner/stop", undefined, undefined],
+    ["runtime-observations", "/api/runtime/observations", "{", "application/json"],
+    ["runtime-contract-observations", "/api/runtime/contracts/observations", "{", "application/json"],
+    ["commissioning-report-generate", "/api/commissioning/reports", "{", "application/json"],
+    ["commissioning-artifact-generate", "/api/commissioning/artifacts", "{", "application/json"],
+    ["commissioning-artifact-verify", "/api/commissioning/artifacts/verify", "{", "application/json"],
+    ["profinet-scan", "/api/provider/profinet/scan", "{", "application/json"],
+    ["moonecat-scan", "/api/provider/moonecat/scan", "{", "application/json"],
+    ["live-commissioning", "/api/commissioning/live", "{", "application/json"],
+    ["diagnostics-capture", "/api/diagnostics/capture", "{", "application/json"],
+  ];
+  for (const [endpointId, path, body, contentType] of actions) {
+    const headers = contentType ? { "Content-Type": contentType } : undefined;
+    const response = await fetch(baseUrl + path, { method: "POST", headers, body });
+    const decoded = responses.decode(endpointId, response.status, await response.text());
+    if (!decoded.accepted || !decoded.state_write_allowed || !decoded.canonical_json) throw new Error(`typed action response rejected for ${endpointId}`);
+  }
+  const attachmentErrors = [
+    ["commissioning-report-export", "/api/commissioning/reports/export"],
+    ["commissioning-artifact-export", "/api/commissioning/artifacts/export"],
+  ];
+  for (const [endpointId, path] of attachmentErrors) {
+    const response = await fetch(baseUrl + path);
+    const decoded = responses.decode(endpointId, response.status, await response.text());
+    if (!decoded.accepted || decoded.state_write_allowed || !decoded.canonical_json) throw new Error(`typed attachment error rejected for ${endpointId}`);
+  }
+}
+Promise.all([verifyAwaitRace(), verifyReportReplacementRace(), verifyRefreshRejectionRace(), verifyImportAwaitRace(), verifyServedTypedResponses()]).catch(() => process.exit(17));
 '@
   [System.IO.File]::WriteAllText($typedBuilderScript, $typedBuilderCheck, [System.Text.UTF8Encoding]::new($false))
-  & $node.Source $typedBuilderScript $servedFrontendJs
+  & $node.Source $typedBuilderScript $servedFrontendJs "http://${HostName}:$Port"
   if ($LASTEXITCODE -ne 0) {
     throw "Served workbench typed request builders failed runtime validation"
   }
-  $lines += "browser-js single_frontend_bundle=node-check gzip=true cache=no-cache vary=Accept-Encoding obsolete_routes=absent typed_builders=PASS operation_guards=PASS await_race=PASS report_replacement_race=PASS refresh_rejection_race=PASS import_await_race=PASS endpoint_count=33 method_media_status=shared report_builder=PASS artifact_builder=PASS"
+  $lines += "browser-js single_frontend_bundle=node-check gzip=true cache=no-cache vary=Accept-Encoding obsolete_routes=absent typed_builders=PASS typed_response_decoder=PASS served_state_responses=13 served_action_responses=15 typed_attachment_errors=2 malformed_rejected=true undeclared_status_rejected=true no_live_flip_rejected=true operation_guards=PASS await_race=PASS report_replacement_race=PASS refresh_rejection_race=PASS import_await_race=PASS endpoint_count=33 method_media_status=shared report_builder=PASS artifact_builder=PASS"
 
   # Npcap enumeration is host inventory only; no interface is opened.
   $interfaceUri = "http://${HostName}:$Port/api/interfaces"
@@ -593,7 +659,27 @@ Promise.all([verifyAwaitRace(), verifyReportReplacementRace(), verifyRefreshReje
   if ($eventsA[-1].status -ne "completed" -or $eventsA[-1].live_evidence_claim) {
     throw "Runner WebSocket terminal event mismatch"
   }
-  $lines += "websocket path=/api/runtime/runner/stream consumers=2 event_count=$($streamA.Count) terminal=completed sequence_match=true live_evidence_claim=false"
+  $typedStreamJson = @($streamA) | ConvertTo-Json -Compress
+  [System.IO.File]::WriteAllText($typedStreamFrames, $typedStreamJson, [System.Text.UTF8Encoding]::new($false))
+  $typedStreamCheck = @'
+require(process.argv[2]);
+const fs = require("node:fs");
+const frames = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const responses = globalThis.IsoProjectWorkbenchApiResponses;
+if (!responses || !Array.isArray(frames) || frames.length === 0) process.exit(2);
+for (const frame of frames) {
+  const decoded = responses.decode("runtime-runner-stream", 101, frame);
+  if (!decoded.accepted || !decoded.state_write_allowed || !decoded.canonical_json) process.exit(3);
+  const value = JSON.parse(decoded.canonical_json);
+  if (value.runtime_observation_verified || value.trace_source_verified || value.live_evidence_claim) process.exit(4);
+}
+'@
+  [System.IO.File]::WriteAllText($typedStreamScript, $typedStreamCheck, [System.Text.UTF8Encoding]::new($false))
+  & $node.Source $typedStreamScript $servedFrontendJs $typedStreamFrames
+  if ($LASTEXITCODE -ne 0) {
+    throw "Served workbench typed WebSocket decoder failed runtime validation"
+  }
+  $lines += "websocket path=/api/runtime/runner/stream consumers=2 event_count=$($streamA.Count) terminal=completed sequence_match=true typed_response_decoder=PASS live_evidence_claim=false"
 
   $runnerRestartBody = @{
     project_id = "iso.demo.axis"

@@ -724,9 +724,10 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  throw new Error("workbench API contract live boundary mismatch");
   #|}
   #|const API_REQUESTS = globalThis.IsoProjectWorkbenchApiRequests;
+  #|const API_RESPONSES = globalThis.IsoProjectWorkbenchApiResponses;
   #|const OPERATION_GUARDS = globalThis.IsoProjectWorkbenchOperationGuards;
-  #|if (!API_REQUESTS || typeof API_REQUESTS.projectActivate !== "function" || typeof API_REQUESTS.runnerStart !== "function" || typeof API_REQUESTS.liveAction !== "function" || typeof API_REQUESTS.commissioningReportGenerate !== "function" || typeof API_REQUESTS.offlineArtifactBundleGenerate !== "function" || !OPERATION_GUARDS || typeof OPERATION_GUARDS.epochCurrent !== "function" || typeof OPERATION_GUARDS.reportCurrent !== "function" || typeof OPERATION_GUARDS.artifactCurrent !== "function") {
-  #|  throw new Error("workbench shared DTO request builders are missing");
+  #|if (!API_REQUESTS || typeof API_REQUESTS.projectActivate !== "function" || typeof API_REQUESTS.runnerStart !== "function" || typeof API_REQUESTS.liveAction !== "function" || typeof API_REQUESTS.commissioningReportGenerate !== "function" || typeof API_REQUESTS.offlineArtifactBundleGenerate !== "function" || !API_RESPONSES || typeof API_RESPONSES.decode !== "function" || !OPERATION_GUARDS || typeof OPERATION_GUARDS.epochCurrent !== "function" || typeof OPERATION_GUARDS.reportCurrent !== "function" || typeof OPERATION_GUARDS.artifactCurrent !== "function") {
+  #|  throw new Error("workbench shared DTO boundary is missing");
   #|}
   #|const API_ENDPOINTS = new Map(API_CONTRACT.endpoints.map((endpoint) => [endpoint.id, endpoint]));
   #|
@@ -762,6 +763,21 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    throw new Error(`${endpoint.path} returned undeclared status ${response.status}`);
   #|  }
   #|  return response;
+  #|}
+  #|
+  #|async function apiJson(endpointId, response, stateWrite = true) {
+  #|  const decoded = API_RESPONSES.decode(endpointId, response.status, await response.text());
+  #|  if (!decoded.accepted || decoded.state_write_allowed !== stateWrite) {
+  #|    const issue = Array.isArray(decoded.issues) ? decoded.issues.join(", ") : "unknown decode failure";
+  #|    throw new Error(`${apiPath(endpointId)} typed response rejected: ${issue}`);
+  #|  }
+  #|  return JSON.parse(decoded.canonical_json);
+  #|}
+  #|
+  #|function decodeRunnerFrame(text) {
+  #|  const decoded = API_RESPONSES.decode("runtime-runner-stream", 101, text);
+  #|  if (!decoded.accepted || !decoded.state_write_allowed) return null;
+  #|  return JSON.parse(decoded.canonical_json);
   #|}
   #|
   #|const state = {
@@ -933,7 +949,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
   #|    const response = await apiFetch("project-artifact-import", { body: text });
   #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
-  #|    const value = await response.json();
+  #|    const value = await apiJson("project-artifact-import", response);
   #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
   #|    if (value.schema !== apiSchema("project-artifact-import")) throw new Error("project artifact import schema mismatch");
   #|    if (value.http_status !== response.status) throw new Error("project artifact import status mismatch");
@@ -976,7 +992,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|      body: byId("project-editor").value,
   #|    });
   #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
-  #|    const value = await response.json();
+  #|    const value = await apiJson("project-preview", response);
   #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
   #|    if (value.schema !== apiSchema("project-preview")) throw new Error("project preview schema mismatch");
   #|    if (value.http_status !== response.status) throw new Error("project preview status mismatch");
@@ -1042,7 +1058,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    const response = await apiFetch("project-activate", {
   #|      body: JSON.stringify(API_REQUESTS.projectActivate(preview.preview_sequence, preview.document_digest)),
   #|    });
-  #|    const value = await response.json();
+  #|    const value = await apiJson("project-activate", response);
   #|    if (value.schema !== apiSchema("project-activate")) throw new Error("project activation schema mismatch");
   #|    if (value.http_status !== response.status) throw new Error("project activation status mismatch");
   #|    state.projectAction = value;
@@ -1165,7 +1181,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    const path = apiPath("interfaces-refresh");
   #|    const response = await apiFetch("interfaces-refresh");
   #|    if (!response.ok) throw new Error(`${path} returned ${response.status}`);
-  #|    const value = await response.json();
+  #|    const value = await apiJson("interfaces-refresh", response);
   #|    if (value.schema !== apiSchema("interfaces-refresh")) throw new Error(`${path} schema mismatch`);
   #|    applyInterfaceDiscovery(value);
   #|    resetActionResult();
@@ -1207,7 +1223,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    const response = await apiFetch(endpointId, {
   #|      body: JSON.stringify(liveRequest()),
   #|    });
-  #|    const value = await response.json();
+  #|    const value = await apiJson(endpointId, response);
   #|    if (value.schema !== apiSchema(endpointId)) throw new Error(`${path} schema mismatch`);
   #|    if (value.http_status !== response.status) throw new Error(`${path} status mismatch`);
   #|    renderActionResponse(value);
@@ -1297,11 +1313,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  socket.addEventListener("message", (message) => {
   #|    let value;
   #|    try {
-  #|      value = JSON.parse(message.data);
+  #|      value = decodeRunnerFrame(message.data);
   #|    } catch (_) {
   #|      return;
   #|    }
-  #|    if (value.session_id !== state.runnerSession || value.project_revision !== state.projectDocument?.project_revision) return;
+  #|    if (!value || value.session_id !== state.runnerSession || value.project_revision !== state.projectDocument?.project_revision) return;
   #|    if (value.schema === apiSchema("runtime-runner-stream", 1)) {
   #|      state.runnerGapCount += value.gap_count;
   #|      state.runnerCursor = Math.max(state.runnerCursor, value.next_available_sequence - 1);
@@ -1360,7 +1376,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    }
   #|    const path = apiPath(endpointId);
   #|    const response = await apiFetch(endpointId, options);
-  #|    const value = await response.json();
+  #|    const value = await apiJson(endpointId, response);
   #|    if (value.schema !== apiSchema(endpointId)) throw new Error(`${path} schema mismatch`);
   #|    if (value.http_status !== response.status) throw new Error(`${path} status mismatch`);
   #|    applyRunner(value.resource);
@@ -1737,7 +1753,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|      )),
   #|    });
   #|    if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return;
-  #|    const value = await response.json();
+  #|    const value = await apiJson("commissioning-artifact-generate", response);
   #|    if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return;
   #|    if (value.schema !== apiSchema("commissioning-artifact-generate")) throw new Error("offline artifact action schema mismatch");
   #|    if (value.http_status !== response.status) throw new Error("offline artifact action status mismatch");
@@ -1772,7 +1788,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    });
   #|    if (!offlineArtifactOperationCurrent(operationEpoch, identity)) return;
   #|    if (!response.ok) {
-  #|      const value = await response.json();
+  #|      const value = await apiJson("commissioning-artifact-export", response, false);
   #|      if (!offlineArtifactOperationCurrent(operationEpoch, identity)) return;
   #|      throw new Error(`Offline artifact export ${value.status}: ${value.issues.join(", ")}`);
   #|    }
@@ -1820,7 +1836,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    const text = await readArtifactBundleFile(file);
   #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
   #|    const response = await apiFetch("commissioning-artifact-verify", { body: text });
-  #|    const value = await response.json();
+  #|    const value = await apiJson("commissioning-artifact-verify", response);
   #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
   #|    if (value.schema !== apiSchema("commissioning-artifact-verify")) throw new Error("offline artifact verify schema mismatch");
   #|    if (value.http_status !== response.status) throw new Error("offline artifact verify status mismatch");
@@ -1863,7 +1879,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|        sourceSessionId,
   #|      )),
   #|    });
-  #|    const value = await response.json();
+  #|    const value = await apiJson("commissioning-report-generate", response);
   #|    if (value.schema !== apiSchema("commissioning-report-generate")) throw new Error("commissioning report action schema mismatch");
   #|    if (value.http_status !== response.status) throw new Error("commissioning report action status mismatch");
   #|    if (!applyReports(value.resource, operationEpoch)) return;
@@ -1901,7 +1917,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    });
   #|    if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return;
   #|    if (!response.ok) {
-  #|      const value = await response.json();
+  #|      const value = await apiJson("commissioning-report-export", response, false);
   #|      if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return;
   #|      throw new Error(`Commissioning report export ${value.status}: ${value.issues.join(", ")}`);
   #|    }
@@ -2065,7 +2081,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  const path = apiPath(endpointId);
   #|  const response = await apiFetch(endpointId, { cache: "no-store" });
   #|  if (!response.ok) throw new Error(`${path} returned ${response.status}`);
-  #|  const value = await response.json();
+  #|  const value = await apiJson(endpointId, response);
   #|  if (value.schema !== apiSchema(endpointId)) throw new Error(`${path} schema mismatch`);
   #|  return value;
   #|}

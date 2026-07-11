@@ -23,7 +23,7 @@ pub(all) struct WorkbenchRunnerEvent {
   runtime_observation_verified : Bool
   trace_source_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchRunnerEvent::to_json_text(
@@ -77,7 +77,7 @@ pub(all) struct WorkbenchRunnerResource {
   runtime_observation_verified : Bool
   trace_source_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchRunnerResource::to_json_text(
@@ -142,7 +142,7 @@ pub(all) struct WorkbenchRunnerEventPage {
   runtime_observation_verified : Bool
   trace_source_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchRunnerEventPage::to_json_text(
@@ -180,7 +180,7 @@ pub(all) struct WorkbenchRunnerGap {
   runtime_observation_verified : Bool
   trace_source_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchRunnerEventPage::gap_frame(
@@ -238,7 +238,7 @@ pub(all) struct WorkbenchRunnerActionResponse {
   runtime_observation_verified : Bool
   trace_source_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchRunnerActionResponse::to_json_text(

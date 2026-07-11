@@ -128,7 +128,7 @@ pub(all) struct WorkbenchOfflineArtifactBundleResource {
   server_executes_live_io_now : Bool
   server_opens_nic_now : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchOfflineArtifactBundleResource::to_json_text(
@@ -182,13 +182,23 @@ pub(all) struct WorkbenchOfflineArtifactBundleActionResponse {
   server_executes_live_io_now : Bool
   server_opens_nic_now : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchOfflineArtifactBundleActionResponse::to_json_text(
   self : WorkbenchOfflineArtifactBundleActionResponse,
 ) -> String {
   self.to_json().stringify()
+}
+
+///|
+pub fn WorkbenchOfflineArtifactBundleActionResponse::passes_no_live_boundary(
+  self : WorkbenchOfflineArtifactBundleActionResponse,
+) -> Bool {
+  self.resource.passes_no_live_boundary() &&
+  !self.server_executes_live_io_now &&
+  !self.server_opens_nic_now &&
+  !self.live_evidence_claim
 }
 
 ///|
@@ -212,13 +222,34 @@ pub(all) struct WorkbenchOfflineArtifactBundleVerifyResponse {
   runtime_observation_verified : Bool
   trace_source_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchOfflineArtifactBundleVerifyResponse::to_json_text(
   self : WorkbenchOfflineArtifactBundleVerifyResponse,
 ) -> String {
   self.to_json().stringify()
+}
+
+///|
+pub fn WorkbenchOfflineArtifactBundleVerifyResponse::passes_no_live_boundary(
+  self : WorkbenchOfflineArtifactBundleVerifyResponse,
+) -> Bool {
+  self.project_revision >= 0 &&
+  self.report_sequence >= 0 &&
+  self.bundle_sequence >= 0 &&
+  self.member_count >= 0 &&
+  self.payload_byte_count >= 0 &&
+  !self.server_executes_live_io_now &&
+  !self.server_opens_nic_now &&
+  !self.runtime_observation_verified &&
+  !self.trace_source_verified &&
+  !self.live_evidence_claim &&
+  (if self.integrity_verified {
+    self.status == "verified" && self.issues.is_empty()
+  } else {
+    self.status != "verified" && !self.issues.is_empty()
+  })
 }
 
 ///|
@@ -315,7 +346,7 @@ pub(all) struct WorkbenchOfflineArtifactBundleImportResponse {
   runtime_observation_verified : Bool
   trace_source_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchOfflineArtifactBundleImportResponse::to_json_text(
@@ -374,11 +405,21 @@ pub(all) struct WorkbenchOfflineArtifactBundleExportError {
   server_executes_live_io_now : Bool
   server_opens_nic_now : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchOfflineArtifactBundleExportError::to_json_text(
   self : WorkbenchOfflineArtifactBundleExportError,
 ) -> String {
   self.to_json().stringify()
+}
+
+///|
+pub fn WorkbenchOfflineArtifactBundleExportError::passes_no_live_boundary(
+  self : WorkbenchOfflineArtifactBundleExportError,
+) -> Bool {
+  !self.issues.is_empty() &&
+  !self.server_executes_live_io_now &&
+  !self.server_opens_nic_now &&
+  !self.live_evidence_claim
 }

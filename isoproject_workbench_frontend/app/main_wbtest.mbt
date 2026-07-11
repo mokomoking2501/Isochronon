@@ -38,6 +38,20 @@ test "JS frontend member imports the shared API contract" {
 }
 
 ///|
+test "JS frontend member exposes the typed response boundary" {
+  let accepted = frontend_decode_response_text(
+    "workbench-contract",
+    200,
+    frontend_contract_manifest_text(),
+  )
+  assert_true(accepted.contains("\"accepted\":true"))
+  assert_true(accepted.contains("\"state_write_allowed\":true"))
+  let rejected = frontend_decode_response_text("workbench-contract", 200, "{}")
+  assert_true(rejected.contains("\"accepted\":false"))
+  assert_true(rejected.contains("\"typed-decode-failed\""))
+}
+
+///|
 test "JS frontend member owns the complete workbench document" {
   assert_true(workbench_document_html.contains("<style>"))
   assert_true(workbench_document_html.contains("class=\"workbench\""))

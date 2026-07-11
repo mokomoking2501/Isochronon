@@ -14,14 +14,14 @@ pub(all) struct WorkbenchProjectDocumentSummary {
   runtime_profile_count : Int
   live_profile_count : Int
   deterministic_runner_compatible : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchProjectDocumentLintIssue {
   code : String
   target : String
   message : String
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchProjectDocumentResource {
@@ -39,7 +39,7 @@ pub(all) struct WorkbenchProjectDocumentResource {
   server_opens_nic_now : Bool
   runtime_observation_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchProjectDocumentResource::to_json_text(
@@ -86,7 +86,7 @@ pub(all) struct WorkbenchProjectDocumentPreviewResponse {
   server_opens_nic_now : Bool
   runtime_observation_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchProjectDocumentPreviewResponse::to_json_text(
@@ -134,7 +134,7 @@ pub(all) struct WorkbenchProjectActivationResponse {
   server_opens_nic_now : Bool
   runtime_observation_verified : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchProjectActivationResponse::to_json_text(

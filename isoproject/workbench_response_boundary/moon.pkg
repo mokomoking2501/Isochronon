@@ -1,0 +1,12 @@
+import {
+  "afate/isoproject/workbench_artifact_bundle" @artifact,
+  "afate/isoproject/workbench_contract_monitor" @contract_monitor,
+  "afate/isoproject/workbench_interface_discovery" @interfaces,
+  "afate/isoproject/workbench_project_document" @document,
+  "afate/isoproject/workbench_report" @report,
+  "afate/isoproject/workbench_runner" @runner,
+  "afate/isoproject/workbench_runtime" @runtime,
+  "afate/isoproject/workbench_shared" @shared,
+  "afate/isoproject/workbench_view" @view,
+  "moonbitlang/core/json",
+}

@@ -8,6 +8,17 @@ fn frontend_contract_manifest_text() -> String {
 }
 
 ///|
+fn frontend_decode_response_text(
+  endpoint_id : String,
+  http_status : Int,
+  text : String,
+) -> String {
+  @response_boundary.workbench_decode_state_response(
+    endpoint_id, http_status, text,
+  ).to_json_text()
+}
+
+///|
 fn frontend_project_activate_request_text(
   preview_sequence : Int,
   preview_digest : String,
@@ -113,6 +124,16 @@ extern "js" fn install_workbench_contract(
   #|}
 
 ///|
+extern "js" fn install_workbench_response_decoder(
+  decoder : (String, Int, String) -> String,
+) -> Unit =
+  #|function(decoder) {
+  #|  globalThis.IsoProjectWorkbenchApiResponses = Object.freeze({
+  #|    decode: (endpointId, httpStatus, text) => JSON.parse(decoder(endpointId, httpStatus, text)),
+  #|  });
+  #|}
+
+///|
 fn main {
   install_workbench_contract(
     frontend_contract_manifest_text(),
@@ -122,6 +143,7 @@ fn main {
     frontend_commissioning_report_generate_request_text,
     frontend_offline_artifact_bundle_generate_request_text,
   )
+  install_workbench_response_decoder(frontend_decode_response_text)
   if workbench_document_available() {
     install_workbench_document(workbench_document_html)
     install_workbench_behavior()

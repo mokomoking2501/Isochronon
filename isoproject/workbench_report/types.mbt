@@ -129,7 +129,7 @@ pub(all) struct WorkbenchCommissioningReportSummary {
   base_blocked_count : Int
   commissioning_complete : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchCommissioningReportCollection {
@@ -146,7 +146,7 @@ pub(all) struct WorkbenchCommissioningReportCollection {
   server_executes_live_io_now : Bool
   server_opens_nic_now : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchCommissioningReportCollection::to_json_text(
@@ -188,7 +188,7 @@ pub(all) struct WorkbenchCommissioningReportActionResponse {
   server_executes_live_io_now : Bool
   server_opens_nic_now : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchCommissioningReportActionResponse::to_json_text(
@@ -268,7 +268,7 @@ pub(all) struct WorkbenchCommissioningReportExportError {
   server_executes_live_io_now : Bool
   server_opens_nic_now : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchCommissioningReportExportError::to_json_text(
