@@ -50,6 +50,8 @@ pub(all) struct WorkbenchProjectValidationResource {
   missing_capability_count : Int
   invalid_binding_count : Int
   incompatible_capability_binding_count : Int
+  unresolved_object_contract_registry_count : Int
+  incompatible_object_contract_binding_count : Int
   live_profile_count : Int
   declaration_count : Int
   device_count : Int
@@ -107,6 +109,8 @@ pub fn WorkbenchProjectValidationResource::passes_no_live_boundary(
   self.missing_capability_count >= 0 &&
   self.invalid_binding_count >= 0 &&
   self.incompatible_capability_binding_count >= 0 &&
+  self.unresolved_object_contract_registry_count >= 0 &&
+  self.incompatible_object_contract_binding_count >= 0 &&
   self.live_profile_count >= 0 &&
   self.declaration_count == self.declarations.length() &&
   declaration_kind_count(self.declarations, "project") == 1 &&
@@ -155,7 +159,7 @@ pub fn workbench_project_validation_resource(
   project : @project.IsoProject,
   project_revision : Int,
 ) -> WorkbenchProjectValidationResource {
-  let lint = project.lint()
+  let lint = @ingest.lint_ingested_project(project)
   let declarations = project_declarations(project)
   let bindings = project_bindings(project, declarations)
   let issues = model_lint_issues(lint)
@@ -192,6 +196,8 @@ pub fn workbench_project_validation_resource(
     missing_capability_count: lint.missing_capability_count,
     invalid_binding_count: lint.invalid_binding_count,
     incompatible_capability_binding_count: lint.incompatible_capability_binding_count,
+    unresolved_object_contract_registry_count: lint.unresolved_object_contract_registry_count,
+    incompatible_object_contract_binding_count: lint.incompatible_object_contract_binding_count,
     live_profile_count: lint.live_profile_count,
     declaration_count: declarations.length(),
     device_count: project.device_tree.devices.length(),
@@ -602,17 +608,58 @@ fn valid_model_issue_code(code : String) -> Bool {
   code == "missing-library-binding" ||
   code == "unknown-library-asset" ||
   code == "hard-deadline-on-unbounded-link" ||
-  code == "physical-clock-without-physical-sync"
+  code == "physical-clock-without-physical-sync" ||
+  code == "duplicate-device-id" ||
+  code == "duplicate-application-id" ||
+  code == "duplicate-task-id" ||
+  code == "duplicate-asset-id" ||
+  code == "duplicate-provider-slot-id" ||
+  code == "duplicate-runtime-profile-id" ||
+  code == "duplicate-object-set-binding" ||
+  code == "missing-object-set-asset" ||
+  code == "ambiguous-object-set-asset" ||
+  code == "object-set-asset-kind-mismatch" ||
+  code == "unresolved-object-contract-registry" ||
+  code == "ambiguous-object-contract-registry" ||
+  code == "invalid-object-contract-registry" ||
+  code == "missing-object-requirement-device" ||
+  code == "ambiguous-object-requirement-device" ||
+  code == "missing-object-requirement-capability" ||
+  code == "object-bounded-timing-on-unbounded-link" ||
+  code == "object-physical-clock-without-physical-sync"
 }
 
 ///|
 fn model_issue_target_kind(code : String) -> String {
-  if code == "unknown-provider-slot" || code == "missing-capability-vector" {
+  if code == "duplicate-device-id" ||
+    code == "unknown-provider-slot" ||
+    code == "missing-capability-vector" {
     "device"
-  } else if code == "unknown-runtime-profile" ||
+  } else if code == "duplicate-task-id" ||
+    code == "unknown-runtime-profile" ||
     code.has_prefix("invalid-task-") {
     "task"
+  } else if code == "duplicate-asset-id" {
+    "asset"
+  } else if code == "duplicate-provider-slot-id" {
+    "provider-slot"
+  } else if code == "duplicate-runtime-profile-id" {
+    "runtime-profile"
+  } else if code == "duplicate-application-id" {
+    "application"
   } else if code == "unknown-application-device" ||
+    code == "duplicate-object-set-binding" ||
+    code == "missing-object-set-asset" ||
+    code == "ambiguous-object-set-asset" ||
+    code == "object-set-asset-kind-mismatch" ||
+    code == "unresolved-object-contract-registry" ||
+    code == "ambiguous-object-contract-registry" ||
+    code == "invalid-object-contract-registry" ||
+    code == "missing-object-requirement-device" ||
+    code == "ambiguous-object-requirement-device" ||
+    code == "missing-object-requirement-capability" ||
+    code == "object-bounded-timing-on-unbounded-link" ||
+    code == "object-physical-clock-without-physical-sync" ||
     code == "hard-deadline-on-unbounded-link" ||
     code == "physical-clock-without-physical-sync" ||
     code == "missing-application-task-binding" ||

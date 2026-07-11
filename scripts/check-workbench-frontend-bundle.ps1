@@ -91,6 +91,8 @@ $requiredTokens = @(
   "validation-binding-body",
   'fetchResource("project-capabilities")',
   "capability-device-body",
+  'fetchResource("project-contract-requirements")',
+  "contract-requirement-body",
   'apiFetch("project-artifact-import"',
   "window.setInterval(refreshRuntime"
 )

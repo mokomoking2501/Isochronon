@@ -5,6 +5,8 @@ test "run plan fixture covers four offline runtime profiles" {
   assert_eq(plan.profile_count(), 4)
   assert_eq(plan.device_capabilities.length(), 2)
   assert_true(plan.device_capabilities.all(capability => capability.declared))
+  assert_eq(plan.object_contract_assessment.requirement_count, 4)
+  assert_eq(plan.object_contract_assessment.issue_count, 0)
   assert_true(plan.passes_offline_boundary())
   assert_eq(plan.live_profile_count, 0)
   assert_eq(plan.bottom_layer_operator_artifact_count, 4)
@@ -44,6 +46,8 @@ test "run plan digest and text report are deterministic" {
   assert_true(first.to_text().contains("no_live_io=true"))
   assert_true(first.to_text().contains("device_capability_count=2"))
   assert_true(first.to_text().contains("e2_strength=strong-delta"))
+  assert_true(first.to_text().contains("object_contract_requirement_count=4"))
+  assert_true(first.to_text().contains("object_requirement=12:axis-control|"))
   assert_true(
     first.to_text().contains("bottom_layer_operator_artifact_count=4"),
   )
@@ -116,6 +120,29 @@ test "run plan digest changes with declared capability components" {
   assert_true(strict_plan.to_text() != changed_plan.to_text())
   assert_true(changed_plan.to_text().contains("e2_strength=logical-quantile"))
   assert_true(changed_plan.to_text().contains("partition_faults_required=true"))
+}
+
+///|
+test "run plan digest records unresolved Object Contract catalog requirements" {
+  let base = @project.iso_project_fixture()
+  let assets = base.libraries.assets.copy()
+  assets[1] = { ..assets[1], symbol: "unknown_contract_registry" }
+  let changed = {
+    ..base,
+    libraries: @project.LibraryRegistry::make(
+      assets~,
+      provider_slots=base.libraries.provider_slots,
+    ),
+  }
+  let valid = iso_project_run_test_plan(base, seed=906)
+  let unresolved = iso_project_run_test_plan(changed, seed=906)
+  assert_true(valid.digest != unresolved.digest)
+  assert_true(valid.to_text() != unresolved.to_text())
+  assert_eq(unresolved.object_contract_assessment.status, "invalid")
+  assert_true(
+    unresolved.to_text().contains("unresolved-object-contract-registry"),
+  )
+  assert_true(unresolved.passes_offline_boundary())
 }
 
 ///|

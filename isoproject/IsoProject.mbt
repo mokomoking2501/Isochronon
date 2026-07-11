@@ -379,6 +379,8 @@ pub(all) struct ProjectLintReport {
   missing_capability_count : Int
   invalid_binding_count : Int
   incompatible_capability_binding_count : Int
+  unresolved_object_contract_registry_count : Int
+  incompatible_object_contract_binding_count : Int
   live_profile_count : Int
   issues : Array[ProjectLintIssue]
 } derive(Eq, Debug)
@@ -483,6 +485,8 @@ pub fn IsoProject::lint(self : IsoProject) -> ProjectLintReport {
     missing_capability_count,
     invalid_binding_count,
     incompatible_capability_binding_count,
+    unresolved_object_contract_registry_count: 0,
+    incompatible_object_contract_binding_count: 0,
     live_profile_count: self.runtime_profiles
     .filter(fn(profile) { profile.live_io_required })
     .length(),

@@ -16,6 +16,8 @@ pub(all) struct WorkbenchProjectDocumentSummary {
   capability_vector_count : Int
   missing_capability_count : Int
   incompatible_capability_binding_count : Int
+  unresolved_object_contract_registry_count : Int
+  incompatible_object_contract_binding_count : Int
   deterministic_runner_compatible : Bool
 } derive(Eq, Debug, ToJson, FromJson)
 

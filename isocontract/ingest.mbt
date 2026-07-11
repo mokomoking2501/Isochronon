@@ -62,6 +62,10 @@ fn parse_contract_object_json(
       max_age_ns: json_optional_int64(json, "max_age_ns"),
       deadline_ns: json_optional_int64(json, "deadline_ns"),
       valid_for_ns: json_optional_int64(json, "valid_for_ns"),
+      clock_requirement: parse_clock_requirement(
+        json_optional_string(json, "clock_requirement"),
+        "clock_requirement",
+      ),
     },
     safety={
       authority: parse_authority(json_optional_string(json, "authority")),
@@ -120,6 +124,10 @@ fn parse_contract_object_fields(
       max_age_ns: optional_int64_field(fields, "max_age_ns"),
       deadline_ns: optional_int64_field(fields, "deadline_ns"),
       valid_for_ns: optional_int64_field(fields, "valid_for_ns"),
+      clock_requirement: parse_clock_requirement(
+        optional_field(fields, "clock_requirement"),
+        "clock_requirement",
+      ),
     },
     safety={
       authority: parse_authority(optional_field(fields, "authority")),
@@ -257,6 +265,22 @@ fn parse_authority(value : String?) -> Authority {
         "" | "any" => Any
         "read_only" | "readonly" | "read-only" => ReadOnly
         other => Role(other)
+      }
+  }
+}
+
+///|
+fn parse_clock_requirement(
+  value : String?,
+  field : String,
+) -> ObjectClockRequirement raise ContractIngestError {
+  match value {
+    None => AnyClock
+    Some(raw) =>
+      match normalized(raw) {
+        "any" | "unspecified" => AnyClock
+        "physical" | "physical-clock" | "physical_clock" => PhysicalClock
+        other => raise ContractIngestError::InvalidField(field, other)
       }
   }
 }
@@ -406,6 +430,8 @@ fn json_optional_string(
     ("id", { "id": value, .. }) => Some(decode_json_string(value, field))
     ("kind", { "kind": value, .. }) => Some(decode_json_string(value, field))
     ("schema", { "schema": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("clock_requirement", { "clock_requirement": value, .. }) =>
       Some(decode_json_string(value, field))
     ("authority", { "authority": value, .. }) =>
       Some(decode_json_string(value, field))

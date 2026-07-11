@@ -2,6 +2,7 @@ import {
   "afate/isoproject/workbench_artifact_bundle" @artifact,
   "afate/isoproject/workbench_capability_matrix" @capabilities,
   "afate/isoproject/workbench_contract_monitor" @contract_monitor,
+  "afate/isoproject/workbench_contract_requirements" @contract_requirements,
   "afate/isoproject/workbench_interface_discovery" @interfaces,
   "afate/isoproject/workbench_library_registry" @libraries,
   "afate/isoproject/workbench_project_document" @document,

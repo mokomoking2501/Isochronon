@@ -112,13 +112,16 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
   let manifest = @shared.workbench_api_contract_manifest()
   assert_true(manifest.passes_no_live_boundary())
   let manifest_text = @shared.workbench_api_contract_manifest_json()
-  assert_true(manifest_text.contains("\"endpoint_count\":37"))
+  assert_true(manifest_text.contains("\"endpoint_count\":38"))
   assert_true(manifest_text.contains("\"id\":\"project-activate\""))
   assert_true(manifest_text.contains("\"id\":\"project-artifact-import\""))
   assert_true(manifest_text.contains("\"id\":\"project-libraries\""))
   assert_true(manifest_text.contains("\"id\":\"project-run-plans\""))
   assert_true(manifest_text.contains("\"id\":\"project-validation\""))
   assert_true(manifest_text.contains("\"id\":\"project-capabilities\""))
+  assert_true(
+    manifest_text.contains("\"id\":\"project-contract-requirements\""),
+  )
   assert_true(manifest_text.contains("\"server_opens_nic_now\":false"))
   let get : @http.Request = {
     meth: Get,
@@ -197,6 +200,12 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
       "GET", "/api/project/capabilities",
     )
     is Some(@shared.ProjectCapabilities),
+  )
+  assert_true(
+    @shared.workbench_api_endpoint_for_request(
+      "GET", "/api/project/contract-requirements",
+    )
+    is Some(@shared.ProjectContractRequirements),
   )
   assert_eq(
     runner_stream_query_text(
@@ -285,6 +294,23 @@ test "capability matrix is revision-bound declaration evidence" {
   assert_true(text.contains("\"strong_e2_count\":2"))
   assert_true(text.contains("\"capability_observed\":false"))
   assert_true(text.contains("\"capability_verified\":false"))
+  assert_true(text.contains("\"server_opens_nic_now\":false"))
+}
+
+///|
+test "contract requirements are revision-bound static declaration evidence" {
+  let text = workbench_backend_contract_requirements_json(
+    workbench_backend_project(),
+    8,
+  )
+  assert_true(text.contains("isoproject.workbench.contract-requirements.v1"))
+  assert_true(text.contains("\"project_id\":\"iso.demo.axis\""))
+  assert_true(text.contains("\"project_revision\":8"))
+  assert_true(text.contains("\"object_set_binding_count\":1"))
+  assert_true(text.contains("\"requirement_count\":4"))
+  assert_true(text.contains("\"compatible_requirement_count\":4"))
+  assert_true(text.contains("\"registry_source_verified\":false"))
+  assert_true(text.contains("\"provider_runtime_verified\":false"))
   assert_true(text.contains("\"server_opens_nic_now\":false"))
 }
 

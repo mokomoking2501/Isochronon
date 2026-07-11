@@ -352,7 +352,7 @@ fn project_summary(
   project : @project.IsoProject,
   live_profile_count : Int,
 ) -> WorkbenchProjectDocumentSummary {
-  let lint = project.lint()
+  let lint = @ingest.lint_ingested_project(project)
   {
     project_id: project.id,
     project_name: project.name,
@@ -369,6 +369,8 @@ fn project_summary(
     .length(),
     missing_capability_count: lint.missing_capability_count,
     incompatible_capability_binding_count: lint.incompatible_capability_binding_count,
+    unresolved_object_contract_registry_count: lint.unresolved_object_contract_registry_count,
+    incompatible_object_contract_binding_count: lint.incompatible_object_contract_binding_count,
     deterministic_runner_compatible: project.tasks.length() == 1 &&
     project.tasks[0].id == "fast-cycle",
   }

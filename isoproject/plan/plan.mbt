@@ -97,6 +97,7 @@ pub(all) struct RunTestPlan {
   plan_id : String
   seed : Int
   device_capabilities : Array[RunDeviceCapabilityPlan]
+  object_contract_assessment : @object_binding.ObjectContractCapabilityAssessment
   profile_plans : Array[RunProfilePlan]
   digest : @core.SimDigest
   no_live_io : Bool
@@ -108,6 +109,7 @@ pub(all) struct RunTestPlan {
 ///|
 pub fn RunTestPlan::passes_offline_boundary(self : RunTestPlan) -> Bool {
   self.no_live_io &&
+  self.object_contract_assessment.passes_static_boundary() &&
   self.profile_plans.all(fn(profile) { !profile.may_execute_live_io }) &&
   self.profile_plans.all(fn(profile) {
     profile.artifact_refs.all(fn(artifact) { artifact.offline_only })
@@ -145,6 +147,19 @@ pub fn RunTestPlan::to_text(self : RunTestPlan) -> String {
     self.device_capabilities.length().to_string() +
     "\n",
   )
+  buf.write_string(
+    "object_contract_status=" + self.object_contract_assessment.status + "\n",
+  )
+  buf.write_string(
+    "object_contract_requirement_count=" +
+    self.object_contract_assessment.requirement_count.to_string() +
+    "\n",
+  )
+  buf.write_string(
+    "object_contract_issue_count=" +
+    self.object_contract_assessment.issue_count.to_string() +
+    "\n",
+  )
   buf.write_string("profile_count=" + self.profile_count().to_string() + "\n")
   buf.write_string(
     "digest_state=" + self.digest.state_digest.to_string() + "\n",
@@ -166,6 +181,16 @@ pub fn RunTestPlan::to_text(self : RunTestPlan) -> String {
   for capability in self.device_capabilities {
     buf.write_string("capability=" + capability.to_text_line() + "\n")
   }
+  for requirement in self.object_contract_assessment.requirements {
+    buf.write_string(
+      "object_requirement=" + requirement.canonical_line() + "\n",
+    )
+  }
+  for issue in self.object_contract_assessment.issues {
+    buf.write_string(
+      "object_requirement_issue=" + issue.canonical_line() + "\n",
+    )
+  }
   for profile in self.profile_plans {
     buf.write_string("profile=" + profile.to_text_line() + "\n")
     for artifact in profile.artifact_refs {
@@ -179,7 +204,12 @@ pub fn RunTestPlan::to_text(self : RunTestPlan) -> String {
 pub fn iso_project_run_test_plan(
   project : @project.IsoProject,
   seed? : Int = 901,
+  object_contract_catalog? : @object_binding.ObjectContractAssetCatalog = @object_binding.default_object_contract_asset_catalog(),
 ) -> RunTestPlan {
+  let object_contract_assessment = @object_binding.assess_object_contract_capabilities(
+    project,
+    catalog=object_contract_catalog,
+  )
   let device_capabilities = project.device_tree.devices.map(device => {
     device_capability_plan(device)
   })
@@ -200,6 +230,13 @@ pub fn iso_project_run_test_plan(
   for capability in device_capabilities {
     digest = mix_device_capability_plan(digest, capability)
   }
+  digest = mix_string(digest, object_contract_assessment.status)
+  for requirement in object_contract_assessment.requirements {
+    digest = mix_string(digest, requirement.canonical_line())
+  }
+  for issue in object_contract_assessment.issues {
+    digest = mix_string(digest, issue.canonical_line())
+  }
   for profile in profile_plans {
     digest = mix_profile_plan(digest, profile)
   }
@@ -208,6 +245,7 @@ pub fn iso_project_run_test_plan(
     plan_id: project.id + ".run-test-plan",
     seed,
     device_capabilities,
+    object_contract_assessment,
     profile_plans,
     digest,
     no_live_io: true,

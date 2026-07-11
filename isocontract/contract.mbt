@@ -74,11 +74,26 @@ pub fn Authority::allows(self : Authority, node_id : String) -> Bool {
 }
 
 ///|
+pub(all) enum ObjectClockRequirement {
+  AnyClock
+  PhysicalClock
+} derive(Eq, Debug)
+
+///|
+pub fn ObjectClockRequirement::label(self : ObjectClockRequirement) -> String {
+  match self {
+    AnyClock => "any"
+    PhysicalClock => "physical"
+  }
+}
+
+///|
 pub(all) struct TimingContract {
   period_ns : Int64?
   max_age_ns : Int64?
   deadline_ns : Int64?
   valid_for_ns : Int64?
+  clock_requirement : ObjectClockRequirement
 } derive(Eq, Debug)
 
 ///|
@@ -87,8 +102,9 @@ pub fn TimingContract::make(
   max_age_ns? : Int64,
   deadline_ns? : Int64,
   valid_for_ns? : Int64,
+  clock_requirement? : ObjectClockRequirement = AnyClock,
 ) -> TimingContract {
-  { period_ns, max_age_ns, deadline_ns, valid_for_ns }
+  { period_ns, max_age_ns, deadline_ns, valid_for_ns, clock_requirement }
 }
 
 ///|
@@ -256,6 +272,15 @@ pub fn ContractRegistry::with_object(
     objects.push(item)
   }
   objects.push(contract)
+  { objects, }
+}
+
+///|
+pub fn ContractRegistry::copy(self : ContractRegistry) -> ContractRegistry {
+  let objects = self.objects.map(object => {
+    ..object,
+    bindings: object.bindings.copy(),
+  })
   { objects, }
 }
 

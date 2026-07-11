@@ -85,6 +85,43 @@ test "preview errors and lint failures never mutate current" {
 }
 
 ///|
+test "object contract capability mismatch blocks preview activation" {
+  let store = project_document_store_fixture()
+  let initial = store.current()
+  let text = alternate_project_yaml()
+    .replace(
+      old="device: cell-0, Imported cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical",
+      new="device: cell-0, Imported cell, workcell, sim-provider, sim-wasm, , true, false, false, true, causal",
+    )
+    .replace(
+      old="task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim",
+      new="task: fast-cycle, sim-wasm, 1000000, 5, , sim",
+    )
+  let candidate = store.preview(text)
+  assert_eq(candidate.status, "lint-invalid")
+  assert_eq(candidate.http_status, 422)
+  assert_false(candidate.activation_ready)
+  guard candidate.summary is Some(summary) else { abort("summary missing") }
+  assert_eq(summary.unresolved_object_contract_registry_count, 0)
+  assert_eq(summary.incompatible_object_contract_binding_count, 4)
+  assert_true(
+    candidate.issues.any(fn(issue) {
+      issue.code == "object-bounded-timing-on-unbounded-link"
+    }),
+  )
+  let outcome = store.activate(
+    @shared.WorkbenchProjectActivateRequest::make(
+      preview_sequence=candidate.preview_sequence,
+      preview_digest=candidate.document_digest,
+    ),
+  )
+  assert_eq(outcome.response.status, "preview-invalid")
+  assert_eq(outcome.response.http_status, 422)
+  assert_true(outcome.project is None)
+  assert_true(store.current() == initial)
+}
+
+///|
 test "preview enforces byte and issue capacities" {
   let store = project_document_store_fixture()
   let buf = StringBuilder::new()

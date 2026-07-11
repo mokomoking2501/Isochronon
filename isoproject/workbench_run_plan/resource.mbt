@@ -71,6 +71,14 @@ pub(all) struct WorkbenchRunPlanResource {
   task_binding_count : Int
   application_binding_count : Int
   provider_binding_count : Int
+  object_contract_status : String
+  object_contract_binding_count : Int
+  object_contract_requirement_count : Int
+  compatible_object_contract_requirement_count : Int
+  incompatible_object_contract_requirement_count : Int
+  unresolved_object_contract_requirement_count : Int
+  object_contract_issue_count : Int
+  object_contract_assessment : @object_binding.ObjectContractCapabilityAssessment
   artifact_count : Int
   offline_artifact_count : Int
   live_profile_count : Int
@@ -121,6 +129,29 @@ pub fn WorkbenchRunPlanResource::passes_no_live_boundary(
   self.task_binding_count == sum_profile_tasks(self.profiles) &&
   self.application_binding_count == sum_profile_applications(self.profiles) &&
   self.provider_binding_count == sum_profile_providers(self.profiles) &&
+  self.object_contract_assessment.passes_static_boundary() &&
+  self.object_contract_assessment.project_id == self.project_id &&
+  self.object_contract_status == self.object_contract_assessment.status &&
+  self.object_contract_binding_count ==
+  self.object_contract_assessment.object_set_binding_count &&
+  self.object_contract_requirement_count ==
+  self.object_contract_assessment.requirement_count &&
+  self.compatible_object_contract_requirement_count ==
+  self.object_contract_assessment.compatible_requirement_count &&
+  self.incompatible_object_contract_requirement_count ==
+  self.object_contract_assessment.incompatible_requirement_count &&
+  self.unresolved_object_contract_requirement_count ==
+  self.object_contract_assessment.unresolved_requirement_count &&
+  self.object_contract_issue_count ==
+  self.object_contract_assessment.issue_count &&
+  self.object_contract_issue_count ==
+  self.issues
+  .filter(issue => {
+    issue.target_kind == "object-set-binding" ||
+    issue.target_kind == "object-requirement"
+  })
+  .length() &&
+  object_contract_issues_match(self) &&
   self.artifact_count == self.artifacts.length() &&
   self.artifact_count == sum_profile_artifacts(self.profiles) &&
   self.offline_artifact_count ==
@@ -204,6 +235,16 @@ pub fn workbench_run_plan_resource(
   )
   let issues : Array[WorkbenchRunPlanIssue] = []
   append_declaration_issues(project, issues)
+  for issue in plan.object_contract_assessment.issues {
+    push_issue(
+      issues,
+      severity=issue.severity,
+      code=issue.code,
+      target_kind=issue.target_kind,
+      target_id=issue.target_id,
+      message=issue.message,
+    )
+  }
   issues.sort_by((left, right) => issue_key(left).compare(issue_key(right)))
   let profiles : Array[WorkbenchRunProfileResource] = []
   for index, profile in plan.profile_plans {
@@ -284,6 +325,19 @@ pub fn workbench_run_plan_resource(
     task_binding_count: sum_profile_tasks(profiles),
     application_binding_count: sum_profile_applications(profiles),
     provider_binding_count: sum_profile_providers(profiles),
+    object_contract_status: plan.object_contract_assessment.status,
+    object_contract_binding_count: plan.object_contract_assessment.object_set_binding_count,
+    object_contract_requirement_count: plan.object_contract_assessment.requirement_count,
+    compatible_object_contract_requirement_count: plan.object_contract_assessment.compatible_requirement_count,
+    incompatible_object_contract_requirement_count: plan.object_contract_assessment.incompatible_requirement_count,
+    unresolved_object_contract_requirement_count: plan.object_contract_assessment.unresolved_requirement_count,
+    object_contract_issue_count: issues
+    .filter(issue => {
+      issue.target_kind == "object-set-binding" ||
+      issue.target_kind == "object-requirement"
+    })
+    .length(),
+    object_contract_assessment: plan.object_contract_assessment,
     artifact_count: artifacts.length(),
     offline_artifact_count: artifacts
     .filter(artifact => artifact.offline_only)
@@ -548,11 +602,26 @@ fn valid_issue(issue : WorkbenchRunPlanIssue) -> Bool {
   (
     issue.target_kind == "registry" ||
     issue.target_kind == "runtime-profile" ||
-    issue.target_kind == "task"
+    issue.target_kind == "task" ||
+    issue.target_kind == "object-set-binding" ||
+    issue.target_kind == "object-requirement"
   ) &&
   issue.code.length() > 0 &&
   issue.target_id.length() > 0 &&
   issue.message.length() > 0
+}
+
+///|
+fn object_contract_issues_match(resource : WorkbenchRunPlanResource) -> Bool {
+  resource.object_contract_assessment.issues.all(issue => {
+    resource.issues.contains({
+      severity: issue.severity,
+      code: issue.code,
+      target_kind: issue.target_kind,
+      target_id: issue.target_id,
+      message: issue.message,
+    })
+  })
 }
 
 ///|

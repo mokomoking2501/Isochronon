@@ -562,6 +562,57 @@ test "contract ingest parses structured binding JSON fields" {
 }
 
 ///|
+test "contract timing clock requirement defaults and parses explicitly" {
+  assert_true(
+    @isocontract.TimingContract::make().clock_requirement
+    is @isocontract.AnyClock,
+  )
+  let json =
+    #|{"objects":[{"id":"clocked.signal","kind":"signal","schema":"i32","max_age_ns":1000,"clock_requirement":"physical","bindings":[{"binding_id":"trace.clocked.signal","label":"clocked.signal","direction":"rx"}]}]}
+  let parsed = @isocontract.parse_contract_registry_json(json)
+  assert_true(
+    parsed.objects[0].timing.clock_requirement is @isocontract.PhysicalClock,
+  )
+  let yaml =
+    #|object: clocked.signal
+    #|kind: signal
+    #|schema: i32
+    #|max_age_ns: 1000
+    #|clock_requirement: physical
+    #|binding: trace.clocked.signal,clocked.signal,trace,rx
+  let parsed_yaml = @isocontract.parse_contract_registry_yaml(yaml)
+  assert_true(
+    parsed_yaml.objects[0].timing.clock_requirement
+    is @isocontract.PhysicalClock,
+  )
+  let invalid = json.replace(old="\"physical\"", new="\"wall-clock\"")
+  assert_eq(contract_parse_error(invalid), "clock_requirement:wall-clock")
+}
+
+///|
+fn contract_parse_error(text : String) -> String {
+  let _ = @isocontract.parse_contract_registry_json(text) catch {
+    @isocontract.ContractIngestError::InvalidField(field, value) =>
+      return field + ":" + value
+    @isocontract.ContractIngestError::MissingField(field) =>
+      return "missing:" + field
+    @isocontract.ContractIngestError::ParseFailed(message) =>
+      return "parse:" + message
+  }
+  "none"
+}
+
+///|
+test "contract registry copy is defensive" {
+  let original = @isocontract.axis_authority_contracts()
+  let copied = original.copy()
+  copied.objects[0].bindings.clear()
+  copied.objects.clear()
+  assert_eq(original.objects.length(), 4)
+  assert_eq(original.objects[0].bindings.length(), 1)
+}
+
+///|
 test "contract ingest rejects bad schema" {
   let bad =
     #|object: axis.bad

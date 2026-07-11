@@ -219,6 +219,25 @@ test "isoproject ingest rejects partial or invalid capability declaration" {
 }
 
 ///|
+test "isoproject full lint rejects bounded object contracts on unbounded link" {
+  let text = axis_project_yaml_fixture()
+    .replace(
+      old="device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0, true, true, true, false, physical",
+      new="device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0, true, false, false, true, causal",
+    )
+    .replace(
+      old="task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim",
+      new="task: fast-cycle, sim-wasm, 1000000, 5, , sim",
+    )
+  let report = lint_ingested_project(parse_iso_project_yaml(text))
+  assert_false(report.passes())
+  assert_eq(report.unresolved_object_contract_registry_count, 0)
+  assert_eq(report.incompatible_object_contract_binding_count, 4)
+  assert_true(lint_has_code(report, "object-bounded-timing-on-unbounded-link"))
+  assert_false(lint_has_code(report, "hard-deadline-on-unbounded-link"))
+}
+
+///|
 fn parse_error(text : String) -> String {
   let _ = parse_iso_project_yaml(text) catch {
     ProjectIngestError::InvalidField(field, value) => return field + ":" + value

@@ -197,7 +197,7 @@ Import never activates a project, restores report or runner state, or promotes
 evidence; a later exact sequence+digest Activate remains mandatory.
 
 `afate/isoproject/workbench_shared` is the E5C7 target-independent HTTP contract
-owner. Its 37-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
+owner. Its 38-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
 request media/field shape, response schema, status set, statefulness, stream
 classification, and no-live boundary. It also owns the browser write DTOs
 `WorkbenchProjectActivateRequest`, `WorkbenchRunnerStartRequest`, and
@@ -289,6 +289,20 @@ declarations and bindings only. They do not infer capability from protocol or
 device family, inspect source files, connect a provider, observe a link, or
 claim that declared capability has been verified.
 
+E10 binds application Object Contract declarations to those device capability
+vectors. `TimingContract.clock_requirement` is explicit and defaults to `any`;
+JSON and YAML-like contract input can require `physical`. An in-process catalog
+resolves only exact package id plus symbol pairs to defensive registry copies,
+so project asset source paths, protocol names, and device families are never
+used as discovery hints. Full project lint rejects unknown, duplicate, wrong-kind,
+or invalid registry bindings. Positive Object Contract `max_age_ns` or
+`deadline_ns` requires bounded delay, while a physical clock requirement needs
+physical synchronization. These checks participate in preview activation, E3
+plan text/digest, the typed run-plan inspection, project validation, and the revision-bound
+`GET /api/project/contract-requirements` resource. The declaration catalog is
+static: it does not load source files or symbols, connect providers, observe a
+link, open a NIC, or claim verified capability or live evidence.
+
 Build the JS member before a clean native backend build:
 
 ```powershell
@@ -312,7 +326,8 @@ raw/retained counts, and a process-local sequence. The same origin serves
 `POST /api/project/document/import-artifact`, digest-bound
 `POST /api/project/document/activate`, `GET /api/project/tree`,
 `GET /api/project/libraries`, `GET /api/project/run-plans`,
-`GET /api/project/validation`, `GET /api/project/capabilities`, `GET /api/tasks`,
+`GET /api/project/validation`, `GET /api/project/capabilities`,
+`GET /api/project/contract-requirements`, `GET /api/tasks`,
 `GET /api/runtime` (an atomic resource bundle),
 `GET /api/runtime/snapshot`, `GET /api/runtime/diagnostics`,
 `GET /api/runtime/evidence`, `POST /api/runtime/observations`,
@@ -377,12 +392,14 @@ response only exposes the E5A command preview and keeps
 `runtime_observation_verified=false`. The server still does not run the command,
 open a NIC, scan a device, capture a pcap, verify task timing, or claim live
 evidence.
-The browser loads the project validation graph, capability matrix, library
-registry, and run-profile plan with each project refresh or activation. It polls the aggregate runtime
+The browser loads the project validation graph, capability matrix, Object
+Contract requirements, library registry, and run-profile plan with each project
+refresh or activation. It polls the aggregate runtime
 bundle, atomic contract resource, runner resource, report collection, and
 artifact resource every two seconds. Tasks, Validation, Libraries, Profiles,
 Objects, Runner, Diagnostics, Evidence, and Reports views expose the current sequences,
-coverage, contract violations, timeout-action evaluations, runner
+coverage, declared object timing/capability compatibility, contract violations,
+timeout-action evaluations, runner
 session/verdict/journal state, report digest/history/blockers, and unverified
 source provenance. The ten views are Tasks, Validation, Capabilities, Libraries,
 Profiles, Objects, Runner, Diagnostics, Evidence, and Reports. The Runner tab can start and stop the local adapter and uses
@@ -407,7 +424,7 @@ Run the repeatable localhost API check with
 The script builds the complete JS frontend and native package, starts the generated
 backend executable directly, decompresses and executes the single served bundle,
 checks typed builders plus shared method/media/status metadata, executes the
-typed response decoder against 17 served state resources, 15 action responses,
+typed response decoder against 18 served state resources, 15 action responses,
 two attachment errors, and actual runner WebSocket frames, verifies Npcap
 inventory refresh without opening an interface, and proves both declared
 Content-Length and chunked requests receive 413 plus `Connection: close` and EOF
@@ -419,7 +436,8 @@ roundtrip/tamper verification, 262,145-byte artifact verify bounds,
 revision 2 without changing active report/artifact state, manual preview
 replacement, explicit import activation,
 active-runner activation refusal, report/bundle revision reset, old-stream rejection,
-different-project replacement, and incompatible-runner binding. Ordinary HTTP
+different-project replacement, revision 1 through 4 Object Contract requirement
+replacement, detached-import non-mutation, and incompatible-runner binding. Ordinary HTTP
 status and validation matrices are intentionally left to Hurl. Each phase has a timeout;
 the script stops the process in `finally` and only reports `PASS` after the
 listener port has been released. When the standard Visual Studio installation
@@ -444,7 +462,9 @@ single-bundle contract/UI/typed-response content, absence of raw state decode,
 old contract route 404, active-runner report
 refusal, missing exports, digest-bound
 activation, revision 1 to 2, report/bundle reset, stale stream/start rejection,
-revision-bound library-registry, run-plan, project-validation, and capability-matrix replacement,
+revision-bound library-registry, run-plan, project-validation, capability-matrix,
+and Object Contract requirement replacement, including mismatch preview and
+activation refusal,
 malformed/unsupported detached import, plus all no-live response fields. The
 wrapper owns process cleanup and port release; the
 broader PowerShell lifecycle smoke remains responsible for WebSocket

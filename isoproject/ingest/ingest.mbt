@@ -74,6 +74,16 @@ pub fn lint_ingested_project(
     issues.push(issue)
   }
   let duplicate_count = append_duplicate_issues(project, issues)
+  let object_contracts = @object_binding.assess_object_contract_capabilities(
+    project,
+  )
+  for issue in object_contracts.issues {
+    issues.push({
+      code: issue.code,
+      target: issue.target_id,
+      message: issue.message,
+    })
+  }
   {
     project_id: base.project_id,
     issue_count: issues.length(),
@@ -82,8 +92,12 @@ pub fn lint_ingested_project(
     missing_task_count: base.missing_task_count,
     missing_library_count: base.missing_library_count,
     missing_capability_count: base.missing_capability_count,
-    invalid_binding_count: base.invalid_binding_count + duplicate_count,
+    invalid_binding_count: base.invalid_binding_count +
+    duplicate_count +
+    object_contracts.issue_count,
     incompatible_capability_binding_count: base.incompatible_capability_binding_count,
+    unresolved_object_contract_registry_count: object_contracts.unresolved_registry_count,
+    incompatible_object_contract_binding_count: object_contracts.incompatible_requirement_count,
     live_profile_count: base.live_profile_count,
     issues,
   }

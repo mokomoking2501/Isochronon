@@ -1,0 +1,6 @@
+import {
+  "afate/isoproject" @project,
+  "afate/isoproject/object_contract_binding" @object_binding,
+  "afate/isoproject/workbench_shared" @shared,
+  "moonbitlang/core/json",
+}

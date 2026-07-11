@@ -10,6 +10,12 @@ test "E1 fixture plan is deterministic warning-only declaration evidence" {
   assert_eq(resource.task_binding_count, 1)
   assert_eq(resource.application_binding_count, 1)
   assert_eq(resource.provider_binding_count, 1)
+  assert_eq(resource.object_contract_status, "valid")
+  assert_eq(resource.object_contract_binding_count, 1)
+  assert_eq(resource.object_contract_requirement_count, 4)
+  assert_eq(resource.compatible_object_contract_requirement_count, 4)
+  assert_eq(resource.object_contract_issue_count, 0)
+  assert_true(resource.object_contract_assessment.passes_static_boundary())
   assert_eq(resource.artifact_count, 9)
   assert_eq(resource.offline_artifact_count, 9)
   assert_eq(resource.wasm_timeline_artifact_count, 2)
@@ -18,6 +24,40 @@ test "E1 fixture plan is deterministic warning-only declaration evidence" {
   assert_false(resource.runtime_executed)
   assert_false(resource.provider_connected)
   assert_false(resource.artifact_files_verified)
+}
+
+///|
+test "run plan inspection rejects incompatible Object Contract requirements" {
+  let base = @project.iso_project_fixture()
+  let weak_device = {
+    ..base.device_tree.devices[1],
+    capabilities: Some(
+      @project.LinkCapabilityVector::make(
+        single_initiator=false,
+        bounded_delay=false,
+        total_order_delivery=false,
+        partition_possible=true,
+        clock_sync=@project.Causal,
+      ),
+    ),
+  }
+  let project = {
+    ..base,
+    device_tree: @project.DeviceTree::make(root_id=base.device_tree.root_id, devices=[
+      base.device_tree.devices[0],
+      weak_device,
+    ]),
+    tasks: [{ ..base.tasks[0], deadline_ns: None }],
+  }
+  let resource = workbench_run_plan_resource(project, 8)
+  assert_true(resource.passes_no_live_boundary())
+  assert_eq(resource.status, "invalid")
+  assert_false(resource.declaration_valid)
+  assert_eq(resource.object_contract_status, "invalid")
+  assert_eq(resource.object_contract_requirement_count, 4)
+  assert_eq(resource.incompatible_object_contract_requirement_count, 4)
+  assert_eq(resource.object_contract_issue_count, 4)
+  assert_true(has_issue(resource, "object-bounded-timing-on-unbounded-link"))
 }
 
 ///|
@@ -166,6 +206,18 @@ test "run plan JSON round trips and rejects verification flips" {
   )
   assert_true(decoded == resource)
   assert_true(decoded.passes_no_live_boundary())
+  assert_false(
+    { ..resource, object_contract_requirement_count: 99 }.passes_no_live_boundary(),
+  )
+  assert_false(
+    {
+      ..resource,
+      object_contract_assessment: {
+        ..resource.object_contract_assessment,
+        capability_verified: true,
+      },
+    }.passes_no_live_boundary(),
+  )
   assert_false({ ..resource, runtime_executed: true }.passes_no_live_boundary())
   let changed = resource.profiles.copy()
   changed[0] = { ..changed[0], may_execute_live_io: true }

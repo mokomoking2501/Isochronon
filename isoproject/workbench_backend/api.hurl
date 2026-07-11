@@ -41,6 +41,8 @@ body contains "fetchResource(\"project-validation\")"
 body contains "validation-binding-body"
 body contains "fetchResource(\"project-capabilities\")"
 body contains "capability-device-body"
+body contains "fetchResource(\"project-contract-requirements\")"
+body contains "contract-requirement-body"
 body contains "fetchResource(\"project-tree\")"
 body contains "method: endpoint.http_method"
 body contains "headers[\"Content-Type\"] = endpoint.request_media_type"
@@ -62,7 +64,7 @@ HTTP 200
 [Asserts]
 header "Content-Type" contains "application/json"
 jsonpath "$.schema" == "isoproject.workbench.api-contract.v1"
-jsonpath "$.endpoint_count" == 37
+jsonpath "$.endpoint_count" == 38
 jsonpath "$.endpoints[0].id" == "workbench-plan"
 jsonpath "$.endpoints[1].id" == "workbench-contract"
 jsonpath "$.endpoints[5].id" == "project-preview"
@@ -95,6 +97,10 @@ jsonpath "$.endpoints[34].path" == "/api/project/validation"
 jsonpath "$.endpoints[35].id" == "project-capabilities"
 jsonpath "$.endpoints[35].http_method" == "GET"
 jsonpath "$.endpoints[35].path" == "/api/project/capabilities"
+jsonpath "$.endpoints[36].id" == "project-contract-requirements"
+jsonpath "$.endpoints[36].http_method" == "GET"
+jsonpath "$.endpoints[36].path" == "/api/project/contract-requirements"
+jsonpath "$.endpoints[37].id" == "workbench-live-route"
 jsonpath "$.server_executes_live_io_now" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
@@ -146,6 +152,36 @@ jsonpath "$.provider_runtime_verified" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
 
+# Object Contract requirements resolve through the explicit declaration catalog.
+GET {{base_url}}/api/project/contract-requirements
+HTTP 200
+[Asserts]
+header "Content-Type" contains "application/json"
+jsonpath "$.schema" == "isoproject.workbench.contract-requirements.v1"
+jsonpath "$.status" == "valid"
+jsonpath "$.project_id" == "iso.demo.axis"
+jsonpath "$.project_revision" == 1
+jsonpath "$.declaration_checked" == true
+jsonpath "$.assessment.object_set_binding_count" == 1
+jsonpath "$.assessment.resolved_registry_count" == 1
+jsonpath "$.assessment.unresolved_registry_count" == 0
+jsonpath "$.assessment.requirement_count" == 4
+jsonpath "$.assessment.bounded_requirement_count" == 4
+jsonpath "$.assessment.physical_clock_requirement_count" == 0
+jsonpath "$.assessment.compatible_requirement_count" == 4
+jsonpath "$.assessment.incompatible_requirement_count" == 0
+jsonpath "$.assessment.issue_count" == 0
+jsonpath "$.assessment.registry_source_verified" == false
+jsonpath "$.assessment.provider_runtime_verified" == false
+jsonpath "$.assessment.capability_observed" == false
+jsonpath "$.assessment.capability_verified" == false
+jsonpath "$.assessment.server_opens_nic_now" == false
+jsonpath "$.assessment.live_evidence_claim" == false
+jsonpath "$.source_files_verified" == false
+jsonpath "$.provider_runtime_verified" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
 # E3 run plan inspection is generated but never executed by this route.
 GET {{base_url}}/api/project/run-plans
 HTTP 200
@@ -163,6 +199,11 @@ jsonpath "$.profile_count" == 2
 jsonpath "$.task_binding_count" == 1
 jsonpath "$.application_binding_count" == 1
 jsonpath "$.provider_binding_count" == 1
+jsonpath "$.object_contract_status" == "valid"
+jsonpath "$.object_contract_binding_count" == 1
+jsonpath "$.object_contract_requirement_count" == 4
+jsonpath "$.compatible_object_contract_requirement_count" == 4
+jsonpath "$.object_contract_issue_count" == 0
 jsonpath "$.artifact_count" == 9
 jsonpath "$.offline_artifact_count" == 9
 jsonpath "$.issue_count" == 1
@@ -588,6 +629,47 @@ jsonpath "$.activation_ready" == false
 jsonpath "$.issues[0].code" == "unknown-runtime-profile"
 jsonpath "$.live_evidence_claim" == false
 
+# Object Contract timing requirements participate in the activation lint gate.
+POST {{base_url}}/api/project/document/preview
+Content-Type: text/plain; charset=utf-8
+```
+project: iso.hurl.contract-mismatch
+name: Hurl Object Contract mismatch
+root_id: cell-0
+provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
+asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
+runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
+device: cell-0, Hurl cell, workcell, sim-provider, sim-wasm, , true, false, false, true, causal
+task: fast-cycle, sim-wasm, 1000000, 5, , sim
+application: axis-control, Axis control, cell-0, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+```
+HTTP 422
+[Captures]
+contract_mismatch_sequence: jsonpath "$.preview_sequence"
+contract_mismatch_digest: jsonpath "$.document_digest"
+[Asserts]
+jsonpath "$.status" == "lint-invalid"
+jsonpath "$.activation_ready" == false
+jsonpath "$.summary.unresolved_object_contract_registry_count" == 0
+jsonpath "$.summary.incompatible_object_contract_binding_count" == 4
+jsonpath "$.issues[0].code" == "object-bounded-timing-on-unbounded-link"
+jsonpath "$.live_evidence_claim" == false
+
+POST {{base_url}}/api/project/document/activate
+Content-Type: application/json
+{
+  "preview_sequence": {{contract_mismatch_sequence}},
+  "preview_digest": "{{contract_mismatch_digest}}"
+}
+HTTP 422
+[Asserts]
+jsonpath "$.status" == "preview-invalid"
+jsonpath "$.activated" == false
+jsonpath "$.current.project_revision" == 1
+jsonpath "$.live_evidence_claim" == false
+
 POST {{base_url}}/api/project/document/preview
 Content-Type: text/plain; charset=utf-8
 Connection: close
@@ -675,6 +757,10 @@ jsonpath "$.status" == "warning"
 jsonpath "$.project_id" == "iso.demo.axis"
 jsonpath "$.project_revision" == 2
 jsonpath "$.profile_count" == 2
+jsonpath "$.object_contract_status" == "valid"
+jsonpath "$.object_contract_binding_count" == 1
+jsonpath "$.object_contract_requirement_count" == 4
+jsonpath "$.object_contract_issue_count" == 0
 jsonpath "$.artifact_count" == 9
 jsonpath "$.runtime_executed" == false
 jsonpath "$.provider_connected" == false
@@ -709,6 +795,22 @@ jsonpath "$.strong_e2_count" == 2
 jsonpath "$.issue_count" == 0
 jsonpath "$.capability_observed" == false
 jsonpath "$.capability_verified" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+GET {{base_url}}/api/project/contract-requirements
+HTTP 200
+[Asserts]
+jsonpath "$.status" == "valid"
+jsonpath "$.project_id" == "iso.demo.axis"
+jsonpath "$.project_revision" == 2
+jsonpath "$.assessment.object_set_binding_count" == 1
+jsonpath "$.assessment.resolved_registry_count" == 1
+jsonpath "$.assessment.requirement_count" == 4
+jsonpath "$.assessment.compatible_requirement_count" == 4
+jsonpath "$.assessment.issue_count" == 0
+jsonpath "$.assessment.capability_observed" == false
+jsonpath "$.assessment.capability_verified" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
 

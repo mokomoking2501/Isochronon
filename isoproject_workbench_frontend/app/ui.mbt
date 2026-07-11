@@ -284,8 +284,8 @@ let workbench_document_html : String =
   #|      .badge.running, .badge.reported { border-color: #78a990; background: #eaf5ef; color: #17633f; }
   #|      .badge.stopped, .badge.missing, .badge.info { border-color: #aeb6c0; background: #f1f3f5; color: #4d5862; }
   #|      .badge.failed, .badge.error, .badge.incompatible { border-color: #c77d77; background: #faeae8; color: #8a2823; }
-  #|      .badge.warning, .badge.blocked, .badge.unverified { border-color: #d1ab66; background: #fff5df; color: #77500b; }
-  #|      .badge.pass, .badge.matched { border-color: #78a990; background: #eaf5ef; color: #17633f; }
+  #|      .badge.warning, .badge.blocked, .badge.unverified, .badge.unresolved { border-color: #d1ab66; background: #fff5df; color: #77500b; }
+  #|      .badge.pass, .badge.matched, .badge.compatible { border-color: #78a990; background: #eaf5ef; color: #17633f; }
   #|      .badge.valid { border-color: #78a990; background: #eaf5ef; color: #17633f; }
   #|      .badge.partial, .badge.missing, .badge.orphan { border-color: #d1ab66; background: #fff5df; color: #77500b; }
   #|      .badge.fail, .badge.violated, .badge.mismatch, .badge.duplicate { border-color: #c77d77; background: #faeae8; color: #8a2823; }
@@ -568,6 +568,18 @@ let workbench_document_html : String =
   #|            <table class="task-table"><thead><tr><th style="width:22%">Device</th><th style="width:18%">Initiator / partition</th><th style="width:22%">Delay / order</th><th style="width:20%">Clock / envelope</th><th style="width:18%">Status</th></tr></thead><tbody id="capability-device-body"></tbody></table>
   #|            <h3 class="table-section-title">Binding issues</h3>
   #|            <table class="task-table"><thead><tr><th style="width:14%">Severity</th><th style="width:26%">Code</th><th style="width:22%">Target</th><th style="width:38%">Message</th></tr></thead><tbody id="capability-issue-body"></tbody></table>
+  #|            <div class="contract-metrics">
+  #|              <div class="contract-metric"><span>Object sets</span><strong id="contract-requirement-binding-count">0 / 0</strong><span class="metric-detail" id="contract-requirement-binding-status">pending</span></div>
+  #|              <div class="contract-metric"><span>Requirements</span><strong id="contract-requirement-count">0</strong><span class="metric-detail" id="contract-requirement-status">0 compatible / 0 incompatible</span></div>
+  #|              <div class="contract-metric"><span>Timing</span><strong id="contract-requirement-bounded-count">0</strong><span class="metric-detail" id="contract-requirement-clock-count">0 physical clock</span></div>
+  #|              <div class="contract-metric"><span>Contract issues</span><strong id="contract-requirement-issue-count">0</strong><span class="metric-detail" id="contract-requirement-boundary">catalog declaration only / unverified</span></div>
+  #|            </div>
+  #|            <h3 class="table-section-title">Object set bindings</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:24%">Application / device</th><th style="width:24%">Asset</th><th style="width:30%">Package / symbol</th><th style="width:22%">Status</th></tr></thead><tbody id="contract-requirement-binding-body"></tbody></table>
+  #|            <h3 class="table-section-title">Object requirements</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:24%">Object</th><th style="width:20%">Application / device</th><th style="width:24%">Timing requirement</th><th style="width:18%">Path capability</th><th style="width:14%">Status</th></tr></thead><tbody id="contract-requirement-body"></tbody></table>
+  #|            <h3 class="table-section-title">Object requirement issues</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:14%">Severity</th><th style="width:26%">Code</th><th style="width:22%">Target</th><th style="width:38%">Message</th></tr></thead><tbody id="contract-requirement-issue-body"></tbody></table>
   #|          </div>
   #|          <div class="monitor-view library-view" id="monitor-libraries" hidden>
   #|            <div class="contract-metrics">
@@ -857,6 +869,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  project: null,
   #|  projectValidation: null,
   #|  capabilities: null,
+  #|  contractRequirements: null,
   #|  libraries: null,
   #|  runPlans: null,
   #|  tasks: null,
@@ -1080,11 +1093,12 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|async function fetchProjectResources() {
-  #|  const [documentResource, project, projectValidation, capabilities, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
+  #|  const [documentResource, project, projectValidation, capabilities, contractRequirements, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
   #|    fetchResource("project-document"),
   #|    fetchResource("project-tree"),
   #|    fetchResource("project-validation"),
   #|    fetchResource("project-capabilities"),
+  #|    fetchResource("project-contract-requirements"),
   #|    fetchResource("project-libraries"),
   #|    fetchResource("project-run-plans"),
   #|    fetchResource("tasks"),
@@ -1094,7 +1108,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    fetchReports(),
   #|    fetchArtifacts(),
   #|  ]);
-  #|  if (documentResource.summary.project_id !== project.project_id || projectValidation.project_id !== project.project_id || capabilities.project_id !== project.project_id || libraries.project_id !== project.project_id || runPlans.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
+  #|  if (documentResource.summary.project_id !== project.project_id || projectValidation.project_id !== project.project_id || capabilities.project_id !== project.project_id || contractRequirements.project_id !== project.project_id || libraries.project_id !== project.project_id || runPlans.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
   #|    throw new Error("project-dependent resource identity mismatch");
   #|  }
   #|  if (projectValidation.project_revision !== documentResource.project_revision) {
@@ -1102,6 +1116,9 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  }
   #|  if (capabilities.project_revision !== documentResource.project_revision) {
   #|    throw new Error("capability matrix project revision mismatch");
+  #|  }
+  #|  if (contractRequirements.project_revision !== documentResource.project_revision) {
+  #|    throw new Error("contract requirement project revision mismatch");
   #|  }
   #|  if (libraries.project_revision !== documentResource.project_revision) {
   #|    throw new Error("library registry project revision mismatch");
@@ -1118,7 +1135,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  if (artifacts.project_revision !== documentResource.project_revision) {
   #|    throw new Error("offline artifacts project revision mismatch");
   #|  }
-  #|  return { documentResource, project, projectValidation, capabilities, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
+  #|  return { documentResource, project, projectValidation, capabilities, contractRequirements, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
   #|}
   #|
   #|function applyProjectResources(resources, replaceDocumentText = false) {
@@ -1126,6 +1143,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  state.project = resources.project;
   #|  applyProjectValidation(resources.projectValidation);
   #|  applyCapabilities(resources.capabilities);
+  #|  applyContractRequirements(resources.contractRequirements);
   #|  applyLibraries(resources.libraries);
   #|  applyRunPlans(resources.runPlans);
   #|  state.tasks = resources.tasks;
@@ -1709,6 +1727,85 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  issueBody.replaceChildren();
   #|  if (!resource.issues.length) appendRegistryEmpty(issueBody, 4, "No capability binding issues");
   #|  for (const issue of resource.issues) {
+  #|    const row = document.createElement("tr");
+  #|    const severity = document.createElement("td");
+  #|    severity.appendChild(make("span", `badge ${issue.severity}`, issue.severity));
+  #|    row.appendChild(severity);
+  #|    row.appendChild(make("td", "", issue.code));
+  #|    const target = document.createElement("td");
+  #|    addCellCopy(target, issue.target_kind, issue.target_id);
+  #|    row.appendChild(target);
+  #|    row.appendChild(make("td", "", issue.message));
+  #|    issueBody.appendChild(row);
+  #|  }
+  #|}
+  #|
+  #|function applyContractRequirements(resource) {
+  #|  const assessment = resource.assessment;
+  #|  if (!resource.declaration_checked || resource.source_files_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim || assessment.registry_source_verified || assessment.provider_runtime_verified || assessment.capability_observed || assessment.capability_verified || assessment.server_executes_live_io_now || assessment.server_opens_nic_now || assessment.live_evidence_claim) {
+  #|    throw new Error("Object Contract requirement declaration boundary mismatch");
+  #|  }
+  #|  state.contractRequirements = resource;
+  #|  renderContractRequirements();
+  #|}
+  #|
+  #|function renderContractRequirements() {
+  #|  const resource = state.contractRequirements;
+  #|  if (!resource) return;
+  #|  const assessment = resource.assessment;
+  #|  setText("contract-requirement-binding-count", `${assessment.resolved_registry_count} / ${assessment.object_set_binding_count}`);
+  #|  setText("contract-requirement-binding-status", `${assessment.status} / revision ${resource.project_revision} / ${assessment.unresolved_registry_count} unresolved`);
+  #|  setText("contract-requirement-count", assessment.requirement_count);
+  #|  setText("contract-requirement-status", `${assessment.compatible_requirement_count} compatible / ${assessment.incompatible_requirement_count} incompatible / ${assessment.unresolved_requirement_count} unresolved`);
+  #|  setText("contract-requirement-bounded-count", assessment.bounded_requirement_count);
+  #|  setText("contract-requirement-clock-count", `${assessment.physical_clock_requirement_count} physical clock`);
+  #|  setText("contract-requirement-issue-count", assessment.issue_count);
+  #|  setText("contract-requirement-boundary", "explicit catalog / source, provider, capability unverified");
+  #|
+  #|  const bindingBody = byId("contract-requirement-binding-body");
+  #|  bindingBody.replaceChildren();
+  #|  if (!assessment.bindings.length) appendRegistryEmpty(bindingBody, 4, "No Object Contract asset bindings");
+  #|  for (const binding of assessment.bindings) {
+  #|    const row = document.createElement("tr");
+  #|    const owner = document.createElement("td");
+  #|    addCellCopy(owner, binding.application_id, binding.device_id);
+  #|    row.appendChild(owner);
+  #|    row.appendChild(make("td", "", binding.asset_id));
+  #|    const registry = document.createElement("td");
+  #|    addCellCopy(registry, binding.package_id || "unresolved package", binding.symbol || "unresolved symbol");
+  #|    row.appendChild(registry);
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${binding.status === "resolved" ? "valid" : "error"}`, binding.status));
+  #|    status.appendChild(make("span", "cell-secondary", `${binding.object_count} objects / ${binding.issue_count} issues`));
+  #|    row.appendChild(status);
+  #|    bindingBody.appendChild(row);
+  #|  }
+  #|
+  #|  const requirementBody = byId("contract-requirement-body");
+  #|  requirementBody.replaceChildren();
+  #|  if (!assessment.requirements.length) appendRegistryEmpty(requirementBody, 5, "No resolved Object Contract requirements");
+  #|  for (const requirement of assessment.requirements) {
+  #|    const row = document.createElement("tr");
+  #|    const object = document.createElement("td");
+  #|    addCellCopy(object, requirement.object_id, `${requirement.object_kind} / ${requirement.asset_id}`);
+  #|    row.appendChild(object);
+  #|    const owner = document.createElement("td");
+  #|    addCellCopy(owner, requirement.application_id, requirement.device_id);
+  #|    row.appendChild(owner);
+  #|    const timing = [requirement.max_age_ns ? `max age ${requirement.max_age_ns} ns` : "", requirement.deadline_ns ? `deadline ${requirement.deadline_ns} ns` : "", requirement.clock_requirement === "physical" ? "physical clock" : "any clock"].filter(Boolean).join(" / ");
+  #|    row.appendChild(make("td", "", timing || "no bounded timing requirement"));
+  #|    row.appendChild(make("td", "", requirement.device_capability_declared ? `${requirement.device_bounded_delay ? "bounded" : "unbounded"} / ${requirement.device_clock_sync}` : "capability missing"));
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${requirement.status}`, requirement.status));
+  #|    status.appendChild(make("span", "cell-secondary", `${requirement.issue_count} issues`));
+  #|    row.appendChild(status);
+  #|    requirementBody.appendChild(row);
+  #|  }
+  #|
+  #|  const issueBody = byId("contract-requirement-issue-body");
+  #|  issueBody.replaceChildren();
+  #|  if (!assessment.issues.length) appendRegistryEmpty(issueBody, 4, "No Object Contract capability issues");
+  #|  for (const issue of assessment.issues) {
   #|    const row = document.createElement("tr");
   #|    const severity = document.createElement("td");
   #|    severity.appendChild(make("span", `badge ${issue.severity}`, issue.severity));
