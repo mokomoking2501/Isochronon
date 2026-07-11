@@ -20,6 +20,10 @@ test "E1 fixture plan is deterministic warning-only declaration evidence" {
   assert_eq(resource.protocol_session_binding_count, 1)
   assert_eq(resource.protocol_session_role_count, 2)
   assert_eq(resource.protocol_session_edge_count, 4)
+  assert_eq(resource.protocol_projection_count, 2)
+  assert_eq(resource.ready_protocol_projection_count, 2)
+  assert_eq(resource.protocol_projected_step_count, 8)
+  assert_eq(resource.protocol_monitor_ready_step_count, 8)
   assert_eq(resource.compatible_protocol_edge_count, 4)
   assert_eq(resource.protocol_session_issue_count, 0)
   assert_true(resource.protocol_session_assessment.passes_static_boundary())
@@ -253,6 +257,9 @@ test "run plan JSON round trips and rejects verification flips" {
   )
   assert_false(
     { ..resource, protocol_session_edge_count: 99 }.passes_no_live_boundary(),
+  )
+  assert_false(
+    { ..resource, protocol_projection_count: 99 }.passes_no_live_boundary(),
   )
   assert_false(
     {

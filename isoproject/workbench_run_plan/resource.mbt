@@ -86,6 +86,10 @@ pub(all) struct WorkbenchRunPlanResource {
   compatible_protocol_edge_count : Int
   incompatible_protocol_edge_count : Int
   unresolved_protocol_edge_count : Int
+  protocol_projection_count : Int
+  ready_protocol_projection_count : Int
+  protocol_projected_step_count : Int
+  protocol_monitor_ready_step_count : Int
   protocol_session_issue_count : Int
   protocol_session_assessment : @protocol_binding.ProtocolSessionCapabilityAssessment
   artifact_count : Int
@@ -176,6 +180,14 @@ pub fn WorkbenchRunPlanResource::passes_no_live_boundary(
   self.protocol_session_assessment.incompatible_edge_count &&
   self.unresolved_protocol_edge_count ==
   self.protocol_session_assessment.unresolved_edge_count &&
+  self.protocol_projection_count ==
+  self.protocol_session_assessment.projection_count &&
+  self.ready_protocol_projection_count ==
+  self.protocol_session_assessment.ready_projection_count &&
+  self.protocol_projected_step_count ==
+  self.protocol_session_assessment.projected_step_count &&
+  self.protocol_monitor_ready_step_count ==
+  self.protocol_session_assessment.monitor_ready_step_count &&
   self.protocol_session_issue_count ==
   self.protocol_session_assessment.issue_count &&
   self.protocol_session_issue_count ==
@@ -390,6 +402,10 @@ pub fn workbench_run_plan_resource(
     compatible_protocol_edge_count: plan.protocol_session_assessment.compatible_edge_count,
     incompatible_protocol_edge_count: plan.protocol_session_assessment.incompatible_edge_count,
     unresolved_protocol_edge_count: plan.protocol_session_assessment.unresolved_edge_count,
+    protocol_projection_count: plan.protocol_session_assessment.projection_count,
+    ready_protocol_projection_count: plan.protocol_session_assessment.ready_projection_count,
+    protocol_projected_step_count: plan.protocol_session_assessment.projected_step_count,
+    protocol_monitor_ready_step_count: plan.protocol_session_assessment.monitor_ready_step_count,
     protocol_session_issue_count: issues
     .filter(issue => {
       issue.target_kind == "protocol-session" ||

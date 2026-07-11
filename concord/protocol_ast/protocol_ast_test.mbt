@@ -100,6 +100,79 @@ test "GlobalProtocol copy owns defensive arrays" {
 }
 
 ///|
+test "LocalProtocol and monitor own defensive arrays" {
+  let projection = @protocol_ast.axis_authority_protocol().project(
+    @protocol_ast.role(name="controller"),
+  )
+  let copied = projection.copy()
+  let monitor = @protocol_ast.ProtocolMonitor::new(local_protocol=projection)
+  projection.steps.clear()
+  projection.terminal_labels.clear()
+  assert_eq(copied.steps.length(), 4)
+  assert_true(copied.terminal_labels == ["axis.lifecycle.fault"])
+  assert_eq(monitor.protocol.steps.length(), 4)
+  assert_true(monitor.protocol.terminal_labels == ["axis.lifecycle.fault"])
+}
+
+///|
+test "protocol monitor can bind role projection to device trace identity" {
+  let projection = @protocol_ast.axis_authority_protocol().project(
+    @protocol_ast.role(name="controller"),
+  )
+  let device_trace = @trace.TraceLog::new()
+  for event in positive_axis_trace().events {
+    device_trace.append(
+      trace_event(
+        event.event_id,
+        event.label,
+        "cell-0",
+        event.direction,
+        event.vtime.ns(),
+        event.raw_ns,
+        event.payload_digest,
+      ),
+    )
+  }
+  let default_report = @protocol_ast.ProtocolMonitor::new(
+    local_protocol=projection,
+  ).check_trace(device_trace)
+  assert_false(default_report.passes())
+  let bound = @protocol_ast.ProtocolMonitor::new(local_protocol=projection).bind_trace_node_id(
+    "cell-0",
+  )
+  assert_eq(bound.trace_node_id, "cell-0")
+  let bound_report = bound.check_trace(device_trace)
+  assert_true(bound_report.passes())
+  assert_eq(bound_report.matched_steps, 4)
+  let wrong_report = bound
+    .bind_trace_node_id("axis-1")
+    .check_trace(device_trace)
+  assert_false(wrong_report.passes())
+
+  let wrong_terminal_trace = @trace.TraceLog::new()
+  for event in device_trace.events {
+    wrong_terminal_trace.append(event)
+  }
+  wrong_terminal_trace.append(
+    trace_event(
+      5,
+      "axis.lifecycle.fault",
+      "axis-1",
+      @trace.Fault,
+      400L,
+      400L,
+      None,
+    ),
+  )
+  let wrong_terminal_report = bound.check_trace(wrong_terminal_trace)
+  assert_false(wrong_terminal_report.passes())
+  assert_eq(
+    wrong_terminal_report.violations[0].reason,
+    "unexpected terminal trace identity",
+  )
+}
+
+///|
 test "same trace passes object monitor and protocol monitor" {
   let trace = positive_axis_trace()
   let object_report = @isocontract.ObjectMonitor::new(

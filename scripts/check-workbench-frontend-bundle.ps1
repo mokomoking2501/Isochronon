@@ -95,6 +95,8 @@ $requiredTokens = @(
   "contract-requirement-body",
   'fetchResource("project-protocol-sessions")',
   "protocol-edge-body",
+  "protocol-projection-body",
+  "protocol-local-step-body",
   'apiFetch("project-artifact-import"',
   "window.setInterval(refreshRuntime"
 )

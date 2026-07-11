@@ -114,6 +114,41 @@ pub(all) struct ProtocolMessageEdgeCapability {
 } derive(Eq, Debug, ToJson, FromJson)
 
 ///|
+pub(all) struct ProtocolRoleProjectionAssessment {
+  application_id : String
+  asset_id : String
+  protocol_id : String
+  role : String
+  device_id : String
+  trace_node_id : String
+  step_count : Int
+  send_step_count : Int
+  receive_step_count : Int
+  terminal_labels : Array[String]
+  monitor_binding_ready : Bool
+  status : String
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct ProtocolLocalStepProjection {
+  application_id : String
+  asset_id : String
+  protocol_id : String
+  role : String
+  device_id : String
+  trace_node_id : String
+  local_step_index : Int
+  global_step_index : Int
+  direction : String
+  peer_role : String
+  peer_device_id : String
+  label : String
+  object_id : String
+  monitor_binding_ready : Bool
+  status : String
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
 pub(all) struct ProtocolSessionCapabilityAssessment {
   project_id : String
   status : String
@@ -128,7 +163,16 @@ pub(all) struct ProtocolSessionCapabilityAssessment {
   compatible_edge_count : Int
   incompatible_edge_count : Int
   unresolved_edge_count : Int
+  projection_count : Int
+  ready_projection_count : Int
+  unresolved_projection_count : Int
+  projected_step_count : Int
+  monitor_ready_step_count : Int
+  unresolved_monitor_step_count : Int
   issue_count : Int
+  projection_generated : Bool
+  monitor_executed : Bool
+  trace_source_verified : Bool
   protocol_source_verified : Bool
   object_source_verified : Bool
   provider_runtime_verified : Bool
@@ -141,6 +185,8 @@ pub(all) struct ProtocolSessionCapabilityAssessment {
   sessions : Array[ProtocolSessionBindingAssessment]
   roles : Array[ProtocolRoleCapabilityBinding]
   edges : Array[ProtocolMessageEdgeCapability]
+  projections : Array[ProtocolRoleProjectionAssessment]
+  local_steps : Array[ProtocolLocalStepProjection]
   issues : Array[ProtocolSessionCapabilityIssue]
 } derive(Eq, Debug, ToJson, FromJson)
 
@@ -163,6 +209,20 @@ pub fn ProtocolMessageEdgeCapability::canonical_line(
   self : ProtocolMessageEdgeCapability,
 ) -> String {
   edge_key(self)
+}
+
+///|
+pub fn ProtocolRoleProjectionAssessment::canonical_line(
+  self : ProtocolRoleProjectionAssessment,
+) -> String {
+  projection_key(self)
+}
+
+///|
+pub fn ProtocolLocalStepProjection::canonical_line(
+  self : ProtocolLocalStepProjection,
+) -> String {
+  local_step_key(self)
 }
 
 ///|
@@ -194,12 +254,30 @@ pub fn ProtocolSessionCapabilityAssessment::passes_static_boundary(
   self.compatible_edge_count +
   self.incompatible_edge_count +
   self.unresolved_edge_count &&
+  self.projection_count == self.projections.length() &&
+  self.projection_count == self.declared_role_count &&
+  self.ready_projection_count ==
+  self.projections.filter(projection => projection.status == "ready").length() &&
+  self.unresolved_projection_count ==
+  self.projection_count - self.ready_projection_count &&
+  self.projected_step_count == self.local_steps.length() &&
+  self.projected_step_count == self.message_edge_count * 2 &&
+  self.monitor_ready_step_count ==
+  self.local_steps.filter(step => step.status == "ready").length() &&
+  self.unresolved_monitor_step_count ==
+  self.projected_step_count - self.monitor_ready_step_count &&
   self.issue_count == self.issues.length() &&
   self.sessions.all(session => session_valid(self, session)) &&
   self.roles.all(role => role_valid(self, role)) &&
   self.edges.all(edge => edge_valid(self, edge)) &&
+  self.projections.all(projection => projection_valid(self, projection)) &&
+  self.local_steps.all(step => local_step_valid(self, step)) &&
+  projection_conservation_holds(self) &&
   self.issues.all(issue => issue_valid(issue)) &&
   arrays_are_sorted(self) &&
+  self.projection_generated &&
+  !self.monitor_executed &&
+  !self.trace_source_verified &&
   !self.protocol_source_verified &&
   !self.object_source_verified &&
   !self.provider_runtime_verified &&
@@ -220,6 +298,8 @@ pub fn assess_protocol_session_capabilities(
   let sessions : Array[ProtocolSessionBindingAssessment] = []
   let roles : Array[ProtocolRoleCapabilityBinding] = []
   let edges : Array[ProtocolMessageEdgeCapability] = []
+  let projections : Array[ProtocolRoleProjectionAssessment] = []
+  let local_steps : Array[ProtocolLocalStepProjection] = []
   let issues : Array[ProtocolSessionCapabilityIssue] = []
   let applications = project.applications.copy()
   applications.sort_by((left, right) => {
@@ -324,6 +404,11 @@ pub fn assess_protocol_session_capabilities(
                   ),
                 )
               }
+              for role in protocol_roles {
+                append_role_projection(
+                  application, asset, protocol, role, roles, projections, local_steps,
+                )
+              }
               append_unknown_role_binding_issues(
                 application,
                 asset.id,
@@ -400,6 +485,12 @@ pub fn assess_protocol_session_capabilities(
     }
   })
   edges.sort_by((left, right) => edge_key(left).compare(edge_key(right)))
+  projections.sort_by((left, right) => {
+    projection_key(left).compare(projection_key(right))
+  })
+  local_steps.sort_by((left, right) => {
+    local_step_key(left).compare(local_step_key(right))
+  })
   {
     project_id: project.id,
     status: if issues.is_empty() {
@@ -432,7 +523,24 @@ pub fn assess_protocol_session_capabilities(
     unresolved_edge_count: edges
     .filter(edge => edge.status == "unresolved")
     .length(),
+    projection_count: projections.length(),
+    ready_projection_count: projections
+    .filter(projection => projection.status == "ready")
+    .length(),
+    unresolved_projection_count: projections
+    .filter(projection => projection.status != "ready")
+    .length(),
+    projected_step_count: local_steps.length(),
+    monitor_ready_step_count: local_steps
+    .filter(step => step.status == "ready")
+    .length(),
+    unresolved_monitor_step_count: local_steps
+    .filter(step => step.status != "ready")
+    .length(),
     issue_count: issues.length(),
+    projection_generated: true,
+    monitor_executed: false,
+    trace_source_verified: false,
     protocol_source_verified: false,
     object_source_verified: false,
     provider_runtime_verified: false,
@@ -445,6 +553,8 @@ pub fn assess_protocol_session_capabilities(
     sessions,
     roles,
     edges,
+    projections,
+    local_steps,
     issues,
   }
 }
@@ -660,6 +770,84 @@ fn build_role_binding(
     status: "pending",
     issue_count: 0,
   }
+}
+
+///|
+fn append_role_projection(
+  application : @project.Application,
+  asset : @project.ProjectAssetRef,
+  protocol : @protocol.GlobalProtocol,
+  role : String,
+  roles : ArrayView[ProtocolRoleCapabilityBinding],
+  projections : Array[ProtocolRoleProjectionAssessment],
+  local_steps : Array[ProtocolLocalStepProjection],
+) -> Unit {
+  let projection = protocol.project(@protocol.role(name=role))
+  let binding = find_role_binding(roles, application.id, asset.id, role)
+  let device_id = binding.map(item => item.device_id).unwrap_or("")
+  let own_ready = binding.map(item => item.capability_declared).unwrap_or(false)
+  let mut monitor_binding_ready = own_ready
+  let mut send_step_count = 0
+  let mut receive_step_count = 0
+  for local_step_index, step in projection.steps {
+    let peer_role = step.peer.label()
+    let peer_binding = find_role_binding(
+      roles,
+      application.id,
+      asset.id,
+      peer_role,
+    )
+    let peer_device_id = peer_binding.map(item => item.device_id).unwrap_or("")
+    let step_ready = own_ready &&
+      peer_binding.map(item => item.capability_declared).unwrap_or(false)
+    if !step_ready {
+      monitor_binding_ready = false
+    }
+    match step.direction.label() {
+      "send" => send_step_count += 1
+      "receive" => receive_step_count += 1
+      _ => ()
+    }
+    local_steps.push({
+      application_id: application.id,
+      asset_id: asset.id,
+      protocol_id: projection.protocol_id,
+      role,
+      device_id,
+      trace_node_id: device_id,
+      local_step_index,
+      global_step_index: step.index,
+      direction: step.direction.label(),
+      peer_role,
+      peer_device_id,
+      label: step.label,
+      object_id: step.object_id,
+      monitor_binding_ready: step_ready,
+      status: if step_ready {
+        "ready"
+      } else {
+        "unresolved"
+      },
+    })
+  }
+  projections.push({
+    application_id: application.id,
+    asset_id: asset.id,
+    protocol_id: projection.protocol_id,
+    role,
+    device_id,
+    trace_node_id: device_id,
+    step_count: projection.steps.length(),
+    send_step_count,
+    receive_step_count,
+    terminal_labels: projection.terminal_labels.copy(),
+    monitor_binding_ready,
+    status: if monitor_binding_ready {
+      "ready"
+    } else {
+      "unresolved"
+    },
+  })
 }
 
 ///|
@@ -1032,6 +1220,141 @@ fn edge_valid(
 }
 
 ///|
+fn projection_valid(
+  assessment : ProtocolSessionCapabilityAssessment,
+  projection : ProtocolRoleProjectionAssessment,
+) -> Bool {
+  let linked_roles = assessment.roles.filter(role => {
+    role.application_id == projection.application_id &&
+    role.asset_id == projection.asset_id &&
+    role.protocol_id == projection.protocol_id &&
+    role.role == projection.role
+  })
+  let linked_steps = assessment.local_steps.filter(step => {
+    step.application_id == projection.application_id &&
+    step.asset_id == projection.asset_id &&
+    step.protocol_id == projection.protocol_id &&
+    step.role == projection.role
+  })
+  guard linked_roles.length() == 1 else { return false }
+  let role = linked_roles[0]
+  let expected_ready = role.status == "resolved" &&
+    linked_steps.all(step => step.monitor_binding_ready)
+  projection.application_id.length() > 0 &&
+  projection.asset_id.length() > 0 &&
+  projection.protocol_id.length() > 0 &&
+  projection.role.length() > 0 &&
+  projection.device_id == role.device_id &&
+  projection.trace_node_id == projection.device_id &&
+  projection.step_count == linked_steps.length() &&
+  projection.step_count > 0 &&
+  projection.send_step_count ==
+  linked_steps.filter(step => step.direction == "send").length() &&
+  projection.receive_step_count ==
+  linked_steps.filter(step => step.direction == "receive").length() &&
+  projection.step_count ==
+  projection.send_step_count + projection.receive_step_count &&
+  projection.terminal_labels.all(label => label.length() > 0) &&
+  projection.monitor_binding_ready == expected_ready &&
+  projection.status == (if expected_ready { "ready" } else { "unresolved" }) &&
+  local_indexes_are_contiguous(linked_steps)
+}
+
+///|
+fn local_step_valid(
+  assessment : ProtocolSessionCapabilityAssessment,
+  step : ProtocolLocalStepProjection,
+) -> Bool {
+  let linked_projections = assessment.projections.filter(projection => {
+    projection.application_id == step.application_id &&
+    projection.asset_id == step.asset_id &&
+    projection.protocol_id == step.protocol_id &&
+    projection.role == step.role
+  })
+  let linked_edges = assessment.edges.filter(edge => {
+    edge.application_id == step.application_id &&
+    edge.asset_id == step.asset_id &&
+    edge.protocol_id == step.protocol_id &&
+    edge.step_index == step.global_step_index
+  })
+  guard linked_projections.length() == 1 && linked_edges.length() == 1 else {
+    return false
+  }
+  let projection = linked_projections[0]
+  let edge = linked_edges[0]
+  let direction_matches = if step.direction == "send" {
+    step.role == edge.from_role &&
+    step.device_id == edge.from_device_id &&
+    step.peer_role == edge.to_role &&
+    step.peer_device_id == edge.to_device_id
+  } else if step.direction == "receive" {
+    step.role == edge.to_role &&
+    step.device_id == edge.to_device_id &&
+    step.peer_role == edge.from_role &&
+    step.peer_device_id == edge.from_device_id
+  } else {
+    false
+  }
+  let expected_ready = if step.direction == "send" {
+    edge.from_capability_declared && edge.to_capability_declared
+  } else {
+    edge.to_capability_declared && edge.from_capability_declared
+  }
+  step.application_id.length() > 0 &&
+  step.asset_id.length() > 0 &&
+  step.protocol_id.length() > 0 &&
+  step.role.length() > 0 &&
+  step.local_step_index >= 0 &&
+  step.global_step_index >= 0 &&
+  step.label == edge.label &&
+  step.object_id == edge.object_id &&
+  step.trace_node_id == step.device_id &&
+  step.device_id == projection.device_id &&
+  direction_matches &&
+  step.monitor_binding_ready == expected_ready &&
+  step.status == (if expected_ready { "ready" } else { "unresolved" })
+}
+
+///|
+fn projection_conservation_holds(
+  assessment : ProtocolSessionCapabilityAssessment,
+) -> Bool {
+  assessment.edges.all(edge => {
+    let linked = assessment.local_steps.filter(step => {
+      step.application_id == edge.application_id &&
+      step.asset_id == edge.asset_id &&
+      step.protocol_id == edge.protocol_id &&
+      step.global_step_index == edge.step_index
+    })
+    linked.length() == 2 &&
+    linked.any(step => {
+      step.direction == "send" &&
+      step.role == edge.from_role &&
+      step.peer_role == edge.to_role
+    }) &&
+    linked.any(step => {
+      step.direction == "receive" &&
+      step.role == edge.to_role &&
+      step.peer_role == edge.from_role
+    })
+  })
+}
+
+///|
+fn local_indexes_are_contiguous(
+  steps : ArrayView[ProtocolLocalStepProjection],
+) -> Bool {
+  let indexes = steps.map(step => step.local_step_index)
+  indexes.sort_by((left, right) => left.compare(right))
+  for index, value in indexes {
+    if value != index {
+      return false
+    }
+  }
+  true
+}
+
+///|
 fn endpoint_fields_valid(
   device_id : String,
   declared : Bool,
@@ -1184,6 +1507,8 @@ fn arrays_are_sorted(assessment : ProtocolSessionCapabilityAssessment) -> Bool {
   sorted_by(assessment.sessions, session_key) &&
   sorted_by(assessment.roles, role_key) &&
   sorted_by(assessment.edges, edge_key) &&
+  sorted_by(assessment.projections, projection_key) &&
+  sorted_by(assessment.local_steps, local_step_key) &&
   sorted_by(assessment.issues, issue_key)
 }
 
@@ -1261,6 +1586,41 @@ fn edge_key(edge : ProtocolMessageEdgeCapability) -> String {
 }
 
 ///|
+fn projection_key(projection : ProtocolRoleProjectionAssessment) -> String {
+  key_part(projection.application_id) +
+  key_part(projection.asset_id) +
+  key_part(projection.protocol_id) +
+  key_part(projection.role) +
+  key_part(projection.device_id) +
+  key_part(projection.trace_node_id) +
+  key_part(projection.step_count.to_string()) +
+  key_part(projection.send_step_count.to_string()) +
+  key_part(projection.receive_step_count.to_string()) +
+  key_part(strings_in_order_key(projection.terminal_labels)) +
+  key_part(bool_text(projection.monitor_binding_ready)) +
+  key_part(projection.status)
+}
+
+///|
+fn local_step_key(step : ProtocolLocalStepProjection) -> String {
+  key_part(step.application_id) +
+  key_part(step.asset_id) +
+  key_part(step.protocol_id) +
+  key_part(step.role) +
+  key_part(step.local_step_index.to_string()) +
+  key_part(step.global_step_index.to_string()) +
+  key_part(step.direction) +
+  key_part(step.device_id) +
+  key_part(step.trace_node_id) +
+  key_part(step.peer_role) +
+  key_part(step.peer_device_id) +
+  key_part(step.label) +
+  key_part(step.object_id) +
+  key_part(bool_text(step.monitor_binding_ready)) +
+  key_part(step.status)
+}
+
+///|
 fn issue_key(issue : ProtocolSessionCapabilityIssue) -> String {
   key_part(issue.code) +
   key_part(issue.target_kind) +
@@ -1310,6 +1670,15 @@ fn sorted_strings_key(values : ArrayView[String]) -> String {
   sorted.sort_by((left, right) => left.compare(right))
   let mut out = ""
   for value in sorted {
+    out += key_part(value)
+  }
+  out
+}
+
+///|
+fn strings_in_order_key(values : ArrayView[String]) -> String {
+  let mut out = ""
+  for value in values {
     out += key_part(value)
   }
   out

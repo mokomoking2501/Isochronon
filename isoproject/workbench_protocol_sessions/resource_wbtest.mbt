@@ -8,6 +8,13 @@ test "protocol session fixture is revision-bound and compatible" {
   assert_eq(resource.assessment.declared_role_count, 2)
   assert_eq(resource.assessment.message_edge_count, 4)
   assert_eq(resource.assessment.compatible_edge_count, 4)
+  assert_eq(resource.assessment.projection_count, 2)
+  assert_eq(resource.assessment.ready_projection_count, 2)
+  assert_eq(resource.assessment.projected_step_count, 8)
+  assert_eq(resource.assessment.monitor_ready_step_count, 8)
+  assert_true(resource.assessment.projection_generated)
+  assert_false(resource.assessment.monitor_executed)
+  assert_false(resource.assessment.trace_source_verified)
   assert_eq(resource.assessment.issue_count, 0)
 }
 
@@ -81,6 +88,12 @@ test "protocol session JSON round trips and rejects derived or live flips" {
     {
       ..resource,
       assessment: { ..resource.assessment, protocol_executed: true },
+    }.passes_no_live_boundary(),
+  )
+  assert_false(
+    {
+      ..resource,
+      assessment: { ..resource.assessment, monitor_executed: true },
     }.passes_no_live_boundary(),
   )
 }

@@ -74,6 +74,12 @@ test "JS frontend member owns the complete workbench document" {
   )
   assert_true(workbench_document_html.contains("id=\"protocol-edge-body\""))
   assert_true(
+    workbench_document_html.contains("id=\"protocol-projection-body\""),
+  )
+  assert_true(
+    workbench_document_html.contains("id=\"protocol-local-step-body\""),
+  )
+  assert_true(
     workbench_document_html.contains("data-monitor-view=\"protocols\""),
   )
   assert_true(workbench_document_html.contains("id=\"library-asset-body\""))

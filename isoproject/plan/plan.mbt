@@ -180,6 +180,21 @@ pub fn RunTestPlan::to_text(self : RunTestPlan) -> String {
     self.protocol_session_assessment.issue_count.to_string() +
     "\n",
   )
+  buf.write_string(
+    "protocol_projection_count=" +
+    self.protocol_session_assessment.projection_count.to_string() +
+    "\n",
+  )
+  buf.write_string(
+    "protocol_projected_step_count=" +
+    self.protocol_session_assessment.projected_step_count.to_string() +
+    "\n",
+  )
+  buf.write_string(
+    "protocol_monitor_ready_step_count=" +
+    self.protocol_session_assessment.monitor_ready_step_count.to_string() +
+    "\n",
+  )
   buf.write_string("profile_count=" + self.profile_count().to_string() + "\n")
   buf.write_string(
     "digest_state=" + self.digest.state_digest.to_string() + "\n",
@@ -213,6 +228,14 @@ pub fn RunTestPlan::to_text(self : RunTestPlan) -> String {
   }
   for edge in self.protocol_session_assessment.edges {
     buf.write_string("protocol_edge=" + edge.canonical_line() + "\n")
+  }
+  for projection in self.protocol_session_assessment.projections {
+    buf.write_string(
+      "protocol_projection=" + projection.canonical_line() + "\n",
+    )
+  }
+  for step in self.protocol_session_assessment.local_steps {
+    buf.write_string("protocol_local_step=" + step.canonical_line() + "\n")
   }
   for issue in self.protocol_session_assessment.issues {
     buf.write_string("protocol_session_issue=" + issue.canonical_line() + "\n")
@@ -272,6 +295,12 @@ pub fn iso_project_run_test_plan(
   digest = mix_string(digest, protocol_session_assessment.status)
   for edge in protocol_session_assessment.edges {
     digest = mix_string(digest, edge.canonical_line())
+  }
+  for projection in protocol_session_assessment.projections {
+    digest = mix_string(digest, projection.canonical_line())
+  }
+  for step in protocol_session_assessment.local_steps {
+    digest = mix_string(digest, step.canonical_line())
   }
   for issue in protocol_session_assessment.issues {
     digest = mix_string(digest, issue.canonical_line())

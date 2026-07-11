@@ -19,6 +19,33 @@ test "fixture protocol session resolves roles and Object Contract edges" {
   assert_eq(assessment.resolved_role_count, 2)
   assert_eq(assessment.message_edge_count, 4)
   assert_eq(assessment.compatible_edge_count, 4)
+  assert_eq(assessment.projection_count, 2)
+  assert_eq(assessment.ready_projection_count, 2)
+  assert_eq(assessment.projected_step_count, 8)
+  assert_eq(assessment.monitor_ready_step_count, 8)
+  assert_true(assessment.projection_generated)
+  assert_false(assessment.monitor_executed)
+  assert_false(assessment.trace_source_verified)
+  assert_true(
+    assessment.projections.all(projection => {
+      projection.trace_node_id == projection.device_id &&
+      projection.monitor_binding_ready &&
+      projection.step_count == 4 &&
+      projection.terminal_labels == ["axis.lifecycle.fault"]
+    }),
+  )
+  assert_true(
+    assessment.edges.all(edge => {
+      assessment.local_steps
+      .filter(step => {
+        step.application_id == edge.application_id &&
+        step.asset_id == edge.asset_id &&
+        step.global_step_index == edge.step_index
+      })
+      .length() ==
+      2
+    }),
+  )
   assert_eq(assessment.issue_count, 0)
 }
 
@@ -41,6 +68,10 @@ test "missing duplicate and unknown protocol role bindings are explicit" {
     protocol_has_issue(missing_assessment, "missing-protocol-role-binding"),
   )
   assert_eq(missing_assessment.unresolved_edge_count, 4)
+  assert_eq(missing_assessment.projection_count, 2)
+  assert_eq(missing_assessment.ready_projection_count, 0)
+  assert_eq(missing_assessment.unresolved_projection_count, 2)
+  assert_eq(missing_assessment.unresolved_monitor_step_count, 8)
   let duplicate = {
     ..base,
     applications: [
@@ -413,7 +444,32 @@ test "assessment is order independent and rejects derived or live flips" {
   assert_eq(first.to_json_text(), second.to_json_text())
   assert_false({ ..first, compatible_edge_count: 99 }.passes_static_boundary())
   assert_false({ ..first, protocol_executed: true }.passes_static_boundary())
+  assert_false({ ..first, monitor_executed: true }.passes_static_boundary())
+  assert_false(
+    { ..first, trace_source_verified: true }.passes_static_boundary(),
+  )
   let edges = first.edges.copy()
   edges[0] = { ..edges[0], requires_bounded_delay: false }
   assert_false({ ..first, edges, }.passes_static_boundary())
+  let projections = first.projections.copy()
+  projections[0] = { ..projections[0], trace_node_id: "wrong-device" }
+  assert_false({ ..first, projections, }.passes_static_boundary())
+  let local_steps = first.local_steps.copy()
+  local_steps[0] = { ..local_steps[0], peer_role: "wrong-peer" }
+  assert_false({ ..first, local_steps, }.passes_static_boundary())
+  let shifted_steps = first.local_steps.copy()
+  shifted_steps[0] = { ..shifted_steps[0], local_step_index: 99 }
+  assert_false({ ..first, local_steps: shifted_steps }.passes_static_boundary())
+}
+
+///|
+test "projection terminal labels and local steps are defensive across assessments" {
+  let project = @project.iso_project_fixture()
+  let first = assess_protocol_session_capabilities(project)
+  first.projections[0].terminal_labels.clear()
+  first.local_steps.clear()
+  let second = assess_protocol_session_capabilities(project)
+  assert_eq(second.projections[0].terminal_labels.length(), 1)
+  assert_eq(second.local_steps.length(), 8)
+  assert_true(second.passes_static_boundary())
 }

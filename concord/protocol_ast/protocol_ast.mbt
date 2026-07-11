@@ -125,6 +125,16 @@ pub(all) struct LocalProtocol {
 } derive(Debug)
 
 ///|
+pub fn LocalProtocol::copy(self : LocalProtocol) -> LocalProtocol {
+  {
+    protocol_id: self.protocol_id,
+    role: self.role,
+    steps: copy_local_steps(self.steps),
+    terminal_labels: copy_strings(self.terminal_labels),
+  }
+}
+
+///|
 pub fn GlobalProtocol::project(
   self : GlobalProtocol,
   role : Role,
@@ -346,11 +356,23 @@ pub fn ObserverBackend::check_trace(
 ///|
 pub(all) struct ProtocolMonitor {
   protocol : LocalProtocol
+  trace_node_id : String
 } derive(Debug)
 
 ///|
 pub fn ProtocolMonitor::new(local_protocol~ : LocalProtocol) -> ProtocolMonitor {
-  { protocol: local_protocol }
+  {
+    protocol: local_protocol.copy(),
+    trace_node_id: local_protocol.role.label(),
+  }
+}
+
+///|
+pub fn ProtocolMonitor::bind_trace_node_id(
+  self : ProtocolMonitor,
+  trace_node_id : String,
+) -> ProtocolMonitor {
+  { protocol: self.protocol.copy(), trace_node_id }
 }
 
 ///|
@@ -365,7 +387,17 @@ pub fn ProtocolMonitor::check_trace(
   for event in log.events {
     last_event_time = Some(event.vtime)
     if self.protocol.is_terminal_label(event.label) {
-      terminal_seen = true
+      if event.node_id == self.trace_node_id {
+        terminal_seen = true
+      } else {
+        violations.push({
+          protocol_id: self.protocol.protocol_id,
+          event_id: Some(event.event_id),
+          expected_label: Some(event.label),
+          observed_label: event.label,
+          reason: "unexpected terminal trace identity",
+        })
+      }
     } else if self.protocol.knows_label(event.label) {
       if terminal_seen {
         violations.push({
@@ -385,7 +417,7 @@ pub fn ProtocolMonitor::check_trace(
         })
       } else {
         let expected = self.protocol.steps[cursor]
-        if expected.matches_event(self.protocol.role, event) {
+        if expected.matches_event(self.trace_node_id, event) {
           cursor += 1
         } else {
           violations.push({
@@ -440,10 +472,10 @@ fn LocalProtocol::is_terminal_label(
 ///|
 fn LocalStep::matches_event(
   self : LocalStep,
-  role : Role,
+  trace_node_id : String,
   event : @trace.TraceEvent,
 ) -> Bool {
-  let role_ok = event.node_id == role.label()
+  let role_ok = event.node_id == trace_node_id
   let direction_ok = match self.direction {
     Send => event.direction == @trace.Tx
     Receive => event.direction == @trace.Rx
@@ -527,6 +559,15 @@ fn copy_messages(messages : Array[ProtocolMessage]) -> Array[ProtocolMessage] {
   let out : Array[ProtocolMessage] = []
   for message in messages {
     out.push(message)
+  }
+  out
+}
+
+///|
+fn copy_local_steps(steps : Array[LocalStep]) -> Array[LocalStep] {
+  let out : Array[LocalStep] = []
+  for step in steps {
+    out.push(step)
   }
   out
 }

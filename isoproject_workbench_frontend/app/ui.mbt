@@ -648,6 +648,10 @@ let workbench_document_html : String =
   #|            <table class="task-table"><thead><tr><th style="width:22%">Application</th><th style="width:24%">Asset / protocol</th><th style="width:32%">Package / symbol</th><th style="width:22%">Status</th></tr></thead><tbody id="protocol-session-body"></tbody></table>
   #|            <h3 class="table-section-title">Role capability bindings</h3>
   #|            <table class="task-table"><thead><tr><th style="width:24%">Protocol / role</th><th style="width:22%">Device</th><th style="width:32%">Capability</th><th style="width:22%">Status</th></tr></thead><tbody id="protocol-role-body"></tbody></table>
+  #|            <h3 class="table-section-title">Role monitor plans</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:24%">Protocol / role</th><th style="width:22%">Device / trace node</th><th style="width:32%">Local steps / terminal labels</th><th style="width:22%">Status</th></tr></thead><tbody id="protocol-projection-body"></tbody></table>
+  #|            <h3 class="table-section-title">Local protocol steps</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:22%">Role / local step</th><th style="width:24%">Direction / peer</th><th style="width:34%">Global message / object</th><th style="width:20%">Monitor binding</th></tr></thead><tbody id="protocol-local-step-body"></tbody></table>
   #|            <h3 class="table-section-title">Message edges</h3>
   #|            <table class="task-table"><thead><tr><th style="width:22%">Message / object</th><th style="width:26%">Route</th><th style="width:32%">Requirement / capability</th><th style="width:20%">Status</th></tr></thead><tbody id="protocol-edge-body"></tbody></table>
   #|            <h3 class="table-section-title">Issues</h3>
@@ -1844,7 +1848,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|
   #|function applyProtocolSessions(resource) {
   #|  const assessment = resource.assessment;
-  #|  if (!resource.declaration_checked || resource.source_files_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim || assessment.protocol_source_verified || assessment.object_source_verified || assessment.provider_runtime_verified || assessment.capability_observed || assessment.capability_verified || assessment.protocol_executed || assessment.server_executes_live_io_now || assessment.server_opens_nic_now || assessment.live_evidence_claim) {
+  #|  if (!resource.declaration_checked || resource.source_files_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim || assessment.protocol_source_verified || assessment.object_source_verified || assessment.provider_runtime_verified || assessment.capability_observed || assessment.capability_verified || assessment.protocol_executed || !assessment.projection_generated || assessment.monitor_executed || assessment.trace_source_verified || assessment.server_executes_live_io_now || assessment.server_opens_nic_now || assessment.live_evidence_claim) {
   #|    throw new Error("Protocol Contract session boundary mismatch");
   #|  }
   #|  state.protocolSessions = resource;
@@ -1858,11 +1862,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  setText("protocol-session-count", assessment.session_binding_count);
   #|  setText("protocol-session-status", `${assessment.status} / revision ${resource.project_revision} / ${assessment.unresolved_session_count} unresolved`);
   #|  setText("protocol-role-count", `${assessment.resolved_role_count} / ${assessment.declared_role_count}`);
-  #|  setText("protocol-role-status", `${assessment.unresolved_role_count} unresolved`);
+  #|  setText("protocol-role-status", `${assessment.unresolved_role_count} unresolved / ${assessment.ready_projection_count} monitor plans ready`);
   #|  setText("protocol-edge-count", assessment.message_edge_count);
-  #|  setText("protocol-edge-status", `${assessment.compatible_edge_count} compatible / ${assessment.incompatible_edge_count} incompatible / ${assessment.unresolved_edge_count} unresolved`);
+  #|  setText("protocol-edge-status", `${assessment.compatible_edge_count} compatible / ${assessment.incompatible_edge_count} incompatible / ${assessment.projected_step_count} local steps`);
   #|  setText("protocol-issue-count", assessment.issue_count);
-  #|  setText("protocol-boundary-status", "explicit protocol/object catalogs / source, provider, capability unverified");
+  #|  setText("protocol-boundary-status", "projection generated / monitor not executed / trace unverified");
   #|
   #|  const sessionBody = byId("protocol-session-body");
   #|  sessionBody.replaceChildren();
@@ -1900,6 +1904,47 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    status.appendChild(make("span", "cell-secondary", `${role.issue_count} issues`));
   #|    row.appendChild(status);
   #|    roleBody.appendChild(row);
+  #|  }
+  #|
+  #|  const projectionBody = byId("protocol-projection-body");
+  #|  projectionBody.replaceChildren();
+  #|  if (!assessment.projections.length) appendRegistryEmpty(projectionBody, 4, "No role projections");
+  #|  for (const projection of assessment.projections) {
+  #|    const row = document.createElement("tr");
+  #|    const identity = document.createElement("td");
+  #|    addCellCopy(identity, `${projection.protocol_id} / ${projection.role}`, `${projection.application_id} / ${projection.asset_id}`);
+  #|    row.appendChild(identity);
+  #|    const traceIdentity = document.createElement("td");
+  #|    addCellCopy(traceIdentity, projection.device_id || "unresolved device", projection.trace_node_id || "unresolved trace node");
+  #|    row.appendChild(traceIdentity);
+  #|    const shape = document.createElement("td");
+  #|    addCellCopy(shape, `${projection.step_count} steps (${projection.send_step_count} send / ${projection.receive_step_count} receive)`, `terminal ${projection.terminal_labels.join(", ") || "none"}`);
+  #|    row.appendChild(shape);
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${projection.monitor_binding_ready ? "valid" : "unresolved"}`, projection.status));
+  #|    status.appendChild(make("span", "cell-secondary", projection.monitor_binding_ready ? "device-bound plan" : "binding incomplete"));
+  #|    row.appendChild(status);
+  #|    projectionBody.appendChild(row);
+  #|  }
+  #|
+  #|  const localStepBody = byId("protocol-local-step-body");
+  #|  localStepBody.replaceChildren();
+  #|  if (!assessment.local_steps.length) appendRegistryEmpty(localStepBody, 4, "No projected local steps");
+  #|  for (const step of assessment.local_steps) {
+  #|    const row = document.createElement("tr");
+  #|    const identity = document.createElement("td");
+  #|    addCellCopy(identity, `${step.role} / ${step.local_step_index}`, `${step.device_id || "unresolved"} / trace ${step.trace_node_id || "unresolved"}`);
+  #|    row.appendChild(identity);
+  #|    const peer = document.createElement("td");
+  #|    addCellCopy(peer, `${step.direction} / ${step.peer_role}`, step.peer_device_id || "unresolved peer device");
+  #|    row.appendChild(peer);
+  #|    const message = document.createElement("td");
+  #|    addCellCopy(message, `${step.global_step_index}. ${step.label}`, step.object_id);
+  #|    row.appendChild(message);
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${step.monitor_binding_ready ? "valid" : "unresolved"}`, step.status));
+  #|    row.appendChild(status);
+  #|    localStepBody.appendChild(row);
   #|  }
   #|
   #|  const edgeBody = byId("protocol-edge-body");

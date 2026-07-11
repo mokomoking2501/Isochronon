@@ -45,6 +45,8 @@ body contains "fetchResource(\"project-contract-requirements\")"
 body contains "contract-requirement-body"
 body contains "fetchResource(\"project-protocol-sessions\")"
 body contains "protocol-edge-body"
+body contains "protocol-projection-body"
+body contains "protocol-local-step-body"
 body contains "fetchResource(\"project-tree\")"
 body contains "method: endpoint.http_method"
 body contains "headers[\"Content-Type\"] = endpoint.request_media_type"
@@ -127,6 +129,19 @@ jsonpath "$.assessment.resolved_role_count" == 2
 jsonpath "$.assessment.message_edge_count" == 4
 jsonpath "$.assessment.compatible_edge_count" == 4
 jsonpath "$.assessment.incompatible_edge_count" == 0
+jsonpath "$.assessment.projection_count" == 2
+jsonpath "$.assessment.ready_projection_count" == 2
+jsonpath "$.assessment.projected_step_count" == 8
+jsonpath "$.assessment.monitor_ready_step_count" == 8
+jsonpath "$.assessment.projections[0].role" == "drive"
+jsonpath "$.assessment.projections[0].trace_node_id" == "axis-1"
+jsonpath "$.assessment.projections[0].terminal_labels[0]" == "axis.lifecycle.fault"
+jsonpath "$.assessment.local_steps[0].direction" == "send"
+jsonpath "$.assessment.local_steps[0].peer_role" == "controller"
+jsonpath "$.assessment.local_steps[0].peer_device_id" == "cell-0"
+jsonpath "$.assessment.projection_generated" == true
+jsonpath "$.assessment.monitor_executed" == false
+jsonpath "$.assessment.trace_source_verified" == false
 jsonpath "$.assessment.issue_count" == 0
 jsonpath "$.assessment.protocol_source_verified" == false
 jsonpath "$.assessment.object_source_verified" == false
@@ -244,6 +259,10 @@ jsonpath "$.protocol_session_role_count" == 2
 jsonpath "$.protocol_session_edge_count" == 4
 jsonpath "$.compatible_protocol_edge_count" == 4
 jsonpath "$.incompatible_protocol_edge_count" == 0
+jsonpath "$.protocol_projection_count" == 2
+jsonpath "$.ready_protocol_projection_count" == 2
+jsonpath "$.protocol_projected_step_count" == 8
+jsonpath "$.protocol_monitor_ready_step_count" == 8
 jsonpath "$.protocol_session_issue_count" == 0
 jsonpath "$.artifact_count" == 9
 jsonpath "$.offline_artifact_count" == 9
@@ -909,6 +928,13 @@ jsonpath "$.assessment.session_binding_count" == 1
 jsonpath "$.assessment.declared_role_count" == 2
 jsonpath "$.assessment.message_edge_count" == 4
 jsonpath "$.assessment.compatible_edge_count" == 4
+jsonpath "$.assessment.projection_count" == 2
+jsonpath "$.assessment.ready_projection_count" == 2
+jsonpath "$.assessment.projected_step_count" == 8
+jsonpath "$.assessment.monitor_ready_step_count" == 8
+jsonpath "$.assessment.projection_generated" == true
+jsonpath "$.assessment.monitor_executed" == false
+jsonpath "$.assessment.trace_source_verified" == false
 jsonpath "$.assessment.issue_count" == 0
 jsonpath "$.assessment.capability_verified" == false
 jsonpath "$.assessment.protocol_executed" == false

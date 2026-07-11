@@ -317,6 +317,20 @@ issues. Both catalogs are static: they do not load source files, connect a
 provider, execute the protocol, observe capability, open a NIC, or claim live
 evidence.
 
+E12 projects every declared protocol role through the real
+`GlobalProtocol::project()` implementation. The protocol-session assessment
+publishes one canonical local projection per role, preserves terminal labels,
+and proves that every global message has exactly one sender `send` step and one
+receiver `receive` step with matching label, object, peer role/device, and
+global index. Each resolved projection carries an explicit device
+`trace_node_id` and a ready `ProtocolMonitor` binding plan. E3 plan text/digest,
+the typed run-plan summary, and the existing revision-bound Protocols resource
+and view expose these projections and local steps without adding endpoints or
+state resources. This is a static engineering projection only:
+`monitor_executed=false` and `trace_source_verified=false`; translating actual
+provider/runner events into sender and receiver local observations and executing
+the monitors remains a separate runtime binding task.
+
 Build the JS member before a clean native backend build:
 
 ```powershell
@@ -408,7 +422,8 @@ response only exposes the E5A command preview and keeps
 open a NIC, scan a device, capture a pcap, verify task timing, or claim live
 evidence.
 The browser loads the project validation graph, capability matrix, Object
-Contract requirements, Protocol Contract sessions, library registry, and
+Contract requirements, Protocol Contract sessions and device-bound local
+monitor plans, library registry, and
 run-profile plan with each project
 refresh or activation. It polls the aggregate runtime
 bundle, atomic contract resource, runner resource, report collection, and
@@ -453,7 +468,8 @@ revision 2 without changing active report/artifact state, manual preview
 replacement, explicit import activation,
 active-runner activation refusal, report/bundle revision reset, old-stream rejection,
 different-project replacement, revision 1 through 4 Object Contract requirement and Protocol Contract session
-replacement, detached-import non-mutation, and incompatible-runner binding. Ordinary HTTP
+replacement, projection conservation and monitor-plan replacement,
+detached-import non-mutation, and incompatible-runner binding. Ordinary HTTP
 status and validation matrices are intentionally left to Hurl. Each phase has a timeout;
 the script stops the process in `finally` and only reports `PASS` after the
 listener port has been released. When the standard Visual Studio installation
@@ -479,7 +495,8 @@ old contract route 404, active-runner report
 refusal, missing exports, digest-bound
 activation, revision 1 to 2, report/bundle reset, stale stream/start rejection,
 revision-bound library-registry, run-plan, project-validation, capability-matrix,
-and Object/Protocol Contract replacement, including capability mismatch preview
+and Object/Protocol Contract replacement, including protocol role projections,
+local steps, device-bound monitor plans, capability mismatch preview
 and activation refusal,
 malformed/unsupported detached import, plus all no-live response fields. The
 wrapper owns process cleanup and port release; the

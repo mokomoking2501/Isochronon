@@ -153,6 +153,15 @@ test "typed response boundary accepts protocol sessions and rejects assessment f
     { ..resource, provider_runtime_verified: true }.to_json_text(),
   )
   assert_false(live_rejected.accepted)
+  let executed_rejected = workbench_decode_state_response(
+    "project-protocol-sessions",
+    200,
+    {
+      ..resource,
+      assessment: { ..resource.assessment, monitor_executed: true },
+    }.to_json_text(),
+  )
+  assert_false(executed_rejected.accepted)
 }
 
 ///|

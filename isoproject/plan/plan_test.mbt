@@ -9,6 +9,9 @@ test "run plan fixture covers four offline runtime profiles" {
   assert_eq(plan.object_contract_assessment.issue_count, 0)
   assert_eq(plan.protocol_session_assessment.declared_role_count, 2)
   assert_eq(plan.protocol_session_assessment.message_edge_count, 4)
+  assert_eq(plan.protocol_session_assessment.projection_count, 2)
+  assert_eq(plan.protocol_session_assessment.projected_step_count, 8)
+  assert_eq(plan.protocol_session_assessment.monitor_ready_step_count, 8)
   assert_eq(plan.protocol_session_assessment.issue_count, 0)
   assert_true(plan.passes_offline_boundary())
   assert_eq(plan.live_profile_count, 0)
@@ -52,7 +55,11 @@ test "run plan digest and text report are deterministic" {
   assert_true(first.to_text().contains("object_contract_requirement_count=4"))
   assert_true(first.to_text().contains("object_requirement=12:axis-control|"))
   assert_true(first.to_text().contains("protocol_session_edge_count=4"))
+  assert_true(first.to_text().contains("protocol_projection_count=2"))
+  assert_true(first.to_text().contains("protocol_projected_step_count=8"))
   assert_true(first.to_text().contains("protocol_edge=12:axis-control|"))
+  assert_true(first.to_text().contains("protocol_projection=12:axis-control|"))
+  assert_true(first.to_text().contains("protocol_local_step=12:axis-control|"))
   assert_true(
     first.to_text().contains("bottom_layer_operator_artifact_count=4"),
   )
