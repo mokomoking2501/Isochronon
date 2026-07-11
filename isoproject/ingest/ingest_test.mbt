@@ -12,7 +12,14 @@ fn axis_project_json_fixture() -> String {
     #|        "label": "Demo cell",
     #|        "family": "workcell",
     #|        "provider_slot": "sim-provider",
-    #|        "runtime_target": "sim-wasm"
+    #|        "runtime_target": "sim-wasm",
+    #|        "capabilities": {
+    #|          "single_initiator": true,
+    #|          "bounded_delay": true,
+    #|          "total_order_delivery": true,
+    #|          "partition_possible": false,
+    #|          "clock_sync": "physical"
+    #|        }
     #|      },
     #|      {
     #|        "id": "axis-1",
@@ -20,6 +27,13 @@ fn axis_project_json_fixture() -> String {
     #|        "family": "cia402-axis",
     #|        "provider_slot": "moonecat-provider",
     #|        "runtime_target": "sim-wasm",
+    #|        "capabilities": {
+    #|          "single_initiator": true,
+    #|          "bounded_delay": true,
+    #|          "total_order_delivery": true,
+    #|          "partition_possible": false,
+    #|          "clock_sync": "physical"
+    #|        },
     #|        "parent_id": "cell-0"
     #|      }
     #|    ]
@@ -141,8 +155,8 @@ fn axis_project_yaml_fixture() -> String {
     #|asset: moonecat-master-harness, provider-harness, afate/fieldbus_core, moonecat_minimal_master_harness, fieldbus_core/moonecat_master_harness/harness.mbt, moonecat-provider
     #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
     #|runtime: sim-native, sim-native, native-sim, trace.digest, offline-only, false
-    #|device: cell-0, Demo cell, workcell, sim-provider, sim-wasm
-    #|device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0
+    #|device: cell-0, Demo cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical
+    #|device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0, true, true, true, false, physical
     #|task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim
     #|application: axis-control, Axis control, axis-1, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, fieldbus-core-cia402|lockwire-runtime-substrate
   text
@@ -177,6 +191,41 @@ test "isoproject ingest text auto-detects JSON and YAML fixtures" {
     parse_iso_project_text(axis_project_yaml_fixture()) ==
     @project.iso_project_fixture(),
   )
+}
+
+///|
+test "isoproject ingest keeps missing capability declaration for lint" {
+  let text = axis_project_yaml_fixture().replace(
+    old="device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0, true, true, true, false, physical",
+    new="device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0",
+  )
+  let report = lint_ingested_project(parse_iso_project_yaml(text))
+  assert_eq(report.missing_capability_count, 1)
+  assert_true(lint_has_code(report, "missing-capability-vector"))
+}
+
+///|
+test "isoproject ingest rejects partial or invalid capability declaration" {
+  let partial = axis_project_yaml_fixture().replace(
+    old="device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0, true, true, true, false, physical",
+    new="device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0, true, false",
+  )
+  assert_true(parse_error(partial).has_prefix("device.capabilities:"))
+  let invalid_clock = axis_project_yaml_fixture().replace(
+    old="device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0, true, true, true, false, physical",
+    new="device: axis-1, Axis 1, cia402-axis, moonecat-provider, sim-wasm, cell-0, true, true, true, false, guessed",
+  )
+  assert_eq(parse_error(invalid_clock), "clock_sync:guessed")
+}
+
+///|
+fn parse_error(text : String) -> String {
+  let _ = parse_iso_project_yaml(text) catch {
+    ProjectIngestError::InvalidField(field, value) => return field + ":" + value
+    ProjectIngestError::MissingField(field) => return "missing:" + field
+    ProjectIngestError::ParseFailed(message) => return "parse:" + message
+  }
+  "none"
 }
 
 ///|

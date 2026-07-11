@@ -81,7 +81,9 @@ pub fn lint_ingested_project(
     missing_application_count: base.missing_application_count,
     missing_task_count: base.missing_task_count,
     missing_library_count: base.missing_library_count,
+    missing_capability_count: base.missing_capability_count,
     invalid_binding_count: base.invalid_binding_count + duplicate_count,
+    incompatible_capability_binding_count: base.incompatible_capability_binding_count,
     live_profile_count: base.live_profile_count,
     issues,
   }
@@ -114,6 +116,7 @@ fn parse_device_json(
     family=json_required_string(json, "family"),
     provider_slot=json_optional_string(json, "provider_slot").unwrap_or(""),
     runtime_target=json_required_string(json, "runtime_target"),
+    capabilities=parse_capabilities_json(json),
     parent_id=json_optional_string(json, "parent_id"),
   )
 }
@@ -311,6 +314,7 @@ fn parse_device_row(
     family=clean_value(parts[2].trim().to_owned()),
     provider_slot=clean_value(parts[3].trim().to_owned()),
     runtime_target=clean_value(parts[4].trim().to_owned()),
+    capabilities=parse_capabilities_row(parts),
     parent_id=optional_row_value(parts, 5),
   )
 }
@@ -473,26 +477,87 @@ fn make_device_node(
   family~ : String,
   provider_slot~ : String,
   runtime_target~ : String,
+  capabilities~ : @project.LinkCapabilityVector?,
   parent_id~ : String?,
 ) -> @project.DeviceNode {
-  match parent_id {
-    Some(value) =>
-      @project.DeviceNode::make(
-        id~,
-        label~,
-        family~,
-        provider_slot~,
-        runtime_target~,
-        parent_id=value,
+  { id, label, family, provider_slot, runtime_target, capabilities, parent_id }
+}
+
+///|
+fn parse_capabilities_json(
+  json : Json,
+) -> @project.LinkCapabilityVector? raise ProjectIngestError {
+  match json {
+    { "capabilities": capabilities, .. } =>
+      Some(
+        @project.LinkCapabilityVector::make(
+          single_initiator=json_required_bool(capabilities, "single_initiator"),
+          bounded_delay=json_required_bool(capabilities, "bounded_delay"),
+          total_order_delivery=json_required_bool(
+            capabilities, "total_order_delivery",
+          ),
+          partition_possible=json_required_bool(
+            capabilities, "partition_possible",
+          ),
+          clock_sync=parse_clock_sync(
+            json_required_string(capabilities, "clock_sync"),
+            "clock_sync",
+          ),
+        ),
       )
-    None =>
-      @project.DeviceNode::make(
-        id~,
-        label~,
-        family~,
-        provider_slot~,
-        runtime_target~,
-      )
+    _ => None
+  }
+}
+
+///|
+fn parse_capabilities_row(
+  parts : Array[StringView],
+) -> @project.LinkCapabilityVector? raise ProjectIngestError {
+  if parts.length() <= 6 {
+    return None
+  }
+  if parts.length() < 11 {
+    raise ProjectIngestError::InvalidField(
+      "device.capabilities", "expected single_initiator,bounded_delay,total_order_delivery,partition_possible,clock_sync",
+    )
+  }
+  Some(
+    @project.LinkCapabilityVector::make(
+      single_initiator=parse_strict_bool(parts[6], "single_initiator"),
+      bounded_delay=parse_strict_bool(parts[7], "bounded_delay"),
+      total_order_delivery=parse_strict_bool(parts[8], "total_order_delivery"),
+      partition_possible=parse_strict_bool(parts[9], "partition_possible"),
+      clock_sync=parse_clock_sync(
+        clean_value(parts[10].trim().to_owned()),
+        "clock_sync",
+      ),
+    ),
+  )
+}
+
+///|
+fn parse_clock_sync(
+  value : String,
+  field : String,
+) -> @project.ClockSyncGuarantee raise ProjectIngestError {
+  match normalized(value) {
+    "none" | "no-sync" | "no_sync" => @project.NoSync
+    "causal" | "hlc" => @project.Causal
+    "windowed" | "sync-window" | "sync_window" => @project.Windowed
+    "physical" | "physical-clock" | "physical_clock" => @project.Physical
+    other => raise ProjectIngestError::InvalidField(field, other)
+  }
+}
+
+///|
+fn parse_strict_bool(
+  value : StringView,
+  field : String,
+) -> Bool raise ProjectIngestError {
+  match normalized(clean_value(value.trim().to_owned())) {
+    "true" | "yes" | "1" => true
+    "false" | "no" | "0" => false
+    other => raise ProjectIngestError::InvalidField(field, other)
   }
 }
 
@@ -872,6 +937,8 @@ fn json_optional_string(
       Some(decode_json_string(value, field))
     ("evidence_policy", { "evidence_policy": value, .. }) =>
       Some(decode_json_string(value, field))
+    ("clock_sync", { "clock_sync": value, .. }) =>
+      Some(decode_json_string(value, field))
     _ => None
   }
 }
@@ -931,6 +998,24 @@ fn json_optional_bool(
     ("live_io_required", { "live_io_required": value, .. }) =>
       Some(decode_json_bool(value, field))
     _ => None
+  }
+}
+
+///|
+fn json_required_bool(
+  json : Json,
+  field : String,
+) -> Bool raise ProjectIngestError {
+  match (field, json) {
+    ("single_initiator", { "single_initiator": value, .. }) =>
+      decode_json_bool(value, field)
+    ("bounded_delay", { "bounded_delay": value, .. }) =>
+      decode_json_bool(value, field)
+    ("total_order_delivery", { "total_order_delivery": value, .. }) =>
+      decode_json_bool(value, field)
+    ("partition_possible", { "partition_possible": value, .. }) =>
+      decode_json_bool(value, field)
+    _ => raise ProjectIngestError::MissingField(field)
   }
 }
 

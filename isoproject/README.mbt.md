@@ -197,7 +197,7 @@ Import never activates a project, restores report or runner state, or promotes
 evidence; a later exact sequence+digest Activate remains mandatory.
 
 `afate/isoproject/workbench_shared` is the E5C7 target-independent HTTP contract
-owner. Its 36-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
+owner. Its 37-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
 request media/field shape, response schema, status set, statefulness, stream
 classification, and no-live boundary. It also owns the browser write DTOs
 `WorkbenchProjectActivateRequest`, `WorkbenchRunnerStartRequest`, and
@@ -277,6 +277,18 @@ declaration counts, binding resolution, issue accounting, and ordering before
 state write. Source files, provider runtime, runtime observation, NIC access,
 and live evidence all remain unverified or false.
 
+E9 adds an explicit five-component `LinkCapabilityVector` to each device path:
+single initiator, bounded delay, total-order delivery, partition possibility,
+and clock-sync guarantee. JSON keeps it as a nested `capabilities` object and
+the YAML-like device row appends the same five values. Missing vectors, positive
+task deadlines on unbounded paths, and physical-clock tasks without physical
+sync are lint errors. E3 plan text and digest include the canonical vector plus
+derived E2/envelope/partition/absolute-time obligations. The revision-bound
+`GET /api/project/capabilities` resource and Capabilities view expose those
+declarations and bindings only. They do not infer capability from protocol or
+device family, inspect source files, connect a provider, observe a link, or
+claim that declared capability has been verified.
+
 Build the JS member before a clean native backend build:
 
 ```powershell
@@ -300,7 +312,7 @@ raw/retained counts, and a process-local sequence. The same origin serves
 `POST /api/project/document/import-artifact`, digest-bound
 `POST /api/project/document/activate`, `GET /api/project/tree`,
 `GET /api/project/libraries`, `GET /api/project/run-plans`,
-`GET /api/project/validation`, `GET /api/tasks`,
+`GET /api/project/validation`, `GET /api/project/capabilities`, `GET /api/tasks`,
 `GET /api/runtime` (an atomic resource bundle),
 `GET /api/runtime/snapshot`, `GET /api/runtime/diagnostics`,
 `GET /api/runtime/evidence`, `POST /api/runtime/observations`,
@@ -365,14 +377,15 @@ response only exposes the E5A command preview and keeps
 `runtime_observation_verified=false`. The server still does not run the command,
 open a NIC, scan a device, capture a pcap, verify task timing, or claim live
 evidence.
-The browser loads the project validation graph, library registry, and run-profile
-plan with each project refresh or activation. It polls the aggregate runtime
+The browser loads the project validation graph, capability matrix, library
+registry, and run-profile plan with each project refresh or activation. It polls the aggregate runtime
 bundle, atomic contract resource, runner resource, report collection, and
 artifact resource every two seconds. Tasks, Validation, Libraries, Profiles,
 Objects, Runner, Diagnostics, Evidence, and Reports views expose the current sequences,
 coverage, contract violations, timeout-action evaluations, runner
 session/verdict/journal state, report digest/history/blockers, and unverified
-source provenance. The Runner tab can start and stop the local adapter and uses
+source provenance. The ten views are Tasks, Validation, Capabilities, Libraries,
+Profiles, Objects, Runner, Diagnostics, Evidence, and Reports. The Runner tab can start and stop the local adapter and uses
 the WebSocket only for low-latency event display; REST resources remain the
 state truth. The Reports tab enables Generate only for a reportable terminal
 runner and downloads the retained current sequence through the shared export
@@ -394,7 +407,7 @@ Run the repeatable localhost API check with
 The script builds the complete JS frontend and native package, starts the generated
 backend executable directly, decompresses and executes the single served bundle,
 checks typed builders plus shared method/media/status metadata, executes the
-typed response decoder against 16 served state resources, 15 action responses,
+typed response decoder against 17 served state resources, 15 action responses,
 two attachment errors, and actual runner WebSocket frames, verifies Npcap
 inventory refresh without opening an interface, and proves both declared
 Content-Length and chunked requests receive 413 plus `Connection: close` and EOF
@@ -431,7 +444,7 @@ single-bundle contract/UI/typed-response content, absence of raw state decode,
 old contract route 404, active-runner report
 refusal, missing exports, digest-bound
 activation, revision 1 to 2, report/bundle reset, stale stream/start rejection,
-revision-bound library-registry, run-plan, and project-validation replacement,
+revision-bound library-registry, run-plan, project-validation, and capability-matrix replacement,
 malformed/unsupported detached import, plus all no-live response fields. The
 wrapper owns process cleanup and port release; the
 broader PowerShell lifecycle smoke remains responsible for WebSocket

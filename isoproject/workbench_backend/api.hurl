@@ -39,6 +39,8 @@ body contains "fetchResource(\"project-run-plans\")"
 body contains "run-plan-profile-body"
 body contains "fetchResource(\"project-validation\")"
 body contains "validation-binding-body"
+body contains "fetchResource(\"project-capabilities\")"
+body contains "capability-device-body"
 body contains "fetchResource(\"project-tree\")"
 body contains "method: endpoint.http_method"
 body contains "headers[\"Content-Type\"] = endpoint.request_media_type"
@@ -60,7 +62,7 @@ HTTP 200
 [Asserts]
 header "Content-Type" contains "application/json"
 jsonpath "$.schema" == "isoproject.workbench.api-contract.v1"
-jsonpath "$.endpoint_count" == 36
+jsonpath "$.endpoint_count" == 37
 jsonpath "$.endpoints[0].id" == "workbench-plan"
 jsonpath "$.endpoints[1].id" == "workbench-contract"
 jsonpath "$.endpoints[5].id" == "project-preview"
@@ -90,6 +92,9 @@ jsonpath "$.endpoints[33].path" == "/api/project/run-plans"
 jsonpath "$.endpoints[34].id" == "project-validation"
 jsonpath "$.endpoints[34].http_method" == "GET"
 jsonpath "$.endpoints[34].path" == "/api/project/validation"
+jsonpath "$.endpoints[35].id" == "project-capabilities"
+jsonpath "$.endpoints[35].http_method" == "GET"
+jsonpath "$.endpoints[35].path" == "/api/project/capabilities"
 jsonpath "$.server_executes_live_io_now" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
@@ -113,6 +118,31 @@ jsonpath "$.unresolved_binding_count" == 0
 jsonpath "$.source_files_verified" == false
 jsonpath "$.provider_runtime_verified" == false
 jsonpath "$.runtime_observation_verified" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+# Declared capability vectors drive derived timing and partition obligations.
+GET {{base_url}}/api/project/capabilities
+HTTP 200
+[Asserts]
+header "Content-Type" contains "application/json"
+jsonpath "$.schema" == "isoproject.workbench.capability-matrix.v1"
+jsonpath "$.status" == "valid"
+jsonpath "$.project_id" == "iso.demo.axis"
+jsonpath "$.project_revision" == 1
+jsonpath "$.device_count" == 2
+jsonpath "$.declared_capability_count" == 2
+jsonpath "$.missing_capability_count" == 0
+jsonpath "$.strong_e2_count" == 2
+jsonpath "$.bounded_delay_count" == 2
+jsonpath "$.partition_possible_count" == 0
+jsonpath "$.physical_sync_count" == 2
+jsonpath "$.hard_deadline_binding_count" == 1
+jsonpath "$.issue_count" == 0
+jsonpath "$.capability_observed" == false
+jsonpath "$.capability_verified" == false
+jsonpath "$.source_files_verified" == false
+jsonpath "$.provider_runtime_verified" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
 
@@ -547,7 +577,7 @@ asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProf
 asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
 runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
-device: cell-0, Hurl cell, workcell, sim-provider, sim-wasm
+device: cell-0, Hurl cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical
 task: fast-cycle, missing-profile, 1000000, 5, 1000000, sim
 application: axis-control, Axis control, cell-0, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
 ```
@@ -664,6 +694,21 @@ jsonpath "$.resolved_binding_count" == 12
 jsonpath "$.issue_count" == 0
 jsonpath "$.source_files_verified" == false
 jsonpath "$.provider_runtime_verified" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+GET {{base_url}}/api/project/capabilities
+HTTP 200
+[Asserts]
+jsonpath "$.status" == "valid"
+jsonpath "$.project_id" == "iso.demo.axis"
+jsonpath "$.project_revision" == 2
+jsonpath "$.device_count" == 2
+jsonpath "$.declared_capability_count" == 2
+jsonpath "$.strong_e2_count" == 2
+jsonpath "$.issue_count" == 0
+jsonpath "$.capability_observed" == false
+jsonpath "$.capability_verified" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
 

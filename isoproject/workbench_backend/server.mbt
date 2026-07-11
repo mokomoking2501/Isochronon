@@ -11,6 +11,7 @@
 /// detached bundle import-to-preview, and the E5C11 frontend-owned gzip bundle.
 /// E6 adds declaration-only library registry inspection for the active project.
 /// E7 adds declaration-only E3 run-profile plan inspection.
+/// E9 adds declaration-only link capability matrix inspection.
 /// It
 /// starts a localhost listener and enumerates host
 /// interface names, but it does not run a handoff command, open a NIC, execute
@@ -202,6 +203,14 @@ fn workbench_backend_project_validation_json(
   project_revision : Int,
 ) -> String {
   @validation.workbench_project_validation_resource(project, project_revision).to_json_text()
+}
+
+///|
+fn workbench_backend_capabilities_json(
+  project : @project.IsoProject,
+  project_revision : Int,
+) -> String {
+  @capabilities.workbench_capability_matrix_resource(project, project_revision).to_json_text()
 }
 
 ///|
@@ -400,6 +409,18 @@ async fn handle_workbench_request(
         "OK",
         "application/json; charset=utf-8",
         workbench_backend_project_validation_json(
+          project_state.document_store.project(),
+          project_state.document_store.current().project_revision,
+        ),
+      )
+    @shared.ProjectCapabilities =>
+      send_api_content(
+        conn,
+        @shared.ProjectCapabilities,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        workbench_backend_capabilities_json(
           project_state.document_store.project(),
           project_state.document_store.current().project_revision,
         ),

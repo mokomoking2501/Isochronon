@@ -51,6 +51,21 @@ pub fn RunPlanArtifact::make(
 }
 
 ///|
+pub(all) struct RunDeviceCapabilityPlan {
+  device_id : String
+  declared : Bool
+  single_initiator : Bool
+  bounded_delay : Bool
+  total_order_delivery : Bool
+  partition_possible : Bool
+  clock_sync : String
+  e2_strength : String
+  envelope_kind : String
+  partition_faults_required : Bool
+  absolute_time_allowed : Bool
+} derive(Eq, Debug)
+
+///|
 pub(all) struct RunProfilePlan {
   id : String
   runtime_profile_id : String
@@ -81,6 +96,7 @@ pub(all) struct RunTestPlan {
   project_id : String
   plan_id : String
   seed : Int
+  device_capabilities : Array[RunDeviceCapabilityPlan]
   profile_plans : Array[RunProfilePlan]
   digest : @core.SimDigest
   no_live_io : Bool
@@ -124,6 +140,11 @@ pub fn RunTestPlan::to_text(self : RunTestPlan) -> String {
   buf.write_string("project_id=" + self.project_id + "\n")
   buf.write_string("plan_id=" + self.plan_id + "\n")
   buf.write_string("seed=" + self.seed.to_string() + "\n")
+  buf.write_string(
+    "device_capability_count=" +
+    self.device_capabilities.length().to_string() +
+    "\n",
+  )
   buf.write_string("profile_count=" + self.profile_count().to_string() + "\n")
   buf.write_string(
     "digest_state=" + self.digest.state_digest.to_string() + "\n",
@@ -142,6 +163,9 @@ pub fn RunTestPlan::to_text(self : RunTestPlan) -> String {
     self.bottom_layer_operator_artifact_count.to_string() +
     "\n",
   )
+  for capability in self.device_capabilities {
+    buf.write_string("capability=" + capability.to_text_line() + "\n")
+  }
   for profile in self.profile_plans {
     buf.write_string("profile=" + profile.to_text_line() + "\n")
     for artifact in profile.artifact_refs {
@@ -156,6 +180,12 @@ pub fn iso_project_run_test_plan(
   project : @project.IsoProject,
   seed? : Int = 901,
 ) -> RunTestPlan {
+  let device_capabilities = project.device_tree.devices.map(device => {
+    device_capability_plan(device)
+  })
+  device_capabilities.sort_by((left, right) => {
+    device_capability_key(left).compare(device_capability_key(right))
+  })
   let profile_plans : Array[RunProfilePlan] = []
   let profiles = project.runtime_profiles.copy()
   profiles.sort_by((left, right) => {
@@ -167,6 +197,9 @@ pub fn iso_project_run_test_plan(
   let mut digest = @core.SimDigest::empty(seed~)
   digest = mix_string(digest, project.id)
   digest = mix_string(digest, project.name)
+  for capability in device_capabilities {
+    digest = mix_device_capability_plan(digest, capability)
+  }
   for profile in profile_plans {
     digest = mix_profile_plan(digest, profile)
   }
@@ -174,6 +207,7 @@ pub fn iso_project_run_test_plan(
     project_id: project.id,
     plan_id: project.id + ".run-test-plan",
     seed,
+    device_capabilities,
     profile_plans,
     digest,
     no_live_io: true,
@@ -209,6 +243,13 @@ pub fn iso_project_four_profile_fixture() -> @project.IsoProject {
         family="workcell",
         provider_slot="sim-provider",
         runtime_target="sim-wasm",
+        capabilities=@project.LinkCapabilityVector::make(
+          single_initiator=true,
+          bounded_delay=true,
+          total_order_delivery=true,
+          partition_possible=false,
+          clock_sync=@project.Physical,
+        ),
       ),
       @project.DeviceNode::make(
         id="axis-1",
@@ -216,6 +257,13 @@ pub fn iso_project_four_profile_fixture() -> @project.IsoProject {
         family="cia402-axis",
         provider_slot="moonecat-provider",
         runtime_target="sim-wasm",
+        capabilities=@project.LinkCapabilityVector::make(
+          single_initiator=true,
+          bounded_delay=true,
+          total_order_delivery=true,
+          partition_possible=false,
+          clock_sync=@project.Physical,
+        ),
         parent_id="cell-0",
       ),
     ]),
@@ -332,6 +380,42 @@ fn run_profile_plan(
     artifact_refs,
     live_io_required: profile.live_io_required,
     may_execute_live_io: false,
+  }
+}
+
+///|
+fn device_capability_plan(
+  device : @project.DeviceNode,
+) -> RunDeviceCapabilityPlan {
+  match device.capabilities {
+    Some(capabilities) =>
+      {
+        device_id: device.id,
+        declared: true,
+        single_initiator: capabilities.single_initiator,
+        bounded_delay: capabilities.bounded_delay,
+        total_order_delivery: capabilities.total_order_delivery,
+        partition_possible: capabilities.partition_possible,
+        clock_sync: capabilities.clock_sync.label(),
+        e2_strength: capabilities.e2_strength(),
+        envelope_kind: capabilities.envelope_kind(),
+        partition_faults_required: capabilities.partition_faults_required(),
+        absolute_time_allowed: capabilities.absolute_time_allowed(),
+      }
+    None =>
+      {
+        device_id: device.id,
+        declared: false,
+        single_initiator: false,
+        bounded_delay: false,
+        total_order_delivery: false,
+        partition_possible: false,
+        clock_sync: "missing",
+        e2_strength: "unavailable",
+        envelope_kind: "unavailable",
+        partition_faults_required: false,
+        absolute_time_allowed: false,
+      }
   }
 }
 
@@ -523,6 +607,24 @@ fn mix_string_array(
 }
 
 ///|
+fn mix_device_capability_plan(
+  digest : @core.SimDigest,
+  capability : RunDeviceCapabilityPlan,
+) -> @core.SimDigest {
+  let mut out = mix_string(digest, capability.device_id)
+  out = out.mix(if capability.declared { 1 } else { 0 })
+  out = out.mix(if capability.single_initiator { 1 } else { 0 })
+  out = out.mix(if capability.bounded_delay { 1 } else { 0 })
+  out = out.mix(if capability.total_order_delivery { 1 } else { 0 })
+  out = out.mix(if capability.partition_possible { 1 } else { 0 })
+  out = mix_string(out, capability.clock_sync)
+  out = mix_string(out, capability.e2_strength)
+  out = mix_string(out, capability.envelope_kind)
+  out = out.mix(if capability.partition_faults_required { 1 } else { 0 })
+  out.mix(if capability.absolute_time_allowed { 1 } else { 0 })
+}
+
+///|
 fn mix_string(digest : @core.SimDigest, value : String) -> @core.SimDigest {
   let mut out = digest.mix(value.length())
   for c in value {
@@ -558,6 +660,38 @@ fn RunProfilePlan::to_text_line(self : RunProfilePlan) -> String {
   bool_text(self.live_io_required) +
   "|may_execute_live_io=" +
   bool_text(self.may_execute_live_io)
+}
+
+///|
+fn RunDeviceCapabilityPlan::to_text_line(
+  self : RunDeviceCapabilityPlan,
+) -> String {
+  self.device_id +
+  "|declared=" +
+  bool_text(self.declared) +
+  "|single_initiator=" +
+  bool_text(self.single_initiator) +
+  "|bounded_delay=" +
+  bool_text(self.bounded_delay) +
+  "|total_order_delivery=" +
+  bool_text(self.total_order_delivery) +
+  "|partition_possible=" +
+  bool_text(self.partition_possible) +
+  "|clock_sync=" +
+  self.clock_sync +
+  "|e2_strength=" +
+  self.e2_strength +
+  "|envelope=" +
+  self.envelope_kind +
+  "|partition_faults_required=" +
+  bool_text(self.partition_faults_required) +
+  "|absolute_time_allowed=" +
+  bool_text(self.absolute_time_allowed)
+}
+
+///|
+fn device_capability_key(capability : RunDeviceCapabilityPlan) -> String {
+  capability.to_text_line()
 }
 
 ///|

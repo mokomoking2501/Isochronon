@@ -16,7 +16,7 @@ fn alternate_project_yaml(project_id? : String = "iso.imported.axis") -> String 
     #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
     #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
-    #|device: cell-0, Imported cell, workcell, sim-provider, sim-wasm
+    #|device: cell-0, Imported cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical
     #|task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim
     #|application: axis-control, Axis control, cell-0, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
   )
@@ -28,6 +28,8 @@ test "initial project document is canonical lint-clean and defensive" {
   let current = store.current()
   assert_eq(current.project_revision, 1)
   assert_eq(current.lint_status, "pass")
+  assert_eq(current.summary.capability_vector_count, 2)
+  assert_eq(current.summary.missing_capability_count, 0)
   assert_true(current.passes_no_live_boundary())
   let project = store.project()
   project.tasks.clear()

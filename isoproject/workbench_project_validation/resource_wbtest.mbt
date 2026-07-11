@@ -37,6 +37,13 @@ test "project validation preserves model lint issues and missing bindings" {
         family="axis",
         provider_slot="missing-provider",
         runtime_target="sim",
+        capabilities=@project.LinkCapabilityVector::make(
+          single_initiator=true,
+          bounded_delay=true,
+          total_order_delivery=true,
+          partition_possible=false,
+          clock_sync=@project.Physical,
+        ),
         parent_id="missing-parent",
       ),
     ]),

@@ -2,11 +2,12 @@
 test "JS frontend member imports the shared API contract" {
   let text = frontend_contract_manifest_text()
   assert_true(text.contains("isoproject.workbench.api-contract.v1"))
-  assert_true(text.contains("\"endpoint_count\":36"))
+  assert_true(text.contains("\"endpoint_count\":37"))
   assert_true(text.contains("\"id\":\"project-artifact-import\""))
   assert_true(text.contains("\"id\":\"project-libraries\""))
   assert_true(text.contains("\"id\":\"project-run-plans\""))
   assert_true(text.contains("\"id\":\"project-validation\""))
+  assert_true(text.contains("\"id\":\"project-capabilities\""))
   assert_true(text.contains("\"id\":\"project-activate\""))
   assert_true(text.contains("\"id\":\"runtime-runner-stream\""))
   assert_true(text.contains("\"id\":\"commissioning-report-export\""))
@@ -65,6 +66,7 @@ test "JS frontend member owns the complete workbench document" {
   assert_true(
     workbench_document_html.contains("id=\"validation-binding-body\""),
   )
+  assert_true(workbench_document_html.contains("id=\"capability-device-body\""))
   assert_true(workbench_document_html.contains("id=\"library-asset-body\""))
   assert_true(workbench_document_html.contains("id=\"run-plan-profile-body\""))
   assert_true(workbench_document_html.contains("id=\"runner-event-body\""))

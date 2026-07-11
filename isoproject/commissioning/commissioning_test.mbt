@@ -177,6 +177,13 @@ test "real linux profile stays no-live and blocked" {
         family="linux-host",
         provider_slot="moonecat-provider",
         runtime_target="real-linux",
+        capabilities=@project.LinkCapabilityVector::make(
+          single_initiator=true,
+          bounded_delay=true,
+          total_order_delivery=true,
+          partition_possible=false,
+          clock_sync=@project.Physical,
+        ),
       ),
     ]),
     applications=[

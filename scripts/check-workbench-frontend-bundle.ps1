@@ -89,6 +89,8 @@ $requiredTokens = @(
   "run-plan-profile-body",
   'fetchResource("project-validation")',
   "validation-binding-body",
+  'fetchResource("project-capabilities")',
+  "capability-device-body",
   'apiFetch("project-artifact-import"',
   "window.setInterval(refreshRuntime"
 )

@@ -47,7 +47,9 @@ pub(all) struct WorkbenchProjectValidationResource {
   missing_application_count : Int
   missing_task_count : Int
   missing_library_count : Int
+  missing_capability_count : Int
   invalid_binding_count : Int
+  incompatible_capability_binding_count : Int
   live_profile_count : Int
   declaration_count : Int
   device_count : Int
@@ -102,7 +104,9 @@ pub fn WorkbenchProjectValidationResource::passes_no_live_boundary(
   self.missing_application_count >= 0 &&
   self.missing_task_count >= 0 &&
   self.missing_library_count >= 0 &&
+  self.missing_capability_count >= 0 &&
   self.invalid_binding_count >= 0 &&
+  self.incompatible_capability_binding_count >= 0 &&
   self.live_profile_count >= 0 &&
   self.declaration_count == self.declarations.length() &&
   declaration_kind_count(self.declarations, "project") == 1 &&
@@ -185,7 +189,9 @@ pub fn workbench_project_validation_resource(
     missing_application_count: lint.missing_application_count,
     missing_task_count: lint.missing_task_count,
     missing_library_count: lint.missing_library_count,
+    missing_capability_count: lint.missing_capability_count,
     invalid_binding_count: lint.invalid_binding_count,
+    incompatible_capability_binding_count: lint.incompatible_capability_binding_count,
     live_profile_count: lint.live_profile_count,
     declaration_count: declarations.length(),
     device_count: project.device_tree.devices.length(),
@@ -580,6 +586,7 @@ fn valid_model_issue_code(code : String) -> Bool {
   code == "missing-task" ||
   code == "missing-library" ||
   code == "missing-runtime-profile" ||
+  code == "missing-capability-vector" ||
   code == "unknown-provider-slot" ||
   code == "unknown-runtime-profile" ||
   code == "invalid-task-priority" ||
@@ -593,17 +600,21 @@ fn valid_model_issue_code(code : String) -> Bool {
   code == "missing-protocol-session-binding" ||
   code == "unknown-protocol-session-asset" ||
   code == "missing-library-binding" ||
-  code == "unknown-library-asset"
+  code == "unknown-library-asset" ||
+  code == "hard-deadline-on-unbounded-link" ||
+  code == "physical-clock-without-physical-sync"
 }
 
 ///|
 fn model_issue_target_kind(code : String) -> String {
-  if code == "unknown-provider-slot" {
+  if code == "unknown-provider-slot" || code == "missing-capability-vector" {
     "device"
   } else if code == "unknown-runtime-profile" ||
     code.has_prefix("invalid-task-") {
     "task"
   } else if code == "unknown-application-device" ||
+    code == "hard-deadline-on-unbounded-link" ||
+    code == "physical-clock-without-physical-sync" ||
     code == "missing-application-task-binding" ||
     code == "unknown-task-binding" ||
     code.has_suffix("-asset") ||

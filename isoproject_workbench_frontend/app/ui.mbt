@@ -216,7 +216,7 @@ let workbench_document_html : String =
   #|      .metric strong.failed { color: #a3312c; }
   #|      .monitor-tabs {
   #|        display: grid;
-  #|        grid-template-columns: repeat(9, minmax(86px, 1fr));
+  #|        grid-template-columns: repeat(10, minmax(86px, 1fr));
   #|        overflow-x: auto;
   #|        padding: 6px 10px;
   #|        border-bottom: 1px solid #d9dde2;
@@ -283,7 +283,7 @@ let workbench_document_html : String =
   #|      .badge.not-observed { border-color: #d1ab66; background: #fff5df; color: #77500b; }
   #|      .badge.running, .badge.reported { border-color: #78a990; background: #eaf5ef; color: #17633f; }
   #|      .badge.stopped, .badge.missing, .badge.info { border-color: #aeb6c0; background: #f1f3f5; color: #4d5862; }
-  #|      .badge.failed, .badge.error { border-color: #c77d77; background: #faeae8; color: #8a2823; }
+  #|      .badge.failed, .badge.error, .badge.incompatible { border-color: #c77d77; background: #faeae8; color: #8a2823; }
   #|      .badge.warning, .badge.blocked, .badge.unverified { border-color: #d1ab66; background: #fff5df; color: #77500b; }
   #|      .badge.pass, .badge.matched { border-color: #78a990; background: #eaf5ef; color: #17633f; }
   #|      .badge.valid { border-color: #78a990; background: #eaf5ef; color: #17633f; }
@@ -464,7 +464,7 @@ let workbench_document_html : String =
   #|        .pane { max-height: none; overflow: visible; border: 0; border-bottom: 1px solid #cfd5db; }
   #|        .explorer { min-height: 250px; }
   #|        .monitor { min-height: 360px; }
-  #|        .monitor-tabs { grid-template-columns: repeat(9, minmax(86px, 1fr)); overflow-x: auto; }
+  #|        .monitor-tabs { grid-template-columns: repeat(10, minmax(86px, 1fr)); overflow-x: auto; }
   #|        .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .contract-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .runner-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -528,6 +528,7 @@ let workbench_document_html : String =
   #|          <nav class="monitor-tabs" aria-label="Runtime monitor views">
   #|            <button class="monitor-tab" type="button" data-monitor-view="tasks" aria-selected="true">Tasks</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="validation" aria-selected="false">Validation</button>
+  #|            <button class="monitor-tab" type="button" data-monitor-view="capabilities" aria-selected="false">Capabilities</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="libraries" aria-selected="false">Libraries</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="profiles" aria-selected="false">Profiles</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="objects" aria-selected="false">Objects</button>
@@ -555,6 +556,18 @@ let workbench_document_html : String =
   #|            <table class="task-table"><thead><tr><th style="width:24%">Kind</th><th style="width:28%">Source</th><th style="width:30%">Target</th><th style="width:18%">Status</th></tr></thead><tbody id="validation-binding-body"></tbody></table>
   #|            <h3 class="table-section-title">Issues</h3>
   #|            <table class="task-table"><thead><tr><th style="width:12%">Origin</th><th style="width:12%">Severity</th><th style="width:20%">Code</th><th style="width:22%">Target</th><th style="width:34%">Message</th></tr></thead><tbody id="validation-issue-body"></tbody></table>
+  #|          </div>
+  #|          <div class="monitor-view library-view" id="monitor-capabilities" hidden>
+  #|            <div class="contract-metrics">
+  #|              <div class="contract-metric"><span>Declarations</span><strong id="capability-declared-count">0 / 0</strong><span class="metric-detail" id="capability-status">pending</span></div>
+  #|              <div class="contract-metric"><span>E2 strength</span><strong id="capability-strong-count">0</strong><span class="metric-detail" id="capability-e2-detail">0 logical quantile</span></div>
+  #|              <div class="contract-metric"><span>Timing</span><strong id="capability-bounded-count">0</strong><span class="metric-detail" id="capability-timing-detail">0 physical sync / 0 hard deadlines</span></div>
+  #|              <div class="contract-metric"><span>Issues</span><strong id="capability-issue-count">0</strong><span class="metric-detail" id="capability-boundary-status">declaration only / unverified</span></div>
+  #|            </div>
+  #|            <h3 class="table-section-title">Device capability vectors</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:22%">Device</th><th style="width:18%">Initiator / partition</th><th style="width:22%">Delay / order</th><th style="width:20%">Clock / envelope</th><th style="width:18%">Status</th></tr></thead><tbody id="capability-device-body"></tbody></table>
+  #|            <h3 class="table-section-title">Binding issues</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:14%">Severity</th><th style="width:26%">Code</th><th style="width:22%">Target</th><th style="width:38%">Message</th></tr></thead><tbody id="capability-issue-body"></tbody></table>
   #|          </div>
   #|          <div class="monitor-view library-view" id="monitor-libraries" hidden>
   #|            <div class="contract-metrics">
@@ -843,6 +856,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  projectDocumentDirty: false,
   #|  project: null,
   #|  projectValidation: null,
+  #|  capabilities: null,
   #|  libraries: null,
   #|  runPlans: null,
   #|  tasks: null,
@@ -1066,10 +1080,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|async function fetchProjectResources() {
-  #|  const [documentResource, project, projectValidation, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
+  #|  const [documentResource, project, projectValidation, capabilities, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
   #|    fetchResource("project-document"),
   #|    fetchResource("project-tree"),
   #|    fetchResource("project-validation"),
+  #|    fetchResource("project-capabilities"),
   #|    fetchResource("project-libraries"),
   #|    fetchResource("project-run-plans"),
   #|    fetchResource("tasks"),
@@ -1079,11 +1094,14 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    fetchReports(),
   #|    fetchArtifacts(),
   #|  ]);
-  #|  if (documentResource.summary.project_id !== project.project_id || projectValidation.project_id !== project.project_id || libraries.project_id !== project.project_id || runPlans.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
+  #|  if (documentResource.summary.project_id !== project.project_id || projectValidation.project_id !== project.project_id || capabilities.project_id !== project.project_id || libraries.project_id !== project.project_id || runPlans.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
   #|    throw new Error("project-dependent resource identity mismatch");
   #|  }
   #|  if (projectValidation.project_revision !== documentResource.project_revision) {
   #|    throw new Error("project validation revision mismatch");
+  #|  }
+  #|  if (capabilities.project_revision !== documentResource.project_revision) {
+  #|    throw new Error("capability matrix project revision mismatch");
   #|  }
   #|  if (libraries.project_revision !== documentResource.project_revision) {
   #|    throw new Error("library registry project revision mismatch");
@@ -1100,13 +1118,14 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  if (artifacts.project_revision !== documentResource.project_revision) {
   #|    throw new Error("offline artifacts project revision mismatch");
   #|  }
-  #|  return { documentResource, project, projectValidation, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
+  #|  return { documentResource, project, projectValidation, capabilities, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
   #|}
   #|
   #|function applyProjectResources(resources, replaceDocumentText = false) {
   #|  applyProjectDocument(resources.documentResource, replaceDocumentText);
   #|  state.project = resources.project;
   #|  applyProjectValidation(resources.projectValidation);
+  #|  applyCapabilities(resources.capabilities);
   #|  applyLibraries(resources.libraries);
   #|  applyRunPlans(resources.runPlans);
   #|  state.tasks = resources.tasks;
@@ -1636,6 +1655,61 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  for (const issue of resource.issues) {
   #|    const row = document.createElement("tr");
   #|    row.appendChild(make("td", "", issue.origin));
+  #|    const severity = document.createElement("td");
+  #|    severity.appendChild(make("span", `badge ${issue.severity}`, issue.severity));
+  #|    row.appendChild(severity);
+  #|    row.appendChild(make("td", "", issue.code));
+  #|    const target = document.createElement("td");
+  #|    addCellCopy(target, issue.target_kind, issue.target_id);
+  #|    row.appendChild(target);
+  #|    row.appendChild(make("td", "", issue.message));
+  #|    issueBody.appendChild(row);
+  #|  }
+  #|}
+  #|
+  #|function applyCapabilities(resource) {
+  #|  if (!resource.declaration_checked || resource.capability_observed || resource.capability_verified || resource.source_files_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim) {
+  #|    throw new Error("capability declaration boundary mismatch");
+  #|  }
+  #|  state.capabilities = resource;
+  #|  renderCapabilities();
+  #|}
+  #|
+  #|function renderCapabilities() {
+  #|  const resource = state.capabilities;
+  #|  if (!resource) return;
+  #|  setText("capability-declared-count", `${resource.declared_capability_count} / ${resource.device_count}`);
+  #|  setText("capability-status", `${resource.status} / revision ${resource.project_revision} / ${resource.missing_capability_count} missing`);
+  #|  setText("capability-strong-count", resource.strong_e2_count);
+  #|  setText("capability-e2-detail", `${resource.logical_quantile_count} logical quantile / ${resource.partition_possible_count} partition paths`);
+  #|  setText("capability-bounded-count", resource.bounded_delay_count);
+  #|  setText("capability-timing-detail", `${resource.physical_sync_count} physical sync / ${resource.hard_deadline_binding_count} hard deadlines`);
+  #|  setText("capability-issue-count", resource.issue_count);
+  #|  setText("capability-boundary-status", `${resource.incompatible_binding_count} incompatible / declaration only / unverified`);
+  #|
+  #|  const deviceBody = byId("capability-device-body");
+  #|  deviceBody.replaceChildren();
+  #|  if (!resource.devices.length) appendRegistryEmpty(deviceBody, 5, "No device capability vectors");
+  #|  for (const device of resource.devices) {
+  #|    const row = document.createElement("tr");
+  #|    const identity = document.createElement("td");
+  #|    addCellCopy(identity, device.label || device.device_id, `${device.device_id} / ${device.family}`);
+  #|    row.appendChild(identity);
+  #|    row.appendChild(make("td", "", device.capability_declared ? `${device.single_initiator ? "single" : "multi"} / ${device.partition_possible ? "partition" : "no partition"}` : "not declared"));
+  #|    row.appendChild(make("td", "", device.capability_declared ? `${device.bounded_delay ? "bounded" : "unbounded"} / ${device.total_order_delivery ? "total order" : "partial order"} / ${device.e2_strength}` : "unavailable"));
+  #|    row.appendChild(make("td", "", `${device.clock_sync} / ${device.envelope_kind}`));
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${device.status}`, device.status));
+  #|    status.appendChild(make("span", "cell-secondary", `${device.issue_count} issues / ${device.task_ids.length} tasks`));
+  #|    row.appendChild(status);
+  #|    deviceBody.appendChild(row);
+  #|  }
+  #|
+  #|  const issueBody = byId("capability-issue-body");
+  #|  issueBody.replaceChildren();
+  #|  if (!resource.issues.length) appendRegistryEmpty(issueBody, 4, "No capability binding issues");
+  #|  for (const issue of resource.issues) {
+  #|    const row = document.createElement("tr");
   #|    const severity = document.createElement("td");
   #|    severity.appendChild(make("span", `badge ${issue.severity}`, issue.severity));
   #|    row.appendChild(severity);
@@ -2374,11 +2448,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|function selectMonitorView(view) {
-  #|  state.monitorView = ["tasks", "validation", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"].includes(view) ? view : "tasks";
+  #|  state.monitorView = ["tasks", "validation", "capabilities", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"].includes(view) ? view : "tasks";
   #|  for (const button of document.querySelectorAll("[data-monitor-view]")) {
   #|    button.setAttribute("aria-selected", String(button.dataset.monitorView === state.monitorView));
   #|  }
-  #|  for (const name of ["tasks", "validation", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"]) {
+  #|  for (const name of ["tasks", "validation", "capabilities", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"]) {
   #|    byId(`monitor-${name}`).hidden = name !== state.monitorView;
   #|  }
   #|}

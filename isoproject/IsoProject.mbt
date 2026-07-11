@@ -59,6 +59,84 @@ pub fn RuntimeProfileKind::is_offline(self : RuntimeProfileKind) -> Bool {
 }
 
 ///|
+pub(all) enum ClockSyncGuarantee {
+  NoSync
+  Causal
+  Windowed
+  Physical
+} derive(Eq, Debug)
+
+///|
+pub fn ClockSyncGuarantee::label(self : ClockSyncGuarantee) -> String {
+  match self {
+    NoSync => "none"
+    Causal => "causal"
+    Windowed => "windowed"
+    Physical => "physical"
+  }
+}
+
+///|
+pub(all) struct LinkCapabilityVector {
+  single_initiator : Bool
+  bounded_delay : Bool
+  total_order_delivery : Bool
+  partition_possible : Bool
+  clock_sync : ClockSyncGuarantee
+} derive(Eq, Debug)
+
+///|
+pub fn LinkCapabilityVector::make(
+  single_initiator~ : Bool,
+  bounded_delay~ : Bool,
+  total_order_delivery~ : Bool,
+  partition_possible~ : Bool,
+  clock_sync~ : ClockSyncGuarantee,
+) -> LinkCapabilityVector {
+  {
+    single_initiator,
+    bounded_delay,
+    total_order_delivery,
+    partition_possible,
+    clock_sync,
+  }
+}
+
+///|
+pub fn LinkCapabilityVector::e2_strength(self : LinkCapabilityVector) -> String {
+  if self.bounded_delay && self.total_order_delivery {
+    "strong-delta"
+  } else {
+    "logical-quantile"
+  }
+}
+
+///|
+pub fn LinkCapabilityVector::envelope_kind(
+  self : LinkCapabilityVector,
+) -> String {
+  if self.bounded_delay {
+    "worst-case"
+  } else {
+    "statistical"
+  }
+}
+
+///|
+pub fn LinkCapabilityVector::partition_faults_required(
+  self : LinkCapabilityVector,
+) -> Bool {
+  self.partition_possible
+}
+
+///|
+pub fn LinkCapabilityVector::absolute_time_allowed(
+  self : LinkCapabilityVector,
+) -> Bool {
+  self.clock_sync == Physical
+}
+
+///|
 pub(all) struct RuntimeProfile {
   id : String
   kind : RuntimeProfileKind
@@ -87,6 +165,7 @@ pub(all) struct DeviceNode {
   family : String
   provider_slot : String
   runtime_target : String
+  capabilities : LinkCapabilityVector?
   parent_id : String?
 } derive(Eq, Debug)
 
@@ -97,9 +176,10 @@ pub fn DeviceNode::make(
   family~ : String,
   provider_slot~ : String,
   runtime_target~ : String,
+  capabilities? : LinkCapabilityVector,
   parent_id? : String,
 ) -> DeviceNode {
-  { id, label, family, provider_slot, runtime_target, parent_id }
+  { id, label, family, provider_slot, runtime_target, capabilities, parent_id }
 }
 
 ///|
@@ -296,7 +376,9 @@ pub(all) struct ProjectLintReport {
   missing_application_count : Int
   missing_task_count : Int
   missing_library_count : Int
+  missing_capability_count : Int
   invalid_binding_count : Int
+  incompatible_capability_binding_count : Int
   live_profile_count : Int
   issues : Array[ProjectLintIssue]
 } derive(Eq, Debug)
@@ -313,7 +395,9 @@ pub fn IsoProject::lint(self : IsoProject) -> ProjectLintReport {
   let mut missing_application_count = 0
   let mut missing_task_count = 0
   let mut missing_library_count = 0
+  let mut missing_capability_count = 0
   let mut invalid_binding_count = 0
+  let mut incompatible_capability_binding_count = 0
   if self.device_tree.root_id == "" || self.device_tree.devices.is_empty() {
     missing_device_count += 1
     push_issue(
@@ -359,6 +443,16 @@ pub fn IsoProject::lint(self : IsoProject) -> ProjectLintReport {
     )
   }
   for device in self.device_tree.devices {
+    if device.capabilities is None {
+      missing_capability_count += 1
+      invalid_binding_count += 1
+      push_issue(
+        issues,
+        code="missing-capability-vector",
+        target=device.id,
+        message="device must explicitly declare a link capability vector",
+      )
+    }
     if device.provider_slot != "" &&
       !self.libraries.contains_provider_slot(device.provider_slot) {
       invalid_binding_count += 1
@@ -377,6 +471,8 @@ pub fn IsoProject::lint(self : IsoProject) -> ProjectLintReport {
   for app in self.applications {
     invalid_binding_count += lint_application(self, app, issues)
   }
+  incompatible_capability_binding_count = lint_capability_bindings(self, issues)
+  invalid_binding_count += incompatible_capability_binding_count
   {
     project_id: self.id,
     issue_count: issues.length(),
@@ -384,7 +480,9 @@ pub fn IsoProject::lint(self : IsoProject) -> ProjectLintReport {
     missing_application_count,
     missing_task_count,
     missing_library_count,
+    missing_capability_count,
     invalid_binding_count,
+    incompatible_capability_binding_count,
     live_profile_count: self.runtime_profiles
     .filter(fn(profile) { profile.live_io_required })
     .length(),
@@ -404,6 +502,13 @@ pub fn iso_project_fixture() -> IsoProject {
         family="workcell",
         provider_slot="sim-provider",
         runtime_target="sim-wasm",
+        capabilities=LinkCapabilityVector::make(
+          single_initiator=true,
+          bounded_delay=true,
+          total_order_delivery=true,
+          partition_possible=false,
+          clock_sync=Physical,
+        ),
       ),
       DeviceNode::make(
         id="axis-1",
@@ -411,6 +516,13 @@ pub fn iso_project_fixture() -> IsoProject {
         family="cia402-axis",
         provider_slot="moonecat-provider",
         runtime_target="sim-wasm",
+        capabilities=LinkCapabilityVector::make(
+          single_initiator=true,
+          bounded_delay=true,
+          total_order_delivery=true,
+          partition_possible=false,
+          clock_sync=Physical,
+        ),
         parent_id="cell-0",
       ),
     ]),
@@ -631,6 +743,88 @@ fn lint_application(
     issues,
   )
   count
+}
+
+///|
+fn lint_capability_bindings(
+  project : IsoProject,
+  issues : Array[ProjectLintIssue],
+) -> Int {
+  let mut count = 0
+  for app in project.applications {
+    guard unique_device_by_id(project.device_tree.devices, app.device_id)
+      is Some(device) else {
+      continue
+    }
+    guard device.capabilities is Some(capabilities) else { continue }
+    for task_id in app.task_ids {
+      guard unique_task_by_id(project.tasks, task_id) is Some(task) else {
+        continue
+      }
+      match task.deadline_ns {
+        Some(deadline) if deadline > 0L && !capabilities.bounded_delay => {
+          count += 1
+          push_issue(
+            issues,
+            code="hard-deadline-on-unbounded-link",
+            target=app.id,
+            message="task " +
+              task.id +
+              " has a deadline but device " +
+              device.id +
+              " does not declare bounded delay",
+          )
+        }
+        _ => ()
+      }
+      if task.clock_domain == "physical" &&
+        !capabilities.absolute_time_allowed() {
+        count += 1
+        push_issue(
+          issues,
+          code="physical-clock-without-physical-sync",
+          target=app.id,
+          message="task " +
+            task.id +
+            " requires a physical clock but device " +
+            device.id +
+            " does not declare physical clock sync",
+        )
+      }
+    }
+  }
+  count
+}
+
+///|
+fn unique_device_by_id(
+  devices : ArrayView[DeviceNode],
+  id : String,
+) -> DeviceNode? {
+  let mut found : DeviceNode? = None
+  for device in devices {
+    if device.id == id {
+      if found is Some(_) {
+        return None
+      }
+      found = Some(device)
+    }
+  }
+  found
+}
+
+///|
+fn unique_task_by_id(tasks : ArrayView[TaskConfig], id : String) -> TaskConfig? {
+  let mut found : TaskConfig? = None
+  for task in tasks {
+    if task.id == id {
+      if found is Some(_) {
+        return None
+      }
+      found = Some(task)
+    }
+  }
+  found
 }
 
 ///|

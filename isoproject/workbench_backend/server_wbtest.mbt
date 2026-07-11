@@ -112,12 +112,13 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
   let manifest = @shared.workbench_api_contract_manifest()
   assert_true(manifest.passes_no_live_boundary())
   let manifest_text = @shared.workbench_api_contract_manifest_json()
-  assert_true(manifest_text.contains("\"endpoint_count\":36"))
+  assert_true(manifest_text.contains("\"endpoint_count\":37"))
   assert_true(manifest_text.contains("\"id\":\"project-activate\""))
   assert_true(manifest_text.contains("\"id\":\"project-artifact-import\""))
   assert_true(manifest_text.contains("\"id\":\"project-libraries\""))
   assert_true(manifest_text.contains("\"id\":\"project-run-plans\""))
   assert_true(manifest_text.contains("\"id\":\"project-validation\""))
+  assert_true(manifest_text.contains("\"id\":\"project-capabilities\""))
   assert_true(manifest_text.contains("\"server_opens_nic_now\":false"))
   let get : @http.Request = {
     meth: Get,
@@ -190,6 +191,12 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
   assert_true(
     @shared.workbench_api_endpoint_for_request("GET", "/api/project/validation")
     is Some(@shared.ProjectValidation),
+  )
+  assert_true(
+    @shared.workbench_api_endpoint_for_request(
+      "GET", "/api/project/capabilities",
+    )
+    is Some(@shared.ProjectCapabilities),
   )
   assert_eq(
     runner_stream_query_text(
@@ -264,6 +271,20 @@ test "project validation resource is revision-bound and non-executing" {
   assert_true(text.contains("\"resolved_binding_count\":12"))
   assert_true(text.contains("\"source_files_verified\":false"))
   assert_true(text.contains("\"provider_runtime_verified\":false"))
+  assert_true(text.contains("\"server_opens_nic_now\":false"))
+}
+
+///|
+test "capability matrix is revision-bound declaration evidence" {
+  let text = workbench_backend_capabilities_json(workbench_backend_project(), 7)
+  assert_true(text.contains("isoproject.workbench.capability-matrix.v1"))
+  assert_true(text.contains("\"project_id\":\"iso.demo.axis\""))
+  assert_true(text.contains("\"project_revision\":7"))
+  assert_true(text.contains("\"device_count\":2"))
+  assert_true(text.contains("\"declared_capability_count\":2"))
+  assert_true(text.contains("\"strong_e2_count\":2"))
+  assert_true(text.contains("\"capability_observed\":false"))
+  assert_true(text.contains("\"capability_verified\":false"))
   assert_true(text.contains("\"server_opens_nic_now\":false"))
 }
 

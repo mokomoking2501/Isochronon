@@ -13,6 +13,9 @@ pub(all) struct WorkbenchProjectDocumentSummary {
   provider_slot_count : Int
   runtime_profile_count : Int
   live_profile_count : Int
+  capability_vector_count : Int
+  missing_capability_count : Int
+  incompatible_capability_binding_count : Int
   deterministic_runner_compatible : Bool
 } derive(Eq, Debug, ToJson, FromJson)
 

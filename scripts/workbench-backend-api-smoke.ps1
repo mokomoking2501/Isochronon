@@ -349,10 +349,11 @@ const artifactGenerate = contract.endpoints.find((endpoint) => endpoint.id === "
 const projectLibraries = contract.endpoints.find((endpoint) => endpoint.id === "project-libraries");
 const projectRunPlans = contract.endpoints.find((endpoint) => endpoint.id === "project-run-plans");
 const projectValidation = contract.endpoints.find((endpoint) => endpoint.id === "project-validation");
-if (!api || !responses || typeof responses.decode !== "function" || !guards || contract.endpoint_count !== 36) process.exit(2);
+const projectCapabilities = contract.endpoints.find((endpoint) => endpoint.id === "project-capabilities");
+if (!api || !responses || typeof responses.decode !== "function" || !guards || contract.endpoint_count !== 37) process.exit(2);
 const manifestText = JSON.stringify(contract);
 const acceptedManifest = responses.decode("workbench-contract", 200, manifestText);
-if (!acceptedManifest.accepted || !acceptedManifest.state_write_allowed || JSON.parse(acceptedManifest.canonical_json).endpoint_count !== 36) process.exit(20);
+if (!acceptedManifest.accepted || !acceptedManifest.state_write_allowed || JSON.parse(acceptedManifest.canonical_json).endpoint_count !== 37) process.exit(20);
 if (responses.decode("workbench-contract", 201, manifestText).accepted) process.exit(21);
 if (responses.decode("workbench-contract", 200, "{}").accepted) process.exit(22);
 if (responses.decode("workbench-contract", 200, JSON.stringify({ ...contract, server_opens_nic_now: true })).accepted) process.exit(23);
@@ -363,6 +364,7 @@ if (!artifactGenerate || !artifactGenerate.status_codes.includes(201) || !artifa
 if (!projectLibraries || projectLibraries.http_method !== "GET" || projectLibraries.path !== "/api/project/libraries" || !projectLibraries.status_codes.includes(200)) process.exit(24);
 if (!projectRunPlans || projectRunPlans.http_method !== "GET" || projectRunPlans.path !== "/api/project/run-plans" || !projectRunPlans.status_codes.includes(200)) process.exit(25);
 if (!projectValidation || projectValidation.http_method !== "GET" || projectValidation.path !== "/api/project/validation" || !projectValidation.status_codes.includes(200)) process.exit(26);
+if (!projectCapabilities || projectCapabilities.http_method !== "GET" || projectCapabilities.path !== "/api/project/capabilities" || !projectCapabilities.status_codes.includes(200)) process.exit(27);
 const project = api.projectActivate(7, "digest");
 const runner = api.runnerStart("iso.demo.axis", 3, 42, "nominal", 20);
 const live = api.liveAction("windows-npcap", "iface", "iface", true, "out");
@@ -425,6 +427,7 @@ async function verifyServedTypedResponses() {
     ["project-libraries", "/api/project/libraries"],
     ["project-run-plans", "/api/project/run-plans"],
     ["project-validation", "/api/project/validation"],
+    ["project-capabilities", "/api/project/capabilities"],
     ["tasks", "/api/tasks"],
     ["runtime-resources", "/api/runtime"],
     ["runtime-snapshot", "/api/runtime/snapshot"],
@@ -482,7 +485,7 @@ Promise.all([verifyAwaitRace(), verifyReportReplacementRace(), verifyRefreshReje
   if ($LASTEXITCODE -ne 0) {
     throw "Served workbench typed request builders failed runtime validation"
   }
-  $lines += "browser-js single_frontend_bundle=node-check gzip=true cache=no-cache vary=Accept-Encoding obsolete_routes=absent typed_builders=PASS typed_response_decoder=PASS served_state_responses=16 served_action_responses=15 typed_attachment_errors=2 malformed_rejected=true undeclared_status_rejected=true no_live_flip_rejected=true operation_guards=PASS await_race=PASS report_replacement_race=PASS refresh_rejection_race=PASS import_await_race=PASS endpoint_count=36 method_media_status=shared report_builder=PASS artifact_builder=PASS library_registry=PASS run_plan=PASS project_validation=PASS"
+  $lines += "browser-js single_frontend_bundle=node-check gzip=true cache=no-cache vary=Accept-Encoding obsolete_routes=absent typed_builders=PASS typed_response_decoder=PASS served_state_responses=17 served_action_responses=15 typed_attachment_errors=2 malformed_rejected=true undeclared_status_rejected=true no_live_flip_rejected=true operation_guards=PASS await_race=PASS report_replacement_race=PASS refresh_rejection_race=PASS import_await_race=PASS endpoint_count=37 method_media_status=shared report_builder=PASS artifact_builder=PASS library_registry=PASS run_plan=PASS project_validation=PASS capability_matrix=PASS"
 
   # Npcap enumeration is host inventory only; no interface is opened.
   $interfaceUri = "http://${HostName}:$Port/api/interfaces"
@@ -706,6 +709,7 @@ for (const frame of frames) {
   $librariesAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/libraries" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runPlansAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/run-plans" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $validationAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/validation" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $capabilitiesAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/capabilities" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runtimeAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $contractsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/contracts" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runnerAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec
@@ -716,6 +720,9 @@ for (const frame of frames) {
   }
   if ($validationAfterReset.project_id -ne "iso.demo.axis" -or [int]$validationAfterReset.project_revision -ne 2 -or $validationAfterReset.status -ne "valid" -or [int]$validationAfterReset.declaration_count -ne 14 -or [int]$validationAfterReset.binding_count -ne 12 -or [int]$validationAfterReset.resolved_binding_count -ne 12 -or [int]$validationAfterReset.issue_count -ne 0 -or $validationAfterReset.source_files_verified -or $validationAfterReset.provider_runtime_verified -or $validationAfterReset.runtime_observation_verified -or $validationAfterReset.server_opens_nic_now -or $validationAfterReset.live_evidence_claim) {
     throw "Project validation revision 2 mismatch"
+  }
+  if ($capabilitiesAfterReset.project_id -ne "iso.demo.axis" -or [int]$capabilitiesAfterReset.project_revision -ne 2 -or $capabilitiesAfterReset.status -ne "valid" -or [int]$capabilitiesAfterReset.device_count -ne 2 -or [int]$capabilitiesAfterReset.declared_capability_count -ne 2 -or [int]$capabilitiesAfterReset.strong_e2_count -ne 2 -or [int]$capabilitiesAfterReset.issue_count -ne 0 -or $capabilitiesAfterReset.capability_observed -or $capabilitiesAfterReset.capability_verified -or $capabilitiesAfterReset.server_opens_nic_now -or $capabilitiesAfterReset.live_evidence_claim) {
+    throw "Capability matrix revision 2 mismatch"
   }
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path $reportExportPath -ExpectedStatus 409 -ExpectedText @('"status":"stale-context"', '"report_sequence":1')
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/artifacts" -ExpectedStatus 409 -ExpectedText @('"status":"stale-context"', 'active project revision') -Body $artifactBody -ContentType "application/json"
@@ -781,6 +788,7 @@ for (const frame of frames) {
   $librariesBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/libraries" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runPlansBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/run-plans" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $validationBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/validation" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
+  $capabilitiesBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/capabilities" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runtimeBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runnerBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $reportsBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
@@ -793,12 +801,13 @@ for (const frame of frames) {
   $librariesAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/libraries" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runPlansAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/run-plans" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $validationAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/validation" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
+  $capabilitiesAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/capabilities" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runtimeAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runnerAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $reportsAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $artifactsAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
-  if ($documentAfterImportText -cne $documentBeforeImportText -or $librariesAfterImportText -cne $librariesBeforeImportText -or $runPlansAfterImportText -cne $runPlansBeforeImportText -or $validationAfterImportText -cne $validationBeforeImportText -or $runtimeAfterImportText -cne $runtimeBeforeImportText -or $runnerAfterImportText -cne $runnerBeforeImportText -or $reportsAfterImportText -cne $reportsBeforeImportText -or $artifactsAfterImportText -cne $artifactsBeforeImportText) {
-    throw "Detached artifact import mutated active project/library/run-plan/validation/runtime/runner/report/artifact state"
+  if ($documentAfterImportText -cne $documentBeforeImportText -or $librariesAfterImportText -cne $librariesBeforeImportText -or $runPlansAfterImportText -cne $runPlansBeforeImportText -or $validationAfterImportText -cne $validationBeforeImportText -or $capabilitiesAfterImportText -cne $capabilitiesBeforeImportText -or $runtimeAfterImportText -cne $runtimeBeforeImportText -or $runnerAfterImportText -cne $runnerBeforeImportText -or $reportsAfterImportText -cne $reportsBeforeImportText -or $artifactsAfterImportText -cne $artifactsBeforeImportText) {
+    throw "Detached artifact import mutated active project/library/run-plan/validation/capability/runtime/runner/report/artifact state"
   }
   $detachedActivationBody = @{
     preview_sequence = [int]$detachedImport.preview.preview_sequence
@@ -822,6 +831,7 @@ for (const frame of frames) {
   $revisionThreeLibraries = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/libraries" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $revisionThreeRunPlans = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/run-plans" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $revisionThreeValidation = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/validation" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $revisionThreeCapabilities = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/capabilities" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $revisionThreeReports = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $revisionThreeArtifacts = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec
   if ([int]$revisionThreeDocument.project_revision -ne 3 -or $revisionThreeDocument.summary.project_id -ne "iso.demo.axis" -or $revisionThreeLibraries.project_id -ne "iso.demo.axis" -or [int]$revisionThreeLibraries.project_revision -ne 3 -or [int]$revisionThreeLibraries.asset_count -ne 5 -or $revisionThreeRunPlans.project_id -ne "iso.demo.axis" -or [int]$revisionThreeRunPlans.project_revision -ne 3 -or [int]$revisionThreeRunPlans.profile_count -ne 2 -or [int]$revisionThreeRunPlans.artifact_count -ne 9 -or $revisionThreeRunPlans.runtime_executed -or [int]$revisionThreeReports.report_count -ne 0 -or [int]$revisionThreeReports.project_revision -ne 3 -or $revisionThreeArtifacts.status -ne "empty" -or [int]$revisionThreeArtifacts.project_revision -ne 3) {
@@ -830,7 +840,10 @@ for (const frame of frames) {
   if ($revisionThreeValidation.project_id -ne "iso.demo.axis" -or [int]$revisionThreeValidation.project_revision -ne 3 -or [int]$revisionThreeValidation.declaration_count -ne 14 -or [int]$revisionThreeValidation.binding_count -ne 12 -or [int]$revisionThreeValidation.unresolved_binding_count -ne 0 -or [int]$revisionThreeValidation.issue_count -ne 0 -or $revisionThreeValidation.provider_runtime_verified -or $revisionThreeValidation.server_opens_nic_now) {
     throw "Project validation revision 3 mismatch"
   }
-  $lines += "offline-artifact import source_revision=1 active_revision=2 detached_integrity=true source_context_current=false active_project_library_run_plan_validation_runtime_runner_report_artifact_canonical_json_unchanged=true manual_preview_replacement=409 explicit_activation_revision=3 stores_reset=true live_evidence_claim=false"
+  if ($revisionThreeCapabilities.project_id -ne "iso.demo.axis" -or [int]$revisionThreeCapabilities.project_revision -ne 3 -or [int]$revisionThreeCapabilities.declared_capability_count -ne 2 -or [int]$revisionThreeCapabilities.issue_count -ne 0 -or $revisionThreeCapabilities.capability_verified -or $revisionThreeCapabilities.live_evidence_claim) {
+    throw "Capability matrix revision 3 mismatch"
+  }
+  $lines += "offline-artifact import source_revision=1 active_revision=2 detached_integrity=true source_context_current=false active_project_library_run_plan_validation_capability_runtime_runner_report_artifact_canonical_json_unchanged=true manual_preview_replacement=409 explicit_activation_revision=3 stores_reset=true live_evidence_claim=false"
 
   $incompatibleProject = $revisionTwoDocument.document_text | ConvertFrom-Json
   $incompatibleProject.id = "iso.imported.axis"
@@ -853,6 +866,7 @@ for (const frame of frames) {
   $libraries = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/libraries" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runPlans = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/run-plans" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $validation = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/validation" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $capabilities = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/capabilities" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $tasks = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/tasks" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runtime = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $contracts = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/contracts" -Proxy $null -TimeoutSec $RequestTimeoutSec
@@ -865,6 +879,9 @@ for (const frame of frames) {
   if ($validation.project_id -ne "iso.imported.axis" -or [int]$validation.project_revision -ne 4 -or $validation.status -ne "valid" -or [int]$validation.declaration_count -ne 14 -or [int]$validation.binding_count -ne 12 -or [int]$validation.resolved_binding_count -ne 12 -or [int]$validation.issue_count -ne 0 -or $validation.source_files_verified -or $validation.provider_runtime_verified -or $validation.runtime_observation_verified -or $validation.server_opens_nic_now -or $validation.live_evidence_claim) {
     throw "Project validation revision 4 mismatch"
   }
+  if ($capabilities.project_id -ne "iso.imported.axis" -or [int]$capabilities.project_revision -ne 4 -or $capabilities.status -ne "valid" -or [int]$capabilities.device_count -ne 2 -or [int]$capabilities.declared_capability_count -ne 2 -or [int]$capabilities.strong_e2_count -ne 2 -or [int]$capabilities.issue_count -ne 0 -or $capabilities.capability_observed -or $capabilities.capability_verified -or $capabilities.server_opens_nic_now -or $capabilities.live_evidence_claim) {
+    throw "Capability matrix revision 4 mismatch"
+  }
   $incompatibleRunnerBody = @{
     project_id = "iso.imported.axis"
     project_revision = 4
@@ -873,7 +890,7 @@ for (const frame of frames) {
     pace_ms = 20
   } | ConvertTo-Json -Compress
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 422 -ExpectedText @('"status":"validation-error"', 'deterministic runner requires exactly the fast-cycle task') -Body $incompatibleRunnerBody -ContentType "application/json"
-  $lines += "project-lifecycle revisions=1,2,3,4 project_ids=iso.demo.axis,iso.imported.axis library_registry_revision_bound=true run_plan_revision_bound=true project_validation_revision_bound=true declarations=14 bindings=12 validation_issues=0 plan_generated=true runtime_executed=false provider_connected=false runner_active_activation=409 stores_reset=true incompatible_runner=422 live_evidence_claim=false"
+  $lines += "project-lifecycle revisions=1,2,3,4 project_ids=iso.demo.axis,iso.imported.axis library_registry_revision_bound=true run_plan_revision_bound=true project_validation_revision_bound=true capability_matrix_revision_bound=true declarations=14 bindings=12 validation_issues=0 capability_devices=2 capability_issues=0 plan_generated=true runtime_executed=false provider_connected=false runner_active_activation=409 stores_reset=true incompatible_runner=422 live_evidence_claim=false"
 } finally {
   Write-Host "smoke phase=cleanup host=$HostName port=$Port pid=$($process.Id)"
   Stop-WorkbenchServer -RootProcess $process -Address $HostName -Port $Port

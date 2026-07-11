@@ -3,6 +3,8 @@ test "run plan fixture covers four offline runtime profiles" {
   let plan = iso_project_run_plan_fixture(seed=901)
   assert_eq(plan.project_id, "iso.demo.axis.plan")
   assert_eq(plan.profile_count(), 4)
+  assert_eq(plan.device_capabilities.length(), 2)
+  assert_true(plan.device_capabilities.all(capability => capability.declared))
   assert_true(plan.passes_offline_boundary())
   assert_eq(plan.live_profile_count, 0)
   assert_eq(plan.bottom_layer_operator_artifact_count, 4)
@@ -40,6 +42,8 @@ test "run plan digest and text report are deterministic" {
   assert_true(first.digest != different_seed.digest)
   assert_true(first.to_text().contains("schema=isoproject.run-test-plan.v1"))
   assert_true(first.to_text().contains("no_live_io=true"))
+  assert_true(first.to_text().contains("device_capability_count=2"))
+  assert_true(first.to_text().contains("e2_strength=strong-delta"))
   assert_true(
     first.to_text().contains("bottom_layer_operator_artifact_count=4"),
   )
@@ -85,6 +89,36 @@ test "plan from E1 fixture stays offline and includes wasm artifact" {
 }
 
 ///|
+test "run plan digest changes with declared capability components" {
+  let base = @project.iso_project_fixture()
+  let changed_device = {
+    ..base.device_tree.devices[1],
+    capabilities: Some(
+      @project.LinkCapabilityVector::make(
+        single_initiator=false,
+        bounded_delay=false,
+        total_order_delivery=false,
+        partition_possible=true,
+        clock_sync=@project.Causal,
+      ),
+    ),
+  }
+  let changed = {
+    ..base,
+    device_tree: @project.DeviceTree::make(root_id=base.device_tree.root_id, devices=[
+      base.device_tree.devices[0],
+      changed_device,
+    ]),
+  }
+  let strict_plan = iso_project_run_test_plan(base, seed=905)
+  let changed_plan = iso_project_run_test_plan(changed, seed=905)
+  assert_true(strict_plan.digest != changed_plan.digest)
+  assert_true(strict_plan.to_text() != changed_plan.to_text())
+  assert_true(changed_plan.to_text().contains("e2_strength=logical-quantile"))
+  assert_true(changed_plan.to_text().contains("partition_faults_required=true"))
+}
+
+///|
 test "real profile can be planned without live execution" {
   let project = @project.IsoProject::make(
     id="iso.demo.real.boundary",
@@ -96,6 +130,13 @@ test "real profile can be planned without live execution" {
         family="workcell",
         provider_slot="moonecat-provider",
         runtime_target="real-linux",
+        capabilities=@project.LinkCapabilityVector::make(
+          single_initiator=true,
+          bounded_delay=true,
+          total_order_delivery=true,
+          partition_possible=false,
+          clock_sync=@project.Physical,
+        ),
       ),
     ]),
     applications=[

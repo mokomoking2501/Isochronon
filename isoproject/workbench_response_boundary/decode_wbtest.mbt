@@ -73,6 +73,33 @@ test "typed response boundary accepts project validation and rejects binding fli
 }
 
 ///|
+test "typed response boundary accepts capabilities and rejects derived or live flips" {
+  let resource = @capabilities.workbench_capability_matrix_fixture_resource(1)
+  let accepted = workbench_decode_state_response(
+    "project-capabilities",
+    200,
+    resource.to_json_text(),
+  )
+  assert_true(accepted.accepted)
+  assert_true(accepted.state_write_allowed)
+  assert_eq(accepted.canonical_json, resource.to_json_text())
+  let devices = resource.devices.copy()
+  devices[0] = { ..devices[0], e2_strength: "logical-quantile" }
+  let derived_rejected = workbench_decode_state_response(
+    "project-capabilities",
+    200,
+    { ..resource, devices, }.to_json_text(),
+  )
+  assert_false(derived_rejected.accepted)
+  let live_rejected = workbench_decode_state_response(
+    "project-capabilities",
+    200,
+    { ..resource, capability_verified: true }.to_json_text(),
+  )
+  assert_false(live_rejected.accepted)
+}
+
+///|
 test "typed response boundary rejects unknown endpoint and undeclared status" {
   let text = @shared.workbench_api_contract_manifest_json()
   let unknown = workbench_decode_state_response("missing", 200, text)
@@ -93,7 +120,7 @@ test "typed response boundary rejects missing field wrong type and no-live flip"
   let wrong_type = workbench_decode_state_response(
     "workbench-contract",
     200,
-    text.replace(old="\"endpoint_count\":36", new="\"endpoint_count\":\"36\""),
+    text.replace(old="\"endpoint_count\":37", new="\"endpoint_count\":\"37\""),
   )
   assert_false(wrong_type.accepted)
   let manifest = @shared.workbench_api_contract_manifest()

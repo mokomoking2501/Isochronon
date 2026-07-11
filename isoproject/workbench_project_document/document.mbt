@@ -352,6 +352,7 @@ fn project_summary(
   project : @project.IsoProject,
   live_profile_count : Int,
 ) -> WorkbenchProjectDocumentSummary {
+  let lint = project.lint()
   {
     project_id: project.id,
     project_name: project.name,
@@ -363,6 +364,11 @@ fn project_summary(
     provider_slot_count: project.libraries.provider_slots.length(),
     runtime_profile_count: project.runtime_profiles.length(),
     live_profile_count,
+    capability_vector_count: project.device_tree.devices
+    .filter(device => device.capabilities is Some(_))
+    .length(),
+    missing_capability_count: lint.missing_capability_count,
+    incompatible_capability_binding_count: lint.incompatible_capability_binding_count,
     deterministic_runner_compatible: project.tasks.length() == 1 &&
     project.tasks[0].id == "fast-cycle",
   }
@@ -401,6 +407,46 @@ fn canonical_project_json(project : @project.IsoProject) -> String {
     write_json_string(buf, device.provider_slot)
     buf.write_string(",\"runtime_target\":")
     write_json_string(buf, device.runtime_target)
+    match device.capabilities {
+      Some(capabilities) => {
+        buf.write_string(",\"capabilities\":{\"single_initiator\":")
+        buf.write_string(
+          if capabilities.single_initiator {
+            "true"
+          } else {
+            "false"
+          },
+        )
+        buf.write_string(",\"bounded_delay\":")
+        buf.write_string(
+          if capabilities.bounded_delay {
+            "true"
+          } else {
+            "false"
+          },
+        )
+        buf.write_string(",\"total_order_delivery\":")
+        buf.write_string(
+          if capabilities.total_order_delivery {
+            "true"
+          } else {
+            "false"
+          },
+        )
+        buf.write_string(",\"partition_possible\":")
+        buf.write_string(
+          if capabilities.partition_possible {
+            "true"
+          } else {
+            "false"
+          },
+        )
+        buf.write_string(",\"clock_sync\":")
+        write_json_string(buf, capabilities.clock_sync.label())
+        buf.write_char('}')
+      }
+      None => ()
+    }
     match device.parent_id {
       Some(parent_id) => {
         buf.write_string(",\"parent_id\":")
