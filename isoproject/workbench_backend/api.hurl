@@ -8,6 +8,7 @@ body contains "IsoProjectWorkbenchApiRequests"
 body contains "projectActivate"
 body contains "runnerStart"
 body contains "liveAction"
+body contains "commissioningReportGenerate"
 
 GET {{base_url}}/workbench.js
 HTTP 200
@@ -16,6 +17,8 @@ header "Content-Type" contains "text/javascript"
 body contains "API_REQUESTS.projectActivate"
 body contains "API_REQUESTS.runnerStart"
 body contains "API_REQUESTS.liveAction"
+body contains "API_REQUESTS.commissioningReportGenerate"
+body contains "apiFetch(\"commissioning-report-export\""
 body contains "fetchResource(\"project-tree\")"
 body contains "method: endpoint.http_method"
 body contains "headers[\"Content-Type\"] = endpoint.request_media_type"
@@ -26,13 +29,18 @@ HTTP 200
 [Asserts]
 header "Content-Type" contains "application/json"
 jsonpath "$.schema" == "isoproject.workbench.api-contract.v1"
-jsonpath "$.endpoint_count" == 25
+jsonpath "$.endpoint_count" == 28
 jsonpath "$.endpoints[0].id" == "workbench-plan"
 jsonpath "$.endpoints[1].id" == "workbench-contract"
 jsonpath "$.endpoints[5].id" == "project-preview"
 jsonpath "$.endpoints[5].http_method" == "POST"
 jsonpath "$.endpoints[5].request_media_type" == "text/plain; charset=utf-8"
 jsonpath "$.endpoints[5].status_codes[2]" == 413
+jsonpath "$.endpoints[20].id" == "commissioning-reports"
+jsonpath "$.endpoints[21].id" == "commissioning-report-generate"
+jsonpath "$.endpoints[21].status_codes[1]" == 201
+jsonpath "$.endpoints[22].id" == "commissioning-report-export"
+jsonpath "$.endpoints[22].status_codes[2]" == 404
 jsonpath "$.server_executes_live_io_now" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
@@ -66,6 +74,103 @@ jsonpath "$.schema" == "isoproject.workbench.runtime-resources.v1"
 jsonpath "$.snapshot.sequence" == 0
 jsonpath "$.snapshot.not_observed_count" == 1
 jsonpath "$.runtime_observation_verified" == false
+jsonpath "$.live_evidence_claim" == false
+
+# Report collection is revision-bound and initially empty.
+GET {{base_url}}/api/commissioning/reports
+HTTP 200
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.commissioning-reports.v1"
+jsonpath "$.status" == "empty"
+jsonpath "$.project_revision" == 1
+jsonpath "$.report_count" == 0
+jsonpath "$.history_capacity" == 16
+jsonpath "$.live_evidence_claim" == false
+
+POST {{base_url}}/api/commissioning/reports
+Content-Type: application/json
+```
+{
+```
+HTTP 400
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.commissioning-report-action.v1"
+jsonpath "$.status" == "invalid-json"
+jsonpath "$.resource.report_count" == 0
+jsonpath "$.live_evidence_claim" == false
+
+POST {{base_url}}/api/commissioning/reports
+Content-Type: application/json
+{
+  "project_id": "",
+  "project_revision": 0,
+  "source_session_id": ""
+}
+HTTP 422
+[Asserts]
+jsonpath "$.status" == "validation-error"
+jsonpath "$.issues" count == 3
+jsonpath "$.resource.report_count" == 0
+
+# A real local runner session is active but has not reached a reportable terminal state.
+POST {{base_url}}/api/runtime/runner/start
+Content-Type: application/json
+{
+  "project_id": "iso.demo.axis",
+  "project_revision": 1,
+  "seed": 44,
+  "variant": "nominal",
+  "pace_ms": 1000
+}
+HTTP 202
+[Captures]
+report_session: jsonpath "$.resource.source_session_id"
+[Asserts]
+jsonpath "$.status" == "accepted"
+jsonpath "$.resource.actual_runner_executed" == false
+
+POST {{base_url}}/api/commissioning/reports
+Content-Type: application/json
+{
+  "project_id": "iso.demo.axis",
+  "project_revision": 1,
+  "source_session_id": "{{report_session}}"
+}
+HTTP 422
+[Asserts]
+jsonpath "$.status" == "not-ready"
+jsonpath "$.resource.report_count" == 0
+jsonpath "$.live_evidence_claim" == false
+
+POST {{base_url}}/api/runtime/runner/stop
+HTTP 202
+[Asserts]
+jsonpath "$.status" == "stopped"
+
+POST {{base_url}}/api/commissioning/reports
+Content-Type: application/json
+{
+  "project_id": "iso.demo.axis",
+  "project_revision": 1,
+  "source_session_id": "wrong-session"
+}
+HTTP 409
+[Asserts]
+jsonpath "$.status" == "stale-context"
+jsonpath "$.resource.report_count" == 0
+
+GET {{base_url}}/api/commissioning/reports/export?project_revision=0&sequence=0&source_session_id=
+HTTP 400
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.commissioning-report-export-error.v1"
+jsonpath "$.status" == "invalid-query"
+jsonpath "$.live_evidence_claim" == false
+
+GET {{base_url}}/api/commissioning/reports/export?project_revision=1&sequence=1&source_session_id=missing-session
+HTTP 404
+[Asserts]
+jsonpath "$.status" == "not-found"
+jsonpath "$.report_sequence" == 1
 jsonpath "$.live_evidence_claim" == false
 
 # Malformed JSON is a typed 400 and never executes live I/O.
@@ -258,6 +363,7 @@ jsonpath "$.project_tree_reset" == true
 jsonpath "$.runtime_store_reset" == true
 jsonpath "$.contract_monitor_reset" == true
 jsonpath "$.runner_store_reset" == true
+jsonpath "$.report_store_reset" == true
 jsonpath "$.current.project_revision" == 2
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
@@ -267,6 +373,14 @@ HTTP 200
 [Asserts]
 jsonpath "$.project_revision" == 2
 jsonpath "$.summary.project_id" == "iso.demo.axis"
+
+GET {{base_url}}/api/commissioning/reports
+HTTP 200
+[Asserts]
+jsonpath "$.status" == "empty"
+jsonpath "$.project_revision" == 2
+jsonpath "$.report_count" == 0
+jsonpath "$.live_evidence_claim" == false
 
 # Old stream and start revisions cannot cross the activation boundary.
 GET {{base_url}}/api/runtime/runner/stream?after=0&revision=1

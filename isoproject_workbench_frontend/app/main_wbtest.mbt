@@ -2,9 +2,10 @@
 test "JS frontend member imports the shared API contract" {
   let text = frontend_contract_manifest_text()
   assert_true(text.contains("isoproject.workbench.api-contract.v1"))
-  assert_true(text.contains("\"endpoint_count\":25"))
+  assert_true(text.contains("\"endpoint_count\":28"))
   assert_true(text.contains("\"id\":\"project-activate\""))
   assert_true(text.contains("\"id\":\"runtime-runner-stream\""))
+  assert_true(text.contains("\"id\":\"commissioning-report-export\""))
   assert_true(text.contains("\"server_opens_nic_now\":false"))
   assert_true(text.contains("\"live_evidence_claim\":false"))
   assert_true(
@@ -21,5 +22,10 @@ test "JS frontend member imports the shared API contract" {
     frontend_live_action_request_text(
       "windows-npcap", "", "", false, "_build/isoproject-workbench",
     ).contains("\"allow_live\":false"),
+  )
+  assert_true(
+    frontend_commissioning_report_generate_request_text(
+      "iso.demo.axis", 3, "cia402-project-3-session-2",
+    ).contains("\"source_session_id\":\"cia402-project-3-session-2\""),
   )
 }

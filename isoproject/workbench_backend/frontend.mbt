@@ -216,7 +216,7 @@ let workbench_index_html : String =
   #|      .metric strong.failed { color: #a3312c; }
   #|      .monitor-tabs {
   #|        display: grid;
-  #|        grid-template-columns: repeat(5, minmax(0, 1fr));
+  #|        grid-template-columns: repeat(6, minmax(0, 1fr));
   #|        padding: 6px 10px;
   #|        border-bottom: 1px solid #d9dde2;
   #|        background: #f7f8f9;
@@ -528,6 +528,7 @@ let workbench_index_html : String =
   #|            <button class="monitor-tab" type="button" data-monitor-view="runner" aria-selected="false">Runner</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="diagnostics" aria-selected="false">Diagnostics</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="evidence" aria-selected="false">Evidence</button>
+  #|            <button class="monitor-tab" type="button" data-monitor-view="reports" aria-selected="false">Reports</button>
   #|          </nav>
   #|          <div class="table-wrap monitor-view" id="monitor-tasks">
   #|            <table class="task-table">
@@ -586,6 +587,21 @@ let workbench_index_html : String =
   #|            <table class="task-table">
   #|              <thead><tr><th style="width:23%">Artifact</th><th style="width:13%">Kind</th><th style="width:16%">Status</th><th style="width:32%">Route / blocker</th><th style="width:16%">Trust</th></tr></thead>
   #|              <tbody id="evidence-body"><tr><td colspan="5" class="loading">Loading evidence...</td></tr></tbody>
+  #|            </table>
+  #|          </div>
+  #|          <div class="monitor-view runner-view" id="monitor-reports" hidden>
+  #|            <div class="runner-toolbar">
+  #|              <div class="runner-actions"><button class="action-button" id="report-generate" type="button">Generate</button><button class="action-button" id="report-download" type="button">Download</button></div>
+  #|            </div>
+  #|            <div class="runner-metrics">
+  #|              <div class="runner-metric"><span>Current</span><strong id="report-status">empty</strong><span class="metric-detail" id="report-sequence">sequence 0</span></div>
+  #|              <div class="runner-metric"><span>Session</span><strong id="report-session">none</strong><span class="metric-detail" id="report-revision">revision 0</span></div>
+  #|              <div class="runner-metric"><span>Plan evidence</span><strong id="report-evidence">0 / 0 / 0</strong><span class="metric-detail">present / missing / blocked</span></div>
+  #|              <div class="runner-metric"><span>History</span><strong id="report-history">0 / 16</strong><span class="metric-detail" id="report-boundary">offline / unverified</span></div>
+  #|            </div>
+  #|            <table class="task-table">
+  #|              <thead><tr><th style="width:10%">Sequence</th><th style="width:18%">Status</th><th style="width:24%">Session</th><th style="width:16%">Verdicts</th><th style="width:16%">Runtime / monitor</th><th style="width:16%">Evidence</th></tr></thead>
+  #|              <tbody id="report-body"><tr><td colspan="6" class="empty">No commissioning reports generated</td></tr></tbody>
   #|            </table>
   #|          </div>
   #|        </section>
@@ -674,7 +690,8 @@ let workbench_frontend_js : String =
   #|  throw new Error("workbench API contract live boundary mismatch");
   #|}
   #|const API_REQUESTS = globalThis.IsoProjectWorkbenchApiRequests;
-  #|if (!API_REQUESTS || typeof API_REQUESTS.projectActivate !== "function" || typeof API_REQUESTS.runnerStart !== "function" || typeof API_REQUESTS.liveAction !== "function") {
+  #|const OPERATION_GUARDS = globalThis.IsoProjectWorkbenchOperationGuards;
+  #|if (!API_REQUESTS || typeof API_REQUESTS.projectActivate !== "function" || typeof API_REQUESTS.runnerStart !== "function" || typeof API_REQUESTS.liveAction !== "function" || typeof API_REQUESTS.commissioningReportGenerate !== "function" || !OPERATION_GUARDS || typeof OPERATION_GUARDS.epochCurrent !== "function" || typeof OPERATION_GUARDS.reportCurrent !== "function") {
   #|  throw new Error("workbench shared DTO request builders are missing");
   #|}
   #|const API_ENDPOINTS = new Map(API_CONTRACT.endpoints.map((endpoint) => [endpoint.id, endpoint]));
@@ -697,10 +714,13 @@ let workbench_frontend_js : String =
   #|
   #|async function apiFetch(id, options = {}) {
   #|  const endpoint = apiEndpoint(id);
-  #|  const headers = { ...(options.headers || {}) };
+  #|  const { query, ...fetchOptions } = options;
+  #|  const headers = { ...(fetchOptions.headers || {}) };
   #|  if (endpoint.request_media_type) headers["Content-Type"] = endpoint.request_media_type;
-  #|  const response = await fetchWithTimeout(endpoint.path, {
-  #|    ...options,
+  #|  const queryText = query ? new URLSearchParams(query).toString() : "";
+  #|  const path = queryText ? `${endpoint.path}?${queryText}` : endpoint.path;
+  #|  const response = await fetchWithTimeout(path, {
+  #|    ...fetchOptions,
   #|    method: endpoint.http_method,
   #|    headers,
   #|  });
@@ -723,6 +743,9 @@ let workbench_frontend_js : String =
   #|  evidence: null,
   #|  contractMonitor: null,
   #|  runner: null,
+  #|  reports: null,
+  #|  reportBusy: false,
+  #|  projectEpoch: 0,
   #|  interfaceDiscovery: null,
   #|  runnerEvents: [],
   #|  runnerSession: "",
@@ -814,7 +837,7 @@ let workbench_frontend_js : String =
   #|  const busy = state.projectDocumentBusy;
   #|  byId("project-open").disabled = busy;
   #|  byId("project-preview").disabled = busy || byteCount === 0;
-  #|  byId("project-activate").disabled = busy || !preview?.activation_ready || preview.base_project_revision !== current?.project_revision || runnerIsActive();
+  #|  byId("project-activate").disabled = busy || state.loading || !preview?.activation_ready || preview.base_project_revision !== current?.project_revision || runnerIsActive();
   #|  editor.disabled = busy;
   #|}
   #|
@@ -825,8 +848,10 @@ let workbench_frontend_js : String =
   #|  const revisionChanged = state.projectDocument && state.projectDocument.project_revision !== resource.project_revision;
   #|  state.projectDocument = resource;
   #|  if (revisionChanged) {
+  #|    state.projectEpoch += 1;
   #|    state.projectPreview = null;
   #|    state.projectAction = null;
+  #|    state.reports = null;
   #|  }
   #|  if (replaceText || revisionChanged || !state.projectDocumentDirty) {
   #|    byId("project-editor").value = resource.document_text;
@@ -870,21 +895,25 @@ let workbench_frontend_js : String =
   #|}
   #|
   #|async function fetchProjectResources() {
-  #|  const [documentResource, project, tasks, runtimeResources, contractMonitor, runner] = await Promise.all([
+  #|  const [documentResource, project, tasks, runtimeResources, contractMonitor, runner, reports] = await Promise.all([
   #|    fetchResource("project-document"),
   #|    fetchResource("project-tree"),
   #|    fetchResource("tasks"),
   #|    fetchRuntimeResources(),
   #|    fetchContractMonitor(),
   #|    fetchRunner(),
+  #|    fetchReports(),
   #|  ]);
-  #|  if (documentResource.summary.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id) {
+  #|  if (documentResource.summary.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id) {
   #|    throw new Error("project-dependent resource identity mismatch");
   #|  }
   #|  if (runner.project_revision !== documentResource.project_revision) {
   #|    throw new Error("runner project revision mismatch");
   #|  }
-  #|  return { documentResource, project, tasks, runtimeResources, contractMonitor, runner };
+  #|  if (reports.project_revision !== documentResource.project_revision) {
+  #|    throw new Error("commissioning reports project revision mismatch");
+  #|  }
+  #|  return { documentResource, project, tasks, runtimeResources, contractMonitor, runner, reports };
   #|}
   #|
   #|function applyProjectResources(resources, replaceDocumentText = false) {
@@ -898,12 +927,13 @@ let workbench_frontend_js : String =
   #|  applyRuntimeResources(resources.runtimeResources);
   #|  applyContractMonitor(resources.contractMonitor);
   #|  applyRunner(resources.runner);
+  #|  applyReports(resources.reports);
   #|  renderInspector();
   #|}
   #|
   #|async function activateProjectDocument() {
   #|  const preview = state.projectPreview;
-  #|  if (state.projectDocumentBusy || !preview?.activation_ready) return;
+  #|  if (state.projectDocumentBusy || state.loading || !preview?.activation_ready) return;
   #|  setProjectDocumentBusy(true);
   #|  try {
   #|    const response = await apiFetch("project-activate", {
@@ -922,7 +952,7 @@ let workbench_frontend_js : String =
   #|    state.projectAction = null;
   #|    state.projectDocumentDirty = false;
   #|    applyProjectResources(resources, true);
-  #|    setConnection(true, `Activated project revision ${resources.documentResource.project_revision}; runtime, contracts, and runner reset`);
+  #|    setConnection(true, `Activated project revision ${resources.documentResource.project_revision}; runtime, contracts, runner, and report history reset`);
   #|  } catch (error) {
   #|    setStatus(error instanceof Error ? error.message : String(error), true);
   #|  } finally {
@@ -1204,6 +1234,7 @@ let workbench_frontend_js : String =
   #|    state.runnerEvents = [];
   #|  }
   #|  renderRunner();
+  #|  renderReports();
   #|  if (runnerNeedsStream() && (!state.runnerSocket || state.runnerSocket.readyState >= WebSocket.CLOSING)) {
   #|    connectRunnerStream();
   #|  }
@@ -1468,6 +1499,155 @@ let workbench_frontend_js : String =
   #|  }
   #|}
   #|
+  #|function reportRunnerReady() {
+  #|  return Boolean(state.runner?.actual_runner_executed && ["completed", "failed"].includes(state.runner.status) && state.runner.runtime_sequence > 0 && state.runner.monitor_sequence > 0 && state.contractMonitor?.evaluation_performed && state.runner.source_session_id);
+  #|}
+  #|
+  #|function renderReports() {
+  #|  const resource = state.reports;
+  #|  const current = resource?.current || null;
+  #|  setText("report-status", current?.status || resource?.status || "empty");
+  #|  setText("report-sequence", `sequence ${current?.report_sequence || 0}`);
+  #|  setText("report-session", current?.runner_session_id || "none");
+  #|  setText("report-revision", `revision ${resource?.project_revision || state.projectDocument?.project_revision || 0}`);
+  #|  setText("report-evidence", current ? `${current.base_present_count} / ${current.base_missing_count} / ${current.base_blocked_count}` : "0 / 0 / 0");
+  #|  setText("report-history", `${resource?.report_count || 0} / ${resource?.history_capacity || 16}`);
+  #|  setText("report-boundary", current?.commissioning_complete ? "unexpected complete" : "offline / unverified");
+  #|  byId("report-generate").disabled = state.reportBusy || !reportRunnerReady();
+  #|  byId("report-download").disabled = state.reportBusy || !current;
+  #|  const body = byId("report-body");
+  #|  body.replaceChildren();
+  #|  if (!resource || resource.reports.length === 0) {
+  #|    const row = document.createElement("tr");
+  #|    const cell = make("td", "empty", reportRunnerReady() ? "Runner terminal; generate an offline report" : "Complete a deterministic runner session first");
+  #|    cell.colSpan = 6;
+  #|    row.appendChild(cell);
+  #|    body.appendChild(row);
+  #|    return;
+  #|  }
+  #|  for (const report of resource.reports) {
+  #|    const row = document.createElement("tr");
+  #|    row.appendChild(make("td", "", report.report_sequence));
+  #|    const status = document.createElement("td");
+  #|    addCellCopy(status, report.status, report.report_digest);
+  #|    row.appendChild(status);
+  #|    const session = document.createElement("td");
+  #|    addCellCopy(session, report.runner_session_id, `revision ${report.project_revision} / runner ${report.runner_session_sequence}`);
+  #|    row.appendChild(session);
+  #|    const verdict = document.createElement("td");
+  #|    addCellCopy(verdict, report.scenario_conformance_status, `contract ${report.project_contract_status}`);
+  #|    row.appendChild(verdict);
+  #|    row.appendChild(make("td", "", `${report.runtime_sequence} / ${report.contract_monitor_sequence}`));
+  #|    row.appendChild(make("td", "", `${report.base_present_count} / ${report.base_missing_count} / ${report.base_blocked_count}`));
+  #|    body.appendChild(row);
+  #|  }
+  #|}
+  #|
+  #|function applyReports(resource, expectedEpoch = state.projectEpoch) {
+  #|  if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, expectedEpoch)) return false;
+  #|  if (resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim) {
+  #|    throw new Error("commissioning report boundary mismatch");
+  #|  }
+  #|  if (state.projectDocument && (resource.project_id !== state.projectDocument.summary.project_id || resource.project_revision !== state.projectDocument.project_revision)) {
+  #|    throw new Error("commissioning report collection does not match active project revision");
+  #|  }
+  #|  if (state.reports?.project_revision === resource.project_revision && resource.next_report_sequence < state.reports.next_report_sequence) {
+  #|    return false;
+  #|  }
+  #|  state.reports = resource;
+  #|  renderReports();
+  #|  selectMonitorView(state.monitorView);
+  #|  return true;
+  #|}
+  #|
+  #|function commissioningReportOperationCurrent(operationEpoch, expected) {
+  #|  return OPERATION_GUARDS.reportCurrent(
+  #|    state.projectEpoch,
+  #|    operationEpoch,
+  #|    state.reports?.current,
+  #|    expected,
+  #|  );
+  #|}
+  #|
+  #|async function generateCommissioningReport() {
+  #|  if (state.reportBusy || !reportRunnerReady() || !state.projectDocument) return;
+  #|  state.reportBusy = true;
+  #|  renderReports();
+  #|  const operationEpoch = state.projectEpoch;
+  #|  const projectId = state.runner.project_id;
+  #|  const projectRevision = state.runner.project_revision;
+  #|  const sourceSessionId = state.runner.source_session_id;
+  #|  try {
+  #|    const response = await apiFetch("commissioning-report-generate", {
+  #|      body: JSON.stringify(API_REQUESTS.commissioningReportGenerate(
+  #|        projectId,
+  #|        projectRevision,
+  #|        sourceSessionId,
+  #|      )),
+  #|    });
+  #|    const value = await response.json();
+  #|    if (value.schema !== apiSchema("commissioning-report-generate")) throw new Error("commissioning report action schema mismatch");
+  #|    if (value.http_status !== response.status) throw new Error("commissioning report action status mismatch");
+  #|    if (!applyReports(value.resource, operationEpoch)) return;
+  #|    const message = value.issues.length ? `: ${value.issues.join(", ")}` : "";
+  #|    setStatus(`Commissioning report ${value.status} (${response.status})${message}`, response.status >= 400);
+  #|  } catch (error) {
+  #|    if (OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) {
+  #|      setStatus(error instanceof Error ? error.message : String(error), true);
+  #|    }
+  #|  } finally {
+  #|    state.reportBusy = false;
+  #|    renderReports();
+  #|  }
+  #|}
+  #|
+  #|async function downloadCommissioningReport() {
+  #|  const current = state.reports?.current;
+  #|  if (state.reportBusy || !current) return;
+  #|  state.reportBusy = true;
+  #|  renderReports();
+  #|  const operationEpoch = state.projectEpoch;
+  #|  const reportIdentity = Object.freeze({
+  #|    project_revision: current.project_revision,
+  #|    report_sequence: current.report_sequence,
+  #|    runner_session_id: current.runner_session_id,
+  #|    report_digest: current.report_digest,
+  #|  });
+  #|  try {
+  #|    const response = await apiFetch("commissioning-report-export", {
+  #|      query: {
+  #|        project_revision: String(current.project_revision),
+  #|        sequence: String(current.report_sequence),
+  #|        source_session_id: current.runner_session_id,
+  #|      },
+  #|    });
+  #|    if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return;
+  #|    if (!response.ok) {
+  #|      const value = await response.json();
+  #|      if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return;
+  #|      throw new Error(`Commissioning report export ${value.status}: ${value.issues.join(", ")}`);
+  #|    }
+  #|    const blob = await response.blob();
+  #|    if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return;
+  #|    const href = URL.createObjectURL(blob);
+  #|    const link = document.createElement("a");
+  #|    link.href = href;
+  #|    link.download = `isoproject-commissioning-report-${current.report_sequence}.json`;
+  #|    document.body.appendChild(link);
+  #|    link.click();
+  #|    link.remove();
+  #|    URL.revokeObjectURL(href);
+  #|    setStatus(`Downloaded commissioning report ${current.report_sequence}`);
+  #|  } catch (error) {
+  #|    if (commissioningReportOperationCurrent(operationEpoch, reportIdentity)) {
+  #|      setStatus(error instanceof Error ? error.message : String(error), true);
+  #|    }
+  #|  } finally {
+  #|    state.reportBusy = false;
+  #|    renderReports();
+  #|  }
+  #|}
+  #|
   #|function renderContracts() {
   #|  const resource = state.contractMonitor;
   #|  if (!resource) return;
@@ -1559,11 +1739,11 @@ let workbench_frontend_js : String =
   #|}
   #|
   #|function selectMonitorView(view) {
-  #|  state.monitorView = ["tasks", "objects", "runner", "diagnostics", "evidence"].includes(view) ? view : "tasks";
+  #|  state.monitorView = ["tasks", "objects", "runner", "diagnostics", "evidence", "reports"].includes(view) ? view : "tasks";
   #|  for (const button of document.querySelectorAll("[data-monitor-view]")) {
   #|    button.setAttribute("aria-selected", String(button.dataset.monitorView === state.monitorView));
   #|  }
-  #|  for (const name of ["tasks", "objects", "runner", "diagnostics", "evidence"]) {
+  #|  for (const name of ["tasks", "objects", "runner", "diagnostics", "evidence", "reports"]) {
   #|    byId(`monitor-${name}`).hidden = name !== state.monitorView;
   #|  }
   #|}
@@ -1637,6 +1817,10 @@ let workbench_frontend_js : String =
   #|  return await fetchResource("runtime-runner");
   #|}
   #|
+  #|async function fetchReports() {
+  #|  return await fetchResource("commissioning-reports");
+  #|}
+  #|
   #|async function fetchInterfaceDiscovery() {
   #|  return await fetchResource("interfaces");
   #|}
@@ -1663,12 +1847,15 @@ let workbench_frontend_js : String =
   #|async function refreshRuntime() {
   #|  if (state.loading || state.runtimeLoading || state.projectDocumentBusy || !state.tasks) return;
   #|  state.runtimeLoading = true;
+  #|  const operationEpoch = state.projectEpoch;
   #|  try {
-  #|    const [resources, contractMonitor, runner] = await Promise.all([
+  #|    const [resources, contractMonitor, runner, reports] = await Promise.all([
   #|      fetchRuntimeResources(),
   #|      fetchContractMonitor(),
   #|      fetchRunner(),
+  #|      fetchReports(),
   #|    ]);
+  #|    if (operationEpoch !== state.projectEpoch) return;
   #|    if (state.project && resources.runtime.project_id !== state.project.project_id) {
   #|      throw new Error("runtime snapshot does not match project resource");
   #|    }
@@ -1681,9 +1868,13 @@ let workbench_frontend_js : String =
   #|    if (state.projectDocument && runner.project_revision !== state.projectDocument.project_revision) {
   #|      throw new Error("runner does not match project revision");
   #|    }
+  #|    if (state.projectDocument && reports.project_revision !== state.projectDocument.project_revision) {
+  #|      throw new Error("commissioning reports do not match project revision");
+  #|    }
   #|    applyRuntimeResources(resources);
   #|    applyContractMonitor(contractMonitor);
   #|    applyRunner(runner);
+  #|    applyReports(reports, operationEpoch);
   #|    setText("status-message", `Runtime sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence} / runner ${runner.status}`);
   #|    if (state.runtimeError) {
   #|      setConnection(true, `Runtime polling recovered at sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence}`);
@@ -1702,27 +1893,33 @@ let workbench_frontend_js : String =
   #|}
   #|
   #|async function refresh() {
-  #|  if (state.loading || state.interfaceLoading) return;
+  #|  if (state.loading || state.interfaceLoading || state.projectDocumentBusy) return;
   #|  state.loading = true;
+  #|  const operationEpoch = state.projectEpoch;
   #|  byId("refresh").disabled = true;
   #|  byId("refresh-interfaces").disabled = true;
+  #|  renderProjectDocument();
   #|  setConnection(false, "Refreshing project resources");
   #|  try {
   #|    const [resources, interfaceDiscovery] = await Promise.all([
   #|      fetchProjectResources(),
   #|      fetchInterfaceDiscovery(),
   #|    ]);
+  #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
   #|    const revisionChanged = state.projectDocument && state.projectDocument.project_revision !== resources.documentResource.project_revision;
   #|    applyProjectResources(resources, !state.projectDocument || !state.projectDocumentDirty || revisionChanged);
   #|    applyInterfaceDiscovery(interfaceDiscovery);
   #|    state.runtimeError = false;
   #|    setConnection(true, `Loaded revision ${resources.documentResource.project_revision}, ${resources.project.node_count} nodes, ${resources.tasks.task_count} tasks, runtime sequence ${resources.runtimeResources.runtime.sequence}, interfaces ${interfaceDiscovery.status} (${interfaceDiscovery.retained_interface_count})`);
   #|  } catch (error) {
-  #|    setConnection(false, error instanceof Error ? error.message : String(error));
+  #|    if (OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) {
+  #|      setConnection(false, error instanceof Error ? error.message : String(error));
+  #|    }
   #|  } finally {
   #|    state.loading = false;
   #|    byId("refresh").disabled = false;
   #|    byId("refresh-interfaces").disabled = state.actionBusy || state.interfaceLoading;
+  #|    renderProjectDocument();
   #|  }
   #|}
   #|
@@ -1764,6 +1961,8 @@ let workbench_frontend_js : String =
   #|byId("project-activate").addEventListener("click", activateProjectDocument);
   #|byId("runner-start").addEventListener("click", () => submitRunnerAction("runtime-runner-start"));
   #|byId("runner-stop").addEventListener("click", () => submitRunnerAction("runtime-runner-stop"));
+  #|byId("report-generate").addEventListener("click", generateCommissioningReport);
+  #|byId("report-download").addEventListener("click", downloadCommissioningReport);
   #|byId("refresh-interfaces").addEventListener("click", refreshInterfaces);
   #|byId("refresh").addEventListener("click", refresh);
   #|renderDraftGate();

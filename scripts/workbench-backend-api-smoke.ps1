@@ -330,20 +330,41 @@ try {
 require(process.argv[2]);
 const api = globalThis.IsoProjectWorkbenchApiRequests;
 const contract = globalThis.IsoProjectWorkbenchApiContract;
+const guards = globalThis.IsoProjectWorkbenchOperationGuards;
 const preview = contract.endpoints.find((endpoint) => endpoint.id === "project-preview");
-if (!api || contract.endpoint_count !== 25) process.exit(2);
+const reportGenerate = contract.endpoints.find((endpoint) => endpoint.id === "commissioning-report-generate");
+if (!api || !guards || contract.endpoint_count !== 28) process.exit(2);
 if (!preview || preview.http_method !== "POST" || preview.request_media_type !== "text/plain; charset=utf-8" || !preview.status_codes.includes(413)) process.exit(3);
+if (!reportGenerate || !reportGenerate.status_codes.includes(201)) process.exit(4);
 const project = api.projectActivate(7, "digest");
 const runner = api.runnerStart("iso.demo.axis", 3, 42, "nominal", 20);
 const live = api.liveAction("windows-npcap", "iface", "iface", true, "out");
-if (project.preview_sequence !== 7 || runner.project_revision !== 3 || live.allow_live !== true) process.exit(4);
+const report = api.commissioningReportGenerate("iso.demo.axis", 3, "session-3");
+if (project.preview_sequence !== 7 || runner.project_revision !== 3 || live.allow_live !== true || report.source_session_id !== "session-3") process.exit(5);
+if (!guards.epochCurrent(3, 3) || guards.epochCurrent(4, 3)) process.exit(6);
+const expectedReport = { project_revision: 3, report_sequence: 1, runner_session_id: "session-3", report_digest: "digest-3" };
+if (!guards.reportCurrent(3, 3, { ...expectedReport }, expectedReport)) process.exit(7);
+if (guards.reportCurrent(4, 3, { ...expectedReport }, expectedReport)) process.exit(8);
+if (guards.reportCurrent(3, 3, { ...expectedReport, report_digest: "replacement" }, expectedReport)) process.exit(9);
+async function verifyAwaitRace() {
+  let resolveBody;
+  const delayedBody = new Promise((resolve) => { resolveBody = resolve; });
+  let epoch = 3;
+  let currentReport = { ...expectedReport };
+  const pending = delayedBody.then(() => guards.reportCurrent(epoch, 3, currentReport, expectedReport));
+  epoch = 4;
+  currentReport = { ...expectedReport, project_revision: 4, report_digest: "digest-4" };
+  resolveBody();
+  if (await pending) process.exit(10);
+}
+verifyAwaitRace().catch(() => process.exit(11));
 '@
   [System.IO.File]::WriteAllText($typedBuilderScript, $typedBuilderCheck, [System.Text.UTF8Encoding]::new($false))
   & $node.Source $typedBuilderScript $servedContractJs
   if ($LASTEXITCODE -ne 0) {
     throw "Served workbench typed request builders failed runtime validation"
   }
-  $lines += "browser-js contract_bundle=node-check behavior=node-check typed_builders=PASS endpoint_count=25 method_media_status=shared"
+  $lines += "browser-js contract_bundle=node-check behavior=node-check typed_builders=PASS operation_guards=PASS await_race=PASS endpoint_count=28 method_media_status=shared report_builder=PASS"
 
   # Npcap enumeration is host inventory only; no interface is opened.
   $interfaceUri = "http://${HostName}:$Port/api/interfaces"
@@ -407,6 +428,33 @@ if (project.preview_sequence !== 7 || runner.project_revision !== 3 || live.allo
     throw "Runner completion crossed the no-live trust boundary"
   }
 
+  $reportBody = @{
+    project_id = [string]$runnerResource.project_id
+    project_revision = [int]$runnerResource.project_revision
+    source_session_id = [string]$runnerResource.source_session_id
+  } | ConvertTo-Json -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/reports" -ExpectedStatus 201 -ExpectedText @('"status":"created"', '"report_count":1', '"offline-pass"', '"commissioning_complete":false', '"live_evidence_claim":false') -Body $reportBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/reports" -ExpectedStatus 200 -ExpectedText @('"status":"idempotent"', '"report_count":1') -Body $reportBody -ContentType "application/json"
+  $reportCollection = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ($reportCollection.status -ne "available" -or [int]$reportCollection.report_count -ne 1 -or [int]$reportCollection.current.report_sequence -ne 1 -or $reportCollection.current.report_digest.Length -eq 0) {
+    throw "Commissioning report collection mismatch"
+  }
+  if ($reportCollection.current.runtime_observation_verified -or $reportCollection.current.trace_source_verified -or $reportCollection.current.commissioning_complete -or $reportCollection.current.live_evidence_claim) {
+    throw "Commissioning report crossed the offline trust boundary"
+  }
+  $reportExportSession = [Uri]::EscapeDataString([string]$reportCollection.current.runner_session_id)
+  $reportExportPath = "/api/commissioning/reports/export?project_revision=$([int]$reportCollection.current.project_revision)&sequence=$([int]$reportCollection.current.report_sequence)&source_session_id=$reportExportSession"
+  $reportExportResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port$reportExportPath" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $reportDisposition = [string]$reportExportResponse.Headers["Content-Disposition"]
+  if ([int]$reportExportResponse.StatusCode -ne 200 -or $reportDisposition -notlike 'attachment; filename="isoproject-commissioning-report-1.json"') {
+    throw "Commissioning report export response header mismatch"
+  }
+  $reportExport = $reportExportResponse.Content | ConvertFrom-Json
+  if ($reportExport.schema -ne "isoproject.workbench.commissioning-report-export.v1" -or $reportExport.report.report_digest -ne $reportCollection.current.report_digest -or $reportExport.base_commissioning_report_text -notlike "*schema=isoproject.commissioning-report.v1*" -or $reportExport.base_commissioning_report_text -notlike "*no_live_io=true*" -or $reportExport.live_evidence_claim) {
+    throw "Commissioning report export payload mismatch"
+  }
+  $lines += "commissioning-report create=201 idempotent=200 reports=1 sequence=1 digest=$($reportCollection.current.report_digest) attachment=true offline_pass=true commissioning_complete=false live_evidence_claim=false"
+
   $streamAfter = [int]$runnerResource.session_first_sequence - 1
   $streamA = @(Receive-WorkbenchRunnerStream -AfterSequence $streamAfter -ProjectRevision 1)
   $streamB = @(Receive-WorkbenchRunnerStream -AfterSequence $streamAfter -ProjectRevision 1)
@@ -433,16 +481,49 @@ if (project.preview_sequence !== 7 || runner.project_revision !== 3 || live.allo
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 202 -ExpectedText '"status":"accepted"' -Body $runnerRestartBody -ContentType "application/json"
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 409 -ExpectedText @('"status":"runner-active"', 'deterministic runner is active') -Body $activationBody -ContentType "application/json"
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/stop" -ExpectedStatus 202 -ExpectedText @('"status":"stopped"', '"live_evidence_claim":false')
-  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 202 -ExpectedText @('"status":"activated"', '"project_revision":2', '"runtime_store_reset":true', '"runner_store_reset":true') -Body $activationBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 202 -ExpectedText @('"status":"activated"', '"project_revision":2', '"runtime_store_reset":true', '"runner_store_reset":true', '"report_store_reset":true') -Body $activationBody -ContentType "application/json"
 
   $revisionTwoDocument = Invoke-RestMethod -Method Get -Uri $projectDocumentUri -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runtimeAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $contractsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/contracts" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runnerAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec
-  if ([int]$revisionTwoDocument.project_revision -ne 2 -or [int]$runtimeAfterReset.sequence -ne 0 -or [int]$contractsAfterReset.monitor_sequence -ne 0 -or $runnerAfterReset.status -ne "idle" -or [int]$runnerAfterReset.project_revision -ne 2) {
+  $reportsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ([int]$revisionTwoDocument.project_revision -ne 2 -or [int]$runtimeAfterReset.sequence -ne 0 -or [int]$contractsAfterReset.monitor_sequence -ne 0 -or $runnerAfterReset.status -ne "idle" -or [int]$runnerAfterReset.project_revision -ne 2 -or [int]$reportsAfterReset.project_revision -ne 2 -or [int]$reportsAfterReset.report_count -ne 0) {
     throw "Project revision 2 reset mismatch"
   }
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/runner/stream?after=0&revision=1" -ExpectedStatus 409 -ExpectedText @('"status":"project-revision-mismatch"', '"project_revision":2')
+
+  $revisionTwoRunnerStartBody = @{
+    project_id = "iso.demo.axis"
+    project_revision = 2
+    seed = 76
+    variant = "nominal"
+    pace_ms = 1
+  } | ConvertTo-Json -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 202 -ExpectedText @('"status":"accepted"', '"project_revision":2') -Body $revisionTwoRunnerStartBody -ContentType "application/json"
+  $revisionTwoRunnerDeadline = [DateTime]::UtcNow.AddSeconds(10)
+  do {
+    Start-Sleep -Milliseconds 50
+    $revisionTwoRunner = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  } while ($revisionTwoRunner.status -in @("starting", "running") -and [DateTime]::UtcNow -lt $revisionTwoRunnerDeadline)
+  if ($revisionTwoRunner.status -ne "completed" -or -not $revisionTwoRunner.actual_runner_executed -or [int]$revisionTwoRunner.project_revision -ne 2) {
+    throw "Expected revision 2 nominal runner completion"
+  }
+  $revisionTwoReportBody = @{
+    project_id = [string]$revisionTwoRunner.project_id
+    project_revision = [int]$revisionTwoRunner.project_revision
+    source_session_id = [string]$revisionTwoRunner.source_session_id
+  } | ConvertTo-Json -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/reports" -ExpectedStatus 201 -ExpectedText @('"status":"created"', '"project_revision":2', '"report_sequence":1') -Body $revisionTwoReportBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path $reportExportPath -ExpectedStatus 409 -ExpectedText @('"status":"stale-context"', '"report_sequence":1')
+  $revisionTwoReports = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $revisionTwoExportSession = [Uri]::EscapeDataString([string]$revisionTwoReports.current.runner_session_id)
+  $revisionTwoExportPath = "/api/commissioning/reports/export?project_revision=2&sequence=1&source_session_id=$revisionTwoExportSession"
+  $revisionTwoExport = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port$revisionTwoExportPath" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ([int]$revisionTwoExport.StatusCode -ne 200) {
+    throw "Expected revision 2 commissioning report export"
+  }
+  $lines += "commissioning-report revision_collision old_revision=1 new_revision=2 sequence=1 old_context=409 new_context=200"
 
   $incompatibleProject = $revisionTwoDocument.document_text | ConvertFrom-Json
   $incompatibleProject.id = "iso.imported.axis"
@@ -466,7 +547,8 @@ if (project.preview_sequence !== 7 || runner.project_revision !== 3 || live.allo
   $runtime = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $contracts = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/contracts" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runner = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec
-  if ($projectTree.project_id -ne "iso.imported.axis" -or $tasks.project_id -ne "iso.imported.axis" -or $runtime.project_id -ne "iso.imported.axis" -or $contracts.project_id -ne "iso.imported.axis" -or $runner.project_id -ne "iso.imported.axis" -or [int]$runner.project_revision -ne 3 -or $runner.compatible_project) {
+  $reports = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ($projectTree.project_id -ne "iso.imported.axis" -or $tasks.project_id -ne "iso.imported.axis" -or $runtime.project_id -ne "iso.imported.axis" -or $contracts.project_id -ne "iso.imported.axis" -or $runner.project_id -ne "iso.imported.axis" -or [int]$runner.project_revision -ne 3 -or $runner.compatible_project -or $reports.project_id -ne "iso.imported.axis" -or [int]$reports.project_revision -ne 3 -or [int]$reports.report_count -ne 0) {
     throw "Project revision 3 dependent-store reset mismatch"
   }
   $incompatibleRunnerBody = @{

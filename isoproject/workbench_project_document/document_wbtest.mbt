@@ -140,6 +140,7 @@ test "activation binds latest digest resets candidate and increments revision" {
     ),
   )
   assert_eq(stale_outcome.response.status, "stale-preview")
+  assert_false(stale_outcome.response.report_store_reset)
   assert_eq(store.current().project_revision, 1)
   let blocked = store.activate(
     @shared.WorkbenchProjectActivateRequest::make(
@@ -159,6 +160,7 @@ test "activation binds latest digest resets candidate and increments revision" {
   assert_eq(activated.response.status, "activated")
   assert_eq(activated.response.http_status, 202)
   assert_eq(activated.response.current.project_revision, 2)
+  assert_true(activated.response.report_store_reset)
   assert_eq(
     activated.response.current.summary.project_id,
     "iso.imported.latest",

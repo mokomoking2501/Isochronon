@@ -164,3 +164,52 @@ pub fn workbench_live_action_request_issues(
   }
   issues
 }
+
+///|
+pub(all) struct WorkbenchCommissioningReportGenerateRequest {
+  project_id : String
+  project_revision : Int
+  source_session_id : String
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub fn WorkbenchCommissioningReportGenerateRequest::make(
+  project_id~ : String,
+  project_revision~ : Int,
+  source_session_id~ : String,
+) -> WorkbenchCommissioningReportGenerateRequest {
+  { project_id, project_revision, source_session_id }
+}
+
+///|
+pub fn WorkbenchCommissioningReportGenerateRequest::to_json_text(
+  self : WorkbenchCommissioningReportGenerateRequest,
+) -> String {
+  self.to_json().stringify()
+}
+
+///|
+pub fn workbench_commissioning_report_generate_request_from_json(
+  text : String,
+) -> WorkbenchCommissioningReportGenerateRequest? {
+  Some(@json.from_json(@json.parse(text[:]))) catch {
+    _ => None
+  }
+}
+
+///|
+pub fn workbench_commissioning_report_generate_request_issues(
+  request : WorkbenchCommissioningReportGenerateRequest,
+) -> Array[String] {
+  let issues : Array[String] = []
+  if request.project_id.trim().length() == 0 {
+    issues.push("project_id is required")
+  }
+  if request.project_revision <= 0 {
+    issues.push("project_revision must be positive")
+  }
+  if request.source_session_id.trim().length() == 0 {
+    issues.push("source_session_id is required")
+  }
+  issues
+}

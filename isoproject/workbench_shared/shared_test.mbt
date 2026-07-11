@@ -15,10 +15,13 @@ test "API contract inventory is unique complete and no-live" {
       assert_eq(endpoint.http_method, "POST")
     }
   }
-  assert_eq(ids.length(), 25)
+  assert_eq(ids.length(), 28)
   assert_true(ids.contains("workbench-contract"))
   assert_true(ids.contains("project-activate"))
   assert_true(ids.contains("runtime-runner-stream"))
+  assert_true(ids.contains("commissioning-reports"))
+  assert_true(ids.contains("commissioning-report-generate"))
+  assert_true(ids.contains("commissioning-report-export"))
   assert_true(ids.contains("diagnostics-capture"))
   assert_true(
     WorkbenchApiEndpoint::ProjectActivate.contract().request_fields ==
@@ -37,6 +40,15 @@ test "API contract inventory is unique complete and no-live" {
   assert_true(WorkbenchApiEndpoint::ProjectPreview.accepts_status(413))
   assert_false(WorkbenchApiEndpoint::ProjectPreview.accepts_status(409))
   assert_true(WorkbenchApiEndpoint::RuntimeRunnerStream.accepts_status(101))
+  assert_true(
+    WorkbenchApiEndpoint::CommissioningReportGenerate.accepts_status(201),
+  )
+  assert_true(
+    WorkbenchApiEndpoint::CommissioningReportExport.accepts_status(404),
+  )
+  assert_true(
+    WorkbenchApiEndpoint::CommissioningReportExport.accepts_status(409),
+  )
 }
 
 ///|
@@ -123,4 +135,31 @@ test "shared live action DTO separates no-live from armed shape checks" {
     allow_live=true,
   )
   assert_eq(workbench_live_action_request_issues(blocked).length(), 1)
+}
+
+///|
+test "shared commissioning report DTO binds project revision and session" {
+  let request = WorkbenchCommissioningReportGenerateRequest::make(
+    project_id="iso.demo.axis",
+    project_revision=3,
+    source_session_id="cia402-project-3-session-2",
+  )
+  assert_true(
+    workbench_commissioning_report_generate_request_issues(request).is_empty(),
+  )
+  assert_true(
+    workbench_commissioning_report_generate_request_from_json(
+      request.to_json_text(),
+    )
+    is Some(parsed) &&
+    parsed == request,
+  )
+  assert_eq(
+    workbench_commissioning_report_generate_request_issues({
+      project_id: "",
+      project_revision: 0,
+      source_session_id: "",
+    }).length(),
+    3,
+  )
 }

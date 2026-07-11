@@ -5,8 +5,9 @@
 /// resources, the browser shell, E5C2 typed live-action handoffs, and the E5C3A
 /// runner-reported runtime observation store, the E5C4 Object Contract monitor,
 /// the E5C3B1 local deterministic runner stream, E5C5 bounded Npcap interface
-/// discovery, and E5C6 bounded project document preview/activation. It starts a
-/// localhost listener and enumerates host
+/// discovery, E5C6 bounded project document preview/activation, and E5C8
+/// process-local offline commissioning report history plus deterministic
+/// attachment export. It starts a localhost listener and enumerates host
 /// interface names, but it does not run a handoff command, open a NIC, execute
 /// live I/O, scan devices, capture frames, verify a runtime or trace source, or
 /// claim live evidence.
@@ -45,6 +46,7 @@ struct WorkbenchBackendProjectState {
   mut runtime_store : @runtime.WorkbenchRuntimeStore
   mut contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore
   mut runner_store : @runner.WorkbenchRunnerStore
+  mut report_store : @report.WorkbenchCommissioningReportStore
 }
 
 ///|
@@ -73,6 +75,10 @@ fn WorkbenchBackendProjectState::new(
     runtime_store: workbench_backend_runtime_store(project),
     contract_monitor_store: workbench_backend_contract_monitor_store(project),
     runner_store: workbench_backend_runner_store(project, revision),
+    report_store: @report.WorkbenchCommissioningReportStore::new(
+      project_id=project.id,
+      project_revision=revision,
+    ),
   }
 }
 
@@ -92,6 +98,10 @@ fn WorkbenchBackendProjectState::activate(
       )
       self.runner_store = @runner.WorkbenchRunnerStore::new(
         project,
+        project_revision=revision,
+      )
+      self.report_store = @report.WorkbenchCommissioningReportStore::new(
+        project_id=project.id,
         project_revision=revision,
       )
     }
@@ -413,6 +423,19 @@ async fn handle_workbench_request(
         project_state.runtime_store,
         body,
       )
+    @shared.CommissioningReports =>
+      send_api_content(
+        conn,
+        @shared.CommissioningReports,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        project_state.report_store.collection().to_json_text(),
+      )
+    @shared.CommissioningReportGenerate =>
+      respond_commissioning_report_generate(conn, project_state, body)
+    @shared.CommissioningReportExport =>
+      respond_commissioning_report_export(request, conn, project_state)
     @shared.ProfinetScan =>
       respond_live_action(
         conn,
@@ -794,17 +817,22 @@ fn runner_stream_revision(path : String) -> Int {
 
 ///|
 fn runner_stream_query_int(path : String, name : String) -> Int {
+  parse_positive_int_text(runner_stream_query_text(path, name))
+}
+
+///|
+fn runner_stream_query_text(path : String, name : String) -> String {
   let path_parts = path.split("?").to_array()
   if path_parts.length() < 2 {
-    return 0
+    return ""
   }
   for field in path_parts[1].split("&") {
     let pair = field.split("=").to_array()
     if pair.length() == 2 && pair[0] == name {
-      return parse_positive_int_text(pair[1].to_owned())
+      return pair[1].to_owned()
     }
   }
-  0
+  ""
 }
 
 ///|
@@ -858,6 +886,135 @@ async fn respond_contract_monitor_observation(
     "application/json; charset=utf-8",
     response.to_json_text(),
   )
+}
+
+///|
+async fn respond_commissioning_report_generate(
+  conn : @http.ServerConnection,
+  project_state : WorkbenchBackendProjectState,
+  body : &@io.Reader,
+) -> Unit {
+  let raw_body = body.read_all().text() catch { _ => "" }
+  let response = match
+    @shared.workbench_commissioning_report_generate_request_from_json(raw_body) {
+    Some(request) =>
+      project_state.report_store.generate(
+        request,
+        project_state.document_store.project(),
+        project_state.runner_store.resource(),
+        project_state.runtime_store.snapshot(),
+        project_state.runtime_store.evidence(),
+        project_state.contract_monitor_store.resource(),
+      )
+    None =>
+      @report.workbench_commissioning_report_invalid_json_response(
+        project_state.report_store,
+      )
+  }
+  send_api_content(
+    conn,
+    @shared.CommissioningReportGenerate,
+    response.http_status,
+    http_reason(response.http_status),
+    "application/json; charset=utf-8",
+    response.to_json_text(),
+  )
+}
+
+///|
+async fn respond_commissioning_report_export(
+  request : @http.Request,
+  conn : @http.ServerConnection,
+  project_state : WorkbenchBackendProjectState,
+) -> Unit {
+  let project_revision = commissioning_report_export_revision(request.path)
+  let report_sequence = commissioning_report_export_sequence(request.path)
+  let source_session_id = commissioning_report_export_session(request.path)
+  if project_revision <= 0 ||
+    report_sequence <= 0 ||
+    source_session_id.length() == 0 {
+    let error = @report.workbench_commissioning_report_export_error(
+      "invalid-query",
+      400,
+      report_sequence,
+      [
+        "project_revision and sequence must be positive and source_session_id is required",
+      ],
+    )
+    send_api_content(
+      conn,
+      @shared.CommissioningReportExport,
+      error.http_status,
+      http_reason(error.http_status),
+      "application/json; charset=utf-8",
+      error.to_json_text(),
+    )
+    return
+  }
+  match
+    project_state.report_store.lookup_export(
+      project_revision, report_sequence, source_session_id,
+    ) {
+    @report.Found(_, export_text) =>
+      send_api_download(
+        conn,
+        @shared.CommissioningReportExport,
+        200,
+        "OK",
+        "isoproject-commissioning-report-" +
+        report_sequence.to_string() +
+        ".json",
+        "application/json; charset=utf-8",
+        export_text,
+      )
+    @report.StaleContext => {
+      let error = @report.workbench_commissioning_report_export_error(
+        "stale-context",
+        409,
+        report_sequence,
+        ["commissioning report export context does not match retained report"],
+      )
+      send_api_content(
+        conn,
+        @shared.CommissioningReportExport,
+        error.http_status,
+        http_reason(error.http_status),
+        "application/json; charset=utf-8",
+        error.to_json_text(),
+      )
+    }
+    @report.NotFound => {
+      let error = @report.workbench_commissioning_report_export_error(
+        "not-found",
+        404,
+        report_sequence,
+        ["commissioning report sequence is not retained"],
+      )
+      send_api_content(
+        conn,
+        @shared.CommissioningReportExport,
+        error.http_status,
+        http_reason(error.http_status),
+        "application/json; charset=utf-8",
+        error.to_json_text(),
+      )
+    }
+  }
+}
+
+///|
+fn commissioning_report_export_revision(path : String) -> Int {
+  runner_stream_query_int(path, "project_revision")
+}
+
+///|
+fn commissioning_report_export_sequence(path : String) -> Int {
+  runner_stream_query_int(path, "sequence")
+}
+
+///|
+fn commissioning_report_export_session(path : String) -> String {
+  runner_stream_query_text(path, "source_session_id")
 }
 
 ///|
@@ -918,12 +1075,14 @@ fn workbench_live_action_response_from_text(
 ///|
 fn http_reason(status : Int) -> String {
   match status {
+    201 => "Created"
     413 => "Content Too Large"
     202 => "Accepted"
     400 => "Bad Request"
     409 => "Conflict"
     403 => "Forbidden"
     422 => "Unprocessable Entity"
+    404 => "Not Found"
     _ => "Error"
   }
 }
@@ -983,6 +1142,33 @@ async fn send_api_content_and_close(
     return
   }
   send_content_and_close(conn, code, reason, content_type, body)
+}
+
+///|
+async fn send_api_download(
+  conn : @http.ServerConnection,
+  endpoint : @shared.WorkbenchApiEndpoint,
+  code : Int,
+  reason : String,
+  file_name : String,
+  content_type : String,
+  body : String,
+) -> Unit {
+  if !workbench_backend_api_status_allowed(endpoint, code) {
+    send_content(
+      conn, 500, "Internal Server Error", "text/plain; charset=utf-8", "workbench shared API status contract violation",
+    )
+    return
+  }
+  conn
+  ..send_response(code, reason, extra_headers={
+    "Cache-Control": "no-store",
+    "Content-Disposition": "attachment; filename=\"" + file_name + "\"",
+    "Content-Type": content_type,
+    "X-Content-Type-Options": "nosniff",
+  })
+  ..write(body)
+  .end_response()
 }
 
 ///|

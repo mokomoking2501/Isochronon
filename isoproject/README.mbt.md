@@ -150,25 +150,47 @@ scenario function ran. Every runner resource, action, event, and gap frame still
 sets `runtime_observation_verified=false`, `trace_source_verified=false`, and
 `live_evidence_claim=false`.
 
+`afate/isoproject/workbench_report` owns the E5C8 process-local offline report
+store. Generation is accepted only when the request matches the active project
+id/revision and a `completed` or `failed` deterministic runner session whose
+runtime snapshot, evidence resource, and Object Contract monitor share the same
+source/session/runtime/monitor sequences. The report combines the E4 plan and
+evidence slots with runner/runtime/contract verdicts, uses the runner seed for a
+reproducible E3 plan digest, and records `offline-pass` or `offline-fail` without
+claiming commissioning completion. A repeated request for the same terminal
+session is idempotent; distinct sessions enter a newest-first 16-entry FIFO.
+Collection resources are defensive copies. Export returns deterministic JSON
+with the original E4 report text as an attachment and does not write a server
+file. Project activation and backend restart clear this process-local history.
+An internal runner failure without positive runtime/monitor terminal sequences
+and a completed Object Contract evaluation remains `not-ready`; a fully
+evaluated `injected-fault` session is exported as `offline-fail`.
+Every report keeps `commissioning_complete=false`,
+`runtime_observation_verified=false`, `trace_source_verified=false`, and
+`live_evidence_claim=false`.
+
 `afate/isoproject/workbench_shared` is the E5C7 target-independent HTTP contract
-owner. Its 25-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
+owner. Its 28-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
 request media/field shape, response schema, status set, statefulness, stream
 classification, and no-live boundary. It also owns the browser write DTOs
 `WorkbenchProjectActivateRequest`, `WorkbenchRunnerStartRequest`, and
-`WorkbenchLiveActionRequest`, including parsers and static validators. Project
-activation, runner start, and armed live-action handling execute those shared
-validators before their feature-owned state checks. Domain packages still own
-their response/state machines but read route and schema values from shared.
+`WorkbenchLiveActionRequest`, and
+`WorkbenchCommissioningReportGenerateRequest`, including parsers and static
+validators. Project activation, runner start, armed live-action handling, and
+report generation execute those shared validators before their feature-owned
+state checks. Domain packages still own their response/state machines but read
+route and schema values from shared.
 
 `afate/isoproject_workbench_frontend/app` is the JS-target shared-contract
 consumer. It compiles the manifest and typed DTO serializers into `app.js`; the
 backend embeds that generated bundle and serves it as
 `GET /workbench-contract.js` before the behavior script. The page therefore
-calls `IsoProjectWorkbenchApiRequests.projectActivate`, `runnerStart`, and
-`liveAction` instead of maintaining a positional or handwritten request-field
-contract. Its transport helper also reads the HTTP method, request media type,
-and allowed response status set from the same endpoint entry. Backend API
-responses pass through the shared status-set gate before they are written.
+calls `IsoProjectWorkbenchApiRequests.projectActivate`, `runnerStart`,
+`liveAction`, and `commissioningReportGenerate` instead of maintaining a
+positional or handwritten request-field contract. Its transport helper also
+reads the HTTP method, request media type, allowed response status set, and
+structured export query from the same endpoint entry. Backend API responses
+pass through the shared status-set gate before they are written.
 `GET /api/workbench/contract` exposes the same typed manifest as JSON.
 Build the JS member before a clean native backend build:
 
@@ -198,6 +220,9 @@ raw/retained counts, and a process-local sequence. The same origin serves
 `GET /api/runtime/runner`, `POST /api/runtime/runner/start`,
 `POST /api/runtime/runner/stop`, the cursor-resumable WebSocket
 `GET /api/runtime/runner/stream?after=N&revision=R`,
+`GET /api/commissioning/reports`, idempotent
+`POST /api/commissioning/reports`, attachment
+`GET /api/commissioning/reports/export?project_revision=R&sequence=N&source_session_id=S`,
 `GET /api/workbench/plan`, read-only-current `GET /api/interfaces`, explicit
 host re-enumeration `POST /api/interfaces/refresh`, the legacy deliberately
 refused `POST /api/workbench/live-route`, and typed action handlers:
@@ -214,7 +239,9 @@ requires the latest preview sequence plus exact digest. A successful activation
 increments the process-local project revision even when the project id is
 unchanged, then replaces the project tree/tasks and resets the runtime,
 diagnostics, evidence, contract monitor, deterministic runner session, and
-runner journal. Runner start requests, resources, events, gap frames, session
+runner journal plus commissioning report history. The activation response
+explicitly reports `report_store_reset=true`. Runner start requests, resources,
+events, gap frames, session
 ids, and WebSocket cursors all carry that revision; stale stream revisions are
 rejected. Projects without exactly one `fast-cycle` task expose
 `compatible_project=false` and reject deterministic runner start. File input is
@@ -238,16 +265,19 @@ response only exposes the E5A command preview and keeps
 `runtime_observation_verified=false`. The server still does not run the command,
 open a NIC, scan a device, capture a pcap, verify task timing, or claim live
 evidence.
-The browser polls the aggregate runtime bundle, atomic contract resource, and
-runner resource every two seconds. Tasks, Objects, Runner, Diagnostics, and
-Evidence views expose the current sequences, coverage, contract violations,
-timeout-action evaluations, runner session/verdict/journal state, and unverified
+The browser polls the aggregate runtime bundle, atomic contract resource,
+runner resource, and report collection every two seconds. Tasks, Objects,
+Runner, Diagnostics, Evidence, and Reports views expose the current sequences,
+coverage, contract violations, timeout-action evaluations, runner
+session/verdict/journal state, report digest/history/blockers, and unverified
 source provenance. The Runner tab can start and stop the local adapter and uses
 the WebSocket only for low-latency event display; REST resources remain the
-state truth. A contract resource from an older runtime sequence is displayed as
-stale instead of being misreported as transport failure. Runtime, contract, and
-runner state is process-local and resets when the backend restarts. Binding a
-real Lockwire/MoonECAT/PROFINET provider remains E5C3B2; real
+state truth. The Reports tab enables Generate only for a reportable terminal
+runner and downloads the retained current sequence through the shared export
+endpoint. A contract resource from an older runtime sequence is displayed as
+stale instead of being misreported as transport failure. Runtime, contract,
+runner, and report state is process-local and resets when the backend restarts.
+Binding a real Lockwire/MoonECAT/PROFINET provider remains E5C3B2; real
 Npcap/device/timing/pcap evidence remains E5V.
 
 Run the repeatable localhost API check with
@@ -258,10 +288,11 @@ checks typed builders plus shared method/media/status metadata, verifies Npcap
 inventory refresh without opening an interface, and proves both declared
 Content-Length and chunked requests receive 413 plus `Connection: close` and EOF
 without completing their bodies. It then covers deterministic runner teardown,
-two independent revision-bound WebSocket consumers, active-runner activation
-refusal, revision/reset lifecycle, old-stream rejection, different-project
-replacement, and incompatible-runner binding. Ordinary HTTP status and
-validation matrices are intentionally left to Hurl. Each phase has a timeout;
+two independent revision-bound WebSocket consumers, first-create/idempotent
+report generation, deterministic attachment export, active-runner activation
+refusal, report-history revision reset, old-stream rejection,
+different-project replacement, and incompatible-runner binding. Ordinary HTTP
+status and validation matrices are intentionally left to Hurl. Each phase has a timeout;
 the script stops the process in `finally` and only reports `PASS` after the
 listener port has been released. When the standard Visual Studio installation
 is present, it initializes `vcvars64.bat` automatically.
@@ -270,12 +301,14 @@ Run the stateful black-box HTTP gate with
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-hurl-api.ps1`.
 It generates an untracked 65,537-byte body under `_build`, builds the JS/native
 chain, starts the backend, and runs `isoproject/workbench_backend/api.hurl`.
-Hurl covers 200/202/400/403/409/413/422, shared project/live validation,
-digest-bound activation, revision 1 to 2, stale stream/start rejection, and all
-no-live response fields. The wrapper owns process cleanup and port release; the
+Hurl covers 200/202/400/403/404/409/413/422, shared project/live/report
+validation, active-runner report refusal, missing export, digest-bound
+activation, revision 1 to 2, report reset, stale stream/start rejection, and
+all no-live response fields. The wrapper owns process cleanup and port release; the
 broader PowerShell lifecycle smoke remains responsible for WebSocket
 multi-consumer replay, stalled declared-length and chunked input, Npcap host
-inventory, runner teardown, and revision 3/different-project behavior.
+inventory, successful report generation/export, runner teardown, and revision
+3/different-project behavior.
 
 ```mbt check
 ///|

@@ -53,13 +53,27 @@ fn frontend_live_action_request_text(
 }
 
 ///|
+fn frontend_commissioning_report_generate_request_text(
+  project_id : String,
+  project_revision : Int,
+  source_session_id : String,
+) -> String {
+  @shared.WorkbenchCommissioningReportGenerateRequest::make(
+    project_id~,
+    project_revision~,
+    source_session_id~,
+  ).to_json_text()
+}
+
+///|
 extern "js" fn install_workbench_contract(
   manifest_json : String,
   project_activate_builder : (Int, String) -> String,
   runner_start_builder : (String, Int, Int, String, Int) -> String,
   live_action_builder : (String, String, String, Bool, String) -> String,
+  commissioning_report_builder : (String, Int, String) -> String,
 ) -> Unit =
-  #|function(manifestJson, projectActivateBuilder, runnerStartBuilder, liveActionBuilder) {
+  #|function(manifestJson, projectActivateBuilder, runnerStartBuilder, liveActionBuilder, commissioningReportBuilder) {
   #|  const manifest = JSON.parse(manifestJson);
   #|  if (manifest.schema !== "isoproject.workbench.api-contract.v1") {
   #|    throw new Error("workbench contract manifest schema mismatch");
@@ -69,6 +83,12 @@ extern "js" fn install_workbench_contract(
   #|    projectActivate: (sequence, digest) => JSON.parse(projectActivateBuilder(sequence, digest)),
   #|    runnerStart: (projectId, revision, seed, variant, paceMs) => JSON.parse(runnerStartBuilder(projectId, revision, seed, variant, paceMs)),
   #|    liveAction: (adapter, interfaceName, confirmation, allowLive, artifactDir) => JSON.parse(liveActionBuilder(adapter, interfaceName, confirmation, allowLive, artifactDir)),
+  #|    commissioningReportGenerate: (projectId, revision, sourceSessionId) => JSON.parse(commissioningReportBuilder(projectId, revision, sourceSessionId)),
+  #|  });
+  #|  const epochCurrent = (currentEpoch, operationEpoch) => Number.isInteger(currentEpoch) && currentEpoch === operationEpoch;
+  #|  globalThis.IsoProjectWorkbenchOperationGuards = Object.freeze({
+  #|    epochCurrent,
+  #|    reportCurrent: (currentEpoch, operationEpoch, current, expected) => epochCurrent(currentEpoch, operationEpoch) && Boolean(current && expected) && current.project_revision === expected.project_revision && current.report_sequence === expected.report_sequence && current.runner_session_id === expected.runner_session_id && current.report_digest === expected.report_digest,
   #|  });
   #|}
 
@@ -79,5 +99,6 @@ fn main {
     frontend_project_activate_request_text,
     frontend_runner_start_request_text,
     frontend_live_action_request_text,
+    frontend_commissioning_report_generate_request_text,
   )
 }

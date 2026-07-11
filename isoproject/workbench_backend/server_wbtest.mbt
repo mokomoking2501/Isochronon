@@ -115,8 +115,9 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
   assert_true(contract_js.contains("IsoProjectWorkbenchApiContract"))
   assert_true(contract_js.contains("IsoProjectWorkbenchApiRequests"))
   assert_true(contract_js.contains("projectActivate"))
+  assert_true(contract_js.contains("commissioningReportGenerate"))
   let manifest_text = @shared.workbench_api_contract_manifest_json()
-  assert_true(manifest_text.contains("\"endpoint_count\":25"))
+  assert_true(manifest_text.contains("\"endpoint_count\":28"))
   assert_true(manifest_text.contains("\"id\":\"project-activate\""))
   assert_true(manifest_text.contains("\"server_opens_nic_now\":false"))
   let get : @http.Request = {
@@ -151,6 +152,18 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
   )
   assert_true(
     workbench_backend_api_status_allowed(@shared.RuntimeRunnerStream, 101),
+  )
+  assert_true(
+    @shared.workbench_api_endpoint_for_request(
+      "POST", "/api/commissioning/reports",
+    )
+    is Some(@shared.CommissioningReportGenerate),
+  )
+  assert_true(
+    @shared.workbench_api_endpoint_for_request(
+      "GET", "/api/commissioning/reports/export?project_revision=1&sequence=7&source_session_id=session-1",
+    )
+    is Some(@shared.CommissioningReportExport),
   )
   assert_true(workbench_frontend_js.contains("method: endpoint.http_method"))
   assert_true(
@@ -511,11 +524,14 @@ test "project activation replaces every project-dependent backend store" {
   assert_true(activated.runtime_store_reset)
   assert_true(activated.contract_monitor_reset)
   assert_true(activated.runner_store_reset)
+  assert_true(activated.report_store_reset)
   assert_eq(state.runtime_store.snapshot().sequence, 0)
   assert_eq(state.runtime_store.snapshot().project_id, "iso.demo.axis")
   assert_eq(state.contract_monitor_store.resource().monitor_sequence, 0)
   assert_eq(state.runner_store.resource().project_revision, 2)
   assert_eq(state.runner_store.resource().status, "idle")
+  assert_eq(state.report_store.collection().project_revision, 2)
+  assert_eq(state.report_store.collection().report_count, 0)
   assert_true(
     workbench_backend_project_tree_json(state.document_store.project()).contains(
       "\"project_id\":\"iso.demo.axis\"",
@@ -549,6 +565,45 @@ test "browser shell loads runtime object contract and live action controls" {
   assert_true(workbench_frontend_js.contains("API_REQUESTS.projectActivate"))
   assert_true(workbench_frontend_js.contains("API_REQUESTS.runnerStart"))
   assert_true(workbench_frontend_js.contains("API_REQUESTS.liveAction"))
+  assert_true(
+    workbench_frontend_js.contains("API_REQUESTS.commissioningReportGenerate"),
+  )
+  assert_true(workbench_frontend_js.contains("projectEpoch"))
+  assert_true(
+    workbench_frontend_js.contains(
+      "OPERATION_GUARDS.epochCurrent(state.projectEpoch, expectedEpoch)",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "resource.next_report_sequence < state.reports.next_report_sequence",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "project_revision: String(current.project_revision)",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "source_session_id: current.runner_session_id",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "state.loading || state.interfaceLoading || state.projectDocumentBusy",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "const blob = await response.blob();\n    if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return",
+    ),
+  )
   assert_true(workbench_frontend_js.contains("fetchResource(\"project-tree\")"))
   assert_true(workbench_frontend_js.contains("apiFetch(\"project-preview\""))
   assert_true(workbench_frontend_js.contains("apiFetch(\"project-activate\""))
@@ -556,7 +611,6 @@ test "browser shell loads runtime object contract and live action controls" {
   assert_true(
     workbench_frontend_js.contains("state.projectDocument.project_revision"),
   )
-  assert_false(workbench_frontend_js.contains("project_revision:"))
   assert_false(workbench_frontend_js.contains("preview_sequence:"))
   assert_false(workbench_frontend_js.contains("interface_name:"))
   assert_true(workbench_frontend_js.contains("&revision=${revision}"))
@@ -599,11 +653,6 @@ test "browser shell loads runtime object contract and live action controls" {
   assert_true(workbench_frontend_js.contains("selectedInterfaceObserved()"))
   assert_true(
     workbench_frontend_js.contains(
-      "if (state.loading || state.interfaceLoading) return",
-    ),
-  )
-  assert_true(
-    workbench_frontend_js.contains(
       "if (state.loading || state.interfaceLoading || state.actionBusy) return",
     ),
   )
@@ -642,8 +691,19 @@ test "browser shell loads runtime object contract and live action controls" {
     workbench_index_html.contains("data-monitor-view=\"diagnostics\""),
   )
   assert_true(workbench_index_html.contains("data-monitor-view=\"evidence\""))
+  assert_true(workbench_index_html.contains("data-monitor-view=\"reports\""))
   assert_true(workbench_index_html.contains("id=\"diagnostic-body\""))
   assert_true(workbench_index_html.contains("id=\"evidence-body\""))
+  assert_true(workbench_index_html.contains("id=\"report-body\""))
+  assert_true(workbench_index_html.contains("id=\"report-generate\""))
+  assert_true(workbench_index_html.contains("id=\"report-download\""))
+  assert_true(
+    workbench_frontend_js.contains("apiFetch(\"commissioning-report-generate\""),
+  )
+  assert_true(
+    workbench_frontend_js.contains("apiFetch(\"commissioning-report-export\""),
+  )
+  assert_true(workbench_frontend_js.contains("URL.createObjectURL"))
   assert_true(workbench_index_html.contains("id=\"contract-object-body\""))
   assert_true(workbench_index_html.contains("id=\"contract-violation-body\""))
   assert_true(workbench_index_html.contains("id=\"contract-action-body\""))

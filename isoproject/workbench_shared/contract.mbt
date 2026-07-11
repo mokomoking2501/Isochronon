@@ -24,6 +24,9 @@ pub(all) enum WorkbenchApiEndpoint {
   RuntimeRunnerStream
   RuntimeObservations
   RuntimeContractObservations
+  CommissioningReports
+  CommissioningReportGenerate
+  CommissioningReportExport
   ProfinetScan
   MoonEcatScan
   LiveCommissioning
@@ -126,7 +129,7 @@ pub fn WorkbenchApiContractManifest::passes_no_live_boundary(
 ) -> Bool {
   self.schema == "isoproject.workbench.api-contract.v1" &&
   self.endpoint_count == self.endpoints.length() &&
-  self.endpoint_count == 25 &&
+  self.endpoint_count == 28 &&
   self.endpoints.all(endpoint => endpoint.passes_no_live_boundary()) &&
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&
@@ -358,6 +361,38 @@ pub fn WorkbenchApiEndpoint::contract(
         request_shape="contract-trace-observation",
         stateful=true,
       )
+    CommissioningReports =>
+      endpoint_contract(
+        "commissioning-reports",
+        "GET",
+        "/api/commissioning/reports",
+        ["isoproject.workbench.commissioning-reports.v1"],
+        [200],
+      )
+    CommissioningReportGenerate =>
+      endpoint_contract(
+        "commissioning-report-generate",
+        "POST",
+        "/api/commissioning/reports",
+        ["isoproject.workbench.commissioning-report-action.v1"],
+        [200, 201, 400, 409, 422],
+        request_media_type="application/json",
+        request_shape="commissioning-report-generate",
+        request_fields=["project_id", "project_revision", "source_session_id"],
+        stateful=true,
+      )
+    CommissioningReportExport =>
+      endpoint_contract(
+        "commissioning-report-export",
+        "GET",
+        "/api/commissioning/reports/export",
+        [
+          "isoproject.workbench.commissioning-report-export.v1", "isoproject.workbench.commissioning-report-export-error.v1",
+        ],
+        [200, 400, 404, 409],
+        request_shape="commissioning-report-export-query",
+        request_fields=["project_revision", "sequence", "source_session_id"],
+      )
     ProfinetScan =>
       live_action_contract("profinet-scan", "/api/provider/profinet/scan")
     MoonEcatScan =>
@@ -421,6 +456,9 @@ pub fn workbench_api_endpoints() -> Array[WorkbenchApiEndpoint] {
     RuntimeRunnerStream,
     RuntimeObservations,
     RuntimeContractObservations,
+    CommissioningReports,
+    CommissioningReportGenerate,
+    CommissioningReportExport,
     ProfinetScan,
     MoonEcatScan,
     LiveCommissioning,
