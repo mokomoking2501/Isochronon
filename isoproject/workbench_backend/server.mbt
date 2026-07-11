@@ -7,7 +7,8 @@
 /// the E5C3B1 local deterministic runner stream, E5C5 bounded Npcap interface
 /// discovery, E5C6 bounded project document preview/activation, and E5C8
 /// process-local offline commissioning report history plus deterministic
-/// attachment export, and E5C9 revision-bound offline artifact bundles. It
+/// attachment export, E5C9 revision-bound offline artifact bundles, and E5C10
+/// detached bundle import-to-preview. It
 /// starts a localhost listener and enumerates host
 /// interface names, but it does not run a handoff command, open a NIC, execute
 /// live I/O, scan devices, capture frames, verify a runtime or trace source, or
@@ -327,6 +328,13 @@ async fn handle_workbench_request(
         project_state.document_store,
         body,
       )
+    @shared.ProjectArtifactImport =>
+      respond_project_artifact_import(
+        request,
+        conn,
+        project_state.document_store,
+        body,
+      )
     @shared.ProjectActivate =>
       respond_project_document_activate(
         conn, project_state, runner_task_slot, body,
@@ -545,6 +553,79 @@ async fn respond_project_document_preview(
       response.to_json_text(),
     )
   }
+}
+
+///|
+async fn respond_project_artifact_import(
+  request : @http.Request,
+  conn : @http.ServerConnection,
+  document_store : @document.WorkbenchProjectDocumentStore,
+  body : &@io.Reader,
+) -> Unit {
+  let capacity = @artifact_bundle.workbench_offline_artifact_bundle_wire_byte_capacity()
+  let mut close_connection = false
+  let response = if request_declared_body_exceeds(request, capacity) {
+    close_connection = true
+    workbench_project_artifact_import_too_large_response(document_store)
+  } else {
+    match read_bounded_request_text(body, capacity) {
+      Text(text) =>
+        workbench_project_artifact_import_response(document_store, text)
+      TooLarge(_) => {
+        close_connection = true
+        workbench_project_artifact_import_too_large_response(document_store)
+      }
+      InvalidUtf8 =>
+        workbench_project_artifact_import_response(document_store, "{")
+    }
+  }
+  if response.http_status == 413 && close_connection {
+    send_api_content_and_close(
+      conn,
+      @shared.ProjectArtifactImport,
+      response.http_status,
+      http_reason(response.http_status),
+      "application/json; charset=utf-8",
+      response.to_json_text(),
+    )
+  } else {
+    send_api_content(
+      conn,
+      @shared.ProjectArtifactImport,
+      response.http_status,
+      http_reason(response.http_status),
+      "application/json; charset=utf-8",
+      response.to_json_text(),
+    )
+  }
+}
+
+///|
+fn workbench_project_artifact_import_response(
+  document_store : @document.WorkbenchProjectDocumentStore,
+  text : String,
+) -> @artifact_bundle.WorkbenchOfflineArtifactBundleImportResponse {
+  match
+    @artifact_bundle.workbench_offline_artifact_bundle_inspect_for_import(text) {
+    @artifact_bundle.ImportReady(inspection, project_text) => {
+      let active_document = document_store.current()
+      let preview = document_store.preview(project_text)
+      inspection.to_import_response(active_document, preview=Some(preview))
+    }
+    @artifact_bundle.ImportRejected(inspection) => {
+      let active_document = document_store.current()
+      inspection.to_import_response(active_document)
+    }
+  }
+}
+
+///|
+fn workbench_project_artifact_import_too_large_response(
+  document_store : @document.WorkbenchProjectDocumentStore,
+) -> @artifact_bundle.WorkbenchOfflineArtifactBundleImportResponse {
+  @artifact_bundle.workbench_offline_artifact_bundle_import_too_large_response(
+    document_store.current(),
+  )
 }
 
 ///|

@@ -185,8 +185,19 @@ means only deterministic content equality; it is not SHA256 provenance, source
 authentication, live evidence, or commissioning completion. Activation and
 backend restart clear the current bundle.
 
+E5C10 adds detached bundle inspection and project import preview without
+weakening that contextual verify route. `POST /api/project/document/import-artifact`
+accepts the same bounded bundle JSON, verifies the fixed member manifest,
+deterministic digests, canonical embedded report, parseable/lint-ready project,
+and regenerated E3 plan without consulting the active bundle store. Only a
+fully inspected bundle is passed to the existing E5C6 project-document preview
+owner. The response reports the source project/revision/report/bundle identity,
+whether that source context is current, and the new preview sequence/digest.
+Import never activates a project, restores report or runner state, or promotes
+evidence; a later exact sequence+digest Activate remains mandatory.
+
 `afate/isoproject/workbench_shared` is the E5C7 target-independent HTTP contract
-owner. Its 32-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
+owner. Its 33-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
 request media/field shape, response schema, status set, statefulness, stream
 classification, and no-live boundary. It also owns the browser write DTOs
 `WorkbenchProjectActivateRequest`, `WorkbenchRunnerStartRequest`, and
@@ -229,7 +240,8 @@ bounded typed inventory into the interface datalist, and exposes status, source,
 raw/retained counts, and a process-local sequence. The same origin serves
 `GET /workbench-contract.js`, `GET /workbench.js`,
 `GET /api/workbench/contract`, `GET /api/project/document`, bounded plain-text
-`POST /api/project/document/preview`, digest-bound
+`POST /api/project/document/preview`, bounded raw-bundle
+`POST /api/project/document/import-artifact`, digest-bound
 `POST /api/project/document/activate`, `GET /api/project/tree`, `GET /api/tasks`,
 `GET /api/runtime` (an atomic resource bundle),
 `GET /api/runtime/snapshot`, `GET /api/runtime/diagnostics`,
@@ -256,13 +268,17 @@ refused `POST /api/workbench/live-route`, and typed action handlers:
 
 The E5C6 project document panel accepts at most 64 KiB of JSON or the E2
 YAML-like text format. Preview parses and lints without changing the active
-project, returns a canonical JSON digest and bounded issue list, and activation
-requires the latest preview sequence plus exact digest. A successful activation
+project, returns a canonical JSON digest and bounded issue list. Artifact import
+first completes detached internal inspection, then installs the embedded
+canonical project as the latest preview without changing the active revision;
+malformed, unsupported, tampered, and oversized bundles do not replace the
+latest preview. Activation requires the latest preview sequence plus exact
+digest. A successful activation
 increments the process-local project revision even when the project id is
 unchanged, then replaces the project tree/tasks and resets the runtime,
-diagnostics, evidence, contract monitor, deterministic runner session, and
-runner journal plus commissioning report history. The activation response
-and current offline artifact bundle. The activation response explicitly reports
+diagnostics, evidence, contract monitor, deterministic runner session, runner
+journal, commissioning report history, and current offline artifact bundle. The
+activation response explicitly reports
 `report_store_reset=true` and `artifact_bundle_store_reset=true`. Runner start requests, resources,
 events, gap frames, session
 ids, and WebSocket cursors all carry that revision; stale stream revisions are
@@ -305,6 +321,11 @@ for contextual integrity verification; project epoch plus report/bundle
 identity gates prevent stale async responses from crossing activation. A contract resource from an older runtime sequence is displayed as
 stale instead of being misreported as transport failure. Runtime, contract,
 runner, and report state is process-local and resets when the backend restarts.
+The Project panel separately imports a bundle as a detached preview, displays
+its source revision/context, keeps the editor draft across same-revision refresh,
+and still requires the existing Activate command. File-read and response awaits
+are project-epoch guarded; manual edit/preview clears import metadata and makes
+the older preview sequence stale.
 Binding a real Lockwire/MoonECAT/PROFINET provider remains E5C3B2; real
 Npcap/device/timing/pcap evidence remains E5V.
 
@@ -319,6 +340,9 @@ without completing their bodies. It then covers deterministic runner teardown,
 two independent revision-bound WebSocket consumers, first-create/idempotent
 report generation, deterministic attachment export, bundle generation/export/
 roundtrip/tamper verification, 262,145-byte artifact verify bounds,
+262,145-byte artifact import bounds, detached revision-1 bundle import into
+revision 2 without changing active report/artifact state, manual preview
+replacement, explicit import activation,
 active-runner activation refusal, report/bundle revision reset, old-stream rejection,
 different-project replacement, and incompatible-runner binding. Ordinary HTTP
 status and validation matrices are intentionally left to Hurl. Each phase has a timeout;
@@ -333,7 +357,7 @@ chain, starts the backend, and runs `isoproject/workbench_backend/api.hurl`.
 Hurl covers 200/202/400/403/404/409/413/422, shared project/live/report/artifact
 validation, active-runner report refusal, missing exports, digest-bound
 activation, revision 1 to 2, report/bundle reset, stale stream/start rejection, and
-all no-live response fields. The wrapper owns process cleanup and port release; the
+malformed/unsupported detached import plus all no-live response fields. The wrapper owns process cleanup and port release; the
 broader PowerShell lifecycle smoke remains responsible for WebSocket
 multi-consumer replay, stalled declared-length and chunked input, Npcap host
 inventory, successful report and bundle generation/export/verify/tamper gates,

@@ -2,7 +2,8 @@
 test "JS frontend member imports the shared API contract" {
   let text = frontend_contract_manifest_text()
   assert_true(text.contains("isoproject.workbench.api-contract.v1"))
-  assert_true(text.contains("\"endpoint_count\":32"))
+  assert_true(text.contains("\"endpoint_count\":33"))
+  assert_true(text.contains("\"id\":\"project-artifact-import\""))
   assert_true(text.contains("\"id\":\"project-activate\""))
   assert_true(text.contains("\"id\":\"runtime-runner-stream\""))
   assert_true(text.contains("\"id\":\"commissioning-report-export\""))

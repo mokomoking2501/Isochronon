@@ -10,6 +10,7 @@ pub(all) enum WorkbenchApiEndpoint {
   InterfacesRefresh
   ProjectDocument
   ProjectPreview
+  ProjectArtifactImport
   ProjectActivate
   ProjectTree
   Tasks
@@ -133,7 +134,7 @@ pub fn WorkbenchApiContractManifest::passes_no_live_boundary(
 ) -> Bool {
   self.schema == "isoproject.workbench.api-contract.v1" &&
   self.endpoint_count == self.endpoints.length() &&
-  self.endpoint_count == 32 &&
+  self.endpoint_count == 33 &&
   self.endpoints.all(endpoint => endpoint.passes_no_live_boundary()) &&
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&
@@ -227,6 +228,17 @@ pub fn WorkbenchApiEndpoint::contract(
         [200, 400, 413, 422],
         request_media_type="text/plain; charset=utf-8",
         request_shape="project-document-text",
+        stateful=true,
+      )
+    ProjectArtifactImport =>
+      endpoint_contract(
+        "project-artifact-import",
+        "POST",
+        "/api/project/document/import-artifact",
+        ["isoproject.workbench.offline-artifact-import.v1"],
+        [200, 400, 413, 422],
+        request_media_type="application/json",
+        request_shape="offline-artifact-bundle-json",
         stateful=true,
       )
     ProjectActivate =>
@@ -493,6 +505,7 @@ pub fn workbench_api_endpoints() -> Array[WorkbenchApiEndpoint] {
     InterfacesRefresh,
     ProjectDocument,
     ProjectPreview,
+    ProjectArtifactImport,
     ProjectActivate,
     ProjectTree,
     Tasks,

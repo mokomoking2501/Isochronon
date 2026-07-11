@@ -22,6 +22,7 @@ body contains "API_REQUESTS.commissioningReportGenerate"
 body contains "API_REQUESTS.offlineArtifactBundleGenerate"
 body contains "apiFetch(\"commissioning-report-export\""
 body contains "apiFetch(\"commissioning-artifact-verify\""
+body contains "apiFetch(\"project-artifact-import\""
 body contains "fetchResource(\"project-tree\")"
 body contains "method: endpoint.http_method"
 body contains "headers[\"Content-Type\"] = endpoint.request_media_type"
@@ -32,24 +33,27 @@ HTTP 200
 [Asserts]
 header "Content-Type" contains "application/json"
 jsonpath "$.schema" == "isoproject.workbench.api-contract.v1"
-jsonpath "$.endpoint_count" == 32
+jsonpath "$.endpoint_count" == 33
 jsonpath "$.endpoints[0].id" == "workbench-plan"
 jsonpath "$.endpoints[1].id" == "workbench-contract"
 jsonpath "$.endpoints[5].id" == "project-preview"
 jsonpath "$.endpoints[5].http_method" == "POST"
 jsonpath "$.endpoints[5].request_media_type" == "text/plain; charset=utf-8"
 jsonpath "$.endpoints[5].status_codes[2]" == 413
-jsonpath "$.endpoints[20].id" == "commissioning-reports"
-jsonpath "$.endpoints[21].id" == "commissioning-report-generate"
-jsonpath "$.endpoints[21].status_codes[1]" == 201
-jsonpath "$.endpoints[22].id" == "commissioning-report-export"
-jsonpath "$.endpoints[22].status_codes[2]" == 404
-jsonpath "$.endpoints[23].id" == "commissioning-artifacts"
-jsonpath "$.endpoints[24].id" == "commissioning-artifact-generate"
-jsonpath "$.endpoints[24].status_codes[1]" == 201
-jsonpath "$.endpoints[25].id" == "commissioning-artifact-export"
-jsonpath "$.endpoints[26].id" == "commissioning-artifact-verify"
-jsonpath "$.endpoints[26].status_codes[3]" == 413
+jsonpath "$.endpoints[6].id" == "project-artifact-import"
+jsonpath "$.endpoints[6].http_method" == "POST"
+jsonpath "$.endpoints[6].status_codes[2]" == 413
+jsonpath "$.endpoints[21].id" == "commissioning-reports"
+jsonpath "$.endpoints[22].id" == "commissioning-report-generate"
+jsonpath "$.endpoints[22].status_codes[1]" == 201
+jsonpath "$.endpoints[23].id" == "commissioning-report-export"
+jsonpath "$.endpoints[23].status_codes[2]" == 404
+jsonpath "$.endpoints[24].id" == "commissioning-artifacts"
+jsonpath "$.endpoints[25].id" == "commissioning-artifact-generate"
+jsonpath "$.endpoints[25].status_codes[1]" == 201
+jsonpath "$.endpoints[26].id" == "commissioning-artifact-export"
+jsonpath "$.endpoints[27].id" == "commissioning-artifact-verify"
+jsonpath "$.endpoints[27].status_codes[3]" == 413
 jsonpath "$.server_executes_live_io_now" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
@@ -115,6 +119,64 @@ HTTP 400
 jsonpath "$.schema" == "isoproject.workbench.offline-artifact-verify.v1"
 jsonpath "$.status" == "invalid-json"
 jsonpath "$.integrity_verified" == false
+
+# Detached project import rejects malformed and unsupported bundles without a preview.
+POST {{base_url}}/api/project/document/import-artifact
+Content-Type: application/json
+```
+{
+```
+HTTP 400
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.offline-artifact-import.v1"
+jsonpath "$.status" == "invalid-json"
+jsonpath "$.detached_integrity_verified" == false
+jsonpath "$.preview" not exists
+jsonpath "$.active_project_revision" == 1
+jsonpath "$.live_evidence_claim" == false
+
+POST {{base_url}}/api/project/document/import-artifact
+Content-Type: application/json
+{
+  "schema": "unsupported.bundle.v1",
+  "manifest": {
+    "schema": "unsupported.manifest.v1",
+    "project_id": "iso.detached",
+    "project_revision": 7,
+    "project_document_digest": "digest",
+    "plan_id": "plan",
+    "plan_seed": 1,
+    "report_sequence": 1,
+    "report_digest": "report",
+    "source_session_id": "session",
+    "bundle_sequence": 1,
+    "member_count": 0,
+    "payload_byte_count": 0,
+    "bundle_integrity_digest": "bundle",
+    "members": [],
+    "commissioning_complete": false,
+    "runtime_observation_verified": false,
+    "trace_source_verified": false,
+    "live_evidence_claim": false
+  },
+  "payload": {
+    "project_document_text": "",
+    "run_test_plan_text": "",
+    "commissioning_report_export_text": ""
+  },
+  "server_executes_live_io_now": false,
+  "server_opens_nic_now": false,
+  "live_evidence_claim": false
+}
+HTTP 422
+[Asserts]
+jsonpath "$.status" == "unsupported-schema"
+jsonpath "$.detached_integrity_verified" == false
+jsonpath "$.source_project_id" == "iso.detached"
+jsonpath "$.source_project_revision" == 7
+jsonpath "$.preview" not exists
+jsonpath "$.active_project_revision" == 1
+jsonpath "$.live_evidence_claim" == false
 
 GET {{base_url}}/api/commissioning/artifacts/export?project_revision=0&report_sequence=0&source_session_id=&bundle_integrity_digest=
 HTTP 400

@@ -1,5 +1,6 @@
 import {
   "afate/isoproject" @project,
+  "afate/isoproject/ingest",
   "afate/isoproject/plan",
   "afate/isoproject/workbench_project_document" @document,
   "afate/isoproject/workbench_report" @report,

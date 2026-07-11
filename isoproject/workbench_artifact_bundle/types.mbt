@@ -222,6 +222,143 @@ pub fn WorkbenchOfflineArtifactBundleVerifyResponse::to_json_text(
 }
 
 ///|
+/// Result of validating a bundle without consulting the active workbench
+/// project. `integrity_verified` means internal deterministic consistency only.
+pub(all) struct WorkbenchOfflineArtifactBundleImportInspection {
+  schema : String
+  status : String
+  http_status : Int
+  integrity_verified : Bool
+  issues : Array[String]
+  project_id : String
+  project_revision : Int
+  project_document_digest : String
+  plan_id : String
+  plan_seed : Int
+  report_sequence : Int
+  report_digest : String
+  source_session_id : String
+  bundle_sequence : Int
+  bundle_integrity_digest : String
+  member_count : Int
+  payload_byte_count : Int
+  server_executes_live_io_now : Bool
+  server_opens_nic_now : Bool
+  runtime_observation_verified : Bool
+  trace_source_verified : Bool
+  live_evidence_claim : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn WorkbenchOfflineArtifactBundleImportInspection::passes_no_live_boundary(
+  self : WorkbenchOfflineArtifactBundleImportInspection,
+) -> Bool {
+  self.schema == "isoproject.workbench.offline-artifact-import-inspection.v1" &&
+  self.http_status >= 200 &&
+  self.http_status < 500 &&
+  !self.server_executes_live_io_now &&
+  !self.server_opens_nic_now &&
+  !self.runtime_observation_verified &&
+  !self.trace_source_verified &&
+  !self.live_evidence_claim &&
+  (if self.integrity_verified {
+    self.status == "inspection-ready" &&
+    self.http_status == 200 &&
+    self.issues.is_empty() &&
+    self.project_id.length() > 0 &&
+    self.project_revision > 0 &&
+    self.project_document_digest.length() > 0 &&
+    self.plan_id.length() > 0 &&
+    self.report_sequence > 0 &&
+    self.report_digest.length() > 0 &&
+    self.source_session_id.length() > 0 &&
+    self.bundle_sequence > 0 &&
+    self.bundle_integrity_digest.length() > 0 &&
+    self.member_count == workbench_offline_artifact_bundle_member_count() &&
+    self.payload_byte_count > 0
+  } else {
+    self.status != "inspection-ready" && !self.issues.is_empty()
+  })
+}
+
+///|
+pub(all) enum WorkbenchOfflineArtifactBundleImportInspectionOutcome {
+  ImportReady(WorkbenchOfflineArtifactBundleImportInspection, String)
+  ImportRejected(WorkbenchOfflineArtifactBundleImportInspection)
+} derive(Debug)
+
+///|
+/// HTTP-facing composition of detached bundle inspection and the existing
+/// project-document preview. Import never activates a project by itself.
+pub(all) struct WorkbenchOfflineArtifactBundleImportResponse {
+  schema : String
+  status : String
+  http_status : Int
+  detached_integrity_verified : Bool
+  source_context_current : Bool
+  issues : Array[String]
+  source_project_id : String
+  source_project_revision : Int
+  source_project_document_digest : String
+  source_plan_id : String
+  source_plan_seed : Int
+  source_report_sequence : Int
+  source_report_digest : String
+  source_session_id : String
+  source_bundle_sequence : Int
+  source_bundle_integrity_digest : String
+  active_project_id : String
+  active_project_revision : Int
+  preview : @document.WorkbenchProjectDocumentPreviewResponse?
+  server_executes_live_io_now : Bool
+  server_opens_nic_now : Bool
+  runtime_observation_verified : Bool
+  trace_source_verified : Bool
+  live_evidence_claim : Bool
+} derive(Eq, Debug, ToJson)
+
+///|
+pub fn WorkbenchOfflineArtifactBundleImportResponse::to_json_text(
+  self : WorkbenchOfflineArtifactBundleImportResponse,
+) -> String {
+  self.to_json().stringify()
+}
+
+///|
+pub fn WorkbenchOfflineArtifactBundleImportResponse::passes_no_live_boundary(
+  self : WorkbenchOfflineArtifactBundleImportResponse,
+) -> Bool {
+  self.schema == "isoproject.workbench.offline-artifact-import.v1" &&
+  self.active_project_id.length() > 0 &&
+  self.active_project_revision > 0 &&
+  !self.server_executes_live_io_now &&
+  !self.server_opens_nic_now &&
+  !self.runtime_observation_verified &&
+  !self.trace_source_verified &&
+  !self.live_evidence_claim &&
+  (match self.preview {
+    Some(preview) =>
+      self.detached_integrity_verified &&
+      preview.base_project_revision == self.active_project_revision &&
+      preview.passes_no_live_boundary() &&
+      (if preview.activation_ready {
+        self.status == "import-preview-ready" &&
+        self.http_status == 200 &&
+        self.issues.is_empty()
+      } else {
+        self.status == "project-preview-rejected" &&
+        self.http_status == preview.http_status &&
+        !self.issues.is_empty()
+      })
+    None =>
+      self.status != "import-preview-ready" &&
+      !self.detached_integrity_verified &&
+      !self.source_context_current &&
+      !self.issues.is_empty()
+  })
+}
+
+///|
 pub(all) enum WorkbenchOfflineArtifactBundleExportLookup {
   Found(WorkbenchOfflineArtifactBundle, String)
   StaleContext

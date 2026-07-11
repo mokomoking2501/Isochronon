@@ -218,6 +218,159 @@ pub fn WorkbenchOfflineArtifactBundleStore::verify(
 }
 
 ///|
+/// Validate an exported bundle without consulting process-local workbench
+/// state. A ready outcome carries only the embedded canonical project text for
+/// the backend to pass to the existing project-document preview owner.
+pub fn workbench_offline_artifact_bundle_inspect_for_import(
+  text : String,
+) -> WorkbenchOfflineArtifactBundleImportInspectionOutcome {
+  let wire_bytes = @utf8.encode(text).length()
+  if wire_bytes > workbench_offline_artifact_bundle_wire_byte_capacity() {
+    return ImportRejected(
+      import_inspection("too-large", 413, false, [
+        "offline artifact bundle exceeds wire capacity",
+      ]),
+    )
+  }
+  guard workbench_offline_artifact_bundle_from_json(text) is Some(bundle) else {
+    return ImportRejected(
+      import_inspection("invalid-json", 400, false, [
+        "request body is not valid WorkbenchOfflineArtifactBundle JSON",
+      ]),
+    )
+  }
+  if bundle.schema != "isoproject.workbench.offline-artifact-bundle.v1" ||
+    bundle.manifest.schema !=
+    "isoproject.workbench.offline-artifact-manifest.v1" {
+    return ImportRejected(
+      import_inspection_for_bundle(bundle, "unsupported-schema", 422, false, [
+        "offline artifact bundle schema is not supported",
+      ]),
+    )
+  }
+  let integrity_issues = bundle_integrity_issues(bundle)
+  if !integrity_issues.is_empty() {
+    return ImportRejected(
+      import_inspection_for_bundle(
+        bundle, "tampered", 422, false, integrity_issues,
+      ),
+    )
+  }
+  guard @report.workbench_commissioning_report_export_from_json(
+      bundle.payload.commissioning_report_export_text,
+    )
+    is Some(report_export) else {
+    return ImportRejected(
+      import_inspection_for_bundle(bundle, "tampered", 422, false, [
+        "embedded commissioning report export is invalid JSON",
+      ]),
+    )
+  }
+  if !report_export.passes_no_live_boundary() ||
+    report_export.to_json_text() !=
+    bundle.payload.commissioning_report_export_text {
+    return ImportRejected(
+      import_inspection_for_bundle(bundle, "tampered", 422, false, [
+        "embedded commissioning report is not canonical offline evidence",
+      ]),
+    )
+  }
+  let embedded_project = @ingest.parse_iso_project_text(
+    bundle.payload.project_document_text,
+  ) catch {
+    _ =>
+      return ImportRejected(
+        import_inspection_for_bundle(bundle, "tampered", 422, false, [
+          "embedded project document cannot be parsed",
+        ]),
+      )
+  }
+  let detached_document_store = @document.WorkbenchProjectDocumentStore::new(
+    embedded_project,
+  )
+  let detached_preview = detached_document_store.preview(
+    bundle.payload.project_document_text,
+  )
+  let content_issues = detached_content_issues(
+    bundle, embedded_project, detached_preview, report_export,
+  )
+  if !content_issues.is_empty() {
+    return ImportRejected(
+      import_inspection_for_bundle(
+        bundle, "tampered", 422, false, content_issues,
+      ),
+    )
+  }
+  ImportReady(
+    import_inspection_for_bundle(bundle, "inspection-ready", 200, true, []),
+    bundle.payload.project_document_text,
+  )
+}
+
+///|
+pub fn WorkbenchOfflineArtifactBundleImportInspection::to_import_response(
+  self : WorkbenchOfflineArtifactBundleImportInspection,
+  active_document : @document.WorkbenchProjectDocumentResource,
+  preview? : @document.WorkbenchProjectDocumentPreviewResponse? = None,
+) -> WorkbenchOfflineArtifactBundleImportResponse {
+  let source_context_current = self.integrity_verified &&
+    self.project_id == active_document.summary.project_id &&
+    self.project_revision == active_document.project_revision &&
+    self.project_document_digest == active_document.document_digest
+  let (status, http_status, issues) = match preview {
+    Some(value) =>
+      if value.activation_ready {
+        ("import-preview-ready", 200, [])
+      } else {
+        let issues = value.issues.map(issue => {
+          issue.code + " / " + issue.target + ": " + issue.message
+        })
+        ("project-preview-rejected", value.http_status, issues)
+      }
+    None => (self.status, self.http_status, self.issues.copy())
+  }
+  {
+    schema: "isoproject.workbench.offline-artifact-import.v1",
+    status,
+    http_status,
+    detached_integrity_verified: self.integrity_verified,
+    source_context_current: if preview is Some(_) {
+      source_context_current
+    } else {
+      false
+    },
+    issues,
+    source_project_id: self.project_id,
+    source_project_revision: self.project_revision,
+    source_project_document_digest: self.project_document_digest,
+    source_plan_id: self.plan_id,
+    source_plan_seed: self.plan_seed,
+    source_report_sequence: self.report_sequence,
+    source_report_digest: self.report_digest,
+    source_session_id: self.source_session_id,
+    source_bundle_sequence: self.bundle_sequence,
+    source_bundle_integrity_digest: self.bundle_integrity_digest,
+    active_project_id: active_document.summary.project_id,
+    active_project_revision: active_document.project_revision,
+    preview,
+    server_executes_live_io_now: false,
+    server_opens_nic_now: false,
+    runtime_observation_verified: false,
+    trace_source_verified: false,
+    live_evidence_claim: false,
+  }
+}
+
+///|
+pub fn workbench_offline_artifact_bundle_import_too_large_response(
+  active_document : @document.WorkbenchProjectDocumentResource,
+) -> WorkbenchOfflineArtifactBundleImportResponse {
+  import_inspection("too-large", 413, false, [
+    "offline artifact bundle exceeds wire capacity",
+  ]).to_import_response(active_document)
+}
+
+///|
 pub fn workbench_offline_artifact_bundle_from_json(
   text : String,
 ) -> WorkbenchOfflineArtifactBundle? {
@@ -398,6 +551,53 @@ fn bundle_integrity_issues(
 }
 
 ///|
+fn detached_content_issues(
+  bundle : WorkbenchOfflineArtifactBundle,
+  project : @project.IsoProject,
+  preview : @document.WorkbenchProjectDocumentPreviewResponse,
+  report_export : @report.WorkbenchCommissioningReportExport,
+) -> Array[String] {
+  let issues : Array[String] = []
+  let manifest = bundle.manifest
+  let report = report_export.report
+  if !preview.passes_no_live_boundary() ||
+    !preview.activation_ready ||
+    preview.source_format != "json" {
+    issues.push(
+      "embedded project document does not produce a ready JSON preview",
+    )
+  }
+  if preview.document_text != bundle.payload.project_document_text ||
+    preview.document_digest != manifest.project_document_digest {
+    issues.push("embedded project document is not canonical or digest-bound")
+  }
+  if manifest.project_id != project.id ||
+    manifest.project_id != report.project_id ||
+    !(preview.summary is Some(summary) &&
+    summary.project_id == manifest.project_id) {
+    issues.push("bundle project identity does not match embedded content")
+  }
+  if manifest.project_revision != report.project_revision {
+    issues.push("bundle project revision does not match embedded report")
+  }
+  if manifest.report_sequence != report.report_sequence ||
+    manifest.report_digest != report.report_digest ||
+    manifest.source_session_id != report.runner_session_id {
+    issues.push("bundle report identity does not match embedded report")
+  }
+  let plan = @plan.iso_project_run_test_plan(project, seed=manifest.plan_seed)
+  if manifest.plan_id != report.plan_id ||
+    manifest.plan_seed != report.plan_seed ||
+    report.plan_digest_state != plan.digest.state_digest.to_string() ||
+    report.plan_digest_events != plan.digest.event_count ||
+    manifest.plan_id != plan.plan_id ||
+    bundle.payload.run_test_plan_text != plan.to_text() {
+    issues.push("bundle run plan does not match embedded project and report")
+  }
+  issues
+}
+
+///|
 fn verify_context_issues(
   store : WorkbenchOfflineArtifactBundleStore,
   bundle : WorkbenchOfflineArtifactBundle,
@@ -568,6 +768,64 @@ fn verify_response_for_bundle(
     ..verify_response(status, http_status, integrity_verified, issues),
     project_id: bundle.manifest.project_id,
     project_revision: bundle.manifest.project_revision,
+    report_sequence: bundle.manifest.report_sequence,
+    report_digest: bundle.manifest.report_digest,
+    source_session_id: bundle.manifest.source_session_id,
+    bundle_sequence: bundle.manifest.bundle_sequence,
+    bundle_integrity_digest: bundle.manifest.bundle_integrity_digest,
+    member_count: bundle.manifest.member_count,
+    payload_byte_count: bundle.manifest.payload_byte_count,
+  }
+}
+
+///|
+fn import_inspection(
+  status : String,
+  http_status : Int,
+  integrity_verified : Bool,
+  issues : Array[String],
+) -> WorkbenchOfflineArtifactBundleImportInspection {
+  {
+    schema: "isoproject.workbench.offline-artifact-import-inspection.v1",
+    status,
+    http_status,
+    integrity_verified,
+    issues,
+    project_id: "",
+    project_revision: 0,
+    project_document_digest: "",
+    plan_id: "",
+    plan_seed: 0,
+    report_sequence: 0,
+    report_digest: "",
+    source_session_id: "",
+    bundle_sequence: 0,
+    bundle_integrity_digest: "",
+    member_count: 0,
+    payload_byte_count: 0,
+    server_executes_live_io_now: false,
+    server_opens_nic_now: false,
+    runtime_observation_verified: false,
+    trace_source_verified: false,
+    live_evidence_claim: false,
+  }
+}
+
+///|
+fn import_inspection_for_bundle(
+  bundle : WorkbenchOfflineArtifactBundle,
+  status : String,
+  http_status : Int,
+  integrity_verified : Bool,
+  issues : Array[String],
+) -> WorkbenchOfflineArtifactBundleImportInspection {
+  {
+    ..import_inspection(status, http_status, integrity_verified, issues),
+    project_id: bundle.manifest.project_id,
+    project_revision: bundle.manifest.project_revision,
+    project_document_digest: bundle.manifest.project_document_digest,
+    plan_id: bundle.manifest.plan_id,
+    plan_seed: bundle.manifest.plan_seed,
     report_sequence: bundle.manifest.report_sequence,
     report_digest: bundle.manifest.report_digest,
     source_session_id: bundle.manifest.source_session_id,

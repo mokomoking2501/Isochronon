@@ -507,9 +507,9 @@ let workbench_index_html : String =
   #|          <div class="pane-header"><h1>Project</h1><span class="count-label" id="node-count">0 nodes</span></div>
   #|          <div class="project-meta"><strong id="project-name">Loading</strong><span id="project-source">typed model</span></div>
   #|          <section class="project-document" aria-label="Project document">
-  #|            <div class="project-document-head"><strong>Project document</strong><div class="project-document-actions"><input id="project-file" type="file" accept=".json,.yaml,.yml,application/json,text/yaml,text/plain" hidden /><button class="action-button" id="project-open" type="button">Open</button><button class="action-button" id="project-preview" type="button">Preview</button><button class="action-button" id="project-activate" type="button" disabled>Activate</button></div></div>
+  #|            <div class="project-document-head"><strong>Project document</strong><div class="project-document-actions"><input id="project-file" type="file" accept=".json,.yaml,.yml,application/json,text/yaml,text/plain" hidden /><input id="project-artifact-file" type="file" accept=".json,application/json" hidden /><button class="action-button" id="project-open" type="button">Open</button><button class="action-button" id="project-import" type="button">Import</button><button class="action-button" id="project-preview" type="button">Preview</button><button class="action-button" id="project-activate" type="button" disabled>Activate</button></div></div>
   #|            <textarea class="project-editor" id="project-editor" spellcheck="false" aria-label="IsoProject JSON or YAML-like document"></textarea>
-  #|            <div class="project-document-meta"><span>Revision</span><span id="project-revision">0</span><span>Status</span><span id="project-preview-status">not previewed</span><span>Digest</span><span id="project-document-digest">none</span><span>Bytes</span><span id="project-document-bytes">0</span></div>
+  #|            <div class="project-document-meta"><span>Revision</span><span id="project-revision">0</span><span>Status</span><span id="project-preview-status">not previewed</span><span>Digest</span><span id="project-document-digest">none</span><span>Bytes</span><span id="project-document-bytes">0</span><span>Import source</span><span id="project-import-source">none</span><span>Source context</span><span id="project-import-context">not imported</span></div>
   #|            <ul class="project-lint" id="project-lint" aria-live="polite"></ul>
   #|          </section>
   #|          <ul class="tree" id="project-tree" role="tree"><li class="loading">Loading project tree...</li></ul>
@@ -740,6 +740,7 @@ let workbench_frontend_js : String =
   #|  projectDocument: null,
   #|  projectPreview: null,
   #|  projectAction: null,
+  #|  projectImport: null,
   #|  projectDocumentBusy: false,
   #|  projectDocumentDirty: false,
   #|  project: null,
@@ -831,13 +832,16 @@ let workbench_frontend_js : String =
   #|  const current = state.projectDocument;
   #|  const preview = state.projectPreview;
   #|  const action = state.projectAction;
+  #|  const imported = state.projectImport;
   #|  const editor = byId("project-editor");
   #|  const byteCount = new TextEncoder().encode(editor.value).length;
   #|  setText("project-revision", current?.project_revision || 0);
-  #|  setText("project-preview-status", action?.status || preview?.status || current?.status || "not loaded");
+  #|  setText("project-preview-status", imported?.status || action?.status || preview?.status || current?.status || "not loaded");
   #|  setText("project-document-digest", preview?.document_digest || current?.document_digest || "none");
   #|  setText("project-document-bytes", byteCount);
-  #|  const issues = preview?.issues || (action?.issues || []).map((message) => ({ code: action.status, target: "activation", message }));
+  #|  setText("project-import-source", imported?.source_bundle_integrity_digest ? `${imported.source_project_id} r${imported.source_project_revision} / report ${imported.source_report_sequence}` : "none");
+  #|  setText("project-import-context", imported ? (imported.source_context_current ? "current" : "detached") : "not imported");
+  #|  const issues = imported?.issues?.length ? imported.issues.map((message) => ({ code: imported.status, target: "import", message })) : preview?.issues || (action?.issues || []).map((message) => ({ code: action.status, target: "activation", message }));
   #|  const lint = byId("project-lint");
   #|  lint.replaceChildren();
   #|  for (const issue of issues) {
@@ -845,6 +849,7 @@ let workbench_frontend_js : String =
   #|  }
   #|  const busy = state.projectDocumentBusy;
   #|  byId("project-open").disabled = busy;
+  #|  byId("project-import").disabled = busy;
   #|  byId("project-preview").disabled = busy || byteCount === 0;
   #|  byId("project-activate").disabled = busy || state.loading || !preview?.activation_ready || preview.base_project_revision !== current?.project_revision || runnerIsActive();
   #|  editor.disabled = busy;
@@ -860,6 +865,7 @@ let workbench_frontend_js : String =
   #|    state.projectEpoch += 1;
   #|    state.projectPreview = null;
   #|    state.projectAction = null;
+  #|    state.projectImport = null;
   #|    state.reports = null;
   #|    state.artifacts = null;
   #|    state.artifactVerification = null;
@@ -885,21 +891,74 @@ let workbench_frontend_js : String =
   #|  });
   #|}
   #|
+  #|async function importProjectArtifact(file) {
+  #|  if (state.projectDocumentBusy || !file || !state.projectDocument) return;
+  #|  if (file.size > 262144) {
+  #|    setStatus("Offline artifact bundle exceeds the 262144-byte import limit", true);
+  #|    return;
+  #|  }
+  #|  const operationEpoch = state.projectEpoch;
+  #|  state.projectImport = null;
+  #|  setProjectDocumentBusy(true);
+  #|  try {
+  #|    const text = await readProjectFile(file);
+  #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
+  #|    const response = await apiFetch("project-artifact-import", { body: text });
+  #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
+  #|    const value = await response.json();
+  #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
+  #|    if (value.schema !== apiSchema("project-artifact-import")) throw new Error("project artifact import schema mismatch");
+  #|    if (value.http_status !== response.status) throw new Error("project artifact import status mismatch");
+  #|    if (value.server_executes_live_io_now || value.server_opens_nic_now || value.runtime_observation_verified || value.trace_source_verified || value.live_evidence_claim) {
+  #|      throw new Error("project artifact import boundary mismatch");
+  #|    }
+  #|    state.projectImport = value;
+  #|    if (!response.ok) {
+  #|      setStatus(`Project artifact import ${value.status} (${response.status}): ${value.issues.join(", ")}`, true);
+  #|      renderProjectDocument();
+  #|      return;
+  #|    }
+  #|    const preview = value.preview;
+  #|    if (!value.detached_integrity_verified || !preview?.activation_ready) throw new Error("project artifact import did not produce a ready preview");
+  #|    if (value.active_project_id !== state.projectDocument.summary.project_id || value.active_project_revision !== state.projectDocument.project_revision || preview.base_project_revision !== state.projectDocument.project_revision) {
+  #|      throw new Error("project artifact import active context mismatch");
+  #|    }
+  #|    byId("project-editor").value = preview.document_text;
+  #|    state.projectDocumentDirty = true;
+  #|    state.projectPreview = preview;
+  #|    state.projectAction = null;
+  #|    renderProjectDocument();
+  #|    setStatus(`Imported detached bundle ${value.source_project_id} r${value.source_project_revision} as preview ${preview.preview_sequence}; activation is still explicit`);
+  #|  } catch (error) {
+  #|    if (OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) {
+  #|      setStatus(error instanceof Error ? error.message : String(error), true);
+  #|    }
+  #|  } finally {
+  #|    setProjectDocumentBusy(false);
+  #|  }
+  #|}
+  #|
   #|async function previewProjectDocument() {
   #|  if (state.projectDocumentBusy) return;
+  #|  const operationEpoch = state.projectEpoch;
+  #|  state.projectImport = null;
   #|  setProjectDocumentBusy(true);
   #|  try {
   #|    const response = await apiFetch("project-preview", {
   #|      body: byId("project-editor").value,
   #|    });
+  #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
   #|    const value = await response.json();
+  #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
   #|    if (value.schema !== apiSchema("project-preview")) throw new Error("project preview schema mismatch");
   #|    if (value.http_status !== response.status) throw new Error("project preview status mismatch");
   #|    state.projectPreview = value;
   #|    state.projectAction = null;
   #|    setStatus(`Project preview ${value.status} (${response.status}), ${value.lint_issue_count} lint issues`);
   #|  } catch (error) {
-  #|    setStatus(error instanceof Error ? error.message : String(error), true);
+  #|    if (OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) {
+  #|      setStatus(error instanceof Error ? error.message : String(error), true);
+  #|    }
   #|  } finally {
   #|    setProjectDocumentBusy(false);
   #|  }
@@ -2140,9 +2199,16 @@ let workbench_frontend_js : String =
   #|  state.projectDocumentDirty = true;
   #|  state.projectPreview = null;
   #|  state.projectAction = null;
+  #|  state.projectImport = null;
   #|  renderProjectDocument();
   #|});
   #|byId("project-open").addEventListener("click", () => byId("project-file").click());
+  #|byId("project-import").addEventListener("click", () => byId("project-artifact-file").click());
+  #|byId("project-artifact-file").addEventListener("change", async (event) => {
+  #|  const file = event.target.files?.[0];
+  #|  event.target.value = "";
+  #|  if (file) await importProjectArtifact(file);
+  #|});
   #|byId("project-file").addEventListener("change", async (event) => {
   #|  const file = event.target.files?.[0];
   #|  event.target.value = "";
@@ -2152,6 +2218,7 @@ let workbench_frontend_js : String =
   #|    state.projectDocumentDirty = true;
   #|    state.projectPreview = null;
   #|    state.projectAction = null;
+  #|    state.projectImport = null;
   #|    renderProjectDocument();
   #|    setStatus(`Loaded ${file.name} into project draft`);
   #|  } catch (error) {

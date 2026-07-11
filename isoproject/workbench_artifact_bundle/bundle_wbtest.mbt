@@ -133,6 +133,33 @@ fn bundle_test_large_text(byte_count : Int) -> String {
 }
 
 ///|
+fn bundle_test_resign(
+  bundle : WorkbenchOfflineArtifactBundle,
+  payload : WorkbenchOfflineArtifactBundlePayload,
+) -> WorkbenchOfflineArtifactBundle {
+  let members = bundle_members(payload)
+  let payload_byte_count = members.fold(init=0, (sum, item) => {
+    sum + item.byte_count
+  })
+  let unsigned_manifest = {
+    ..bundle.manifest,
+    members,
+    payload_byte_count,
+    bundle_integrity_digest: "",
+  }
+  let unsigned = make_bundle(unsigned_manifest, payload)
+  make_bundle(
+    {
+      ..unsigned_manifest,
+      bundle_integrity_digest: deterministic_bundle_digest(
+        unsigned.to_json_text(),
+      ),
+    },
+    payload,
+  )
+}
+
+///|
 test "bundle store starts empty and invalid generate is non-mutating" {
   let store = WorkbenchOfflineArtifactBundleStore::new(
     project_id="iso.demo.axis",
@@ -301,4 +328,212 @@ test "export clone does not expose store-owned member arrays" {
   bundle.manifest.members.clear()
   let (after, _) = bundle_test_export_text(store, created.resource)
   assert_eq(after.manifest.members.length(), 3)
+}
+
+///|
+test "detached import inspection survives different active project and revision" {
+  let (project, document, report_export, report_text) = bundle_test_sources()
+  let source_store = WorkbenchOfflineArtifactBundleStore::new(
+    project_id=project.id,
+    project_revision=1,
+  )
+  let created = source_store.generate(
+    bundle_test_request(report_export),
+    document,
+    project,
+    report_export,
+    report_text,
+  )
+  let (_, export_text) = bundle_test_export_text(source_store, created.resource)
+  let different_active_project = {
+    ..project,
+    id: "iso.active.other",
+    name: "Different active project",
+  }
+  let active_documents = @document.WorkbenchProjectDocumentStore::new(
+    different_active_project,
+  )
+  let initial_active_document = active_documents.current()
+  let first_preview = active_documents.preview(
+    initial_active_document.document_text,
+  )
+  let activated = active_documents.activate(
+    @shared.WorkbenchProjectActivateRequest::make(
+      preview_sequence=first_preview.preview_sequence,
+      preview_digest=first_preview.document_digest,
+    ),
+  )
+  assert_true(activated.response.activated)
+  let active_document = active_documents.current()
+  assert_eq(active_document.project_revision, 2)
+  assert_eq(active_document.summary.project_id, "iso.active.other")
+  match workbench_offline_artifact_bundle_inspect_for_import(export_text) {
+    ImportReady(inspection, project_text) => {
+      assert_true(inspection.integrity_verified)
+      assert_true(inspection.passes_no_live_boundary())
+      assert_eq(inspection.project_revision, 1)
+      let imported_preview = active_documents.preview(project_text)
+      assert_eq(imported_preview.base_project_revision, 2)
+      let response = inspection.to_import_response(
+        active_document,
+        preview=Some(imported_preview),
+      )
+      assert_eq(response.status, "import-preview-ready")
+      assert_eq(response.http_status, 200)
+      assert_true(response.detached_integrity_verified)
+      assert_false(response.source_context_current)
+      assert_eq(response.source_project_id, project.id)
+      assert_eq(response.active_project_id, "iso.active.other")
+      assert_true(response.preview is Some(value) && value.activation_ready)
+      assert_true(response.passes_no_live_boundary())
+      assert_true(active_documents.current() == active_document)
+    }
+    ImportRejected(_) => abort("valid detached bundle was rejected")
+  }
+}
+
+///|
+test "detached import rejects unsupported and tampered bundles before preview" {
+  let (project, document, report_export, report_text) = bundle_test_sources()
+  let store = WorkbenchOfflineArtifactBundleStore::new(
+    project_id=project.id,
+    project_revision=1,
+  )
+  let created = store.generate(
+    bundle_test_request(report_export),
+    document,
+    project,
+    report_export,
+    report_text,
+  )
+  let (bundle, _) = bundle_test_export_text(store, created.resource)
+  match
+    workbench_offline_artifact_bundle_inspect_for_import(
+      { ..bundle, schema: "unsupported.v1" }.to_json_text(),
+    ) {
+    ImportRejected(inspection) => {
+      assert_eq(inspection.status, "unsupported-schema")
+      assert_eq(inspection.http_status, 422)
+      assert_false(inspection.integrity_verified)
+    }
+    ImportReady(_, _) => abort("unsupported bundle was import-ready")
+  }
+  let tampered = {
+    ..bundle,
+    payload: {
+      ..bundle.payload,
+      project_document_text: bundle.payload.project_document_text + " ",
+    },
+  }
+  match
+    workbench_offline_artifact_bundle_inspect_for_import(
+      tampered.to_json_text(),
+    ) {
+    ImportRejected(inspection) => {
+      assert_eq(inspection.status, "tampered")
+      assert_eq(inspection.http_status, 422)
+      assert_false(inspection.integrity_verified)
+    }
+    ImportReady(_, _) => abort("tampered bundle was import-ready")
+  }
+}
+
+///|
+test "detached import rejects re-signed cross-member contradictions" {
+  let (project, document, report_export, report_text) = bundle_test_sources()
+  let store = WorkbenchOfflineArtifactBundleStore::new(
+    project_id=project.id,
+    project_revision=1,
+  )
+  let created = store.generate(
+    bundle_test_request(report_export),
+    document,
+    project,
+    report_export,
+    report_text,
+  )
+  let (bundle, _) = bundle_test_export_text(store, created.resource)
+
+  let different_project = {
+    ..project,
+    id: "iso.payload.other",
+    name: "Contradictory payload project",
+  }
+  let different_document = @document.WorkbenchProjectDocumentStore::new(
+    different_project,
+  ).current()
+  let project_contradiction = bundle_test_resign(bundle, {
+    ..bundle.payload,
+    project_document_text: different_document.document_text,
+  })
+  match
+    workbench_offline_artifact_bundle_inspect_for_import(
+      project_contradiction.to_json_text(),
+    ) {
+    ImportRejected(inspection) => {
+      assert_eq(inspection.status, "tampered")
+      assert_true(
+        inspection.issues.any(issue => issue.contains("project document")),
+      )
+    }
+    ImportReady(_, _) => abort("re-signed project contradiction was accepted")
+  }
+
+  let unsigned_changed_report : @report.WorkbenchCommissioningReportExport = {
+    ..report_export,
+    report: { ..report_export.report, project_revision: 9, report_digest: "" },
+  }
+  let changed_report = {
+    ..unsigned_changed_report,
+    report: {
+      ..unsigned_changed_report.report,
+      report_digest: bundle_test_report_digest(
+        unsigned_changed_report.to_json_text(),
+      ),
+    },
+  }
+  let report_contradiction = bundle_test_resign(bundle, {
+    ..bundle.payload,
+    commissioning_report_export_text: changed_report.to_json_text(),
+  })
+  match
+    workbench_offline_artifact_bundle_inspect_for_import(
+      report_contradiction.to_json_text(),
+    ) {
+    ImportRejected(inspection) => {
+      assert_eq(inspection.status, "tampered")
+      assert_true(
+        inspection.issues.any(issue => issue.contains("project revision")),
+      )
+    }
+    ImportReady(_, _) => abort("re-signed report contradiction was accepted")
+  }
+
+  let plan_contradiction = bundle_test_resign(bundle, {
+    ..bundle.payload,
+    run_test_plan_text: bundle.payload.run_test_plan_text + "contradiction\n",
+  })
+  match
+    workbench_offline_artifact_bundle_inspect_for_import(
+      plan_contradiction.to_json_text(),
+    ) {
+    ImportRejected(inspection) => {
+      assert_eq(inspection.status, "tampered")
+      assert_true(inspection.issues.any(issue => issue.contains("run plan")))
+    }
+    ImportReady(_, _) => abort("re-signed plan contradiction was accepted")
+  }
+}
+
+///|
+test "detached import too-large response has no preview side effect" {
+  let (_, document, _, _) = bundle_test_sources()
+  let response = workbench_offline_artifact_bundle_import_too_large_response(
+    document,
+  )
+  assert_eq(response.status, "too-large")
+  assert_eq(response.http_status, 413)
+  assert_false(response.detached_integrity_verified)
+  assert_true(response.preview is None)
+  assert_true(response.passes_no_live_boundary())
 }

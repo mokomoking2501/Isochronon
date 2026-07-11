@@ -15,9 +15,10 @@ test "API contract inventory is unique complete and no-live" {
       assert_eq(endpoint.http_method, "POST")
     }
   }
-  assert_eq(ids.length(), 32)
+  assert_eq(ids.length(), 33)
   assert_true(ids.contains("workbench-contract"))
   assert_true(ids.contains("project-activate"))
+  assert_true(ids.contains("project-artifact-import"))
   assert_true(ids.contains("runtime-runner-stream"))
   assert_true(ids.contains("commissioning-reports"))
   assert_true(ids.contains("commissioning-report-generate"))
@@ -43,6 +44,9 @@ test "API contract inventory is unique complete and no-live" {
   )
   assert_true(WorkbenchApiEndpoint::ProjectPreview.accepts_status(413))
   assert_false(WorkbenchApiEndpoint::ProjectPreview.accepts_status(409))
+  assert_true(WorkbenchApiEndpoint::ProjectArtifactImport.accepts_status(200))
+  assert_true(WorkbenchApiEndpoint::ProjectArtifactImport.accepts_status(413))
+  assert_false(WorkbenchApiEndpoint::ProjectArtifactImport.accepts_status(409))
   assert_true(WorkbenchApiEndpoint::RuntimeRunnerStream.accepts_status(101))
   assert_true(
     WorkbenchApiEndpoint::CommissioningReportGenerate.accepts_status(201),
@@ -74,6 +78,12 @@ test "API request lookup strips query without accepting unknown routes" {
   assert_true(
     workbench_api_endpoint_for_request("POST", "/api/interfaces/refresh")
     is Some(InterfacesRefresh),
+  )
+  assert_true(
+    workbench_api_endpoint_for_request(
+      "POST", "/api/project/document/import-artifact",
+    )
+    is Some(ProjectArtifactImport),
   )
   assert_true(
     workbench_api_endpoint_for_request("GET", "/api/interfaces/refresh") is None,

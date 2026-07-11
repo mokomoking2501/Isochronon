@@ -118,8 +118,9 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
   assert_true(contract_js.contains("commissioningReportGenerate"))
   assert_true(contract_js.contains("offlineArtifactBundleGenerate"))
   let manifest_text = @shared.workbench_api_contract_manifest_json()
-  assert_true(manifest_text.contains("\"endpoint_count\":32"))
+  assert_true(manifest_text.contains("\"endpoint_count\":33"))
   assert_true(manifest_text.contains("\"id\":\"project-activate\""))
+  assert_true(manifest_text.contains("\"id\":\"project-artifact-import\""))
   assert_true(manifest_text.contains("\"server_opens_nic_now\":false"))
   let get : @http.Request = {
     meth: Get,
@@ -152,6 +153,9 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
     workbench_backend_api_status_allowed(@shared.ProjectPreview, 409),
   )
   assert_true(
+    workbench_backend_api_status_allowed(@shared.ProjectArtifactImport, 413),
+  )
+  assert_true(
     workbench_backend_api_status_allowed(@shared.RuntimeRunnerStream, 101),
   )
   assert_true(
@@ -171,6 +175,12 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
       "POST", "/api/commissioning/artifacts/verify",
     )
     is Some(@shared.CommissioningArtifactBundleVerify),
+  )
+  assert_true(
+    @shared.workbench_api_endpoint_for_request(
+      "POST", "/api/project/document/import-artifact",
+    )
+    is Some(@shared.ProjectArtifactImport),
   )
   assert_eq(
     runner_stream_query_text(
@@ -572,11 +582,93 @@ test "project activation replaces every project-dependent backend store" {
 }
 
 ///|
+fn backend_artifact_import_test_text(supported : Bool) -> String {
+  let bundle : @artifact_bundle.WorkbenchOfflineArtifactBundle = {
+    schema: if supported {
+      "isoproject.workbench.offline-artifact-bundle.v1"
+    } else {
+      "unsupported.bundle.v1"
+    },
+    manifest: {
+      schema: "isoproject.workbench.offline-artifact-manifest.v1",
+      project_id: "iso.detached",
+      project_revision: 7,
+      project_document_digest: "digest",
+      plan_id: "plan",
+      plan_seed: 1,
+      report_sequence: 1,
+      report_digest: "report",
+      source_session_id: "session",
+      bundle_sequence: 1,
+      member_count: 0,
+      payload_byte_count: 0,
+      bundle_integrity_digest: "bundle",
+      members: [],
+      commissioning_complete: false,
+      runtime_observation_verified: false,
+      trace_source_verified: false,
+      live_evidence_claim: false,
+    },
+    payload: {
+      project_document_text: "",
+      run_test_plan_text: "",
+      commissioning_report_export_text: "",
+    },
+    server_executes_live_io_now: false,
+    server_opens_nic_now: false,
+    live_evidence_claim: false,
+  }
+  bundle.to_json_text()
+}
+
+///|
+test "all rejected artifact imports preserve the latest project preview" {
+  let state = WorkbenchBackendProjectState::new(workbench_backend_project())
+  let active = state.document_store.current()
+  let preview = state.document_store.preview(active.document_text)
+  assert_true(preview.activation_ready)
+  let rejected = [
+    ("{", "invalid-json", 400),
+    (backend_artifact_import_test_text(false), "unsupported-schema", 422),
+    (backend_artifact_import_test_text(true), "tampered", 422),
+  ]
+  for item in rejected {
+    let (text, status, http_status) = item
+    let response = workbench_project_artifact_import_response(
+      state.document_store,
+      text,
+    )
+    assert_eq(response.status, status)
+    assert_eq(response.http_status, http_status)
+    assert_true(response.preview is None)
+    assert_true(response.passes_no_live_boundary())
+  }
+  let oversized = workbench_project_artifact_import_too_large_response(
+    state.document_store,
+  )
+  assert_eq(oversized.status, "too-large")
+  assert_eq(oversized.http_status, 413)
+  assert_true(oversized.preview is None)
+  assert_true(oversized.passes_no_live_boundary())
+  let activated = state.document_store.activate(
+    @shared.WorkbenchProjectActivateRequest::make(
+      preview_sequence=preview.preview_sequence,
+      preview_digest=preview.document_digest,
+    ),
+  )
+  assert_true(activated.response.activated)
+}
+
+///|
 test "browser shell loads runtime object contract and live action controls" {
   assert_true(workbench_index_html.contains("IsoProject Workbench"))
   assert_true(workbench_index_html.contains("id=\"project-tree\""))
   assert_true(workbench_index_html.contains("id=\"project-editor\""))
   assert_true(workbench_index_html.contains("id=\"project-open\""))
+  assert_true(workbench_index_html.contains("id=\"project-import\""))
+  assert_true(workbench_index_html.contains("id=\"project-artifact-file\""))
+  assert_true(workbench_index_html.contains("id=\"project-import-source\""))
+  assert_true(workbench_index_html.contains("id=\"project-import-context\""))
   assert_true(workbench_index_html.contains("id=\"project-preview\""))
   assert_true(workbench_index_html.contains("id=\"project-activate\""))
   assert_true(workbench_index_html.contains("id=\"project-lint\""))
@@ -663,7 +755,26 @@ test "browser shell loads runtime object contract and live action controls" {
   )
   assert_true(workbench_frontend_js.contains("fetchResource(\"project-tree\")"))
   assert_true(workbench_frontend_js.contains("apiFetch(\"project-preview\""))
+  assert_true(
+    workbench_frontend_js.contains("apiFetch(\"project-artifact-import\""),
+  )
   assert_true(workbench_frontend_js.contains("apiFetch(\"project-activate\""))
+  assert_true(
+    workbench_frontend_js.contains(
+      "if (file.size > 262144) {\n    setStatus(\"Offline artifact bundle exceeds the 262144-byte import limit\"",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "const text = await readProjectFile(file);\n    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;\n    const response = await apiFetch(\"project-artifact-import\"",
+    ),
+  )
+  assert_true(
+    workbench_frontend_js.contains(
+      "const value = await response.json();\n    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return",
+    ),
+  )
+  assert_true(workbench_frontend_js.contains("state.projectImport = null"))
   assert_true(workbench_frontend_js.contains("readProjectFile"))
   assert_true(
     workbench_frontend_js.contains("state.projectDocument.project_revision"),

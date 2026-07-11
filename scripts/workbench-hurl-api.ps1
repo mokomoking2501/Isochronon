@@ -163,7 +163,7 @@ $summaryLines = @(
   "host=$HostName port=$Port server_stopped=true",
   "hurl_file=isoproject/workbench_backend/api.hurl",
   "status_codes=200,202,400,403,404,409,413,422",
-  "project_revisions=1,2 report_gate=empty,invalid-json,validation-error,not-ready,stale-context,invalid-query,not-found artifact_gate=empty,invalid-json,validation-error,not-found,reset live_evidence_claim=false"
+  "project_revisions=1,2 report_gate=empty,invalid-json,validation-error,not-ready,stale-context,invalid-query,not-found artifact_gate=empty,invalid-json,validation-error,not-found,reset import_gate=invalid-json,unsupported-schema live_evidence_claim=false"
 )
 $summaryLines | Set-Content -LiteralPath $summary -Encoding UTF8
 $summaryLines
