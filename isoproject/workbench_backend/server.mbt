@@ -7,7 +7,8 @@
 /// the E5C3B1 local deterministic runner stream, E5C5 bounded Npcap interface
 /// discovery, E5C6 bounded project document preview/activation, and E5C8
 /// process-local offline commissioning report history plus deterministic
-/// attachment export. It starts a localhost listener and enumerates host
+/// attachment export, and E5C9 revision-bound offline artifact bundles. It
+/// starts a localhost listener and enumerates host
 /// interface names, but it does not run a handoff command, open a NIC, execute
 /// live I/O, scan devices, capture frames, verify a runtime or trace source, or
 /// claim live evidence.
@@ -47,6 +48,7 @@ struct WorkbenchBackendProjectState {
   mut contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore
   mut runner_store : @runner.WorkbenchRunnerStore
   mut report_store : @report.WorkbenchCommissioningReportStore
+  mut artifact_bundle_store : @artifact_bundle.WorkbenchOfflineArtifactBundleStore
 }
 
 ///|
@@ -79,6 +81,10 @@ fn WorkbenchBackendProjectState::new(
       project_id=project.id,
       project_revision=revision,
     ),
+    artifact_bundle_store: @artifact_bundle.WorkbenchOfflineArtifactBundleStore::new(
+      project_id=project.id,
+      project_revision=revision,
+    ),
   }
 }
 
@@ -101,6 +107,10 @@ fn WorkbenchBackendProjectState::activate(
         project_revision=revision,
       )
       self.report_store = @report.WorkbenchCommissioningReportStore::new(
+        project_id=project.id,
+        project_revision=revision,
+      )
+      self.artifact_bundle_store = @artifact_bundle.WorkbenchOfflineArtifactBundleStore::new(
         project_id=project.id,
         project_revision=revision,
       )
@@ -436,6 +446,21 @@ async fn handle_workbench_request(
       respond_commissioning_report_generate(conn, project_state, body)
     @shared.CommissioningReportExport =>
       respond_commissioning_report_export(request, conn, project_state)
+    @shared.CommissioningArtifactBundles =>
+      send_api_content(
+        conn,
+        @shared.CommissioningArtifactBundles,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        project_state.artifact_bundle_store.resource().to_json_text(),
+      )
+    @shared.CommissioningArtifactBundleGenerate =>
+      respond_offline_artifact_bundle_generate(conn, project_state, body)
+    @shared.CommissioningArtifactBundleExport =>
+      respond_offline_artifact_bundle_export(request, conn, project_state)
+    @shared.CommissioningArtifactBundleVerify =>
+      respond_offline_artifact_bundle_verify(request, conn, project_state, body)
     @shared.ProfinetScan =>
       respond_live_action(
         conn,
@@ -829,10 +854,50 @@ fn runner_stream_query_text(path : String, name : String) -> String {
   for field in path_parts[1].split("&") {
     let pair = field.split("=").to_array()
     if pair.length() == 2 && pair[0] == name {
-      return pair[1].to_owned()
+      return decode_query_component(pair[1].to_owned())
     }
   }
   ""
+}
+
+///|
+fn decode_query_component(text : String) -> String {
+  let bytes = @utf8.encode(text)
+  let decoded : Array[Byte] = []
+  let mut index = 0
+  while index < bytes.length() {
+    if bytes[index] == b'%' && index + 2 < bytes.length() {
+      let high = query_hex_digit(bytes[index + 1])
+      let low = query_hex_digit(bytes[index + 2])
+      if high >= 0 && low >= 0 {
+        decoded.push(((high << 4) | low).to_byte())
+        index += 3
+        continue
+      }
+    }
+    if bytes[index] == b'+' {
+      decoded.push(b' ')
+    } else {
+      decoded.push(bytes[index])
+    }
+    index += 1
+  }
+  @utf8.decode(Bytes::from_array(decoded)) catch {
+    _ => text
+  }
+}
+
+///|
+fn query_hex_digit(byte : Byte) -> Int {
+  if byte >= b'0' && byte <= b'9' {
+    byte.to_int() - b'0'.to_int()
+  } else if byte >= b'a' && byte <= b'f' {
+    byte.to_int() - b'a'.to_int() + 10
+  } else if byte >= b'A' && byte <= b'F' {
+    byte.to_int() - b'A'.to_int() + 10
+  } else {
+    -1
+  }
 }
 
 ///|
@@ -1015,6 +1080,231 @@ fn commissioning_report_export_sequence(path : String) -> Int {
 ///|
 fn commissioning_report_export_session(path : String) -> String {
   runner_stream_query_text(path, "source_session_id")
+}
+
+///|
+async fn respond_offline_artifact_bundle_generate(
+  conn : @http.ServerConnection,
+  project_state : WorkbenchBackendProjectState,
+  body : &@io.Reader,
+) -> Unit {
+  let raw_body = body.read_all().text() catch { _ => "" }
+  let response = match
+    @shared.workbench_offline_artifact_bundle_generate_request_from_json(
+      raw_body,
+    ) {
+    Some(request) => {
+      let issues = @shared.workbench_offline_artifact_bundle_generate_request_issues(
+        request,
+      )
+      if !issues.is_empty() {
+        @artifact_bundle.workbench_offline_artifact_bundle_generate_error_response(
+          project_state.artifact_bundle_store,
+          "validation-error",
+          422,
+          issues,
+        )
+      } else if request.project_id !=
+        project_state.document_store.current().summary.project_id ||
+        request.project_revision !=
+        project_state.document_store.current().project_revision {
+        @artifact_bundle.workbench_offline_artifact_bundle_generate_error_response(
+          project_state.artifact_bundle_store,
+          "stale-context",
+          409,
+          [
+            "offline artifact request does not match the active project revision",
+          ],
+        )
+      } else {
+        match
+          project_state.report_store.lookup_export(
+            request.project_revision,
+            request.report_sequence,
+            request.source_session_id,
+          ) {
+          @report.Found(payload, export_text) =>
+            project_state.artifact_bundle_store.generate(
+              request,
+              project_state.document_store.current(),
+              project_state.document_store.project(),
+              payload,
+              export_text,
+            )
+          @report.StaleContext =>
+            @artifact_bundle.workbench_offline_artifact_bundle_generate_error_response(
+              project_state.artifact_bundle_store,
+              "stale-context",
+              409,
+              ["commissioning report context does not match retained report"],
+            )
+          @report.NotFound =>
+            @artifact_bundle.workbench_offline_artifact_bundle_generate_error_response(
+              project_state.artifact_bundle_store,
+              "not-found",
+              404,
+              ["commissioning report sequence is not retained"],
+            )
+        }
+      }
+    }
+    None =>
+      @artifact_bundle.workbench_offline_artifact_bundle_invalid_generate_json_response(
+        project_state.artifact_bundle_store,
+      )
+  }
+  send_api_content(
+    conn,
+    @shared.CommissioningArtifactBundleGenerate,
+    response.http_status,
+    http_reason(response.http_status),
+    "application/json; charset=utf-8",
+    response.to_json_text(),
+  )
+}
+
+///|
+async fn respond_offline_artifact_bundle_export(
+  request : @http.Request,
+  conn : @http.ServerConnection,
+  project_state : WorkbenchBackendProjectState,
+) -> Unit {
+  let project_revision = runner_stream_query_int(
+    request.path,
+    "project_revision",
+  )
+  let report_sequence = runner_stream_query_int(request.path, "report_sequence")
+  let source_session_id = runner_stream_query_text(
+    request.path,
+    "source_session_id",
+  )
+  let bundle_digest = runner_stream_query_text(
+    request.path,
+    "bundle_integrity_digest",
+  )
+  if project_revision <= 0 ||
+    report_sequence <= 0 ||
+    source_session_id.length() == 0 ||
+    bundle_digest.length() == 0 {
+    let error = @artifact_bundle.workbench_offline_artifact_bundle_export_error(
+      "invalid-query",
+      400,
+      [
+        "project_revision and report_sequence must be positive; source_session_id and bundle_integrity_digest are required",
+      ],
+    )
+    send_api_content(
+      conn,
+      @shared.CommissioningArtifactBundleExport,
+      error.http_status,
+      http_reason(error.http_status),
+      "application/json; charset=utf-8",
+      error.to_json_text(),
+    )
+    return
+  }
+  match
+    project_state.artifact_bundle_store.lookup_export(
+      project_revision, report_sequence, source_session_id, bundle_digest,
+    ) {
+    @artifact_bundle.Found(_, export_text) =>
+      send_api_download(
+        conn,
+        @shared.CommissioningArtifactBundleExport,
+        200,
+        "OK",
+        "isoproject-offline-artifacts-r" +
+        project_revision.to_string() +
+        "-report-" +
+        report_sequence.to_string() +
+        ".json",
+        "application/json; charset=utf-8",
+        export_text,
+      )
+    @artifact_bundle.StaleContext => {
+      let error = @artifact_bundle.workbench_offline_artifact_bundle_export_error(
+        "stale-context",
+        409,
+        ["offline artifact export context does not match current bundle"],
+      )
+      send_api_content(
+        conn,
+        @shared.CommissioningArtifactBundleExport,
+        error.http_status,
+        http_reason(error.http_status),
+        "application/json; charset=utf-8",
+        error.to_json_text(),
+      )
+    }
+    @artifact_bundle.NotFound => {
+      let error = @artifact_bundle.workbench_offline_artifact_bundle_export_error(
+        "not-found",
+        404,
+        ["offline artifact bundle is not available"],
+      )
+      send_api_content(
+        conn,
+        @shared.CommissioningArtifactBundleExport,
+        error.http_status,
+        http_reason(error.http_status),
+        "application/json; charset=utf-8",
+        error.to_json_text(),
+      )
+    }
+  }
+}
+
+///|
+async fn respond_offline_artifact_bundle_verify(
+  request : @http.Request,
+  conn : @http.ServerConnection,
+  project_state : WorkbenchBackendProjectState,
+  body : &@io.Reader,
+) -> Unit {
+  let capacity = @artifact_bundle.workbench_offline_artifact_bundle_wire_byte_capacity()
+  let mut close_connection = false
+  let response = if request_declared_body_exceeds(request, capacity) {
+    close_connection = true
+    @artifact_bundle.workbench_offline_artifact_bundle_verify_too_large_response()
+  } else {
+    match read_bounded_request_text(body, capacity) {
+      Text(text) =>
+        project_state.artifact_bundle_store.verify(
+          text,
+          project_state.document_store.current(),
+          project_state.document_store.project(),
+        )
+      TooLarge(_) => {
+        close_connection = true
+        @artifact_bundle.workbench_offline_artifact_bundle_verify_too_large_response()
+      }
+      InvalidUtf8 =>
+        project_state.artifact_bundle_store.verify(
+          "{",
+          project_state.document_store.current(),
+          project_state.document_store.project(),
+        )
+    }
+  }
+  if response.http_status == 413 && close_connection {
+    send_api_content_and_close(
+      conn,
+      @shared.CommissioningArtifactBundleVerify,
+      response.http_status,
+      http_reason(response.http_status),
+      "application/json; charset=utf-8",
+      response.to_json_text(),
+    )
+  } else {
+    send_api_content(
+      conn,
+      @shared.CommissioningArtifactBundleVerify,
+      response.http_status,
+      http_reason(response.http_status),
+      "application/json; charset=utf-8",
+      response.to_json_text(),
+    )
+  }
 }
 
 ///|

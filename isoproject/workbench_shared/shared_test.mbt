@@ -15,13 +15,17 @@ test "API contract inventory is unique complete and no-live" {
       assert_eq(endpoint.http_method, "POST")
     }
   }
-  assert_eq(ids.length(), 28)
+  assert_eq(ids.length(), 32)
   assert_true(ids.contains("workbench-contract"))
   assert_true(ids.contains("project-activate"))
   assert_true(ids.contains("runtime-runner-stream"))
   assert_true(ids.contains("commissioning-reports"))
   assert_true(ids.contains("commissioning-report-generate"))
   assert_true(ids.contains("commissioning-report-export"))
+  assert_true(ids.contains("commissioning-artifacts"))
+  assert_true(ids.contains("commissioning-artifact-generate"))
+  assert_true(ids.contains("commissioning-artifact-export"))
+  assert_true(ids.contains("commissioning-artifact-verify"))
   assert_true(ids.contains("diagnostics-capture"))
   assert_true(
     WorkbenchApiEndpoint::ProjectActivate.contract().request_fields ==
@@ -48,6 +52,14 @@ test "API contract inventory is unique complete and no-live" {
   )
   assert_true(
     WorkbenchApiEndpoint::CommissioningReportExport.accepts_status(409),
+  )
+  assert_true(
+    WorkbenchApiEndpoint::CommissioningArtifactBundleGenerate.accepts_status(
+      413,
+    ),
+  )
+  assert_true(
+    WorkbenchApiEndpoint::CommissioningArtifactBundleVerify.accepts_status(422),
   )
 }
 
@@ -161,5 +173,36 @@ test "shared commissioning report DTO binds project revision and session" {
       source_session_id: "",
     }).length(),
     3,
+  )
+}
+
+///|
+test "shared offline artifact DTO binds report identity" {
+  let request = WorkbenchOfflineArtifactBundleGenerateRequest::make(
+    project_id="iso.demo.axis",
+    project_revision=3,
+    report_sequence=2,
+    source_session_id="cia402-project-3-session-2",
+    report_digest="report-digest-2",
+  )
+  assert_true(
+    workbench_offline_artifact_bundle_generate_request_issues(request).is_empty(),
+  )
+  assert_true(
+    workbench_offline_artifact_bundle_generate_request_from_json(
+      request.to_json_text(),
+    )
+    is Some(parsed) &&
+    parsed == request,
+  )
+  assert_eq(
+    workbench_offline_artifact_bundle_generate_request_issues({
+      project_id: "",
+      project_revision: 0,
+      report_sequence: 0,
+      source_session_id: "",
+      report_digest: "",
+    }).length(),
+    5,
   )
 }

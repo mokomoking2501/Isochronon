@@ -27,6 +27,10 @@ pub(all) enum WorkbenchApiEndpoint {
   CommissioningReports
   CommissioningReportGenerate
   CommissioningReportExport
+  CommissioningArtifactBundles
+  CommissioningArtifactBundleGenerate
+  CommissioningArtifactBundleExport
+  CommissioningArtifactBundleVerify
   ProfinetScan
   MoonEcatScan
   LiveCommissioning
@@ -129,7 +133,7 @@ pub fn WorkbenchApiContractManifest::passes_no_live_boundary(
 ) -> Bool {
   self.schema == "isoproject.workbench.api-contract.v1" &&
   self.endpoint_count == self.endpoints.length() &&
-  self.endpoint_count == 28 &&
+  self.endpoint_count == 32 &&
   self.endpoints.all(endpoint => endpoint.passes_no_live_boundary()) &&
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&
@@ -393,6 +397,53 @@ pub fn WorkbenchApiEndpoint::contract(
         request_shape="commissioning-report-export-query",
         request_fields=["project_revision", "sequence", "source_session_id"],
       )
+    CommissioningArtifactBundles =>
+      endpoint_contract(
+        "commissioning-artifacts",
+        "GET",
+        "/api/commissioning/artifacts",
+        ["isoproject.workbench.offline-artifacts.v1"],
+        [200],
+      )
+    CommissioningArtifactBundleGenerate =>
+      endpoint_contract(
+        "commissioning-artifact-generate",
+        "POST",
+        "/api/commissioning/artifacts",
+        ["isoproject.workbench.offline-artifact-action.v1"],
+        [200, 201, 400, 404, 409, 413, 422],
+        request_media_type="application/json",
+        request_shape="offline-artifact-generate",
+        request_fields=[
+          "project_id", "project_revision", "report_sequence", "source_session_id",
+          "report_digest",
+        ],
+        stateful=true,
+      )
+    CommissioningArtifactBundleExport =>
+      endpoint_contract(
+        "commissioning-artifact-export",
+        "GET",
+        "/api/commissioning/artifacts/export",
+        [
+          "isoproject.workbench.offline-artifact-bundle.v1", "isoproject.workbench.offline-artifact-export-error.v1",
+        ],
+        [200, 400, 404, 409],
+        request_shape="offline-artifact-export-query",
+        request_fields=[
+          "project_revision", "report_sequence", "source_session_id", "bundle_integrity_digest",
+        ],
+      )
+    CommissioningArtifactBundleVerify =>
+      endpoint_contract(
+        "commissioning-artifact-verify",
+        "POST",
+        "/api/commissioning/artifacts/verify",
+        ["isoproject.workbench.offline-artifact-verify.v1"],
+        [200, 400, 409, 413, 422],
+        request_media_type="application/json",
+        request_shape="offline-artifact-bundle-json",
+      )
     ProfinetScan =>
       live_action_contract("profinet-scan", "/api/provider/profinet/scan")
     MoonEcatScan =>
@@ -459,6 +510,10 @@ pub fn workbench_api_endpoints() -> Array[WorkbenchApiEndpoint] {
     CommissioningReports,
     CommissioningReportGenerate,
     CommissioningReportExport,
+    CommissioningArtifactBundles,
+    CommissioningArtifactBundleGenerate,
+    CommissioningArtifactBundleExport,
+    CommissioningArtifactBundleVerify,
     ProfinetScan,
     MoonEcatScan,
     LiveCommissioning,

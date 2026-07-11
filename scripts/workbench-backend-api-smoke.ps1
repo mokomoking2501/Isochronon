@@ -152,14 +152,17 @@ function Invoke-WorkbenchEndpoint {
   return "endpoint method=$Method path=$Path status=$status match=$($ExpectedText -join ',')"
 }
 
-function Invoke-WorkbenchStalledPreview {
+function Invoke-WorkbenchStalledBoundedRequest {
   param(
     [ValidateSet("content-length", "chunked")]
     [string]$Transfer,
-    [int]$ByteCount
+    [int]$ByteCount,
+    [string]$Path,
+    [string]$ContentType,
+    [string[]]$ExpectedText
   )
 
-  Write-Host "smoke request method=Post path=/api/project/document/preview transfer=$Transfer bytes=$ByteCount stalled=true expected=413"
+  Write-Host "smoke request method=Post path=$Path transfer=$Transfer bytes=$ByteCount stalled=true expected=413"
   $client = [System.Net.Sockets.TcpClient]::new()
   try {
     $client.NoDelay = $true
@@ -168,12 +171,12 @@ function Invoke-WorkbenchStalledPreview {
     $stream.ReadTimeout = $RequestTimeoutSec * 1000
     $stream.WriteTimeout = $RequestTimeoutSec * 1000
     if ($Transfer -eq "content-length") {
-      $requestText = "POST /api/project/document/preview HTTP/1.1`r`nHost: ${HostName}:$Port`r`nContent-Length: $ByteCount`r`nContent-Type: text/plain; charset=utf-8`r`nConnection: keep-alive`r`n`r`n"
+      $requestText = "POST $Path HTTP/1.1`r`nHost: ${HostName}:$Port`r`nContent-Length: $ByteCount`r`nContent-Type: $ContentType`r`nConnection: keep-alive`r`n`r`n"
       $requestBytes = [System.Text.Encoding]::ASCII.GetBytes($requestText)
       $stream.Write($requestBytes, 0, $requestBytes.Length)
       # The body is deliberately omitted. Header-only rejection must not drain it.
     } else {
-      $requestText = "POST /api/project/document/preview HTTP/1.1`r`nHost: ${HostName}:$Port`r`nTransfer-Encoding: chunked`r`nContent-Type: text/plain; charset=utf-8`r`nConnection: keep-alive`r`n`r`n$($ByteCount.ToString('X'))`r`n"
+      $requestText = "POST $Path HTTP/1.1`r`nHost: ${HostName}:$Port`r`nTransfer-Encoding: chunked`r`nContent-Type: $ContentType`r`nConnection: keep-alive`r`n`r`n$($ByteCount.ToString('X'))`r`n"
       $requestBytes = [System.Text.Encoding]::ASCII.GetBytes($requestText)
       $payload = [System.Text.Encoding]::ASCII.GetBytes("x" * $ByteCount)
       $suffix = [System.Text.Encoding]::ASCII.GetBytes("`r`n")
@@ -199,12 +202,16 @@ function Invoke-WorkbenchStalledPreview {
     $client.Dispose()
   }
 
-  $expectedCountText = '"input_byte_count":' + $ByteCount
-  if ($rawResponse -notmatch '^HTTP/1\.[01] 413 ' -or $rawResponse -notmatch '(?im)^Connection:\s*close\s*$' -or $rawResponse -notlike '*"status":"too-large"*' -or $rawResponse -notlike "*$expectedCountText*") {
-    throw "Stalled $Transfer preview bound mismatch: response=$rawResponse"
+  if ($rawResponse -notmatch '^HTTP/1\.[01] 413 ' -or $rawResponse -notmatch '(?im)^Connection:\s*close\s*$') {
+    throw "Stalled $Transfer bound mismatch for ${Path}: response=$rawResponse"
   }
-  Write-Host "smoke response method=Post path=/api/project/document/preview transfer=$Transfer stalled=true status=413 connection_close=true eof=true"
-  return "endpoint method=Post path=/api/project/document/preview transfer=$Transfer bytes=$ByteCount stalled=true status=413 bounded_read=true connection_close=true eof=true"
+  foreach ($text in $ExpectedText) {
+    if ($rawResponse -notlike "*$text*") {
+      throw "Stalled $Transfer bound response for $Path did not contain '$text'"
+    }
+  }
+  Write-Host "smoke response method=Post path=$Path transfer=$Transfer stalled=true status=413 connection_close=true eof=true"
+  return "endpoint method=Post path=$Path transfer=$Transfer bytes=$ByteCount stalled=true status=413 bounded_read=true connection_close=true eof=true"
 }
 
 function Assert-InterfaceDiscoverySnapshot {
@@ -333,19 +340,26 @@ const contract = globalThis.IsoProjectWorkbenchApiContract;
 const guards = globalThis.IsoProjectWorkbenchOperationGuards;
 const preview = contract.endpoints.find((endpoint) => endpoint.id === "project-preview");
 const reportGenerate = contract.endpoints.find((endpoint) => endpoint.id === "commissioning-report-generate");
-if (!api || !guards || contract.endpoint_count !== 28) process.exit(2);
+const artifactGenerate = contract.endpoints.find((endpoint) => endpoint.id === "commissioning-artifact-generate");
+if (!api || !guards || contract.endpoint_count !== 32) process.exit(2);
 if (!preview || preview.http_method !== "POST" || preview.request_media_type !== "text/plain; charset=utf-8" || !preview.status_codes.includes(413)) process.exit(3);
 if (!reportGenerate || !reportGenerate.status_codes.includes(201)) process.exit(4);
+if (!artifactGenerate || !artifactGenerate.status_codes.includes(201) || !artifactGenerate.status_codes.includes(413)) process.exit(5);
 const project = api.projectActivate(7, "digest");
 const runner = api.runnerStart("iso.demo.axis", 3, 42, "nominal", 20);
 const live = api.liveAction("windows-npcap", "iface", "iface", true, "out");
 const report = api.commissioningReportGenerate("iso.demo.axis", 3, "session-3");
-if (project.preview_sequence !== 7 || runner.project_revision !== 3 || live.allow_live !== true || report.source_session_id !== "session-3") process.exit(5);
-if (!guards.epochCurrent(3, 3) || guards.epochCurrent(4, 3)) process.exit(6);
+const artifact = api.offlineArtifactBundleGenerate("iso.demo.axis", 3, 2, "session-3", "report-digest-2");
+if (project.preview_sequence !== 7 || runner.project_revision !== 3 || live.allow_live !== true || report.source_session_id !== "session-3" || artifact.report_digest !== "report-digest-2") process.exit(6);
+if (!guards.epochCurrent(3, 3) || guards.epochCurrent(4, 3)) process.exit(7);
 const expectedReport = { project_revision: 3, report_sequence: 1, runner_session_id: "session-3", report_digest: "digest-3" };
-if (!guards.reportCurrent(3, 3, { ...expectedReport }, expectedReport)) process.exit(7);
-if (guards.reportCurrent(4, 3, { ...expectedReport }, expectedReport)) process.exit(8);
-if (guards.reportCurrent(3, 3, { ...expectedReport, report_digest: "replacement" }, expectedReport)) process.exit(9);
+if (!guards.reportCurrent(3, 3, { ...expectedReport }, expectedReport)) process.exit(8);
+if (guards.reportCurrent(4, 3, { ...expectedReport }, expectedReport)) process.exit(9);
+if (guards.reportCurrent(3, 3, { ...expectedReport, report_digest: "replacement" }, expectedReport)) process.exit(10);
+const expectedArtifact = { project_revision: 3, bundle_sequence: 1, report_sequence: 2, source_session_id: "session-3", bundle_integrity_digest: "bundle-digest-1" };
+if (!guards.artifactCurrent(3, 3, { ...expectedArtifact }, expectedArtifact)) process.exit(11);
+if (guards.artifactCurrent(4, 3, { ...expectedArtifact }, expectedArtifact)) process.exit(12);
+if (guards.artifactCurrent(3, 3, { ...expectedArtifact, bundle_sequence: 2 }, expectedArtifact)) process.exit(13);
 async function verifyAwaitRace() {
   let resolveBody;
   const delayedBody = new Promise((resolve) => { resolveBody = resolve; });
@@ -355,16 +369,34 @@ async function verifyAwaitRace() {
   epoch = 4;
   currentReport = { ...expectedReport, project_revision: 4, report_digest: "digest-4" };
   resolveBody();
-  if (await pending) process.exit(10);
+  if (await pending) process.exit(14);
 }
-verifyAwaitRace().catch(() => process.exit(11));
+async function verifyReportReplacementRace() {
+  let resolveResponse;
+  const delayedResponse = new Promise((resolve) => { resolveResponse = resolve; });
+  let currentReport = { ...expectedReport };
+  const pending = delayedResponse.then(() => guards.reportCurrent(3, 3, currentReport, expectedReport));
+  currentReport = { ...expectedReport, report_sequence: 2, report_digest: "digest-4" };
+  resolveResponse();
+  if (await pending) process.exit(15);
+}
+async function verifyRefreshRejectionRace() {
+  let rejectRefresh;
+  const delayedRefresh = new Promise((_, reject) => { rejectRefresh = reject; });
+  let epoch = 3;
+  const pending = delayedRefresh.catch(() => guards.epochCurrent(epoch, 3));
+  epoch = 4;
+  rejectRefresh(new Error("stale refresh"));
+  if (await pending) process.exit(16);
+}
+Promise.all([verifyAwaitRace(), verifyReportReplacementRace(), verifyRefreshRejectionRace()]).catch(() => process.exit(17));
 '@
   [System.IO.File]::WriteAllText($typedBuilderScript, $typedBuilderCheck, [System.Text.UTF8Encoding]::new($false))
   & $node.Source $typedBuilderScript $servedContractJs
   if ($LASTEXITCODE -ne 0) {
     throw "Served workbench typed request builders failed runtime validation"
   }
-  $lines += "browser-js contract_bundle=node-check behavior=node-check typed_builders=PASS operation_guards=PASS await_race=PASS endpoint_count=28 method_media_status=shared report_builder=PASS"
+  $lines += "browser-js contract_bundle=node-check behavior=node-check typed_builders=PASS operation_guards=PASS await_race=PASS report_replacement_race=PASS refresh_rejection_race=PASS endpoint_count=32 method_media_status=shared report_builder=PASS artifact_builder=PASS"
 
   # Npcap enumeration is host inventory only; no interface is opened.
   $interfaceUri = "http://${HostName}:$Port/api/interfaces"
@@ -385,8 +417,10 @@ verifyAwaitRace().catch(() => process.exit(11));
   $lines += "interfaces status=$($interfacesRefreshed.status) sequence=$($interfacesRefreshed.sequence) raw=$($interfacesRefreshed.raw_interface_count) retained=$($interfacesRefreshed.retained_interface_count) candidate=$selectedInterface enumeration_attempted=true server_opens_nic_now=false capture_performed=false"
 
   # These raw TCP cases prove the handler does not wait for request-body EOF.
-  $lines += Invoke-WorkbenchStalledPreview -Transfer "content-length" -ByteCount 65537
-  $lines += Invoke-WorkbenchStalledPreview -Transfer "chunked" -ByteCount 65537
+  $lines += Invoke-WorkbenchStalledBoundedRequest -Transfer "content-length" -ByteCount 65537 -Path "/api/project/document/preview" -ContentType "text/plain; charset=utf-8" -ExpectedText @('"status":"too-large"', '"input_byte_count":65537')
+  $lines += Invoke-WorkbenchStalledBoundedRequest -Transfer "chunked" -ByteCount 65537 -Path "/api/project/document/preview" -ContentType "text/plain; charset=utf-8" -ExpectedText @('"status":"too-large"', '"input_byte_count":65537')
+  $lines += Invoke-WorkbenchStalledBoundedRequest -Transfer "content-length" -ByteCount 262145 -Path "/api/commissioning/artifacts/verify" -ContentType "application/json" -ExpectedText @('"status":"too-large"', '"integrity_verified":false')
+  $lines += Invoke-WorkbenchStalledBoundedRequest -Transfer "chunked" -ByteCount 262145 -Path "/api/commissioning/artifacts/verify" -ContentType "application/json" -ExpectedText @('"status":"too-large"', '"integrity_verified":false')
 
   # Project revision and runner task teardown are lifecycle concerns that Hurl
   # cannot observe through a single request/response assertion.
@@ -455,6 +489,46 @@ verifyAwaitRace().catch(() => process.exit(11));
   }
   $lines += "commissioning-report create=201 idempotent=200 reports=1 sequence=1 digest=$($reportCollection.current.report_digest) attachment=true offline_pass=true commissioning_complete=false live_evidence_claim=false"
 
+  $artifactBody = @{
+    project_id = [string]$reportCollection.current.project_id
+    project_revision = [int]$reportCollection.current.project_revision
+    report_sequence = [int]$reportCollection.current.report_sequence
+    source_session_id = [string]$reportCollection.current.runner_session_id
+    report_digest = [string]$reportCollection.current.report_digest
+  } | ConvertTo-Json -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/artifacts" -ExpectedStatus 201 -ExpectedText @('"status":"created"', '"bundle_sequence":1', '"member_count":3', '"integrity_verified":true', '"live_evidence_claim":false') -Body $artifactBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/artifacts" -ExpectedStatus 200 -ExpectedText @('"status":"idempotent"', '"bundle_sequence":1') -Body $artifactBody -ContentType "application/json"
+  $artifactResource = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ($artifactResource.status -ne "available" -or [int]$artifactResource.bundle_sequence -ne 1 -or [int]$artifactResource.member_count -ne 3 -or -not $artifactResource.integrity_verified -or $artifactResource.bundle_integrity_digest.Length -eq 0) {
+    throw "Offline artifact bundle resource mismatch"
+  }
+  if ($artifactResource.runtime_observation_verified -or $artifactResource.trace_source_verified -or $artifactResource.commissioning_complete -or $artifactResource.live_evidence_claim) {
+    throw "Offline artifact bundle crossed the no-live boundary"
+  }
+  $artifactExportSession = [Uri]::EscapeDataString([string]$artifactResource.source_session_id)
+  $artifactExportDigest = [Uri]::EscapeDataString([string]$artifactResource.bundle_integrity_digest)
+  $artifactExportPath = "/api/commissioning/artifacts/export?project_revision=$([int]$artifactResource.project_revision)&report_sequence=$([int]$artifactResource.report_sequence)&source_session_id=$artifactExportSession&bundle_integrity_digest=$artifactExportDigest"
+  $artifactExportResponse = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port$artifactExportPath" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $artifactDisposition = [string]$artifactExportResponse.Headers["Content-Disposition"]
+  if ([int]$artifactExportResponse.StatusCode -ne 200 -or $artifactDisposition -notlike 'attachment; filename="isoproject-offline-artifacts-r1-report-1.json"') {
+    throw "Offline artifact bundle export response header mismatch"
+  }
+  $artifactExportText = [string]$artifactExportResponse.Content
+  $artifactExport = $artifactExportText | ConvertFrom-Json
+  if ($artifactExport.schema -ne "isoproject.workbench.offline-artifact-bundle.v1" -or [int]$artifactExport.manifest.member_count -ne 3 -or $artifactExport.manifest.bundle_integrity_digest -ne $artifactResource.bundle_integrity_digest -or $artifactExport.manifest.commissioning_complete -or $artifactExport.live_evidence_claim) {
+    throw "Offline artifact bundle export payload mismatch"
+  }
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/artifacts/verify" -ExpectedStatus 200 -ExpectedText @('"status":"verified"', '"integrity_verified":true', '"bundle_sequence":1', '"live_evidence_claim":false') -Body $artifactExportText -ContentType "application/json"
+  $tamperedArtifact = $artifactExportText | ConvertFrom-Json
+  $tamperedArtifact.payload.run_test_plan_text = [string]$tamperedArtifact.payload.run_test_plan_text + "tampered`n"
+  $tamperedArtifactText = $tamperedArtifact | ConvertTo-Json -Depth 40 -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/artifacts/verify" -ExpectedStatus 422 -ExpectedText @('"status":"tampered"', '"integrity_verified":false', 'integrity digest mismatch') -Body $tamperedArtifactText -ContentType "application/json"
+  $artifactAfterTamper = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ($artifactAfterTamper.bundle_integrity_digest -ne $artifactResource.bundle_integrity_digest -or [int]$artifactAfterTamper.bundle_sequence -ne 1) {
+    throw "Tampered artifact verify mutated current bundle state"
+  }
+  $lines += "offline-artifact create=201 idempotent=200 members=3 bundle_sequence=1 attachment=true verify=200 tampered=422 non_mutating=true live_evidence_claim=false"
+
   $streamAfter = [int]$runnerResource.session_first_sequence - 1
   $streamA = @(Receive-WorkbenchRunnerStream -AfterSequence $streamAfter -ProjectRevision 1)
   $streamB = @(Receive-WorkbenchRunnerStream -AfterSequence $streamAfter -ProjectRevision 1)
@@ -481,16 +555,22 @@ verifyAwaitRace().catch(() => process.exit(11));
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 202 -ExpectedText '"status":"accepted"' -Body $runnerRestartBody -ContentType "application/json"
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 409 -ExpectedText @('"status":"runner-active"', 'deterministic runner is active') -Body $activationBody -ContentType "application/json"
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/stop" -ExpectedStatus 202 -ExpectedText @('"status":"stopped"', '"live_evidence_claim":false')
-  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 202 -ExpectedText @('"status":"activated"', '"project_revision":2', '"runtime_store_reset":true', '"runner_store_reset":true', '"report_store_reset":true') -Body $activationBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 202 -ExpectedText @('"status":"activated"', '"project_revision":2', '"runtime_store_reset":true', '"runner_store_reset":true', '"report_store_reset":true', '"artifact_bundle_store_reset":true') -Body $activationBody -ContentType "application/json"
 
   $revisionTwoDocument = Invoke-RestMethod -Method Get -Uri $projectDocumentUri -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runtimeAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $contractsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/contracts" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runnerAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $reportsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec
-  if ([int]$revisionTwoDocument.project_revision -ne 2 -or [int]$runtimeAfterReset.sequence -ne 0 -or [int]$contractsAfterReset.monitor_sequence -ne 0 -or $runnerAfterReset.status -ne "idle" -or [int]$runnerAfterReset.project_revision -ne 2 -or [int]$reportsAfterReset.project_revision -ne 2 -or [int]$reportsAfterReset.report_count -ne 0) {
+  $artifactsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ([int]$revisionTwoDocument.project_revision -ne 2 -or [int]$runtimeAfterReset.sequence -ne 0 -or [int]$contractsAfterReset.monitor_sequence -ne 0 -or $runnerAfterReset.status -ne "idle" -or [int]$runnerAfterReset.project_revision -ne 2 -or [int]$reportsAfterReset.project_revision -ne 2 -or [int]$reportsAfterReset.report_count -ne 0 -or [int]$artifactsAfterReset.project_revision -ne 2 -or $artifactsAfterReset.status -ne "empty" -or [int]$artifactsAfterReset.bundle_sequence -ne 0) {
     throw "Project revision 2 reset mismatch"
   }
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path $reportExportPath -ExpectedStatus 409 -ExpectedText @('"status":"stale-context"', '"report_sequence":1')
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/artifacts" -ExpectedStatus 409 -ExpectedText @('"status":"stale-context"', 'active project revision') -Body $artifactBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path $artifactExportPath -ExpectedStatus 409 -ExpectedText '"status":"stale-context"'
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/artifacts/verify" -ExpectedStatus 409 -ExpectedText @('"status":"stale-context"', '"project_revision":1', '"integrity_verified":false') -Body $artifactExportText -ContentType "application/json"
+  $lines += "offline-artifact reset_window revision=2 old_report_export=409 old_generate=409 old_export=409 old_verify=409 current=empty"
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path "/api/runtime/runner/stream?after=0&revision=1" -ExpectedStatus 409 -ExpectedText @('"status":"project-revision-mismatch"', '"project_revision":2')
 
   $revisionTwoRunnerStartBody = @{
@@ -525,6 +605,26 @@ verifyAwaitRace().catch(() => process.exit(11));
   }
   $lines += "commissioning-report revision_collision old_revision=1 new_revision=2 sequence=1 old_context=409 new_context=200"
 
+  $revisionTwoArtifactBody = @{
+    project_id = [string]$revisionTwoReports.current.project_id
+    project_revision = [int]$revisionTwoReports.current.project_revision
+    report_sequence = [int]$revisionTwoReports.current.report_sequence
+    source_session_id = [string]$revisionTwoReports.current.runner_session_id
+    report_digest = [string]$revisionTwoReports.current.report_digest
+  } | ConvertTo-Json -Compress
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/artifacts" -ExpectedStatus 201 -ExpectedText @('"status":"created"', '"project_revision":2', '"bundle_sequence":1') -Body $revisionTwoArtifactBody -ContentType "application/json"
+  $lines += Invoke-WorkbenchEndpoint -Method Get -Path $artifactExportPath -ExpectedStatus 409 -ExpectedText '"status":"stale-context"'
+  $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/commissioning/artifacts/verify" -ExpectedStatus 409 -ExpectedText @('"status":"stale-context"', '"project_revision":1', '"integrity_verified":false') -Body $artifactExportText -ContentType "application/json"
+  $revisionTwoArtifacts = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $revisionTwoArtifactSession = [Uri]::EscapeDataString([string]$revisionTwoArtifacts.source_session_id)
+  $revisionTwoArtifactDigest = [Uri]::EscapeDataString([string]$revisionTwoArtifacts.bundle_integrity_digest)
+  $revisionTwoArtifactPath = "/api/commissioning/artifacts/export?project_revision=2&report_sequence=1&source_session_id=$revisionTwoArtifactSession&bundle_integrity_digest=$revisionTwoArtifactDigest"
+  $revisionTwoArtifactExport = Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port$revisionTwoArtifactPath" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ([int]$revisionTwoArtifactExport.StatusCode -ne 200) {
+    throw "Expected revision 2 offline artifact bundle export"
+  }
+  $lines += "offline-artifact revision_collision old_revision=1 new_revision=2 bundle_sequence=1 old_export=409 old_verify=409 new_export=200"
+
   $incompatibleProject = $revisionTwoDocument.document_text | ConvertFrom-Json
   $incompatibleProject.id = "iso.imported.axis"
   $incompatibleProject.tasks[0].id = "slow-cycle"
@@ -548,7 +648,8 @@ verifyAwaitRace().catch(() => process.exit(11));
   $contracts = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/contracts" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runner = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $reports = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec
-  if ($projectTree.project_id -ne "iso.imported.axis" -or $tasks.project_id -ne "iso.imported.axis" -or $runtime.project_id -ne "iso.imported.axis" -or $contracts.project_id -ne "iso.imported.axis" -or $runner.project_id -ne "iso.imported.axis" -or [int]$runner.project_revision -ne 3 -or $runner.compatible_project -or $reports.project_id -ne "iso.imported.axis" -or [int]$reports.project_revision -ne 3 -or [int]$reports.report_count -ne 0) {
+  $artifacts = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  if ($projectTree.project_id -ne "iso.imported.axis" -or $tasks.project_id -ne "iso.imported.axis" -or $runtime.project_id -ne "iso.imported.axis" -or $contracts.project_id -ne "iso.imported.axis" -or $runner.project_id -ne "iso.imported.axis" -or [int]$runner.project_revision -ne 3 -or $runner.compatible_project -or $reports.project_id -ne "iso.imported.axis" -or [int]$reports.project_revision -ne 3 -or [int]$reports.report_count -ne 0 -or $artifacts.project_id -ne "iso.imported.axis" -or [int]$artifacts.project_revision -ne 3 -or $artifacts.status -ne "empty") {
     throw "Project revision 3 dependent-store reset mismatch"
   }
   $incompatibleRunnerBody = @{

@@ -128,6 +128,7 @@ pub(all) struct WorkbenchProjectActivationResponse {
   contract_monitor_reset : Bool
   runner_store_reset : Bool
   report_store_reset : Bool
+  artifact_bundle_store_reset : Bool
   current : WorkbenchProjectDocumentResource
   server_executes_live_io_now : Bool
   server_opens_nic_now : Bool
@@ -157,7 +158,8 @@ pub fn WorkbenchProjectActivationResponse::passes_no_live_boundary(
     self.runtime_store_reset &&
     self.contract_monitor_reset &&
     self.runner_store_reset &&
-    self.report_store_reset
+    self.report_store_reset &&
+    self.artifact_bundle_store_reset
   ) &&
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&

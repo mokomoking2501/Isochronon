@@ -1,0 +1,10 @@
+import {
+  "afate/isoproject" @project,
+  "afate/isoproject/plan",
+  "afate/isoproject/workbench_project_document" @document,
+  "afate/isoproject/workbench_report" @report,
+  "afate/isoproject/workbench_shared" @shared,
+  "afate/lockwire/core",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+}

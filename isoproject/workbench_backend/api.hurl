@@ -9,6 +9,7 @@ body contains "projectActivate"
 body contains "runnerStart"
 body contains "liveAction"
 body contains "commissioningReportGenerate"
+body contains "offlineArtifactBundleGenerate"
 
 GET {{base_url}}/workbench.js
 HTTP 200
@@ -18,7 +19,9 @@ body contains "API_REQUESTS.projectActivate"
 body contains "API_REQUESTS.runnerStart"
 body contains "API_REQUESTS.liveAction"
 body contains "API_REQUESTS.commissioningReportGenerate"
+body contains "API_REQUESTS.offlineArtifactBundleGenerate"
 body contains "apiFetch(\"commissioning-report-export\""
+body contains "apiFetch(\"commissioning-artifact-verify\""
 body contains "fetchResource(\"project-tree\")"
 body contains "method: endpoint.http_method"
 body contains "headers[\"Content-Type\"] = endpoint.request_media_type"
@@ -29,7 +32,7 @@ HTTP 200
 [Asserts]
 header "Content-Type" contains "application/json"
 jsonpath "$.schema" == "isoproject.workbench.api-contract.v1"
-jsonpath "$.endpoint_count" == 28
+jsonpath "$.endpoint_count" == 32
 jsonpath "$.endpoints[0].id" == "workbench-plan"
 jsonpath "$.endpoints[1].id" == "workbench-contract"
 jsonpath "$.endpoints[5].id" == "project-preview"
@@ -41,9 +44,88 @@ jsonpath "$.endpoints[21].id" == "commissioning-report-generate"
 jsonpath "$.endpoints[21].status_codes[1]" == 201
 jsonpath "$.endpoints[22].id" == "commissioning-report-export"
 jsonpath "$.endpoints[22].status_codes[2]" == 404
+jsonpath "$.endpoints[23].id" == "commissioning-artifacts"
+jsonpath "$.endpoints[24].id" == "commissioning-artifact-generate"
+jsonpath "$.endpoints[24].status_codes[1]" == 201
+jsonpath "$.endpoints[25].id" == "commissioning-artifact-export"
+jsonpath "$.endpoints[26].id" == "commissioning-artifact-verify"
+jsonpath "$.endpoints[26].status_codes[3]" == 413
 jsonpath "$.server_executes_live_io_now" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
+
+# Offline artifact bundle state is revision-bound and initially empty.
+GET {{base_url}}/api/commissioning/artifacts
+HTTP 200
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.offline-artifacts.v1"
+jsonpath "$.status" == "empty"
+jsonpath "$.project_revision" == 1
+jsonpath "$.bundle_sequence" == 0
+jsonpath "$.integrity_verified" == false
+jsonpath "$.live_evidence_claim" == false
+
+POST {{base_url}}/api/commissioning/artifacts
+Content-Type: application/json
+```
+{
+```
+HTTP 400
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.offline-artifact-action.v1"
+jsonpath "$.status" == "invalid-json"
+jsonpath "$.resource.status" == "empty"
+
+POST {{base_url}}/api/commissioning/artifacts
+Content-Type: application/json
+{
+  "project_id": "",
+  "project_revision": 0,
+  "report_sequence": 0,
+  "source_session_id": "",
+  "report_digest": ""
+}
+HTTP 422
+[Asserts]
+jsonpath "$.status" == "validation-error"
+jsonpath "$.issues" count == 5
+jsonpath "$.resource.status" == "empty"
+
+POST {{base_url}}/api/commissioning/artifacts
+Content-Type: application/json
+{
+  "project_id": "iso.demo.axis",
+  "project_revision": 1,
+  "report_sequence": 1,
+  "source_session_id": "missing-session",
+  "report_digest": "missing-digest"
+}
+HTTP 404
+[Asserts]
+jsonpath "$.status" == "not-found"
+jsonpath "$.resource.status" == "empty"
+
+POST {{base_url}}/api/commissioning/artifacts/verify
+Content-Type: application/json
+```
+{
+```
+HTTP 400
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.offline-artifact-verify.v1"
+jsonpath "$.status" == "invalid-json"
+jsonpath "$.integrity_verified" == false
+
+GET {{base_url}}/api/commissioning/artifacts/export?project_revision=0&report_sequence=0&source_session_id=&bundle_integrity_digest=
+HTTP 400
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.offline-artifact-export-error.v1"
+jsonpath "$.status" == "invalid-query"
+
+GET {{base_url}}/api/commissioning/artifacts/export?project_revision=1&report_sequence=1&source_session_id=missing-session&bundle_integrity_digest=missing-digest
+HTTP 404
+[Asserts]
+jsonpath "$.status" == "not-found"
 
 # Initial active project is the state anchor for the rest of this file.
 GET {{base_url}}/api/project/document
@@ -364,6 +446,7 @@ jsonpath "$.runtime_store_reset" == true
 jsonpath "$.contract_monitor_reset" == true
 jsonpath "$.runner_store_reset" == true
 jsonpath "$.report_store_reset" == true
+jsonpath "$.artifact_bundle_store_reset" == true
 jsonpath "$.current.project_revision" == 2
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
@@ -380,6 +463,14 @@ HTTP 200
 jsonpath "$.status" == "empty"
 jsonpath "$.project_revision" == 2
 jsonpath "$.report_count" == 0
+jsonpath "$.live_evidence_claim" == false
+
+GET {{base_url}}/api/commissioning/artifacts
+HTTP 200
+[Asserts]
+jsonpath "$.status" == "empty"
+jsonpath "$.project_revision" == 2
+jsonpath "$.bundle_sequence" == 0
 jsonpath "$.live_evidence_claim" == false
 
 # Old stream and start revisions cannot cross the activation boundary.

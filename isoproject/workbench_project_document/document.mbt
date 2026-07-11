@@ -321,6 +321,7 @@ fn activation_response(
     contract_monitor_reset: activated,
     runner_store_reset: activated,
     report_store_reset: activated,
+    artifact_bundle_store_reset: activated,
     current: store.current(),
     server_executes_live_io_now: false,
     server_opens_nic_now: false,

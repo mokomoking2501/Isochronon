@@ -98,6 +98,11 @@ test "report collection starts empty and invalid JSON is non-mutating" {
   assert_eq(invalid.http_status, 400)
   assert_eq(invalid.resource.report_count, 0)
   assert_true(invalid.passes_no_live_boundary())
+  let revision_two = WorkbenchCommissioningReportStore::new(
+    project_id="iso.demo.axis",
+    project_revision=2,
+  )
+  assert_true(revision_two.lookup_export(1, 1, "old-session") is StaleContext)
 }
 
 ///|
@@ -170,8 +175,20 @@ test "completed session creates one deterministic idempotent export" {
   assert_true(
     report_store.lookup_export(1, 1, runner.source_session_id)
     is Found(payload, _) &&
-    payload.passes_no_live_boundary(),
+    payload.passes_no_live_boundary() &&
+    payload.passes_report_integrity(),
   )
+  match report_store.lookup_export(1, 1, runner.source_session_id) {
+    Found(payload, _) => {
+      let tampered = {
+        ..payload,
+        report: { ..payload.report, runtime_sequence: 99 },
+      }
+      assert_false(tampered.passes_report_integrity())
+      assert_false(tampered.passes_no_live_boundary())
+    }
+    _ => abort("report integrity test export was unavailable")
+  }
   assert_true(
     report_store.lookup_export(2, 1, runner.source_session_id) is StaleContext,
   )

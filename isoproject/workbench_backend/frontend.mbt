@@ -591,7 +591,13 @@ let workbench_index_html : String =
   #|          </div>
   #|          <div class="monitor-view runner-view" id="monitor-reports" hidden>
   #|            <div class="runner-toolbar">
-  #|              <div class="runner-actions"><button class="action-button" id="report-generate" type="button">Generate</button><button class="action-button" id="report-download" type="button">Download</button></div>
+  #|              <div class="runner-actions"><button class="action-button" id="report-generate" type="button">Generate report</button><button class="action-button" id="report-download" type="button">Download report</button><button class="action-button" id="artifact-generate" type="button">Generate bundle</button><button class="action-button" id="artifact-download" type="button">Download bundle</button><button class="action-button" id="artifact-verify" type="button">Verify bundle</button><input id="artifact-file" type="file" accept="application/json,.json" hidden /></div>
+  #|            </div>
+  #|            <div class="runner-metrics">
+  #|              <div class="runner-metric"><span>Bundle</span><strong id="artifact-status">empty</strong><span class="metric-detail" id="artifact-sequence">sequence 0</span></div>
+  #|              <div class="runner-metric"><span>Integrity</span><strong id="artifact-integrity">not verified</strong><span class="metric-detail" id="artifact-digest">no digest</span></div>
+  #|              <div class="runner-metric"><span>Members</span><strong id="artifact-members">0</strong><span class="metric-detail" id="artifact-bytes">0 payload bytes</span></div>
+  #|              <div class="runner-metric"><span>Import</span><strong id="artifact-verify-status">not checked</strong><span class="metric-detail">offline integrity only</span></div>
   #|            </div>
   #|            <div class="runner-metrics">
   #|              <div class="runner-metric"><span>Current</span><strong id="report-status">empty</strong><span class="metric-detail" id="report-sequence">sequence 0</span></div>
@@ -691,7 +697,7 @@ let workbench_frontend_js : String =
   #|}
   #|const API_REQUESTS = globalThis.IsoProjectWorkbenchApiRequests;
   #|const OPERATION_GUARDS = globalThis.IsoProjectWorkbenchOperationGuards;
-  #|if (!API_REQUESTS || typeof API_REQUESTS.projectActivate !== "function" || typeof API_REQUESTS.runnerStart !== "function" || typeof API_REQUESTS.liveAction !== "function" || typeof API_REQUESTS.commissioningReportGenerate !== "function" || !OPERATION_GUARDS || typeof OPERATION_GUARDS.epochCurrent !== "function" || typeof OPERATION_GUARDS.reportCurrent !== "function") {
+  #|if (!API_REQUESTS || typeof API_REQUESTS.projectActivate !== "function" || typeof API_REQUESTS.runnerStart !== "function" || typeof API_REQUESTS.liveAction !== "function" || typeof API_REQUESTS.commissioningReportGenerate !== "function" || typeof API_REQUESTS.offlineArtifactBundleGenerate !== "function" || !OPERATION_GUARDS || typeof OPERATION_GUARDS.epochCurrent !== "function" || typeof OPERATION_GUARDS.reportCurrent !== "function" || typeof OPERATION_GUARDS.artifactCurrent !== "function") {
   #|  throw new Error("workbench shared DTO request builders are missing");
   #|}
   #|const API_ENDPOINTS = new Map(API_CONTRACT.endpoints.map((endpoint) => [endpoint.id, endpoint]));
@@ -745,6 +751,9 @@ let workbench_frontend_js : String =
   #|  runner: null,
   #|  reports: null,
   #|  reportBusy: false,
+  #|  artifacts: null,
+  #|  artifactBusy: false,
+  #|  artifactVerification: null,
   #|  projectEpoch: 0,
   #|  interfaceDiscovery: null,
   #|  runnerEvents: [],
@@ -852,6 +861,8 @@ let workbench_frontend_js : String =
   #|    state.projectPreview = null;
   #|    state.projectAction = null;
   #|    state.reports = null;
+  #|    state.artifacts = null;
+  #|    state.artifactVerification = null;
   #|  }
   #|  if (replaceText || revisionChanged || !state.projectDocumentDirty) {
   #|    byId("project-editor").value = resource.document_text;
@@ -895,7 +906,7 @@ let workbench_frontend_js : String =
   #|}
   #|
   #|async function fetchProjectResources() {
-  #|  const [documentResource, project, tasks, runtimeResources, contractMonitor, runner, reports] = await Promise.all([
+  #|  const [documentResource, project, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
   #|    fetchResource("project-document"),
   #|    fetchResource("project-tree"),
   #|    fetchResource("tasks"),
@@ -903,8 +914,9 @@ let workbench_frontend_js : String =
   #|    fetchContractMonitor(),
   #|    fetchRunner(),
   #|    fetchReports(),
+  #|    fetchArtifacts(),
   #|  ]);
-  #|  if (documentResource.summary.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id) {
+  #|  if (documentResource.summary.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
   #|    throw new Error("project-dependent resource identity mismatch");
   #|  }
   #|  if (runner.project_revision !== documentResource.project_revision) {
@@ -913,7 +925,10 @@ let workbench_frontend_js : String =
   #|  if (reports.project_revision !== documentResource.project_revision) {
   #|    throw new Error("commissioning reports project revision mismatch");
   #|  }
-  #|  return { documentResource, project, tasks, runtimeResources, contractMonitor, runner, reports };
+  #|  if (artifacts.project_revision !== documentResource.project_revision) {
+  #|    throw new Error("offline artifacts project revision mismatch");
+  #|  }
+  #|  return { documentResource, project, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
   #|}
   #|
   #|function applyProjectResources(resources, replaceDocumentText = false) {
@@ -928,6 +943,7 @@ let workbench_frontend_js : String =
   #|  applyContractMonitor(resources.contractMonitor);
   #|  applyRunner(resources.runner);
   #|  applyReports(resources.reports);
+  #|  applyArtifacts(resources.artifacts);
   #|  renderInspector();
   #|}
   #|
@@ -1515,6 +1531,7 @@ let workbench_frontend_js : String =
   #|  setText("report-boundary", current?.commissioning_complete ? "unexpected complete" : "offline / unverified");
   #|  byId("report-generate").disabled = state.reportBusy || !reportRunnerReady();
   #|  byId("report-download").disabled = state.reportBusy || !current;
+  #|  renderArtifacts();
   #|  const body = byId("report-body");
   #|  body.replaceChildren();
   #|  if (!resource || resource.reports.length === 0) {
@@ -1558,6 +1575,180 @@ let workbench_frontend_js : String =
   #|  renderReports();
   #|  selectMonitorView(state.monitorView);
   #|  return true;
+  #|}
+  #|
+  #|function renderArtifacts() {
+  #|  const resource = state.artifacts;
+  #|  setText("artifact-status", resource?.status || "empty");
+  #|  setText("artifact-sequence", `sequence ${resource?.bundle_sequence || 0}`);
+  #|  setText("artifact-integrity", resource?.integrity_verified ? "verified" : "not verified");
+  #|  setText("artifact-digest", resource?.bundle_integrity_digest || "no digest");
+  #|  setText("artifact-members", resource?.member_count || 0);
+  #|  setText("artifact-bytes", `${resource?.payload_byte_count || 0} payload bytes`);
+  #|  setText("artifact-verify-status", state.artifactVerification?.status || "not checked");
+  #|  const report = state.reports?.current;
+  #|  byId("artifact-generate").disabled = state.artifactBusy || state.reportBusy || !report;
+  #|  byId("artifact-download").disabled = state.artifactBusy || resource?.status !== "available";
+  #|  byId("artifact-verify").disabled = state.artifactBusy || !state.projectDocument;
+  #|}
+  #|
+  #|function applyArtifacts(resource, expectedEpoch = state.projectEpoch) {
+  #|  if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, expectedEpoch)) return false;
+  #|  if (resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.runtime_observation_verified || resource.trace_source_verified || resource.live_evidence_claim) {
+  #|    throw new Error("offline artifact boundary mismatch");
+  #|  }
+  #|  if (state.projectDocument && (resource.project_id !== state.projectDocument.summary.project_id || resource.project_revision !== state.projectDocument.project_revision)) {
+  #|    throw new Error("offline artifact resource does not match active project revision");
+  #|  }
+  #|  if (state.artifacts?.project_revision === resource.project_revision && resource.bundle_sequence < state.artifacts.bundle_sequence) {
+  #|    return false;
+  #|  }
+  #|  state.artifacts = resource;
+  #|  renderArtifacts();
+  #|  return true;
+  #|}
+  #|
+  #|function offlineArtifactIdentity(resource) {
+  #|  return Object.freeze({
+  #|    project_revision: resource.project_revision,
+  #|    bundle_sequence: resource.bundle_sequence,
+  #|    report_sequence: resource.report_sequence,
+  #|    source_session_id: resource.source_session_id,
+  #|    bundle_integrity_digest: resource.bundle_integrity_digest,
+  #|  });
+  #|}
+  #|
+  #|function offlineArtifactOperationCurrent(operationEpoch, expected) {
+  #|  return OPERATION_GUARDS.artifactCurrent(
+  #|    state.projectEpoch,
+  #|    operationEpoch,
+  #|    state.artifacts,
+  #|    expected,
+  #|  );
+  #|}
+  #|
+  #|async function generateOfflineArtifactBundle() {
+  #|  const report = state.reports?.current;
+  #|  if (state.artifactBusy || !report || !state.projectDocument) return;
+  #|  state.artifactBusy = true;
+  #|  renderArtifacts();
+  #|  const operationEpoch = state.projectEpoch;
+  #|  const reportIdentity = Object.freeze({
+  #|    project_revision: report.project_revision,
+  #|    report_sequence: report.report_sequence,
+  #|    runner_session_id: report.runner_session_id,
+  #|    report_digest: report.report_digest,
+  #|  });
+  #|  try {
+  #|    const response = await apiFetch("commissioning-artifact-generate", {
+  #|      body: JSON.stringify(API_REQUESTS.offlineArtifactBundleGenerate(
+  #|        report.project_id,
+  #|        report.project_revision,
+  #|        report.report_sequence,
+  #|        report.runner_session_id,
+  #|        report.report_digest,
+  #|      )),
+  #|    });
+  #|    if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return;
+  #|    const value = await response.json();
+  #|    if (!commissioningReportOperationCurrent(operationEpoch, reportIdentity)) return;
+  #|    if (value.schema !== apiSchema("commissioning-artifact-generate")) throw new Error("offline artifact action schema mismatch");
+  #|    if (value.http_status !== response.status) throw new Error("offline artifact action status mismatch");
+  #|    if (!applyArtifacts(value.resource, operationEpoch)) return;
+  #|    const message = value.issues.length ? `: ${value.issues.join(", ")}` : "";
+  #|    setStatus(`Offline artifact bundle ${value.status} (${response.status})${message}`, response.status >= 400);
+  #|  } catch (error) {
+  #|    if (commissioningReportOperationCurrent(operationEpoch, reportIdentity)) {
+  #|      setStatus(error instanceof Error ? error.message : String(error), true);
+  #|    }
+  #|  } finally {
+  #|    state.artifactBusy = false;
+  #|    renderArtifacts();
+  #|  }
+  #|}
+  #|
+  #|async function downloadOfflineArtifactBundle() {
+  #|  const resource = state.artifacts;
+  #|  if (state.artifactBusy || !resource || resource.status !== "available") return;
+  #|  state.artifactBusy = true;
+  #|  renderArtifacts();
+  #|  const operationEpoch = state.projectEpoch;
+  #|  const identity = offlineArtifactIdentity(resource);
+  #|  try {
+  #|    const response = await apiFetch("commissioning-artifact-export", {
+  #|      query: {
+  #|        project_revision: String(resource.project_revision),
+  #|        report_sequence: String(resource.report_sequence),
+  #|        source_session_id: resource.source_session_id,
+  #|        bundle_integrity_digest: resource.bundle_integrity_digest,
+  #|      },
+  #|    });
+  #|    if (!offlineArtifactOperationCurrent(operationEpoch, identity)) return;
+  #|    if (!response.ok) {
+  #|      const value = await response.json();
+  #|      if (!offlineArtifactOperationCurrent(operationEpoch, identity)) return;
+  #|      throw new Error(`Offline artifact export ${value.status}: ${value.issues.join(", ")}`);
+  #|    }
+  #|    const blob = await response.blob();
+  #|    if (!offlineArtifactOperationCurrent(operationEpoch, identity)) return;
+  #|    const href = URL.createObjectURL(blob);
+  #|    const link = document.createElement("a");
+  #|    link.href = href;
+  #|    link.download = `isoproject-offline-artifacts-r${resource.project_revision}-report-${resource.report_sequence}.json`;
+  #|    document.body.appendChild(link);
+  #|    link.click();
+  #|    link.remove();
+  #|    URL.revokeObjectURL(href);
+  #|    setStatus(`Downloaded offline artifact bundle ${resource.bundle_sequence}`);
+  #|  } catch (error) {
+  #|    if (offlineArtifactOperationCurrent(operationEpoch, identity)) {
+  #|      setStatus(error instanceof Error ? error.message : String(error), true);
+  #|    }
+  #|  } finally {
+  #|    state.artifactBusy = false;
+  #|    renderArtifacts();
+  #|  }
+  #|}
+  #|
+  #|function readArtifactBundleFile(file) {
+  #|  return new Promise((resolve, reject) => {
+  #|    const reader = new FileReader();
+  #|    reader.addEventListener("load", () => resolve(String(reader.result || "")));
+  #|    reader.addEventListener("error", () => reject(reader.error || new Error("artifact bundle file read failed")));
+  #|    reader.readAsText(file);
+  #|  });
+  #|}
+  #|
+  #|async function verifyOfflineArtifactBundleFile(file) {
+  #|  if (state.artifactBusy || !file || !state.projectDocument) return;
+  #|  if (file.size > 262144) {
+  #|    setStatus("Offline artifact bundle exceeds the 262144-byte limit", true);
+  #|    return;
+  #|  }
+  #|  state.artifactBusy = true;
+  #|  state.artifactVerification = null;
+  #|  renderArtifacts();
+  #|  const operationEpoch = state.projectEpoch;
+  #|  try {
+  #|    const text = await readArtifactBundleFile(file);
+  #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
+  #|    const response = await apiFetch("commissioning-artifact-verify", { body: text });
+  #|    const value = await response.json();
+  #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
+  #|    if (value.schema !== apiSchema("commissioning-artifact-verify")) throw new Error("offline artifact verify schema mismatch");
+  #|    if (value.http_status !== response.status) throw new Error("offline artifact verify status mismatch");
+  #|    state.artifactVerification = value;
+  #|    renderArtifacts();
+  #|    const message = value.issues.length ? `: ${value.issues.join(", ")}` : "";
+  #|    setStatus(`Offline artifact verify ${value.status} (${response.status})${message}`, response.status >= 400);
+  #|  } catch (error) {
+  #|    if (OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) {
+  #|      setStatus(error instanceof Error ? error.message : String(error), true);
+  #|    }
+  #|  } finally {
+  #|    state.artifactBusy = false;
+  #|    renderArtifacts();
+  #|  }
   #|}
   #|
   #|function commissioningReportOperationCurrent(operationEpoch, expected) {
@@ -1821,6 +2012,10 @@ let workbench_frontend_js : String =
   #|  return await fetchResource("commissioning-reports");
   #|}
   #|
+  #|async function fetchArtifacts() {
+  #|  return await fetchResource("commissioning-artifacts");
+  #|}
+  #|
   #|async function fetchInterfaceDiscovery() {
   #|  return await fetchResource("interfaces");
   #|}
@@ -1849,11 +2044,12 @@ let workbench_frontend_js : String =
   #|  state.runtimeLoading = true;
   #|  const operationEpoch = state.projectEpoch;
   #|  try {
-  #|    const [resources, contractMonitor, runner, reports] = await Promise.all([
+  #|    const [resources, contractMonitor, runner, reports, artifacts] = await Promise.all([
   #|      fetchRuntimeResources(),
   #|      fetchContractMonitor(),
   #|      fetchRunner(),
   #|      fetchReports(),
+  #|      fetchArtifacts(),
   #|    ]);
   #|    if (operationEpoch !== state.projectEpoch) return;
   #|    if (state.project && resources.runtime.project_id !== state.project.project_id) {
@@ -1871,16 +2067,21 @@ let workbench_frontend_js : String =
   #|    if (state.projectDocument && reports.project_revision !== state.projectDocument.project_revision) {
   #|      throw new Error("commissioning reports do not match project revision");
   #|    }
+  #|    if (state.projectDocument && artifacts.project_revision !== state.projectDocument.project_revision) {
+  #|      throw new Error("offline artifacts do not match project revision");
+  #|    }
   #|    applyRuntimeResources(resources);
   #|    applyContractMonitor(contractMonitor);
   #|    applyRunner(runner);
   #|    applyReports(reports, operationEpoch);
+  #|    applyArtifacts(artifacts, operationEpoch);
   #|    setText("status-message", `Runtime sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence} / runner ${runner.status}`);
   #|    if (state.runtimeError) {
   #|      setConnection(true, `Runtime polling recovered at sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence}`);
   #|    }
   #|    state.runtimeError = false;
   #|  } catch (error) {
+  #|    if (!OPERATION_GUARDS.epochCurrent(state.projectEpoch, operationEpoch)) return;
   #|    state.runtimeError = true;
   #|    const chip = byId("runtime-chip");
   #|    chip.classList.remove("connected");
@@ -1963,6 +2164,14 @@ let workbench_frontend_js : String =
   #|byId("runner-stop").addEventListener("click", () => submitRunnerAction("runtime-runner-stop"));
   #|byId("report-generate").addEventListener("click", generateCommissioningReport);
   #|byId("report-download").addEventListener("click", downloadCommissioningReport);
+  #|byId("artifact-generate").addEventListener("click", generateOfflineArtifactBundle);
+  #|byId("artifact-download").addEventListener("click", downloadOfflineArtifactBundle);
+  #|byId("artifact-verify").addEventListener("click", () => byId("artifact-file").click());
+  #|byId("artifact-file").addEventListener("change", async (event) => {
+  #|  const file = event.target.files?.[0];
+  #|  event.target.value = "";
+  #|  if (file) await verifyOfflineArtifactBundleFile(file);
+  #|});
   #|byId("refresh-interfaces").addEventListener("click", refreshInterfaces);
   #|byId("refresh").addEventListener("click", refresh);
   #|renderDraftGate();

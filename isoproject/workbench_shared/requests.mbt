@@ -213,3 +213,68 @@ pub fn workbench_commissioning_report_generate_request_issues(
   }
   issues
 }
+
+///|
+pub(all) struct WorkbenchOfflineArtifactBundleGenerateRequest {
+  project_id : String
+  project_revision : Int
+  report_sequence : Int
+  source_session_id : String
+  report_digest : String
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub fn WorkbenchOfflineArtifactBundleGenerateRequest::make(
+  project_id~ : String,
+  project_revision~ : Int,
+  report_sequence~ : Int,
+  source_session_id~ : String,
+  report_digest~ : String,
+) -> WorkbenchOfflineArtifactBundleGenerateRequest {
+  {
+    project_id,
+    project_revision,
+    report_sequence,
+    source_session_id,
+    report_digest,
+  }
+}
+
+///|
+pub fn WorkbenchOfflineArtifactBundleGenerateRequest::to_json_text(
+  self : WorkbenchOfflineArtifactBundleGenerateRequest,
+) -> String {
+  self.to_json().stringify()
+}
+
+///|
+pub fn workbench_offline_artifact_bundle_generate_request_from_json(
+  text : String,
+) -> WorkbenchOfflineArtifactBundleGenerateRequest? {
+  Some(@json.from_json(@json.parse(text[:]))) catch {
+    _ => None
+  }
+}
+
+///|
+pub fn workbench_offline_artifact_bundle_generate_request_issues(
+  request : WorkbenchOfflineArtifactBundleGenerateRequest,
+) -> Array[String] {
+  let issues : Array[String] = []
+  if request.project_id.trim().length() == 0 {
+    issues.push("project_id is required")
+  }
+  if request.project_revision <= 0 {
+    issues.push("project_revision must be positive")
+  }
+  if request.report_sequence <= 0 {
+    issues.push("report_sequence must be positive")
+  }
+  if request.source_session_id.trim().length() == 0 {
+    issues.push("source_session_id is required")
+  }
+  if request.report_digest.trim().length() == 0 {
+    issues.push("report_digest is required")
+  }
+  issues
+}

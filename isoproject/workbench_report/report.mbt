@@ -181,6 +181,9 @@ pub fn WorkbenchCommissioningReportStore::lookup_export(
   report_sequence : Int,
   source_session_id : String,
 ) -> WorkbenchCommissioningReportExportLookup {
+  if project_revision != self.project_revision {
+    return StaleContext
+  }
   guard self.report_export(report_sequence) is Some(payload) else {
     return NotFound
   }
@@ -484,6 +487,19 @@ fn clone_export(
   payload : WorkbenchCommissioningReportExport,
 ) -> WorkbenchCommissioningReportExport {
   { ..payload, report: clone_report(payload.report) }
+}
+
+///|
+pub fn WorkbenchCommissioningReportExport::passes_report_integrity(
+  self : WorkbenchCommissioningReportExport,
+) -> Bool {
+  let unsigned_report = { ..clone_report(self.report), report_digest: "" }
+  let unsigned_export = make_report_export(
+    unsigned_report,
+    self.base_commissioning_report_text,
+  )
+  self.report.report_digest ==
+  deterministic_report_digest(unsigned_export.to_json_text())
 }
 
 ///|

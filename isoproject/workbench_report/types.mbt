@@ -20,7 +20,7 @@ pub(all) struct WorkbenchCommissioningEvidenceSlotResource {
   note : String
   offline_only : Bool
   required : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub(all) struct WorkbenchCommissioningReport {
@@ -74,7 +74,7 @@ pub(all) struct WorkbenchCommissioningReport {
   device_interop_evidence : Bool
   certification_evidence : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchCommissioningReport::to_json_text(
@@ -216,13 +216,22 @@ pub(all) struct WorkbenchCommissioningReportExport {
   server_executes_live_io_now : Bool
   server_opens_nic_now : Bool
   live_evidence_claim : Bool
-} derive(Eq, Debug, ToJson)
+} derive(Eq, Debug, ToJson, FromJson)
 
 ///|
 pub fn WorkbenchCommissioningReportExport::to_json_text(
   self : WorkbenchCommissioningReportExport,
 ) -> String {
   self.to_json().stringify()
+}
+
+///|
+pub fn workbench_commissioning_report_export_from_json(
+  text : String,
+) -> WorkbenchCommissioningReportExport? {
+  Some(@json.from_json(@json.parse(text[:]))) catch {
+    _ => None
+  }
 }
 
 ///|
@@ -236,6 +245,7 @@ pub fn WorkbenchCommissioningReportExport::passes_no_live_boundary(
   ) &&
   self.base_commissioning_report_text.contains("no_live_io=true") &&
   self.base_commissioning_report_text.contains("live_execution_attempted=false") &&
+  self.passes_report_integrity() &&
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&
   !self.live_evidence_claim
