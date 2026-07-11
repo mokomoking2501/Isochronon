@@ -216,7 +216,7 @@ let workbench_document_html : String =
   #|      .metric strong.failed { color: #a3312c; }
   #|      .monitor-tabs {
   #|        display: grid;
-  #|        grid-template-columns: repeat(6, minmax(0, 1fr));
+  #|        grid-template-columns: repeat(7, minmax(0, 1fr));
   #|        padding: 6px 10px;
   #|        border-bottom: 1px solid #d9dde2;
   #|        background: #f7f8f9;
@@ -285,9 +285,12 @@ let workbench_document_html : String =
   #|      .badge.failed, .badge.error { border-color: #c77d77; background: #faeae8; color: #8a2823; }
   #|      .badge.warning, .badge.blocked, .badge.unverified { border-color: #d1ab66; background: #fff5df; color: #77500b; }
   #|      .badge.pass, .badge.matched { border-color: #78a990; background: #eaf5ef; color: #17633f; }
+  #|      .badge.valid { border-color: #78a990; background: #eaf5ef; color: #17633f; }
   #|      .badge.partial, .badge.missing, .badge.orphan { border-color: #d1ab66; background: #fff5df; color: #77500b; }
   #|      .badge.fail, .badge.violated, .badge.mismatch, .badge.duplicate { border-color: #c77d77; background: #faeae8; color: #8a2823; }
+  #|      .badge.invalid { border-color: #c77d77; background: #faeae8; color: #8a2823; }
   #|      .contract-view { min-height: 0; overflow: auto; }
+  #|      .library-view { min-height: 0; overflow: auto; }
   #|      .runner-view { min-height: 0; overflow: auto; }
   #|      .runner-toolbar {
   #|        display: grid;
@@ -460,6 +463,7 @@ let workbench_document_html : String =
   #|        .pane { max-height: none; overflow: visible; border: 0; border-bottom: 1px solid #cfd5db; }
   #|        .explorer { min-height: 250px; }
   #|        .monitor { min-height: 360px; }
+  #|        .monitor-tabs { grid-template-columns: repeat(7, minmax(86px, 1fr)); overflow-x: auto; }
   #|        .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .contract-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .runner-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -522,6 +526,7 @@ let workbench_document_html : String =
   #|          </div>
   #|          <nav class="monitor-tabs" aria-label="Runtime monitor views">
   #|            <button class="monitor-tab" type="button" data-monitor-view="tasks" aria-selected="true">Tasks</button>
+  #|            <button class="monitor-tab" type="button" data-monitor-view="libraries" aria-selected="false">Libraries</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="objects" aria-selected="false">Objects</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="runner" aria-selected="false">Runner</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="diagnostics" aria-selected="false">Diagnostics</button>
@@ -533,6 +538,24 @@ let workbench_document_html : String =
   #|              <thead><tr><th style="width:22%">Task</th><th style="width:16%">Profile</th><th style="width:20%">Configured</th><th style="width:21%">Observed</th><th style="width:21%">Runtime</th></tr></thead>
   #|              <tbody id="task-body"><tr><td colspan="5" class="loading">Loading task configuration...</td></tr></tbody>
   #|            </table>
+  #|          </div>
+  #|          <div class="monitor-view library-view" id="monitor-libraries" hidden>
+  #|            <div class="contract-metrics">
+  #|              <div class="contract-metric"><span>Packages</span><strong id="library-package-count">0</strong><span class="metric-detail" id="library-declaration-status">pending</span></div>
+  #|              <div class="contract-metric"><span>Assets</span><strong id="library-asset-count">0</strong><span class="metric-detail" id="library-asset-status">0 valid / 0 invalid</span></div>
+  #|              <div class="contract-metric"><span>Providers</span><strong id="library-provider-count">0</strong><span class="metric-detail" id="library-provider-status">0 live defaults</span></div>
+  #|              <div class="contract-metric"><span>Issues</span><strong id="library-issue-count">0</strong><span class="metric-detail" id="library-verification-status">unverified</span></div>
+  #|            </div>
+  #|            <h3 class="table-section-title">Packages</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:38%">Package</th><th style="width:14%">Assets</th><th style="width:16%">Providers</th><th style="width:16%">Usage</th><th style="width:16%">Status</th></tr></thead><tbody id="library-package-body"></tbody></table>
+  #|            <h3 class="table-section-title">Assets</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:24%">Asset</th><th style="width:18%">Kind</th><th style="width:24%">Package / symbol</th><th style="width:18%">Usage</th><th style="width:16%">Status</th></tr></thead><tbody id="library-asset-body"></tbody></table>
+  #|            <h3 class="table-section-title">Providers</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:24%">Slot</th><th style="width:22%">Provider</th><th style="width:24%">Package</th><th style="width:14%">Usage</th><th style="width:16%">Status</th></tr></thead><tbody id="library-provider-body"></tbody></table>
+  #|            <h3 class="table-section-title">Application usage</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:24%">Application</th><th style="width:22%">Binding</th><th style="width:30%">Asset</th><th style="width:12%">Matches</th><th style="width:12%">Status</th></tr></thead><tbody id="library-usage-body"></tbody></table>
+  #|            <h3 class="table-section-title">Issues</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:14%">Severity</th><th style="width:24%">Code</th><th style="width:24%">Target</th><th style="width:38%">Message</th></tr></thead><tbody id="library-issue-body"></tbody></table>
   #|          </div>
   #|          <div class="monitor-view contract-view" id="monitor-objects" hidden>
   #|            <div class="contract-metrics">
@@ -788,6 +811,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  projectDocumentBusy: false,
   #|  projectDocumentDirty: false,
   #|  project: null,
+  #|  libraries: null,
   #|  tasks: null,
   #|  runtime: null,
   #|  diagnostics: null,
@@ -1009,9 +1033,10 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|async function fetchProjectResources() {
-  #|  const [documentResource, project, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
+  #|  const [documentResource, project, libraries, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
   #|    fetchResource("project-document"),
   #|    fetchResource("project-tree"),
+  #|    fetchResource("project-libraries"),
   #|    fetchResource("tasks"),
   #|    fetchRuntimeResources(),
   #|    fetchContractMonitor(),
@@ -1019,8 +1044,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    fetchReports(),
   #|    fetchArtifacts(),
   #|  ]);
-  #|  if (documentResource.summary.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
+  #|  if (documentResource.summary.project_id !== project.project_id || libraries.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
   #|    throw new Error("project-dependent resource identity mismatch");
+  #|  }
+  #|  if (libraries.project_revision !== documentResource.project_revision) {
+  #|    throw new Error("library registry project revision mismatch");
   #|  }
   #|  if (runner.project_revision !== documentResource.project_revision) {
   #|    throw new Error("runner project revision mismatch");
@@ -1031,12 +1059,13 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  if (artifacts.project_revision !== documentResource.project_revision) {
   #|    throw new Error("offline artifacts project revision mismatch");
   #|  }
-  #|  return { documentResource, project, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
+  #|  return { documentResource, project, libraries, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
   #|}
   #|
   #|function applyProjectResources(resources, replaceDocumentText = false) {
   #|  applyProjectDocument(resources.documentResource, replaceDocumentText);
   #|  state.project = resources.project;
+  #|  applyLibraries(resources.libraries);
   #|  state.tasks = resources.tasks;
   #|  if (!state.selectedId || !resources.project.nodes.some((node) => node.id === state.selectedId)) {
   #|    state.selectedId = resources.project.root_id;
@@ -1504,6 +1533,124 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  setText("contract-observed-at", resource.runner_reported ? formatNanoseconds(resource.observed_at_ns) : "not observed");
   #|  setText("contract-verdict", staleRuntime ? `${resource.status} / stale-runtime` : resource.status);
   #|  setText("contract-trust", resource.trace_source_verified ? "verified" : resource.runner_reported ? "runner-reported / unverified" : "unverified");
+  #|}
+  #|
+  #|function applyLibraries(resource) {
+  #|  if (!resource.declaration_checked || resource.workspace_package_verified || resource.symbol_link_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim) {
+  #|    throw new Error("library registry declaration boundary mismatch");
+  #|  }
+  #|  state.libraries = resource;
+  #|  renderLibraries();
+  #|}
+  #|
+  #|function appendRegistryEmpty(body, colspan, text) {
+  #|  const row = document.createElement("tr");
+  #|  const cell = make("td", "empty", text);
+  #|  cell.colSpan = colspan;
+  #|  row.appendChild(cell);
+  #|  body.appendChild(row);
+  #|}
+  #|
+  #|function renderLibraries() {
+  #|  const resource = state.libraries;
+  #|  if (!resource) return;
+  #|  setText("library-package-count", resource.package_count);
+  #|  setText("library-declaration-status", `${resource.status} / revision ${resource.project_revision}`);
+  #|  setText("library-asset-count", resource.asset_count);
+  #|  setText("library-asset-status", `${resource.valid_asset_count} valid / ${resource.invalid_asset_count} invalid / ${resource.unused_asset_count} unused`);
+  #|  setText("library-provider-count", resource.provider_slot_count);
+  #|  setText("library-provider-status", `${resource.live_default_provider_count} live defaults / ${resource.unused_provider_slot_count} unused`);
+  #|  setText("library-issue-count", resource.issue_count);
+  #|  setText("library-verification-status", `${resource.error_count} errors / ${resource.warning_count} warnings / package, symbol, runtime unverified`);
+  #|
+  #|  const packageBody = byId("library-package-body");
+  #|  packageBody.replaceChildren();
+  #|  if (!resource.packages.length) appendRegistryEmpty(packageBody, 5, "No declared packages");
+  #|  for (const item of resource.packages) {
+  #|    const row = document.createElement("tr");
+  #|    const name = document.createElement("td");
+  #|    addCellCopy(name, item.package_id || "invalid package id", `${item.issue_count} issues`);
+  #|    row.appendChild(name);
+  #|    row.appendChild(make("td", "", item.asset_count));
+  #|    row.appendChild(make("td", "", item.provider_slot_count));
+  #|    row.appendChild(make("td", "", item.application_usage_count));
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${item.status}`, item.status));
+  #|    row.appendChild(status);
+  #|    packageBody.appendChild(row);
+  #|  }
+  #|
+  #|  const assetBody = byId("library-asset-body");
+  #|  assetBody.replaceChildren();
+  #|  if (!resource.assets.length) appendRegistryEmpty(assetBody, 5, "No declared assets");
+  #|  for (const asset of resource.assets) {
+  #|    const row = document.createElement("tr");
+  #|    const name = document.createElement("td");
+  #|    addCellCopy(name, asset.id || "invalid asset id", asset.source_path);
+  #|    row.appendChild(name);
+  #|    row.appendChild(make("td", "", asset.kind));
+  #|    const owner = document.createElement("td");
+  #|    addCellCopy(owner, asset.package_id || "invalid package id", asset.symbol || "missing symbol");
+  #|    row.appendChild(owner);
+  #|    const usage = document.createElement("td");
+  #|    addCellCopy(usage, `${asset.usage_count} uses`, `apps ${asset.application_ids.join(", ") || "none"} / devices ${asset.provider_device_ids.join(", ") || "none"}`);
+  #|    row.appendChild(usage);
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${asset.status}`, asset.status));
+  #|    row.appendChild(status);
+  #|    assetBody.appendChild(row);
+  #|  }
+  #|
+  #|  const providerBody = byId("library-provider-body");
+  #|  providerBody.replaceChildren();
+  #|  if (!resource.provider_slots.length) appendRegistryEmpty(providerBody, 5, "No declared provider slots");
+  #|  for (const provider of resource.provider_slots) {
+  #|    const row = document.createElement("tr");
+  #|    const slot = document.createElement("td");
+  #|    addCellCopy(slot, provider.id || "invalid slot id", provider.descriptor_path);
+  #|    row.appendChild(slot);
+  #|    row.appendChild(make("td", "", provider.provider_id || "missing provider id"));
+  #|    row.appendChild(make("td", "", provider.package_id || "invalid package id"));
+  #|    const usage = document.createElement("td");
+  #|    addCellCopy(usage, `${provider.usage_count} uses`, `devices ${provider.device_ids.join(", ") || "none"} / assets ${provider.asset_ids.join(", ") || "none"}`);
+  #|    row.appendChild(usage);
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${provider.status}`, provider.status));
+  #|    if (provider.live_default_allowed) status.appendChild(make("span", "cell-secondary", "live default declared"));
+  #|    row.appendChild(status);
+  #|    providerBody.appendChild(row);
+  #|  }
+  #|
+  #|  const usageBody = byId("library-usage-body");
+  #|  usageBody.replaceChildren();
+  #|  if (!resource.application_usages.length) appendRegistryEmpty(usageBody, 5, "No application asset usage");
+  #|  for (const usage of resource.application_usages) {
+  #|    const row = document.createElement("tr");
+  #|    row.appendChild(make("td", "", usage.application_id));
+  #|    row.appendChild(make("td", "", usage.binding_kind));
+  #|    row.appendChild(make("td", "", usage.asset_id));
+  #|    row.appendChild(make("td", "", usage.matching_asset_count));
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${usage.status}`, usage.status));
+  #|    row.appendChild(status);
+  #|    usageBody.appendChild(row);
+  #|  }
+  #|
+  #|  const issueBody = byId("library-issue-body");
+  #|  issueBody.replaceChildren();
+  #|  if (!resource.issues.length) appendRegistryEmpty(issueBody, 4, "No declaration issues");
+  #|  for (const issue of resource.issues) {
+  #|    const row = document.createElement("tr");
+  #|    const severity = document.createElement("td");
+  #|    severity.appendChild(make("span", `badge ${issue.severity}`, issue.severity));
+  #|    row.appendChild(severity);
+  #|    row.appendChild(make("td", "", issue.code));
+  #|    const target = document.createElement("td");
+  #|    addCellCopy(target, issue.target_kind, issue.target_id);
+  #|    row.appendChild(target);
+  #|    row.appendChild(make("td", "", issue.message));
+  #|    issueBody.appendChild(row);
+  #|  }
   #|}
   #|
   #|function renderTasks() {
@@ -2033,11 +2180,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|function selectMonitorView(view) {
-  #|  state.monitorView = ["tasks", "objects", "runner", "diagnostics", "evidence", "reports"].includes(view) ? view : "tasks";
+  #|  state.monitorView = ["tasks", "libraries", "objects", "runner", "diagnostics", "evidence", "reports"].includes(view) ? view : "tasks";
   #|  for (const button of document.querySelectorAll("[data-monitor-view]")) {
   #|    button.setAttribute("aria-selected", String(button.dataset.monitorView === state.monitorView));
   #|  }
-  #|  for (const name of ["tasks", "objects", "runner", "diagnostics", "evidence", "reports"]) {
+  #|  for (const name of ["tasks", "libraries", "objects", "runner", "diagnostics", "evidence", "reports"]) {
   #|    byId(`monitor-${name}`).hidden = name !== state.monitorView;
   #|  }
   #|}

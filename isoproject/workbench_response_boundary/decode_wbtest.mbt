@@ -9,6 +9,27 @@ test "typed response boundary accepts canonical shared manifest" {
 }
 
 ///|
+test "typed response boundary accepts library declaration and rejects verification flip" {
+  let resource = @libraries.workbench_library_registry_fixture_resource(1)
+  let accepted = workbench_decode_state_response(
+    "project-libraries",
+    200,
+    resource.to_json_text(),
+  )
+  assert_true(accepted.accepted)
+  assert_true(accepted.state_write_allowed)
+  assert_eq(accepted.canonical_json, resource.to_json_text())
+  let flipped = { ..resource, workspace_package_verified: true }
+  let rejected = workbench_decode_state_response(
+    "project-libraries",
+    200,
+    flipped.to_json_text(),
+  )
+  assert_false(rejected.accepted)
+  assert_true(rejected.issues == ["response-boundary-mismatch"])
+}
+
+///|
 test "typed response boundary rejects unknown endpoint and undeclared status" {
   let text = @shared.workbench_api_contract_manifest_json()
   let unknown = workbench_decode_state_response("missing", 200, text)
@@ -29,7 +50,7 @@ test "typed response boundary rejects missing field wrong type and no-live flip"
   let wrong_type = workbench_decode_state_response(
     "workbench-contract",
     200,
-    text.replace(old="\"endpoint_count\":33", new="\"endpoint_count\":\"33\""),
+    text.replace(old="\"endpoint_count\":34", new="\"endpoint_count\":\"34\""),
   )
   assert_false(wrong_type.accepted)
   let manifest = @shared.workbench_api_contract_manifest()

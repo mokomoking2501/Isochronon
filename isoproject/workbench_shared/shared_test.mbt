@@ -15,7 +15,7 @@ test "API contract inventory is unique complete and no-live" {
       assert_eq(endpoint.http_method, "POST")
     }
   }
-  assert_eq(ids.length(), 33)
+  assert_eq(ids.length(), 34)
   assert_true(ids.contains("workbench-contract"))
   assert_true(ids.contains("project-activate"))
   assert_true(ids.contains("project-artifact-import"))
@@ -28,6 +28,7 @@ test "API contract inventory is unique complete and no-live" {
   assert_true(ids.contains("commissioning-artifact-export"))
   assert_true(ids.contains("commissioning-artifact-verify"))
   assert_true(ids.contains("diagnostics-capture"))
+  assert_true(ids.contains("project-libraries"))
   assert_true(
     WorkbenchApiEndpoint::ProjectActivate.contract().request_fields ==
     ["preview_sequence", "preview_digest"],

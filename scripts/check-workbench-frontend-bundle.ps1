@@ -83,6 +83,8 @@ $requiredTokens = @(
   "endpoint.status_codes.includes(response.status)",
   "typed response rejected",
   "decodeRunnerFrame",
+  'fetchResource("project-libraries")',
+  "library-asset-body",
   'apiFetch("project-artifact-import"',
   "window.setInterval(refreshRuntime"
 )

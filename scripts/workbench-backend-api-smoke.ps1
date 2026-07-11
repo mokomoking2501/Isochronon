@@ -346,10 +346,11 @@ const preview = contract.endpoints.find((endpoint) => endpoint.id === "project-p
 const artifactImport = contract.endpoints.find((endpoint) => endpoint.id === "project-artifact-import");
 const reportGenerate = contract.endpoints.find((endpoint) => endpoint.id === "commissioning-report-generate");
 const artifactGenerate = contract.endpoints.find((endpoint) => endpoint.id === "commissioning-artifact-generate");
-if (!api || !responses || typeof responses.decode !== "function" || !guards || contract.endpoint_count !== 33) process.exit(2);
+const projectLibraries = contract.endpoints.find((endpoint) => endpoint.id === "project-libraries");
+if (!api || !responses || typeof responses.decode !== "function" || !guards || contract.endpoint_count !== 34) process.exit(2);
 const manifestText = JSON.stringify(contract);
 const acceptedManifest = responses.decode("workbench-contract", 200, manifestText);
-if (!acceptedManifest.accepted || !acceptedManifest.state_write_allowed || JSON.parse(acceptedManifest.canonical_json).endpoint_count !== 33) process.exit(20);
+if (!acceptedManifest.accepted || !acceptedManifest.state_write_allowed || JSON.parse(acceptedManifest.canonical_json).endpoint_count !== 34) process.exit(20);
 if (responses.decode("workbench-contract", 201, manifestText).accepted) process.exit(21);
 if (responses.decode("workbench-contract", 200, "{}").accepted) process.exit(22);
 if (responses.decode("workbench-contract", 200, JSON.stringify({ ...contract, server_opens_nic_now: true })).accepted) process.exit(23);
@@ -357,6 +358,7 @@ if (!preview || preview.http_method !== "POST" || preview.request_media_type !==
 if (!artifactImport || artifactImport.http_method !== "POST" || artifactImport.request_media_type !== "application/json" || !artifactImport.status_codes.includes(200) || artifactImport.status_codes.includes(409)) process.exit(18);
 if (!reportGenerate || !reportGenerate.status_codes.includes(201)) process.exit(4);
 if (!artifactGenerate || !artifactGenerate.status_codes.includes(201) || !artifactGenerate.status_codes.includes(413)) process.exit(5);
+if (!projectLibraries || projectLibraries.http_method !== "GET" || projectLibraries.path !== "/api/project/libraries" || !projectLibraries.status_codes.includes(200)) process.exit(24);
 const project = api.projectActivate(7, "digest");
 const runner = api.runnerStart("iso.demo.axis", 3, 42, "nominal", 20);
 const live = api.liveAction("windows-npcap", "iface", "iface", true, "out");
@@ -416,6 +418,7 @@ async function verifyServedTypedResponses() {
     ["interfaces", "/api/interfaces"],
     ["project-document", "/api/project/document"],
     ["project-tree", "/api/project/tree"],
+    ["project-libraries", "/api/project/libraries"],
     ["tasks", "/api/tasks"],
     ["runtime-resources", "/api/runtime"],
     ["runtime-snapshot", "/api/runtime/snapshot"],
@@ -473,7 +476,7 @@ Promise.all([verifyAwaitRace(), verifyReportReplacementRace(), verifyRefreshReje
   if ($LASTEXITCODE -ne 0) {
     throw "Served workbench typed request builders failed runtime validation"
   }
-  $lines += "browser-js single_frontend_bundle=node-check gzip=true cache=no-cache vary=Accept-Encoding obsolete_routes=absent typed_builders=PASS typed_response_decoder=PASS served_state_responses=13 served_action_responses=15 typed_attachment_errors=2 malformed_rejected=true undeclared_status_rejected=true no_live_flip_rejected=true operation_guards=PASS await_race=PASS report_replacement_race=PASS refresh_rejection_race=PASS import_await_race=PASS endpoint_count=33 method_media_status=shared report_builder=PASS artifact_builder=PASS"
+  $lines += "browser-js single_frontend_bundle=node-check gzip=true cache=no-cache vary=Accept-Encoding obsolete_routes=absent typed_builders=PASS typed_response_decoder=PASS served_state_responses=14 served_action_responses=15 typed_attachment_errors=2 malformed_rejected=true undeclared_status_rejected=true no_live_flip_rejected=true operation_guards=PASS await_race=PASS report_replacement_race=PASS refresh_rejection_race=PASS import_await_race=PASS endpoint_count=34 method_media_status=shared report_builder=PASS artifact_builder=PASS library_registry=PASS"
 
   # Npcap enumeration is host inventory only; no interface is opened.
   $interfaceUri = "http://${HostName}:$Port/api/interfaces"
@@ -694,12 +697,13 @@ for (const frame of frames) {
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 202 -ExpectedText @('"status":"activated"', '"project_revision":2', '"runtime_store_reset":true', '"runner_store_reset":true', '"report_store_reset":true', '"artifact_bundle_store_reset":true') -Body $activationBody -ContentType "application/json"
 
   $revisionTwoDocument = Invoke-RestMethod -Method Get -Uri $projectDocumentUri -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $librariesAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/libraries" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runtimeAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $contractsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/contracts" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runnerAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $reportsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $artifactsAfterReset = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec
-  if ([int]$revisionTwoDocument.project_revision -ne 2 -or [int]$runtimeAfterReset.sequence -ne 0 -or [int]$contractsAfterReset.monitor_sequence -ne 0 -or $runnerAfterReset.status -ne "idle" -or [int]$runnerAfterReset.project_revision -ne 2 -or [int]$reportsAfterReset.project_revision -ne 2 -or [int]$reportsAfterReset.report_count -ne 0 -or [int]$artifactsAfterReset.project_revision -ne 2 -or $artifactsAfterReset.status -ne "empty" -or [int]$artifactsAfterReset.bundle_sequence -ne 0) {
+  if ([int]$revisionTwoDocument.project_revision -ne 2 -or $librariesAfterReset.project_id -ne "iso.demo.axis" -or [int]$librariesAfterReset.project_revision -ne 2 -or -not $librariesAfterReset.declaration_valid -or [int]$librariesAfterReset.asset_count -ne 5 -or $librariesAfterReset.workspace_package_verified -or $librariesAfterReset.provider_runtime_verified -or [int]$runtimeAfterReset.sequence -ne 0 -or [int]$contractsAfterReset.monitor_sequence -ne 0 -or $runnerAfterReset.status -ne "idle" -or [int]$runnerAfterReset.project_revision -ne 2 -or [int]$reportsAfterReset.project_revision -ne 2 -or [int]$reportsAfterReset.report_count -ne 0 -or [int]$artifactsAfterReset.project_revision -ne 2 -or $artifactsAfterReset.status -ne "empty" -or [int]$artifactsAfterReset.bundle_sequence -ne 0) {
     throw "Project revision 2 reset mismatch"
   }
   $lines += Invoke-WorkbenchEndpoint -Method Get -Path $reportExportPath -ExpectedStatus 409 -ExpectedText @('"status":"stale-context"', '"report_sequence":1')
@@ -763,6 +767,7 @@ for (const frame of frames) {
 
   $artifactImportUri = "http://${HostName}:$Port/api/project/document/import-artifact"
   $documentBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri $projectDocumentUri -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
+  $librariesBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/libraries" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runtimeBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runnerBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $reportsBeforeImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
@@ -772,12 +777,13 @@ for (const frame of frames) {
     throw "Detached revision 1 artifact import into revision 2 mismatch"
   }
   $documentAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri $projectDocumentUri -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
+  $librariesAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/project/libraries" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runtimeAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $runnerAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $reportsAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
   $artifactsAfterImportText = [string]((Invoke-WebRequest -UseBasicParsing -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec).Content)
-  if ($documentAfterImportText -cne $documentBeforeImportText -or $runtimeAfterImportText -cne $runtimeBeforeImportText -or $runnerAfterImportText -cne $runnerBeforeImportText -or $reportsAfterImportText -cne $reportsBeforeImportText -or $artifactsAfterImportText -cne $artifactsBeforeImportText) {
-    throw "Detached artifact import mutated active project/runtime/runner/report/artifact state"
+  if ($documentAfterImportText -cne $documentBeforeImportText -or $librariesAfterImportText -cne $librariesBeforeImportText -or $runtimeAfterImportText -cne $runtimeBeforeImportText -or $runnerAfterImportText -cne $runnerBeforeImportText -or $reportsAfterImportText -cne $reportsBeforeImportText -or $artifactsAfterImportText -cne $artifactsBeforeImportText) {
+    throw "Detached artifact import mutated active project/library/runtime/runner/report/artifact state"
   }
   $detachedActivationBody = @{
     preview_sequence = [int]$detachedImport.preview.preview_sequence
@@ -798,12 +804,13 @@ for (const frame of frames) {
   } | ConvertTo-Json -Compress
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 202 -ExpectedText @('"status":"activated"', '"project_revision":3', '"report_store_reset":true', '"artifact_bundle_store_reset":true') -Body $detachedActivationAgainBody -ContentType "application/json"
   $revisionThreeDocument = Invoke-RestMethod -Method Get -Uri $projectDocumentUri -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $revisionThreeLibraries = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/libraries" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $revisionThreeReports = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $revisionThreeArtifacts = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec
-  if ([int]$revisionThreeDocument.project_revision -ne 3 -or $revisionThreeDocument.summary.project_id -ne "iso.demo.axis" -or [int]$revisionThreeReports.report_count -ne 0 -or [int]$revisionThreeReports.project_revision -ne 3 -or $revisionThreeArtifacts.status -ne "empty" -or [int]$revisionThreeArtifacts.project_revision -ne 3) {
+  if ([int]$revisionThreeDocument.project_revision -ne 3 -or $revisionThreeDocument.summary.project_id -ne "iso.demo.axis" -or $revisionThreeLibraries.project_id -ne "iso.demo.axis" -or [int]$revisionThreeLibraries.project_revision -ne 3 -or [int]$revisionThreeLibraries.asset_count -ne 5 -or [int]$revisionThreeReports.report_count -ne 0 -or [int]$revisionThreeReports.project_revision -ne 3 -or $revisionThreeArtifacts.status -ne "empty" -or [int]$revisionThreeArtifacts.project_revision -ne 3) {
     throw "Explicit activation after detached import did not reset revision 3 stores"
   }
-  $lines += "offline-artifact import source_revision=1 active_revision=2 detached_integrity=true source_context_current=false active_project_runtime_runner_report_artifact_canonical_json_unchanged=true manual_preview_replacement=409 explicit_activation_revision=3 stores_reset=true live_evidence_claim=false"
+  $lines += "offline-artifact import source_revision=1 active_revision=2 detached_integrity=true source_context_current=false active_project_library_runtime_runner_report_artifact_canonical_json_unchanged=true manual_preview_replacement=409 explicit_activation_revision=3 stores_reset=true live_evidence_claim=false"
 
   $incompatibleProject = $revisionTwoDocument.document_text | ConvertFrom-Json
   $incompatibleProject.id = "iso.imported.axis"
@@ -823,13 +830,14 @@ for (const frame of frames) {
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/project/document/activate" -ExpectedStatus 202 -ExpectedText @('"status":"activated"', '"project_revision":4') -Body $incompatibleActivationBody -ContentType "application/json"
 
   $projectTree = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/tree" -Proxy $null -TimeoutSec $RequestTimeoutSec
+  $libraries = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/project/libraries" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $tasks = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/tasks" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runtime = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $contracts = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/contracts" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $runner = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/runtime/runner" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $reports = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/reports" -Proxy $null -TimeoutSec $RequestTimeoutSec
   $artifacts = Invoke-RestMethod -Method Get -Uri "http://${HostName}:$Port/api/commissioning/artifacts" -Proxy $null -TimeoutSec $RequestTimeoutSec
-  if ($projectTree.project_id -ne "iso.imported.axis" -or $tasks.project_id -ne "iso.imported.axis" -or $runtime.project_id -ne "iso.imported.axis" -or $contracts.project_id -ne "iso.imported.axis" -or $runner.project_id -ne "iso.imported.axis" -or [int]$runner.project_revision -ne 4 -or $runner.compatible_project -or $reports.project_id -ne "iso.imported.axis" -or [int]$reports.project_revision -ne 4 -or [int]$reports.report_count -ne 0 -or $artifacts.project_id -ne "iso.imported.axis" -or [int]$artifacts.project_revision -ne 4 -or $artifacts.status -ne "empty") {
+  if ($projectTree.project_id -ne "iso.imported.axis" -or $libraries.project_id -ne "iso.imported.axis" -or [int]$libraries.project_revision -ne 4 -or -not $libraries.declaration_valid -or [int]$libraries.package_count -ne 4 -or [int]$libraries.application_usage_count -ne 4 -or $libraries.workspace_package_verified -or $libraries.symbol_link_verified -or $libraries.provider_runtime_verified -or $tasks.project_id -ne "iso.imported.axis" -or $runtime.project_id -ne "iso.imported.axis" -or $contracts.project_id -ne "iso.imported.axis" -or $runner.project_id -ne "iso.imported.axis" -or [int]$runner.project_revision -ne 4 -or $runner.compatible_project -or $reports.project_id -ne "iso.imported.axis" -or [int]$reports.project_revision -ne 4 -or [int]$reports.report_count -ne 0 -or $artifacts.project_id -ne "iso.imported.axis" -or [int]$artifacts.project_revision -ne 4 -or $artifacts.status -ne "empty") {
     throw "Project revision 4 dependent-store reset mismatch"
   }
   $incompatibleRunnerBody = @{
@@ -840,7 +848,7 @@ for (const frame of frames) {
     pace_ms = 20
   } | ConvertTo-Json -Compress
   $lines += Invoke-WorkbenchEndpoint -Method Post -Path "/api/runtime/runner/start" -ExpectedStatus 422 -ExpectedText @('"status":"validation-error"', 'deterministic runner requires exactly the fast-cycle task') -Body $incompatibleRunnerBody -ContentType "application/json"
-  $lines += "project-lifecycle revisions=1,2,3,4 project_ids=iso.demo.axis,iso.imported.axis runner_active_activation=409 stores_reset=true incompatible_runner=422 live_evidence_claim=false"
+  $lines += "project-lifecycle revisions=1,2,3,4 project_ids=iso.demo.axis,iso.imported.axis library_registry_revision_bound=true library_declaration_valid=true workspace_package_verified=false provider_runtime_verified=false runner_active_activation=409 stores_reset=true incompatible_runner=422 live_evidence_claim=false"
 } finally {
   Write-Host "smoke phase=cleanup host=$HostName port=$Port pid=$($process.Id)"
   Stop-WorkbenchServer -RootProcess $process -Address $HostName -Port $Port

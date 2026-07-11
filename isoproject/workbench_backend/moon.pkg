@@ -3,6 +3,7 @@ import {
   "afate/isoproject/workbench_artifact_bundle" @artifact_bundle,
   "afate/isoproject/workbench_contract_monitor" @contract_monitor,
   "afate/isoproject/workbench_interface_discovery" @interfaces,
+  "afate/isoproject/workbench_library_registry" @libraries,
   "afate/isoproject/workbench_project_document" @document,
   "afate/isoproject/workbench_report" @report,
   "afate/isoproject/workbench_runner" @runner,

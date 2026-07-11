@@ -9,6 +9,7 @@
 /// process-local offline commissioning report history plus deterministic
 /// attachment export, E5C9 revision-bound offline artifact bundles, E5C10
 /// detached bundle import-to-preview, and the E5C11 frontend-owned gzip bundle.
+/// E6 adds declaration-only library registry inspection for the active project.
 /// It
 /// starts a localhost listener and enumerates host
 /// interface names, but it does not run a handoff command, open a NIC, execute
@@ -179,6 +180,14 @@ fn workbench_backend_tasks_json(project : @project.IsoProject) -> String {
 }
 
 ///|
+fn workbench_backend_libraries_json(
+  project : @project.IsoProject,
+  project_revision : Int,
+) -> String {
+  @libraries.workbench_library_registry_resource(project, project_revision).to_json_text()
+}
+
+///|
 fn workbench_backend_plan_text(config : WorkbenchBackendConfig) -> String {
   let plan = @workbench.workbench_server_plan(config=config.workbench_config)
   "schema=" +
@@ -340,6 +349,18 @@ async fn handle_workbench_request(
         "application/json; charset=utf-8",
         workbench_backend_project_tree_json(
           project_state.document_store.project(),
+        ),
+      )
+    @shared.ProjectLibraries =>
+      send_api_content(
+        conn,
+        @shared.ProjectLibraries,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        workbench_backend_libraries_json(
+          project_state.document_store.project(),
+          project_state.document_store.current().project_revision,
         ),
       )
     @shared.Tasks =>

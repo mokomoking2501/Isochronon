@@ -36,6 +36,7 @@ pub(all) enum WorkbenchApiEndpoint {
   MoonEcatScan
   LiveCommissioning
   DiagnosticsCapture
+  ProjectLibraries
   WorkbenchLiveRoute
 } derive(Eq, Debug)
 
@@ -134,7 +135,7 @@ pub fn WorkbenchApiContractManifest::passes_no_live_boundary(
 ) -> Bool {
   self.schema == "isoproject.workbench.api-contract.v1" &&
   self.endpoint_count == self.endpoints.length() &&
-  self.endpoint_count == 33 &&
+  self.endpoint_count == 34 &&
   self.endpoints.all(endpoint => endpoint.passes_no_live_boundary()) &&
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&
@@ -464,6 +465,14 @@ pub fn WorkbenchApiEndpoint::contract(
       live_action_contract("live-commissioning", "/api/commissioning/live")
     DiagnosticsCapture =>
       live_action_contract("diagnostics-capture", "/api/diagnostics/capture")
+    ProjectLibraries =>
+      endpoint_contract(
+        "project-libraries",
+        "GET",
+        "/api/project/libraries",
+        ["isoproject.workbench.library-registry.v1"],
+        [200],
+      )
     WorkbenchLiveRoute =>
       endpoint_contract(
         "workbench-live-route",
@@ -531,6 +540,7 @@ pub fn workbench_api_endpoints() -> Array[WorkbenchApiEndpoint] {
     MoonEcatScan,
     LiveCommissioning,
     DiagnosticsCapture,
+    ProjectLibraries,
     WorkbenchLiveRoute,
   ]
 }

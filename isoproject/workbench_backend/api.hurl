@@ -33,6 +33,8 @@ body contains "API_REQUESTS.offlineArtifactBundleGenerate"
 body contains "apiFetch(\"commissioning-report-export\""
 body contains "apiFetch(\"commissioning-artifact-verify\""
 body contains "apiFetch(\"project-artifact-import\""
+body contains "fetchResource(\"project-libraries\")"
+body contains "library-asset-body"
 body contains "fetchResource(\"project-tree\")"
 body contains "method: endpoint.http_method"
 body contains "headers[\"Content-Type\"] = endpoint.request_media_type"
@@ -54,7 +56,7 @@ HTTP 200
 [Asserts]
 header "Content-Type" contains "application/json"
 jsonpath "$.schema" == "isoproject.workbench.api-contract.v1"
-jsonpath "$.endpoint_count" == 33
+jsonpath "$.endpoint_count" == 34
 jsonpath "$.endpoints[0].id" == "workbench-plan"
 jsonpath "$.endpoints[1].id" == "workbench-contract"
 jsonpath "$.endpoints[5].id" == "project-preview"
@@ -75,7 +77,32 @@ jsonpath "$.endpoints[25].status_codes[1]" == 201
 jsonpath "$.endpoints[26].id" == "commissioning-artifact-export"
 jsonpath "$.endpoints[27].id" == "commissioning-artifact-verify"
 jsonpath "$.endpoints[27].status_codes[3]" == 413
+jsonpath "$.endpoints[32].id" == "project-libraries"
+jsonpath "$.endpoints[32].http_method" == "GET"
+jsonpath "$.endpoints[32].path" == "/api/project/libraries"
 jsonpath "$.server_executes_live_io_now" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+# Library registry inspection proves declaration consistency only.
+GET {{base_url}}/api/project/libraries
+HTTP 200
+[Asserts]
+header "Content-Type" contains "application/json"
+jsonpath "$.schema" == "isoproject.workbench.library-registry.v1"
+jsonpath "$.status" == "valid"
+jsonpath "$.project_id" == "iso.demo.axis"
+jsonpath "$.project_revision" == 1
+jsonpath "$.declaration_checked" == true
+jsonpath "$.declaration_valid" == true
+jsonpath "$.package_count" == 4
+jsonpath "$.asset_count" == 5
+jsonpath "$.provider_slot_count" == 2
+jsonpath "$.application_usage_count" == 4
+jsonpath "$.issue_count" == 0
+jsonpath "$.workspace_package_verified" == false
+jsonpath "$.symbol_link_verified" == false
+jsonpath "$.provider_runtime_verified" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
 
@@ -539,6 +566,19 @@ HTTP 200
 [Asserts]
 jsonpath "$.project_revision" == 2
 jsonpath "$.summary.project_id" == "iso.demo.axis"
+
+GET {{base_url}}/api/project/libraries
+HTTP 200
+[Asserts]
+jsonpath "$.status" == "valid"
+jsonpath "$.project_id" == "iso.demo.axis"
+jsonpath "$.project_revision" == 2
+jsonpath "$.asset_count" == 5
+jsonpath "$.workspace_package_verified" == false
+jsonpath "$.symbol_link_verified" == false
+jsonpath "$.provider_runtime_verified" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
 
 GET {{base_url}}/api/commissioning/reports
 HTTP 200
