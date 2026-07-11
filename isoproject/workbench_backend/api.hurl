@@ -35,6 +35,8 @@ body contains "apiFetch(\"commissioning-artifact-verify\""
 body contains "apiFetch(\"project-artifact-import\""
 body contains "fetchResource(\"project-libraries\")"
 body contains "library-asset-body"
+body contains "fetchResource(\"project-run-plans\")"
+body contains "run-plan-profile-body"
 body contains "fetchResource(\"project-tree\")"
 body contains "method: endpoint.http_method"
 body contains "headers[\"Content-Type\"] = endpoint.request_media_type"
@@ -56,7 +58,7 @@ HTTP 200
 [Asserts]
 header "Content-Type" contains "application/json"
 jsonpath "$.schema" == "isoproject.workbench.api-contract.v1"
-jsonpath "$.endpoint_count" == 34
+jsonpath "$.endpoint_count" == 35
 jsonpath "$.endpoints[0].id" == "workbench-plan"
 jsonpath "$.endpoints[1].id" == "workbench-contract"
 jsonpath "$.endpoints[5].id" == "project-preview"
@@ -80,7 +82,36 @@ jsonpath "$.endpoints[27].status_codes[3]" == 413
 jsonpath "$.endpoints[32].id" == "project-libraries"
 jsonpath "$.endpoints[32].http_method" == "GET"
 jsonpath "$.endpoints[32].path" == "/api/project/libraries"
+jsonpath "$.endpoints[33].id" == "project-run-plans"
+jsonpath "$.endpoints[33].http_method" == "GET"
+jsonpath "$.endpoints[33].path" == "/api/project/run-plans"
 jsonpath "$.server_executes_live_io_now" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+# E3 run plan inspection is generated but never executed by this route.
+GET {{base_url}}/api/project/run-plans
+HTTP 200
+[Asserts]
+header "Content-Type" contains "application/json"
+jsonpath "$.schema" == "isoproject.workbench.run-plans.v1"
+jsonpath "$.status" == "warning"
+jsonpath "$.project_id" == "iso.demo.axis"
+jsonpath "$.project_revision" == 1
+jsonpath "$.seed" == 901
+jsonpath "$.plan_generated" == true
+jsonpath "$.declaration_checked" == true
+jsonpath "$.declaration_valid" == true
+jsonpath "$.profile_count" == 2
+jsonpath "$.task_binding_count" == 1
+jsonpath "$.application_binding_count" == 1
+jsonpath "$.provider_binding_count" == 1
+jsonpath "$.artifact_count" == 9
+jsonpath "$.offline_artifact_count" == 9
+jsonpath "$.issue_count" == 1
+jsonpath "$.runtime_executed" == false
+jsonpath "$.provider_connected" == false
+jsonpath "$.artifact_files_verified" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
 
@@ -577,6 +608,20 @@ jsonpath "$.asset_count" == 5
 jsonpath "$.workspace_package_verified" == false
 jsonpath "$.symbol_link_verified" == false
 jsonpath "$.provider_runtime_verified" == false
+jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+GET {{base_url}}/api/project/run-plans
+HTTP 200
+[Asserts]
+jsonpath "$.status" == "warning"
+jsonpath "$.project_id" == "iso.demo.axis"
+jsonpath "$.project_revision" == 2
+jsonpath "$.profile_count" == 2
+jsonpath "$.artifact_count" == 9
+jsonpath "$.runtime_executed" == false
+jsonpath "$.provider_connected" == false
+jsonpath "$.artifact_files_verified" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
 

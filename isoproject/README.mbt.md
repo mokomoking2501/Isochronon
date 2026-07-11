@@ -197,7 +197,7 @@ Import never activates a project, restores report or runner state, or promotes
 evidence; a later exact sequence+digest Activate remains mandatory.
 
 `afate/isoproject/workbench_shared` is the E5C7 target-independent HTTP contract
-owner. Its 34-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
+owner. Its 35-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
 request media/field shape, response schema, status set, statefulness, stream
 classification, and no-live boundary. It also owns the browser write DTOs
 `WorkbenchProjectActivateRequest`, `WorkbenchRunnerStartRequest`, and
@@ -253,6 +253,17 @@ E5C12 typed response decoder. This surface does not inspect `moon.work` or
 `moon.mod`, resolve packages or exported symbols, read project paths, load a
 provider, or claim runtime/live evidence.
 
+E7 adds `afate/isoproject/workbench_run_plan` as the revision-bound inspection
+surface for the existing E3 `RunTestPlan`. E3 now canonicalizes runtime profile,
+task, application, and provider ordering before plan text and digest generation,
+and `RunProfilePlan` retains the declared evidence policy. The inspection
+resource exposes every profile binding and planned artifact, stable issues for
+invalid, duplicate, ambiguous, unused, real, or live-required profiles, and a
+deterministic instance id when duplicate profile ids would otherwise collide.
+`GET /api/project/run-plans` and the Profiles view remain declaration-only:
+all artifacts are offline, `may_execute_live_io=false`, and runtime/provider/
+artifact-file verification fields remain false.
+
 Build the JS member before a clean native backend build:
 
 ```powershell
@@ -275,7 +286,7 @@ raw/retained counts, and a process-local sequence. The same origin serves
 `POST /api/project/document/preview`, bounded raw-bundle
 `POST /api/project/document/import-artifact`, digest-bound
 `POST /api/project/document/activate`, `GET /api/project/tree`,
-`GET /api/project/libraries`, `GET /api/tasks`,
+`GET /api/project/libraries`, `GET /api/project/run-plans`, `GET /api/tasks`,
 `GET /api/runtime` (an atomic resource bundle),
 `GET /api/runtime/snapshot`, `GET /api/runtime/diagnostics`,
 `GET /api/runtime/evidence`, `POST /api/runtime/observations`,
@@ -340,10 +351,10 @@ response only exposes the E5A command preview and keeps
 `runtime_observation_verified=false`. The server still does not run the command,
 open a NIC, scan a device, capture a pcap, verify task timing, or claim live
 evidence.
-The browser polls the project library registry, aggregate runtime bundle,
-atomic contract resource, runner resource, report collection, and artifact
-resource every two seconds. Tasks, Libraries, Objects, Runner, Diagnostics,
-Evidence, and Reports views expose the current sequences,
+The browser polls the project library registry, run-profile plan, aggregate
+runtime bundle, atomic contract resource, runner resource, report collection,
+and artifact resource every two seconds. Tasks, Libraries, Profiles, Objects,
+Runner, Diagnostics, Evidence, and Reports views expose the current sequences,
 coverage, contract violations, timeout-action evaluations, runner
 session/verdict/journal state, report digest/history/blockers, and unverified
 source provenance. The Runner tab can start and stop the local adapter and uses
@@ -368,7 +379,7 @@ Run the repeatable localhost API check with
 The script builds the complete JS frontend and native package, starts the generated
 backend executable directly, decompresses and executes the single served bundle,
 checks typed builders plus shared method/media/status metadata, executes the
-typed response decoder against 14 served state resources, 15 action responses,
+typed response decoder against 15 served state resources, 15 action responses,
 two attachment errors, and actual runner WebSocket frames, verifies Npcap
 inventory refresh without opening an interface, and proves both declared
 Content-Length and chunked requests receive 413 plus `Connection: close` and EOF
@@ -405,8 +416,8 @@ single-bundle contract/UI/typed-response content, absence of raw state decode,
 old contract route 404, active-runner report
 refusal, missing exports, digest-bound
 activation, revision 1 to 2, report/bundle reset, stale stream/start rejection,
-revision-bound library-registry replacement, malformed/unsupported detached
-import, plus all no-live response fields. The
+revision-bound library-registry and run-plan replacement,
+malformed/unsupported detached import, plus all no-live response fields. The
 wrapper owns process cleanup and port release; the
 broader PowerShell lifecycle smoke remains responsible for WebSocket
 multi-consumer replay, stalled declared-length and chunked input, Npcap host

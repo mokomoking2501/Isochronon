@@ -216,7 +216,8 @@ let workbench_document_html : String =
   #|      .metric strong.failed { color: #a3312c; }
   #|      .monitor-tabs {
   #|        display: grid;
-  #|        grid-template-columns: repeat(7, minmax(0, 1fr));
+  #|        grid-template-columns: repeat(8, minmax(86px, 1fr));
+  #|        overflow-x: auto;
   #|        padding: 6px 10px;
   #|        border-bottom: 1px solid #d9dde2;
   #|        background: #f7f8f9;
@@ -463,7 +464,7 @@ let workbench_document_html : String =
   #|        .pane { max-height: none; overflow: visible; border: 0; border-bottom: 1px solid #cfd5db; }
   #|        .explorer { min-height: 250px; }
   #|        .monitor { min-height: 360px; }
-  #|        .monitor-tabs { grid-template-columns: repeat(7, minmax(86px, 1fr)); overflow-x: auto; }
+  #|        .monitor-tabs { grid-template-columns: repeat(8, minmax(86px, 1fr)); overflow-x: auto; }
   #|        .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .contract-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .runner-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -527,6 +528,7 @@ let workbench_document_html : String =
   #|          <nav class="monitor-tabs" aria-label="Runtime monitor views">
   #|            <button class="monitor-tab" type="button" data-monitor-view="tasks" aria-selected="true">Tasks</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="libraries" aria-selected="false">Libraries</button>
+  #|            <button class="monitor-tab" type="button" data-monitor-view="profiles" aria-selected="false">Profiles</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="objects" aria-selected="false">Objects</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="runner" aria-selected="false">Runner</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="diagnostics" aria-selected="false">Diagnostics</button>
@@ -556,6 +558,20 @@ let workbench_document_html : String =
   #|            <table class="task-table"><thead><tr><th style="width:24%">Application</th><th style="width:22%">Binding</th><th style="width:30%">Asset</th><th style="width:12%">Matches</th><th style="width:12%">Status</th></tr></thead><tbody id="library-usage-body"></tbody></table>
   #|            <h3 class="table-section-title">Issues</h3>
   #|            <table class="task-table"><thead><tr><th style="width:14%">Severity</th><th style="width:24%">Code</th><th style="width:24%">Target</th><th style="width:38%">Message</th></tr></thead><tbody id="library-issue-body"></tbody></table>
+  #|          </div>
+  #|          <div class="monitor-view library-view" id="monitor-profiles" hidden>
+  #|            <div class="contract-metrics">
+  #|              <div class="contract-metric"><span>Profiles</span><strong id="run-plan-profile-count">0</strong><span class="metric-detail" id="run-plan-status">pending</span></div>
+  #|              <div class="contract-metric"><span>Bindings</span><strong id="run-plan-binding-count">0</strong><span class="metric-detail" id="run-plan-binding-detail">0 tasks / 0 apps / 0 providers</span></div>
+  #|              <div class="contract-metric"><span>Artifacts</span><strong id="run-plan-artifact-count">0</strong><span class="metric-detail" id="run-plan-artifact-status">offline only</span></div>
+  #|              <div class="contract-metric"><span>Plan digest</span><strong id="run-plan-digest">pending</strong><span class="metric-detail" id="run-plan-seed">seed 0 / not executed</span></div>
+  #|            </div>
+  #|            <h3 class="table-section-title">Runtime profiles</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:22%">Profile</th><th style="width:18%">Kind / backend</th><th style="width:22%">Bindings</th><th style="width:24%">Routes / policy</th><th style="width:14%">Status</th></tr></thead><tbody id="run-plan-profile-body"></tbody></table>
+  #|            <h3 class="table-section-title">Planned artifacts</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:20%">Profile</th><th style="width:18%">Kind</th><th style="width:24%">Route</th><th style="width:24%">Schema / consumer</th><th style="width:14%">Boundary</th></tr></thead><tbody id="run-plan-artifact-body"></tbody></table>
+  #|            <h3 class="table-section-title">Issues</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:14%">Severity</th><th style="width:24%">Code</th><th style="width:24%">Target</th><th style="width:38%">Message</th></tr></thead><tbody id="run-plan-issue-body"></tbody></table>
   #|          </div>
   #|          <div class="monitor-view contract-view" id="monitor-objects" hidden>
   #|            <div class="contract-metrics">
@@ -812,6 +828,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  projectDocumentDirty: false,
   #|  project: null,
   #|  libraries: null,
+  #|  runPlans: null,
   #|  tasks: null,
   #|  runtime: null,
   #|  diagnostics: null,
@@ -1033,10 +1050,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|async function fetchProjectResources() {
-  #|  const [documentResource, project, libraries, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
+  #|  const [documentResource, project, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
   #|    fetchResource("project-document"),
   #|    fetchResource("project-tree"),
   #|    fetchResource("project-libraries"),
+  #|    fetchResource("project-run-plans"),
   #|    fetchResource("tasks"),
   #|    fetchRuntimeResources(),
   #|    fetchContractMonitor(),
@@ -1044,11 +1062,14 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    fetchReports(),
   #|    fetchArtifacts(),
   #|  ]);
-  #|  if (documentResource.summary.project_id !== project.project_id || libraries.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
+  #|  if (documentResource.summary.project_id !== project.project_id || libraries.project_id !== project.project_id || runPlans.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
   #|    throw new Error("project-dependent resource identity mismatch");
   #|  }
   #|  if (libraries.project_revision !== documentResource.project_revision) {
   #|    throw new Error("library registry project revision mismatch");
+  #|  }
+  #|  if (runPlans.project_revision !== documentResource.project_revision) {
+  #|    throw new Error("run plan project revision mismatch");
   #|  }
   #|  if (runner.project_revision !== documentResource.project_revision) {
   #|    throw new Error("runner project revision mismatch");
@@ -1059,13 +1080,14 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  if (artifacts.project_revision !== documentResource.project_revision) {
   #|    throw new Error("offline artifacts project revision mismatch");
   #|  }
-  #|  return { documentResource, project, libraries, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
+  #|  return { documentResource, project, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
   #|}
   #|
   #|function applyProjectResources(resources, replaceDocumentText = false) {
   #|  applyProjectDocument(resources.documentResource, replaceDocumentText);
   #|  state.project = resources.project;
   #|  applyLibraries(resources.libraries);
+  #|  applyRunPlans(resources.runPlans);
   #|  state.tasks = resources.tasks;
   #|  if (!state.selectedId || !resources.project.nodes.some((node) => node.id === state.selectedId)) {
   #|    state.selectedId = resources.project.root_id;
@@ -1653,6 +1675,87 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  }
   #|}
   #|
+  #|function applyRunPlans(resource) {
+  #|  if (!resource.plan_generated || !resource.declaration_checked || resource.runtime_executed || resource.provider_connected || resource.artifact_files_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim) {
+  #|    throw new Error("run plan declaration boundary mismatch");
+  #|  }
+  #|  state.runPlans = resource;
+  #|  renderRunPlans();
+  #|}
+  #|
+  #|function renderRunPlans() {
+  #|  const resource = state.runPlans;
+  #|  if (!resource) return;
+  #|  setText("run-plan-profile-count", resource.profile_count);
+  #|  setText("run-plan-status", `${resource.status} / revision ${resource.project_revision} / ${resource.error_count} errors / ${resource.warning_count} warnings`);
+  #|  setText("run-plan-binding-count", resource.task_binding_count + resource.application_binding_count + resource.provider_binding_count);
+  #|  setText("run-plan-binding-detail", `${resource.task_binding_count} tasks / ${resource.application_binding_count} apps / ${resource.provider_binding_count} providers`);
+  #|  setText("run-plan-artifact-count", resource.artifact_count);
+  #|  setText("run-plan-artifact-status", `${resource.offline_artifact_count} offline / ${resource.wasm_timeline_artifact_count} timeline / files unverified`);
+  #|  setText("run-plan-digest", `${resource.digest_events} mixes`);
+  #|  setText("run-plan-seed", `seed ${resource.seed} / state ${resource.digest_state} / not executed`);
+  #|
+  #|  const profileBody = byId("run-plan-profile-body");
+  #|  profileBody.replaceChildren();
+  #|  if (!resource.profiles.length) appendRegistryEmpty(profileBody, 5, "No runtime profiles declared");
+  #|  for (const profile of resource.profiles) {
+  #|    const row = document.createElement("tr");
+  #|    const name = document.createElement("td");
+  #|    addCellCopy(name, profile.runtime_profile_id || "invalid profile id", profile.instance_id);
+  #|    row.appendChild(name);
+  #|    const backend = document.createElement("td");
+  #|    addCellCopy(backend, profile.runtime_kind, profile.lockwire_backend || "missing backend");
+  #|    row.appendChild(backend);
+  #|    const bindings = document.createElement("td");
+  #|    addCellCopy(bindings, `${profile.task_ids.length} tasks / ${profile.application_ids.length} apps`, `providers ${profile.provider_slots.join(", ") || "none"}`);
+  #|    row.appendChild(bindings);
+  #|    const routes = document.createElement("td");
+  #|    addCellCopy(routes, profile.trace_route || "missing trace route", `${profile.observer_route} / ${profile.report_route} / ${profile.evidence_policy || "missing policy"}`);
+  #|    row.appendChild(routes);
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${profile.status}`, profile.status));
+  #|    status.appendChild(make("span", "cell-secondary", profile.live_io_required ? "live required / planned only" : "offline plan / not executed"));
+  #|    row.appendChild(status);
+  #|    profileBody.appendChild(row);
+  #|  }
+  #|
+  #|  const artifactBody = byId("run-plan-artifact-body");
+  #|  artifactBody.replaceChildren();
+  #|  if (!resource.artifacts.length) appendRegistryEmpty(artifactBody, 5, "No planned artifacts");
+  #|  for (const artifact of resource.artifacts) {
+  #|    const row = document.createElement("tr");
+  #|    const profile = document.createElement("td");
+  #|    addCellCopy(profile, artifact.profile_id, artifact.profile_instance_id);
+  #|    row.appendChild(profile);
+  #|    row.appendChild(make("td", "", artifact.kind));
+  #|    row.appendChild(make("td", "", artifact.route || "missing route"));
+  #|    const owner = document.createElement("td");
+  #|    addCellCopy(owner, artifact.schema, artifact.consumer);
+  #|    row.appendChild(owner);
+  #|    const boundary = document.createElement("td");
+  #|    boundary.appendChild(make("span", "badge valid", artifact.offline_only ? "offline" : "invalid"));
+  #|    boundary.appendChild(make("span", "cell-secondary", "file / consumer unverified"));
+  #|    row.appendChild(boundary);
+  #|    artifactBody.appendChild(row);
+  #|  }
+  #|
+  #|  const issueBody = byId("run-plan-issue-body");
+  #|  issueBody.replaceChildren();
+  #|  if (!resource.issues.length) appendRegistryEmpty(issueBody, 4, "No run plan declaration issues");
+  #|  for (const issue of resource.issues) {
+  #|    const row = document.createElement("tr");
+  #|    const severity = document.createElement("td");
+  #|    severity.appendChild(make("span", `badge ${issue.severity}`, issue.severity));
+  #|    row.appendChild(severity);
+  #|    row.appendChild(make("td", "", issue.code));
+  #|    const target = document.createElement("td");
+  #|    addCellCopy(target, issue.target_kind, issue.target_id);
+  #|    row.appendChild(target);
+  #|    row.appendChild(make("td", "", issue.message));
+  #|    issueBody.appendChild(row);
+  #|  }
+  #|}
+  #|
   #|function renderTasks() {
   #|  const resource = state.tasks;
   #|  const runtimeResource = state.runtime;
@@ -2180,11 +2283,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|function selectMonitorView(view) {
-  #|  state.monitorView = ["tasks", "libraries", "objects", "runner", "diagnostics", "evidence", "reports"].includes(view) ? view : "tasks";
+  #|  state.monitorView = ["tasks", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"].includes(view) ? view : "tasks";
   #|  for (const button of document.querySelectorAll("[data-monitor-view]")) {
   #|    button.setAttribute("aria-selected", String(button.dataset.monitorView === state.monitorView));
   #|  }
-  #|  for (const name of ["tasks", "libraries", "objects", "runner", "diagnostics", "evidence", "reports"]) {
+  #|  for (const name of ["tasks", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"]) {
   #|    byId(`monitor-${name}`).hidden = name !== state.monitorView;
   #|  }
   #|}

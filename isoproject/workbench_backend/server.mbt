@@ -10,6 +10,7 @@
 /// attachment export, E5C9 revision-bound offline artifact bundles, E5C10
 /// detached bundle import-to-preview, and the E5C11 frontend-owned gzip bundle.
 /// E6 adds declaration-only library registry inspection for the active project.
+/// E7 adds declaration-only E3 run-profile plan inspection.
 /// It
 /// starts a localhost listener and enumerates host
 /// interface names, but it does not run a handoff command, open a NIC, execute
@@ -188,6 +189,14 @@ fn workbench_backend_libraries_json(
 }
 
 ///|
+fn workbench_backend_run_plans_json(
+  project : @project.IsoProject,
+  project_revision : Int,
+) -> String {
+  @run_plans.workbench_run_plan_resource(project, project_revision).to_json_text()
+}
+
+///|
 fn workbench_backend_plan_text(config : WorkbenchBackendConfig) -> String {
   let plan = @workbench.workbench_server_plan(config=config.workbench_config)
   "schema=" +
@@ -359,6 +368,18 @@ async fn handle_workbench_request(
         "OK",
         "application/json; charset=utf-8",
         workbench_backend_libraries_json(
+          project_state.document_store.project(),
+          project_state.document_store.current().project_revision,
+        ),
+      )
+    @shared.ProjectRunPlans =>
+      send_api_content(
+        conn,
+        @shared.ProjectRunPlans,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        workbench_backend_run_plans_json(
           project_state.document_store.project(),
           project_state.document_store.current().project_revision,
         ),

@@ -57,6 +57,7 @@ pub(all) struct RunProfilePlan {
   runtime_kind : @project.RuntimeProfileKind
   lockwire_backend : String
   trace_route : String
+  evidence_policy : String
   observer_route : String
   report_route : String
   provider_slots : Array[String]
@@ -156,7 +157,11 @@ pub fn iso_project_run_test_plan(
   seed? : Int = 901,
 ) -> RunTestPlan {
   let profile_plans : Array[RunProfilePlan] = []
-  for profile in project.runtime_profiles {
+  let profiles = project.runtime_profiles.copy()
+  profiles.sort_by((left, right) => {
+    runtime_profile_key(left).compare(runtime_profile_key(right))
+  })
+  for profile in profiles {
     profile_plans.push(run_profile_plan(project, profile))
   }
   let mut digest = @core.SimDigest::empty(seed~)
@@ -318,6 +323,7 @@ fn run_profile_plan(
     runtime_kind: profile.kind,
     lockwire_backend: profile.lockwire_backend,
     trace_route: profile.trace_route,
+    evidence_policy: profile.evidence_policy,
     observer_route: "observer." + profile.id,
     report_route: "report." + profile.id,
     provider_slots,
@@ -411,6 +417,7 @@ fn task_ids_for_profile(
       push_unique(ids, task.id)
     }
   }
+  ids.sort_by((left, right) => left.compare(right))
   ids
 }
 
@@ -425,6 +432,7 @@ fn application_ids_for_tasks(
       push_unique(ids, app.id)
     }
   }
+  ids.sort_by((left, right) => left.compare(right))
   ids
 }
 
@@ -443,6 +451,7 @@ fn provider_slots_for_applications(
       }
     }
   }
+  slots.sort_by((left, right) => left.compare(right))
   slots
 }
 
@@ -473,6 +482,7 @@ fn mix_profile_plan(
   out = mix_string(out, profile.runtime_kind.label())
   out = mix_string(out, profile.lockwire_backend)
   out = mix_string(out, profile.trace_route)
+  out = mix_string(out, profile.evidence_policy)
   out = mix_string(out, profile.observer_route)
   out = mix_string(out, profile.report_route)
   out = mix_string_array(out, profile.provider_slots)
@@ -532,6 +542,8 @@ fn RunProfilePlan::to_text_line(self : RunProfilePlan) -> String {
   self.lockwire_backend +
   "|trace=" +
   self.trace_route +
+  "|evidence_policy=" +
+  self.evidence_policy +
   "|observer=" +
   self.observer_route +
   "|report=" +
@@ -573,6 +585,21 @@ fn push_unique(values : Array[String], value : String) -> Unit {
   if !contains_string(values, value) {
     values.push(value)
   }
+}
+
+///|
+fn runtime_profile_key(profile : @project.RuntimeProfile) -> String {
+  profile.id +
+  "\u{1f}" +
+  profile.kind.label() +
+  "\u{1f}" +
+  profile.lockwire_backend +
+  "\u{1f}" +
+  profile.trace_route +
+  "\u{1f}" +
+  profile.evidence_policy +
+  "\u{1f}" +
+  bool_text(profile.live_io_required)
 }
 
 ///|

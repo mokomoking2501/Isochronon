@@ -1,0 +1,7 @@
+import {
+  "afate/isoproject" @project,
+  "afate/isoproject/plan",
+  "afate/isoproject/workbench_shared" @shared,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
+}

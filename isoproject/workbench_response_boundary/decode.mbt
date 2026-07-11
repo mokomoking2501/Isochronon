@@ -172,6 +172,18 @@ pub fn workbench_decode_state_response(
         value.to_json_text(),
       )
     }
+    @shared.ProjectRunPlans => {
+      let value : @run_plans.WorkbenchRunPlanResource = @json.from_json(json) catch {
+        _ => return rejected(endpoint_id, http_status, "typed-decode-failed")
+      }
+      finish(
+        endpoint_id,
+        http_status,
+        value.schema == endpoint.response_schema() &&
+        value.passes_no_live_boundary(),
+        value.to_json_text(),
+      )
+    }
     @shared.Tasks => {
       let value : @view.WorkbenchTaskResource = @json.from_json(json) catch {
         _ => return rejected(endpoint_id, http_status, "typed-decode-failed")

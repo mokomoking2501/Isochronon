@@ -85,6 +85,8 @@ $requiredTokens = @(
   "decodeRunnerFrame",
   'fetchResource("project-libraries")',
   "library-asset-body",
+  'fetchResource("project-run-plans")',
+  "run-plan-profile-body",
   'apiFetch("project-artifact-import"',
   "window.setInterval(refreshRuntime"
 )

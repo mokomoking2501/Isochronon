@@ -47,6 +47,25 @@ test "run plan digest and text report are deterministic" {
 }
 
 ///|
+test "run plan is independent of semantic declaration order" {
+  let base = iso_project_four_profile_fixture()
+  let reordered = {
+    ..base,
+    runtime_profiles: base.runtime_profiles.rev(),
+    tasks: base.tasks.rev(),
+    applications: base.applications.rev(),
+    device_tree: @project.DeviceTree::make(
+      root_id=base.device_tree.root_id,
+      devices=base.device_tree.devices.rev(),
+    ),
+  }
+  let first = iso_project_run_test_plan(base, seed=904)
+  let second = iso_project_run_test_plan(reordered, seed=904)
+  assert_eq(first.to_text(), second.to_text())
+  assert_true(first.digest == second.digest)
+}
+
+///|
 test "plan from E1 fixture stays offline and includes wasm artifact" {
   let plan = iso_project_run_test_plan(@project.iso_project_fixture(), seed=77)
   assert_eq(plan.profile_count(), 2)
