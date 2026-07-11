@@ -4,6 +4,7 @@ import {
   "afate/isoproject/workbench_interface_discovery" @interfaces,
   "afate/isoproject/workbench_library_registry" @libraries,
   "afate/isoproject/workbench_project_document" @document,
+  "afate/isoproject/workbench_project_validation" @validation,
   "afate/isoproject/workbench_report" @report,
   "afate/isoproject/workbench_run_plan" @run_plans,
   "afate/isoproject/workbench_runner" @runner,

@@ -216,7 +216,7 @@ let workbench_document_html : String =
   #|      .metric strong.failed { color: #a3312c; }
   #|      .monitor-tabs {
   #|        display: grid;
-  #|        grid-template-columns: repeat(8, minmax(86px, 1fr));
+  #|        grid-template-columns: repeat(9, minmax(86px, 1fr));
   #|        overflow-x: auto;
   #|        padding: 6px 10px;
   #|        border-bottom: 1px solid #d9dde2;
@@ -464,7 +464,7 @@ let workbench_document_html : String =
   #|        .pane { max-height: none; overflow: visible; border: 0; border-bottom: 1px solid #cfd5db; }
   #|        .explorer { min-height: 250px; }
   #|        .monitor { min-height: 360px; }
-  #|        .monitor-tabs { grid-template-columns: repeat(8, minmax(86px, 1fr)); overflow-x: auto; }
+  #|        .monitor-tabs { grid-template-columns: repeat(9, minmax(86px, 1fr)); overflow-x: auto; }
   #|        .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .contract-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #|        .runner-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -527,6 +527,7 @@ let workbench_document_html : String =
   #|          </div>
   #|          <nav class="monitor-tabs" aria-label="Runtime monitor views">
   #|            <button class="monitor-tab" type="button" data-monitor-view="tasks" aria-selected="true">Tasks</button>
+  #|            <button class="monitor-tab" type="button" data-monitor-view="validation" aria-selected="false">Validation</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="libraries" aria-selected="false">Libraries</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="profiles" aria-selected="false">Profiles</button>
   #|            <button class="monitor-tab" type="button" data-monitor-view="objects" aria-selected="false">Objects</button>
@@ -540,6 +541,20 @@ let workbench_document_html : String =
   #|              <thead><tr><th style="width:22%">Task</th><th style="width:16%">Profile</th><th style="width:20%">Configured</th><th style="width:21%">Observed</th><th style="width:21%">Runtime</th></tr></thead>
   #|              <tbody id="task-body"><tr><td colspan="5" class="loading">Loading task configuration...</td></tr></tbody>
   #|            </table>
+  #|          </div>
+  #|          <div class="monitor-view library-view" id="monitor-validation" hidden>
+  #|            <div class="contract-metrics">
+  #|              <div class="contract-metric"><span>Validation</span><strong id="validation-status">pending</strong><span class="metric-detail" id="validation-lint-status">lint pending</span></div>
+  #|              <div class="contract-metric"><span>Declarations</span><strong id="validation-declaration-count">0</strong><span class="metric-detail" id="validation-declaration-detail">0 devices / 0 apps / 0 tasks</span></div>
+  #|              <div class="contract-metric"><span>Bindings</span><strong id="validation-binding-count">0</strong><span class="metric-detail" id="validation-binding-detail">0 resolved / 0 unresolved</span></div>
+  #|              <div class="contract-metric"><span>Issues</span><strong id="validation-issue-count">0</strong><span class="metric-detail" id="validation-boundary-status">source / provider / runtime unverified</span></div>
+  #|            </div>
+  #|            <h3 class="table-section-title">Declarations</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:22%">Kind</th><th style="width:28%">ID</th><th style="width:34%">Label</th><th style="width:16%">Status</th></tr></thead><tbody id="validation-declaration-body"></tbody></table>
+  #|            <h3 class="table-section-title">Bindings</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:24%">Kind</th><th style="width:28%">Source</th><th style="width:30%">Target</th><th style="width:18%">Status</th></tr></thead><tbody id="validation-binding-body"></tbody></table>
+  #|            <h3 class="table-section-title">Issues</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:12%">Origin</th><th style="width:12%">Severity</th><th style="width:20%">Code</th><th style="width:22%">Target</th><th style="width:34%">Message</th></tr></thead><tbody id="validation-issue-body"></tbody></table>
   #|          </div>
   #|          <div class="monitor-view library-view" id="monitor-libraries" hidden>
   #|            <div class="contract-metrics">
@@ -827,6 +842,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  projectDocumentBusy: false,
   #|  projectDocumentDirty: false,
   #|  project: null,
+  #|  projectValidation: null,
   #|  libraries: null,
   #|  runPlans: null,
   #|  tasks: null,
@@ -1050,9 +1066,10 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|async function fetchProjectResources() {
-  #|  const [documentResource, project, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
+  #|  const [documentResource, project, projectValidation, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
   #|    fetchResource("project-document"),
   #|    fetchResource("project-tree"),
+  #|    fetchResource("project-validation"),
   #|    fetchResource("project-libraries"),
   #|    fetchResource("project-run-plans"),
   #|    fetchResource("tasks"),
@@ -1062,8 +1079,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    fetchReports(),
   #|    fetchArtifacts(),
   #|  ]);
-  #|  if (documentResource.summary.project_id !== project.project_id || libraries.project_id !== project.project_id || runPlans.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
+  #|  if (documentResource.summary.project_id !== project.project_id || projectValidation.project_id !== project.project_id || libraries.project_id !== project.project_id || runPlans.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
   #|    throw new Error("project-dependent resource identity mismatch");
+  #|  }
+  #|  if (projectValidation.project_revision !== documentResource.project_revision) {
+  #|    throw new Error("project validation revision mismatch");
   #|  }
   #|  if (libraries.project_revision !== documentResource.project_revision) {
   #|    throw new Error("library registry project revision mismatch");
@@ -1080,12 +1100,13 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  if (artifacts.project_revision !== documentResource.project_revision) {
   #|    throw new Error("offline artifacts project revision mismatch");
   #|  }
-  #|  return { documentResource, project, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
+  #|  return { documentResource, project, projectValidation, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
   #|}
   #|
   #|function applyProjectResources(resources, replaceDocumentText = false) {
   #|  applyProjectDocument(resources.documentResource, replaceDocumentText);
   #|  state.project = resources.project;
+  #|  applyProjectValidation(resources.projectValidation);
   #|  applyLibraries(resources.libraries);
   #|  applyRunPlans(resources.runPlans);
   #|  state.tasks = resources.tasks;
@@ -1555,6 +1576,76 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  setText("contract-observed-at", resource.runner_reported ? formatNanoseconds(resource.observed_at_ns) : "not observed");
   #|  setText("contract-verdict", staleRuntime ? `${resource.status} / stale-runtime` : resource.status);
   #|  setText("contract-trust", resource.trace_source_verified ? "verified" : resource.runner_reported ? "runner-reported / unverified" : "unverified");
+  #|}
+  #|
+  #|function applyProjectValidation(resource) {
+  #|  if (resource.source_files_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.runtime_observation_verified || resource.live_evidence_claim) {
+  #|    throw new Error("project validation boundary mismatch");
+  #|  }
+  #|  state.projectValidation = resource;
+  #|  renderProjectValidation();
+  #|}
+  #|
+  #|function renderProjectValidation() {
+  #|  const resource = state.projectValidation;
+  #|  if (!resource) return;
+  #|  setText("validation-status", resource.status);
+  #|  setText("validation-lint-status", `lint ${resource.lint_status} / revision ${resource.project_revision} / ${resource.model_lint_issue_count} model issues`);
+  #|  setText("validation-declaration-count", resource.declaration_count);
+  #|  setText("validation-declaration-detail", `${resource.device_count} devices / ${resource.application_count} apps / ${resource.task_count} tasks / ${resource.asset_count} assets`);
+  #|  setText("validation-binding-count", resource.binding_count);
+  #|  setText("validation-binding-detail", `${resource.resolved_binding_count} resolved / ${resource.unresolved_binding_count} unresolved`);
+  #|  setText("validation-issue-count", resource.issue_count);
+  #|  setText("validation-boundary-status", `${resource.inspection_issue_count} inspection / source, provider, runtime unverified`);
+  #|
+  #|  const declarationBody = byId("validation-declaration-body");
+  #|  declarationBody.replaceChildren();
+  #|  if (!resource.declarations.length) appendRegistryEmpty(declarationBody, 4, "No project declarations");
+  #|  for (const declaration of resource.declarations) {
+  #|    const row = document.createElement("tr");
+  #|    row.appendChild(make("td", "", declaration.kind));
+  #|    row.appendChild(make("td", "", declaration.id || "empty id"));
+  #|    row.appendChild(make("td", "", declaration.label || "no label"));
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${declaration.status}`, declaration.status));
+  #|    row.appendChild(status);
+  #|    declarationBody.appendChild(row);
+  #|  }
+  #|
+  #|  const bindingBody = byId("validation-binding-body");
+  #|  bindingBody.replaceChildren();
+  #|  if (!resource.bindings.length) appendRegistryEmpty(bindingBody, 4, "No project bindings");
+  #|  for (const binding of resource.bindings) {
+  #|    const row = document.createElement("tr");
+  #|    row.appendChild(make("td", "", binding.kind));
+  #|    const source = document.createElement("td");
+  #|    addCellCopy(source, binding.source_kind, binding.source_id || "empty id");
+  #|    row.appendChild(source);
+  #|    const target = document.createElement("td");
+  #|    addCellCopy(target, binding.target_kind, binding.target_id || "empty id");
+  #|    row.appendChild(target);
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${binding.status}`, binding.status));
+  #|    row.appendChild(status);
+  #|    bindingBody.appendChild(row);
+  #|  }
+  #|
+  #|  const issueBody = byId("validation-issue-body");
+  #|  issueBody.replaceChildren();
+  #|  if (!resource.issues.length) appendRegistryEmpty(issueBody, 5, "No project validation issues");
+  #|  for (const issue of resource.issues) {
+  #|    const row = document.createElement("tr");
+  #|    row.appendChild(make("td", "", issue.origin));
+  #|    const severity = document.createElement("td");
+  #|    severity.appendChild(make("span", `badge ${issue.severity}`, issue.severity));
+  #|    row.appendChild(severity);
+  #|    row.appendChild(make("td", "", issue.code));
+  #|    const target = document.createElement("td");
+  #|    addCellCopy(target, issue.target_kind, issue.target_id);
+  #|    row.appendChild(target);
+  #|    row.appendChild(make("td", "", issue.message));
+  #|    issueBody.appendChild(row);
+  #|  }
   #|}
   #|
   #|function applyLibraries(resource) {
@@ -2283,11 +2374,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|function selectMonitorView(view) {
-  #|  state.monitorView = ["tasks", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"].includes(view) ? view : "tasks";
+  #|  state.monitorView = ["tasks", "validation", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"].includes(view) ? view : "tasks";
   #|  for (const button of document.querySelectorAll("[data-monitor-view]")) {
   #|    button.setAttribute("aria-selected", String(button.dataset.monitorView === state.monitorView));
   #|  }
-  #|  for (const name of ["tasks", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"]) {
+  #|  for (const name of ["tasks", "validation", "libraries", "profiles", "objects", "runner", "diagnostics", "evidence", "reports"]) {
   #|    byId(`monitor-${name}`).hidden = name !== state.monitorView;
   #|  }
   #|}

@@ -112,11 +112,12 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
   let manifest = @shared.workbench_api_contract_manifest()
   assert_true(manifest.passes_no_live_boundary())
   let manifest_text = @shared.workbench_api_contract_manifest_json()
-  assert_true(manifest_text.contains("\"endpoint_count\":35"))
+  assert_true(manifest_text.contains("\"endpoint_count\":36"))
   assert_true(manifest_text.contains("\"id\":\"project-activate\""))
   assert_true(manifest_text.contains("\"id\":\"project-artifact-import\""))
   assert_true(manifest_text.contains("\"id\":\"project-libraries\""))
   assert_true(manifest_text.contains("\"id\":\"project-run-plans\""))
+  assert_true(manifest_text.contains("\"id\":\"project-validation\""))
   assert_true(manifest_text.contains("\"server_opens_nic_now\":false"))
   let get : @http.Request = {
     meth: Get,
@@ -186,6 +187,10 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
     @shared.workbench_api_endpoint_for_request("GET", "/api/project/run-plans")
     is Some(@shared.ProjectRunPlans),
   )
+  assert_true(
+    @shared.workbench_api_endpoint_for_request("GET", "/api/project/validation")
+    is Some(@shared.ProjectValidation),
+  )
   assert_eq(
     runner_stream_query_text(
       "/api/commissioning/artifacts/export?bundle_integrity_digest=123%3A45&source_session_id=session%2Fone",
@@ -242,6 +247,23 @@ test "run plan resource is revision-bound non-executed declaration evidence" {
   assert_true(text.contains("\"plan_generated\":true"))
   assert_true(text.contains("\"runtime_executed\":false"))
   assert_true(text.contains("\"provider_connected\":false"))
+  assert_true(text.contains("\"server_opens_nic_now\":false"))
+}
+
+///|
+test "project validation resource is revision-bound and non-executing" {
+  let text = workbench_backend_project_validation_json(
+    workbench_backend_project(),
+    6,
+  )
+  assert_true(text.contains("isoproject.workbench.project-validation.v1"))
+  assert_true(text.contains("\"project_id\":\"iso.demo.axis\""))
+  assert_true(text.contains("\"project_revision\":6"))
+  assert_true(text.contains("\"declaration_count\":14"))
+  assert_true(text.contains("\"binding_count\":12"))
+  assert_true(text.contains("\"resolved_binding_count\":12"))
+  assert_true(text.contains("\"source_files_verified\":false"))
+  assert_true(text.contains("\"provider_runtime_verified\":false"))
   assert_true(text.contains("\"server_opens_nic_now\":false"))
 }
 

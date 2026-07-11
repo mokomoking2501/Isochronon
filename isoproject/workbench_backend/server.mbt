@@ -197,6 +197,14 @@ fn workbench_backend_run_plans_json(
 }
 
 ///|
+fn workbench_backend_project_validation_json(
+  project : @project.IsoProject,
+  project_revision : Int,
+) -> String {
+  @validation.workbench_project_validation_resource(project, project_revision).to_json_text()
+}
+
+///|
 fn workbench_backend_plan_text(config : WorkbenchBackendConfig) -> String {
   let plan = @workbench.workbench_server_plan(config=config.workbench_config)
   "schema=" +
@@ -380,6 +388,18 @@ async fn handle_workbench_request(
         "OK",
         "application/json; charset=utf-8",
         workbench_backend_run_plans_json(
+          project_state.document_store.project(),
+          project_state.document_store.current().project_revision,
+        ),
+      )
+    @shared.ProjectValidation =>
+      send_api_content(
+        conn,
+        @shared.ProjectValidation,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        workbench_backend_project_validation_json(
           project_state.document_store.project(),
           project_state.document_store.current().project_revision,
         ),
