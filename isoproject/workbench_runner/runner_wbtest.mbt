@@ -129,6 +129,10 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
   assert_eq(resource.project_contract_status, "pass")
   assert_eq(resource.project_contract_violation_count, 0)
   assert_eq(resource.project_protocol_status, "pass")
+  assert_eq(resource.protocol_mapping_id, "axis-control-cia402-axis-authority")
+  assert_eq(resource.protocol_application_id, "axis-control")
+  assert_eq(resource.protocol_asset_id, "cia402-enable-fault-reset")
+  assert_eq(resource.protocol_source_adapter_id, "cia402-deterministic-runner")
   assert_eq(resource.project_protocol_violation_count, 0)
   assert_eq(resource.protocol_mapping_gap_count, 0)
   assert_eq(resource.runtime_sequence, 2)
@@ -154,6 +158,10 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
   assert_eq(protocol.runtime_sequence, resource.runtime_sequence)
   assert_eq(protocol.monitor_sequence, resource.protocol_monitor_sequence)
   assert_eq(protocol.status, resource.project_protocol_status)
+  assert_eq(protocol.mapping_id, resource.protocol_mapping_id)
+  assert_eq(protocol.application_id, resource.protocol_application_id)
+  assert_eq(protocol.asset_id, resource.protocol_asset_id)
+  assert_eq(protocol.source_adapter_id, resource.protocol_source_adapter_id)
   assert_true(protocol.passes_no_live_boundary())
 }
 

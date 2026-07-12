@@ -123,14 +123,35 @@ jsonpath "$.live_evidence_claim" == false
 GET {{base_url}}/api/runtime/protocols
 HTTP 200
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.protocol-monitor.v1"
+jsonpath "$.schema" == "isoproject.workbench.protocol-monitor.v2"
 jsonpath "$.status" == "not-observed"
 jsonpath "$.project_id" == "iso.demo.axis"
 jsonpath "$.project_revision" == 1
 jsonpath "$.static_plan_ready" == true
+jsonpath "$.catalog_status" == "valid"
+jsonpath "$.project_session_count" == 1
+jsonpath "$.catalog_mapping_count" == 1
+jsonpath "$.ready_mapping_count" == 1
+jsonpath "$.invalid_mapping_count" == 0
+jsonpath "$.catalog_mapping_rule_count" == 9
+jsonpath "$.catalog_issue_count" == 0
+jsonpath "$.mapping_id" == "axis-control-cia402-axis-authority"
+jsonpath "$.application_id" == "axis-control"
+jsonpath "$.asset_id" == "cia402-enable-fault-reset"
+jsonpath "$.protocol_id" == "AxisAuthority"
+jsonpath "$.source_adapter_id" == "cia402-deterministic-runner"
 jsonpath "$.mapping_rule_count" == 9
 jsonpath "$.expected_global_edge_count" == 4
 jsonpath "$.monitor_count" == 2
+jsonpath "$.mapping_plans[0].status" == "ready"
+jsonpath "$.mapping_plans[0].covered_global_edge_count" == 4
+jsonpath "$.mapping_plans[0].source_session_prefix" == "cia402-project-1-session-"
+jsonpath "$.mapping_rules[0].from_role" == "controller"
+jsonpath "$.mapping_rules[0].from_device_id" == "cell-0"
+jsonpath "$.mapping_rules[0].to_role" == "drive"
+jsonpath "$.mapping_rules[0].to_device_id" == "axis-1"
+jsonpath "$.session_epochs[0].status" == "not-observed"
+jsonpath "$.session_epochs[0].monitor_sequence" == 0
 jsonpath "$.evaluation_performed" == false
 jsonpath "$.protocol_executed" == false
 jsonpath "$.trace_source_verified" == false
@@ -559,6 +580,10 @@ HTTP 200
 [Asserts]
 jsonpath "$.status" == "not-observed"
 jsonpath "$.monitor_sequence" == 0
+jsonpath "$.catalog_status" == "valid"
+jsonpath "$.mapping_id" == "axis-control-cia402-axis-authority"
+jsonpath "$.session_epochs[0].status" == "not-observed"
+jsonpath "$.session_epochs[0].monitor_sequence" == 0
 jsonpath "$.evaluation_performed" == false
 
 POST {{base_url}}/api/commissioning/reports
@@ -982,6 +1007,12 @@ jsonpath "$.project_id" == "iso.demo.axis"
 jsonpath "$.project_revision" == 2
 jsonpath "$.monitor_sequence" == 0
 jsonpath "$.static_plan_ready" == true
+jsonpath "$.catalog_status" == "valid"
+jsonpath "$.catalog_mapping_count" == 1
+jsonpath "$.ready_mapping_count" == 1
+jsonpath "$.mapping_id" == "axis-control-cia402-axis-authority"
+jsonpath "$.mapping_plans[0].source_session_prefix" == "cia402-project-2-session-"
+jsonpath "$.session_epochs[0].status" == "not-observed"
 jsonpath "$.evaluation_performed" == false
 jsonpath "$.trace_source_verified" == false
 

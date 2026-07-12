@@ -13,6 +13,7 @@ test "JS frontend member imports the shared API contract" {
   assert_true(text.contains("\"id\":\"project-activate\""))
   assert_true(text.contains("\"id\":\"runtime-runner-stream\""))
   assert_true(text.contains("\"id\":\"runtime-protocols\""))
+  assert_true(text.contains("isoproject.workbench.protocol-monitor.v2"))
   assert_true(text.contains("\"id\":\"commissioning-report-export\""))
   assert_true(text.contains("\"id\":\"commissioning-artifact-verify\""))
   assert_true(text.contains("\"server_opens_nic_now\":false"))
@@ -82,6 +83,17 @@ test "JS frontend member owns the complete workbench document" {
   )
   assert_true(
     workbench_document_html.contains("id=\"protocol-runtime-rule-body\""),
+  )
+  assert_true(
+    workbench_document_html.contains("id=\"protocol-runtime-plan-body\""),
+  )
+  assert_true(
+    workbench_document_html.contains("id=\"protocol-runtime-epoch-body\""),
+  )
+  assert_true(
+    workbench_document_html.contains(
+      "id=\"protocol-runtime-catalog-issue-body\"",
+    ),
   )
   assert_true(
     workbench_document_html.contains("id=\"protocol-runtime-event-body\""),

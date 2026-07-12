@@ -45,6 +45,10 @@ pub(all) struct WorkbenchCommissioningReport {
   project_contract_status : String
   project_contract_violation_count : Int
   project_protocol_status : String
+  protocol_mapping_id : String
+  protocol_application_id : String
+  protocol_asset_id : String
+  protocol_source_adapter_id : String
   project_protocol_violation_count : Int
   runtime_status : String
   runtime_source_id : String
@@ -101,6 +105,11 @@ pub fn WorkbenchCommissioningReport::passes_no_live_boundary(
   self.runner_session_id.length() > 0 &&
   self.actual_runner_executed &&
   self.protocol_monitor_sequence > 0 &&
+  self.protocol_mapping_id.length() > 0 &&
+  self.protocol_application_id.length() > 0 &&
+  self.protocol_asset_id.length() > 0 &&
+  self.protocol_source_adapter_id.length() > 0 &&
+  self.protocol_source_adapter_id == self.runtime_source_id &&
   self.protocol_monitor_count > 0 &&
   self.protocol_passing_monitor_count >= 0 &&
   self.protocol_passing_monitor_count <= self.protocol_monitor_count &&
@@ -135,6 +144,7 @@ pub(all) struct WorkbenchCommissioningReportSummary {
   scenario_conformance_status : String
   project_contract_status : String
   project_protocol_status : String
+  protocol_mapping_id : String
   runtime_sequence : Int
   contract_monitor_sequence : Int
   protocol_monitor_sequence : Int

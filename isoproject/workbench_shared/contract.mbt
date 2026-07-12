@@ -324,7 +324,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "runtime-protocols",
         "GET",
         "/api/runtime/protocols",
-        ["isoproject.workbench.protocol-monitor.v1"],
+        ["isoproject.workbench.protocol-monitor.v2"],
         [200],
       )
     RuntimeRunner =>

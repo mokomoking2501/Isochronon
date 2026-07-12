@@ -2,13 +2,14 @@
 fn protocol_monitor_runtime_snapshot(
   project : @project.IsoProject,
   source_session_id : String,
+  source_id? : String = "cia402-deterministic-runner",
   sequence? : Int = 1,
 ) -> @runtime.WorkbenchRuntimeSnapshot raise {
   let runtime = @runtime.WorkbenchRuntimeStore::new(project)
   let response = runtime.ingest(
     @runtime.WorkbenchRuntimeObservationRequest::make(
       project_id=project.id,
-      source_id="cia402-deterministic-runner",
+      source_id~,
       source_kind="simulation",
       source_session_id~,
       source_status="connected",
@@ -270,13 +271,22 @@ test "device identity violation is preserved by role monitor projection" {
   let trace = @scenario.run_cia402_scenario(seed=42).trace
   let mapped = classify_source_events(
     trace,
-    store.mapping_rules,
-    store.assessment.projection_count,
+    store.plans[0].rules,
+    store.plans[0].projection_count,
   )
-  let logs = build_role_local_logs(store.assessment, trace, mapped)
+  let logs = build_role_local_logs(
+    store.assessment,
+    store.plans[0],
+    trace,
+    mapped,
+  )
   let first = logs[0].events[0]
   logs[0].events[0] = { ..first, node_id: "wrong-device" }
-  let (monitors, violations) = evaluate_role_local_logs(store.assessment, logs)
+  let (monitors, violations) = evaluate_role_local_logs(
+    store.assessment,
+    store.plans[0],
+    logs,
+  )
   assert_true(monitors.any(monitor => monitor.status == "fail"))
   assert_true(
     violations.any(violation => {
@@ -303,6 +313,20 @@ test "stale provenance is rejected without mutation and reset clears epoch" {
   )
   assert_false(stale.applied)
   assert_eq(stale.status, "validation-error")
+  assert_true(store.resource() == initial)
+
+  let empty_session_suffix = store.evaluate(
+    source_id="cia402-deterministic-runner",
+    source_session_id="cia402-project-2-session-",
+    runtime_sequence=1,
+    monitor_sequence=1,
+    runtime_snapshot=protocol_monitor_runtime_snapshot(
+      project, "cia402-project-2-session-",
+    ),
+    trace~,
+  )
+  assert_false(empty_session_suffix.applied)
+  assert_eq(empty_session_suffix.status, "validation-error")
   assert_true(store.resource() == initial)
 
   let accepted = store.evaluate(
@@ -393,4 +417,144 @@ test "resource arrays are defensive across reads" {
   assert_eq(second.mapping_rule_count, 9)
   assert_eq(second.role_monitors.length(), 2)
   assert_true(second.passes_no_live_boundary())
+}
+
+///|
+test "multi session monitor epochs execute and reset independently" {
+  let project = protocol_mapping_multi_session_project()
+  let store = WorkbenchProtocolMonitorStore::new(
+    project,
+    project_revision=2,
+    catalog=protocol_mapping_multi_session_catalog(),
+  )
+  let initial = store.resource()
+  assert_true(store.is_ready())
+  assert_eq(initial.catalog_status, "valid")
+  assert_eq(initial.project_session_count, 2)
+  assert_eq(initial.catalog_mapping_count, 2)
+  assert_eq(initial.ready_mapping_count, 2)
+  assert_eq(initial.catalog_mapping_rule_count, 18)
+  assert_eq(initial.session_epochs.length(), 2)
+  assert_true(
+    initial.session_epochs.all(epoch => epoch.status == "not-observed"),
+  )
+
+  let trace = @scenario.run_cia402_scenario(seed=42).trace
+  let first_session = "cia402-project-2-session-1-seed-42"
+  let first = store.evaluate(
+    source_id="cia402-deterministic-runner",
+    source_session_id=first_session,
+    runtime_sequence=1,
+    monitor_sequence=1,
+    runtime_snapshot=protocol_monitor_runtime_snapshot(
+      project,
+      first_session,
+      sequence=1,
+    ),
+    trace~,
+  )
+  assert_true(first.applied)
+  assert_eq(first.resource.mapping_id, "axis-control-cia402-axis-authority")
+  assert_eq(first.resource.status, "pass")
+
+  let shadow_source = "cia402-shadow-deterministic-runner"
+  let shadow_session = "cia402-shadow-project-2-session-1-seed-42"
+  let shadow = store.evaluate(
+    source_id=shadow_source,
+    source_session_id=shadow_session,
+    runtime_sequence=1,
+    monitor_sequence=1,
+    runtime_snapshot=protocol_monitor_runtime_snapshot(
+      project,
+      shadow_session,
+      source_id=shadow_source,
+      sequence=1,
+    ),
+    trace~,
+  )
+  assert_true(shadow.applied)
+  assert_eq(shadow.resource.mapping_id, "axis-shadow-cia402-axis-authority")
+  assert_eq(shadow.resource.application_id, "axis-shadow-control")
+  assert_eq(shadow.resource.asset_id, "cia402-shadow-session")
+  assert_eq(shadow.resource.status, "pass")
+  assert_eq(
+    shadow.resource.session_epochs
+    .filter(epoch => epoch.status == "pass")
+    .length(),
+    2,
+  )
+  assert_true(shadow.resource.passes_no_live_boundary())
+
+  guard store.resource_for_mapping("axis-control-cia402-axis-authority")
+    is Some(first_resource) else {
+    abort("first mapping resource was not retained")
+  }
+  assert_eq(first_resource.status, "pass")
+  assert_eq(first_resource.monitor_sequence, 1)
+  assert_true(store.reset_mapping("axis-control-cia402-axis-authority"))
+  guard store.resource_for_mapping("axis-control-cia402-axis-authority")
+    is Some(first_reset) else {
+    abort("first mapping resource disappeared after reset")
+  }
+  guard store.resource_for_mapping("axis-shadow-cia402-axis-authority")
+    is Some(shadow_retained) else {
+    abort("shadow mapping resource disappeared after independent reset")
+  }
+  assert_eq(first_reset.status, "not-observed")
+  assert_eq(first_reset.monitor_sequence, 0)
+  assert_eq(shadow_retained.status, "pass")
+  assert_eq(shadow_retained.monitor_sequence, 1)
+  store.reset()
+  assert_true(
+    store.resource().session_epochs.all(epoch => epoch.status == "not-observed"),
+  )
+}
+
+///|
+test "invalid or ambiguous catalog prevents monitor execution" {
+  let project = protocol_mapping_multi_session_project()
+  let incomplete = WorkbenchProtocolMonitorStore::new(
+    project,
+    catalog=default_workbench_protocol_mapping_catalog(),
+  )
+  assert_false(incomplete.is_ready())
+  assert_eq(incomplete.resource().catalog_status, "invalid")
+  let session = "cia402-project-1-session-1-seed-42"
+  let refused = incomplete.evaluate(
+    source_id="cia402-deterministic-runner",
+    source_session_id=session,
+    runtime_sequence=1,
+    monitor_sequence=1,
+    runtime_snapshot=protocol_monitor_runtime_snapshot(project, session),
+    trace=@scenario.run_cia402_scenario(seed=42).trace,
+  )
+  assert_false(refused.applied)
+  assert_eq(refused.status, "validation-error")
+  assert_true(incomplete.resource().session_epochs.is_empty())
+  assert_true(incomplete.resource().passes_no_live_boundary())
+}
+
+///|
+test "duplicate mapping ids remain inspectable without executable epochs" {
+  let source = cia402_axis_authority_mapping_definition()
+  let store = WorkbenchProtocolMonitorStore::new(
+    @project.iso_project_fixture(),
+    catalog=WorkbenchProtocolMappingCatalog::new()
+      .with_mapping(source)
+      .with_mapping({
+        ..source,
+        source_adapter_id: "duplicate-id-adapter",
+        source_session_namespace: "duplicate-id",
+      }),
+  )
+  let resource = store.resource()
+  assert_false(store.is_ready())
+  assert_eq(resource.status, "not-ready")
+  assert_eq(resource.catalog_status, "invalid")
+  assert_eq(resource.catalog_mapping_count, 2)
+  assert_true(resource.session_epochs.is_empty())
+  assert_true(
+    resource.catalog_issues.any(issue => issue.code == "duplicate-mapping-id"),
+  )
+  assert_true(resource.passes_no_live_boundary())
 }

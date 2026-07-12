@@ -190,6 +190,10 @@ test "completed session creates one deterministic idempotent export" {
     report.contract_monitor_sequence == runner.monitor_sequence &&
     report.protocol_monitor_sequence == runner.protocol_monitor_sequence &&
     report.project_protocol_status == "pass" &&
+    report.protocol_mapping_id == runner.protocol_mapping_id &&
+    report.protocol_application_id == runner.protocol_application_id &&
+    report.protocol_asset_id == runner.protocol_asset_id &&
+    report.protocol_source_adapter_id == runner.protocol_source_adapter_id &&
     report.passes_no_live_boundary(),
   )
   guard created.resource.current is Some(created_report) else {
@@ -311,6 +315,21 @@ test "stale request or torn terminal resources do not create a report" {
   )
   assert_eq(torn.status, "stale-context")
   assert_eq(torn.http_status, 409)
+  let torn_protocol = {
+    ..protocol_store.resource(),
+    mapping_id: "wrong-mapping",
+  }
+  let torn_mapping = report_store.generate(
+    report_test_request(runner),
+    project,
+    runner,
+    runtime_store.snapshot(),
+    runtime_store.evidence(),
+    contract_store.resource(),
+    torn_protocol,
+  )
+  assert_eq(torn_mapping.status, "not-ready")
+  assert_eq(torn_mapping.http_status, 422)
   assert_eq(report_store.collection().report_count, 0)
 }
 

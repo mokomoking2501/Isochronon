@@ -19,6 +19,10 @@ pub(all) struct WorkbenchRunnerEvent {
   scenario_conformance_status : String
   project_contract_status : String
   project_protocol_status : String
+  protocol_mapping_id : String
+  protocol_application_id : String
+  protocol_asset_id : String
+  protocol_source_adapter_id : String
   runtime_sequence : Int
   monitor_sequence : Int
   protocol_monitor_sequence : Int
@@ -48,7 +52,22 @@ pub fn WorkbenchRunnerEvent::passes_no_live_boundary(
   self.protocol_mapping_gap_count >= 0 &&
   !self.runtime_observation_verified &&
   !self.trace_source_verified &&
-  !self.live_evidence_claim
+  !self.live_evidence_claim &&
+  (if self.protocol_monitor_sequence > 0 {
+    valid_runner_protocol_status(self.project_protocol_status) &&
+    self.protocol_mapping_id.length() > 0 &&
+    self.protocol_application_id.length() > 0 &&
+    self.protocol_asset_id.length() > 0 &&
+    self.protocol_source_adapter_id.length() > 0
+  } else {
+    self.project_protocol_status == "not-observed" &&
+    self.project_protocol_violation_count == 0 &&
+    self.protocol_mapping_gap_count == 0 &&
+    self.protocol_mapping_id.is_empty() &&
+    self.protocol_application_id.is_empty() &&
+    self.protocol_asset_id.is_empty() &&
+    self.protocol_source_adapter_id.is_empty()
+  })
 }
 
 ///|
@@ -75,6 +94,10 @@ pub(all) struct WorkbenchRunnerResource {
   project_contract_status : String
   project_contract_violation_count : Int
   project_protocol_status : String
+  protocol_mapping_id : String
+  protocol_application_id : String
+  protocol_asset_id : String
+  protocol_source_adapter_id : String
   project_protocol_violation_count : Int
   protocol_mapping_gap_count : Int
   runtime_sequence : Int
@@ -146,9 +169,30 @@ pub fn WorkbenchRunnerResource::passes_no_live_boundary(
     (
       self.protocol_monitor_ready &&
       self.actual_runner_executed &&
-      self.project_protocol_status != "not-observed"
+      valid_runner_protocol_status(self.project_protocol_status) &&
+      self.source_id == self.protocol_source_adapter_id &&
+      self.protocol_mapping_id.length() > 0 &&
+      self.protocol_application_id.length() > 0 &&
+      self.protocol_asset_id.length() > 0 &&
+      self.protocol_source_adapter_id.length() > 0
     )
-  )
+  ) &&
+  (if self.protocol_monitor_sequence == 0 {
+    self.project_protocol_status == "not-observed" &&
+    self.project_protocol_violation_count == 0 &&
+    self.protocol_mapping_gap_count == 0 &&
+    self.protocol_mapping_id.is_empty() &&
+    self.protocol_application_id.is_empty() &&
+    self.protocol_asset_id.is_empty() &&
+    self.protocol_source_adapter_id.is_empty()
+  } else {
+    true
+  })
+}
+
+///|
+fn valid_runner_protocol_status(value : String) -> Bool {
+  value == "pass" || value == "fail" || value == "mapping-error"
 }
 
 ///|

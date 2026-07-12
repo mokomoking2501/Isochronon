@@ -86,6 +86,10 @@ pub struct WorkbenchRunnerStore {
   priv mut project_contract_status : String
   priv mut project_contract_violation_count : Int
   priv mut project_protocol_status : String
+  priv mut protocol_mapping_id : String
+  priv mut protocol_application_id : String
+  priv mut protocol_asset_id : String
+  priv mut protocol_source_adapter_id : String
   priv mut project_protocol_violation_count : Int
   priv mut protocol_mapping_gap_count : Int
   priv mut runtime_sequence : Int
@@ -128,6 +132,10 @@ pub fn WorkbenchRunnerStore::new(
     project_contract_status: "not-observed",
     project_contract_violation_count: 0,
     project_protocol_status: "not-observed",
+    protocol_mapping_id: "",
+    protocol_application_id: "",
+    protocol_asset_id: "",
+    protocol_source_adapter_id: "",
     project_protocol_violation_count: 0,
     protocol_mapping_gap_count: 0,
     runtime_sequence: 0,
@@ -178,6 +186,10 @@ pub fn WorkbenchRunnerStore::resource(
     project_contract_status: self.project_contract_status,
     project_contract_violation_count: self.project_contract_violation_count,
     project_protocol_status: self.project_protocol_status,
+    protocol_mapping_id: self.protocol_mapping_id,
+    protocol_application_id: self.protocol_application_id,
+    protocol_asset_id: self.protocol_asset_id,
+    protocol_source_adapter_id: self.protocol_source_adapter_id,
     project_protocol_violation_count: self.project_protocol_violation_count,
     protocol_mapping_gap_count: self.protocol_mapping_gap_count,
     runtime_sequence: self.runtime_sequence,
@@ -240,6 +252,10 @@ pub fn WorkbenchRunnerStore::start(
   self.project_contract_status = "not-observed"
   self.project_contract_violation_count = 0
   self.project_protocol_status = "not-observed"
+  self.protocol_mapping_id = ""
+  self.protocol_application_id = ""
+  self.protocol_asset_id = ""
+  self.protocol_source_adapter_id = ""
   self.project_protocol_violation_count = 0
   self.protocol_mapping_gap_count = 0
   self.runtime_sequence = 0
@@ -486,6 +502,10 @@ pub fn WorkbenchRunnerStore::complete(
   let protocol_resource = protocol_response.resource
   self.protocol_monitor_sequence = protocol_resource.monitor_sequence
   self.project_protocol_status = protocol_resource.status
+  self.protocol_mapping_id = protocol_resource.mapping_id
+  self.protocol_application_id = protocol_resource.application_id
+  self.protocol_asset_id = protocol_resource.asset_id
+  self.protocol_source_adapter_id = protocol_resource.source_adapter_id
   self.project_protocol_violation_count = protocol_resource.violation_count
   self.protocol_mapping_gap_count = protocol_resource.mapping_gap_count +
     protocol_resource.missing_global_edge_count +
@@ -543,6 +563,10 @@ pub fn WorkbenchRunnerStore::stop(
   self.runtime_sequence = response.current_sequence
   self.status = "stopped"
   self.project_protocol_status = "not-observed"
+  self.protocol_mapping_id = ""
+  self.protocol_application_id = ""
+  self.protocol_asset_id = ""
+  self.protocol_source_adapter_id = ""
   self.project_protocol_violation_count = 0
   self.protocol_mapping_gap_count = 0
   self.protocol_monitor_sequence = 0
@@ -840,6 +864,10 @@ fn append_runner_event(
     scenario_conformance_status: store.scenario_conformance_status,
     project_contract_status: store.project_contract_status,
     project_protocol_status: store.project_protocol_status,
+    protocol_mapping_id: store.protocol_mapping_id,
+    protocol_application_id: store.protocol_application_id,
+    protocol_asset_id: store.protocol_asset_id,
+    protocol_source_adapter_id: store.protocol_source_adapter_id,
     runtime_sequence: store.runtime_sequence,
     monitor_sequence: store.monitor_sequence,
     protocol_monitor_sequence: store.protocol_monitor_sequence,

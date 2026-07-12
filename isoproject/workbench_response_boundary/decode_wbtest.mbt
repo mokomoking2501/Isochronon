@@ -187,6 +187,54 @@ test "typed response boundary accepts protocol runtime and rejects execution fli
     { ..resource, mapping_rule_count: 99 }.to_json_text(),
   )
   assert_false(count_rejected.accepted)
+  let catalog_rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    { ..resource, catalog_mapping_count: 2 }.to_json_text(),
+  )
+  assert_false(catalog_rejected.accepted)
+  let selected_rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    { ..resource, mapping_id: "wrong-mapping" }.to_json_text(),
+  )
+  assert_false(selected_rejected.accepted)
+  let status_rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    { ..resource, catalog_status: "invalid" }.to_json_text(),
+  )
+  assert_false(status_rejected.accepted)
+  let tampered_epochs = resource.session_epochs.copy()
+  tampered_epochs[0] = {
+    ..tampered_epochs[0],
+    protocol_id: "tampered-protocol",
+  }
+  let epoch_rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    { ..resource, session_epochs: tampered_epochs }.to_json_text(),
+  )
+  assert_false(epoch_rejected.accepted)
+  let duplicate_rules = resource.mapping_rules.copy()
+  duplicate_rules[1] = {
+    ..duplicate_rules[1],
+    source_label: duplicate_rules[0].source_label,
+    source_direction: duplicate_rules[0].source_direction,
+    source_payload_digest: duplicate_rules[0].source_payload_digest,
+  }
+  let duplicate_plans = resource.mapping_plans.copy()
+  duplicate_plans[0] = { ..duplicate_plans[0], rules: duplicate_rules.copy() }
+  let selector_rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    {
+      ..resource,
+      mapping_rules: duplicate_rules,
+      mapping_plans: duplicate_plans,
+    }.to_json_text(),
+  )
+  assert_false(selector_rejected.accepted)
 }
 
 ///|
@@ -243,6 +291,10 @@ test "typed runner stream accepts event and gap but rejects malformed frame" {
     scenario_conformance_status: "not-evaluated",
     project_contract_status: "not-evaluated",
     project_protocol_status: "not-observed",
+    protocol_mapping_id: "",
+    protocol_application_id: "",
+    protocol_asset_id: "",
+    protocol_source_adapter_id: "",
     runtime_sequence: 0,
     monitor_sequence: 0,
     protocol_monitor_sequence: 0,

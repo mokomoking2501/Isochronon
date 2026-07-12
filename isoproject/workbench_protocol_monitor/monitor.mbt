@@ -9,32 +9,45 @@ pub struct WorkbenchProtocolMonitorStore {
   priv project_id : String
   priv project_revision : Int
   priv assessment : @binding.ProtocolSessionCapabilityAssessment
-  priv mapping_rules : Array[WorkbenchProtocolMappingRuleResource]
-  priv static_plan_ready : Bool
-  priv mut current : WorkbenchProtocolMonitorResource
+  priv catalog_assessment : WorkbenchProtocolMappingCatalogAssessment
+  priv plans : Array[WorkbenchProtocolMappingPlanResource]
+  priv mut currents : Array[WorkbenchProtocolMonitorResource]
+  priv mut current_index : Int
 }
 
 ///|
 pub fn WorkbenchProtocolMonitorStore::new(
   project : @project.IsoProject,
   project_revision? : Int = 1,
+  catalog? : WorkbenchProtocolMappingCatalog = default_workbench_protocol_mapping_catalog(),
 ) -> WorkbenchProtocolMonitorStore {
   let assessment = @binding.assess_protocol_session_capabilities(project)
-  let mapping_rules = cia402_axis_authority_mapping_rules()
-  let ready = protocol_monitor_plan_ready(assessment, mapping_rules)
+  let catalog_assessment = compile_workbench_protocol_mapping_catalog(
+    project,
+    project_revision~,
+    catalog~,
+  )
+  let plans = catalog_assessment.plans.map(plan => plan.copy())
+  let currents = if catalog_assessment.status == "valid" {
+    plans.map(plan => {
+      initial_protocol_monitor_resource(
+        project.id,
+        project_revision,
+        assessment,
+        plan,
+      )
+    })
+  } else {
+    []
+  }
   {
     project_id: project.id,
     project_revision,
     assessment,
-    mapping_rules,
-    static_plan_ready: ready,
-    current: initial_protocol_monitor_resource(
-      project.id,
-      project_revision,
-      assessment,
-      mapping_rules,
-      ready,
-    ),
+    catalog_assessment,
+    plans,
+    currents,
+    current_index: 0,
   }
 }
 
@@ -42,8 +55,8 @@ pub fn WorkbenchProtocolMonitorStore::new(
 pub fn workbench_protocol_monitor_plan_ready(
   project : @project.IsoProject,
 ) -> Bool {
-  let assessment = @binding.assess_protocol_session_capabilities(project)
-  protocol_monitor_plan_ready(assessment, cia402_axis_authority_mapping_rules())
+  let assessment = compile_workbench_protocol_mapping_catalog(project)
+  assessment.status == "valid" && assessment.ready_mapping_count > 0
 }
 
 ///|
@@ -60,27 +73,76 @@ pub fn workbench_protocol_monitor_fixture_resource(
 pub fn WorkbenchProtocolMonitorStore::is_ready(
   self : WorkbenchProtocolMonitorStore,
 ) -> Bool {
-  self.static_plan_ready
+  self.catalog_assessment.status == "valid" &&
+  !self.plans.is_empty() &&
+  self.plans.all(plan => plan.status == "ready")
 }
 
 ///|
 pub fn WorkbenchProtocolMonitorStore::resource(
   self : WorkbenchProtocolMonitorStore,
 ) -> WorkbenchProtocolMonitorResource {
-  copy_protocol_monitor_resource(self.current)
+  let base = if self.currents.is_empty() {
+    invalid_protocol_monitor_resource(self.project_id, self.project_revision)
+  } else {
+    self.currents[self.current_index]
+  }
+  decorate_protocol_monitor_resource(self, base)
+}
+
+///|
+pub fn WorkbenchProtocolMonitorStore::resource_for_mapping(
+  self : WorkbenchProtocolMonitorStore,
+  mapping_id : String,
+) -> WorkbenchProtocolMonitorResource? {
+  let indexes = mapping_indexes_by_id(self.plans, mapping_id)
+  if self.catalog_assessment.status == "valid" &&
+    indexes.length() == 1 &&
+    indexes[0] < self.currents.length() {
+    Some(decorate_protocol_monitor_resource(self, self.currents[indexes[0]]))
+  } else {
+    None
+  }
 }
 
 ///|
 pub fn WorkbenchProtocolMonitorStore::reset(
   self : WorkbenchProtocolMonitorStore,
 ) -> Unit {
-  self.current = initial_protocol_monitor_resource(
+  self.currents = if self.catalog_assessment.status == "valid" {
+    self.plans.map(plan => {
+      initial_protocol_monitor_resource(
+        self.project_id,
+        self.project_revision,
+        self.assessment,
+        plan,
+      )
+    })
+  } else {
+    []
+  }
+  self.current_index = 0
+}
+
+///|
+pub fn WorkbenchProtocolMonitorStore::reset_mapping(
+  self : WorkbenchProtocolMonitorStore,
+  mapping_id : String,
+) -> Bool {
+  let indexes = mapping_indexes_by_id(self.plans, mapping_id)
+  if self.catalog_assessment.status != "valid" ||
+    indexes.length() != 1 ||
+    indexes[0] >= self.currents.length() {
+    return false
+  }
+  let index = indexes[0]
+  self.currents[index] = initial_protocol_monitor_resource(
     self.project_id,
     self.project_revision,
     self.assessment,
-    self.mapping_rules,
-    self.static_plan_ready,
+    self.plans[index],
   )
+  true
 }
 
 ///|
@@ -93,9 +155,27 @@ pub fn WorkbenchProtocolMonitorStore::evaluate(
   runtime_snapshot~ : @runtime.WorkbenchRuntimeSnapshot,
   trace~ : @trace.TraceLog,
 ) -> WorkbenchProtocolMonitorApplyResult {
+  let indexes = mapping_indexes_by_source_adapter(self.plans, source_id)
+  if self.catalog_assessment.status != "valid" || indexes.length() != 1 {
+    return {
+      status: "validation-error",
+      applied: false,
+      issues: [
+        if self.catalog_assessment.status != "valid" {
+          "project protocol mapping catalog is not ready"
+        } else {
+          "source_id does not select exactly one protocol mapping"
+        },
+      ],
+      resource: self.resource(),
+    }
+  }
+  let index = indexes[0]
+  let plan = self.plans[index]
+  let current = self.currents[index]
   let issues = validate_evaluation_request(
-    self, source_id, source_session_id, runtime_sequence, monitor_sequence, runtime_snapshot,
-    trace,
+    self, plan, source_id, source_session_id, runtime_sequence, monitor_sequence,
+    runtime_snapshot, trace,
   )
   if !issues.is_empty() {
     return {
@@ -105,8 +185,8 @@ pub fn WorkbenchProtocolMonitorStore::evaluate(
       resource: self.resource(),
     }
   }
-  if self.current.evaluation_performed &&
-    source_session_id != self.current.source_session_id {
+  if current.evaluation_performed &&
+    source_session_id != current.source_session_id {
     return {
       status: "stale-session",
       applied: false,
@@ -114,49 +194,57 @@ pub fn WorkbenchProtocolMonitorStore::evaluate(
       resource: self.resource(),
     }
   }
-  if self.current.evaluation_performed &&
-    runtime_sequence <= self.current.runtime_sequence {
+  if current.evaluation_performed &&
+    runtime_sequence <= current.runtime_sequence {
     return {
       status: "stale-runtime-sequence",
       applied: false,
       issues: [
         "runtime_sequence must be strictly greater than current sequence " +
-        self.current.runtime_sequence.to_string(),
+        current.runtime_sequence.to_string(),
       ],
       resource: self.resource(),
     }
   }
-  if monitor_sequence <= self.current.monitor_sequence {
+  if monitor_sequence <= current.monitor_sequence {
     return {
       status: "stale-sequence",
       applied: false,
       issues: [
         "monitor_sequence must be strictly greater than current sequence " +
-        self.current.monitor_sequence.to_string(),
+        current.monitor_sequence.to_string(),
       ],
       resource: self.resource(),
     }
   }
   let source_events = classify_source_events(
     trace,
-    self.mapping_rules,
-    self.assessment.projection_count,
+    plan.rules,
+    plan.projection_count,
   )
-  let local_logs = build_role_local_logs(self.assessment, trace, source_events)
+  let local_logs = build_role_local_logs(
+    self.assessment,
+    plan,
+    trace,
+    source_events,
+  )
   let (role_monitors, violations) = evaluate_role_local_logs(
     self.assessment,
+    plan,
     local_logs,
   )
-  self.current = evaluated_protocol_monitor_resource(
-    self, source_id, source_session_id, runtime_sequence, monitor_sequence, source_events,
-    role_monitors, violations,
+  self.currents[index] = evaluated_protocol_monitor_resource(
+    self, plan, source_id, source_session_id, runtime_sequence, monitor_sequence,
+    source_events, role_monitors, violations,
   )
+  self.current_index = index
   { status: "accepted", applied: true, issues: [], resource: self.resource() }
 }
 
 ///|
 fn validate_evaluation_request(
   store : WorkbenchProtocolMonitorStore,
+  plan : WorkbenchProtocolMappingPlanResource,
   source_id : String,
   source_session_id : String,
   runtime_sequence : Int,
@@ -165,16 +253,14 @@ fn validate_evaluation_request(
   trace : @trace.TraceLog,
 ) -> Array[String] {
   let issues : Array[String] = []
-  if !store.static_plan_ready {
+  if plan.status != "ready" {
     issues.push("project protocol monitor plan is not ready")
   }
-  if source_id != "cia402-deterministic-runner" {
+  if source_id != plan.source_adapter_id {
     issues.push("source_id is not supported by the protocol mapping catalog")
   }
-  let session_prefix = "cia402-project-" +
-    store.project_revision.to_string() +
-    "-session-"
-  if !source_session_id.has_prefix(session_prefix) {
+  if !source_session_id.has_prefix(plan.source_session_prefix) ||
+    source_session_id.length() <= plan.source_session_prefix.length() {
     issues.push("source_session_id does not match current project revision")
   }
   if runtime_sequence <= 0 {
@@ -328,19 +414,26 @@ fn source_event_matches_rule(
 ///|
 fn build_role_local_logs(
   assessment : @binding.ProtocolSessionCapabilityAssessment,
+  plan : WorkbenchProtocolMappingPlanResource,
   source_trace : @trace.TraceLog,
   source_events : ArrayView[WorkbenchProtocolSourceEventResource],
 ) -> Array[@trace.TraceLog] {
-  let logs = assessment.projections.map(_ => @trace.TraceLog::new())
+  let projections = assessment.projections.filter(projection => {
+    projection.application_id == plan.application_id &&
+    projection.asset_id == plan.asset_id
+  })
+  let edges = assessment.edges.filter(edge => {
+    edge.application_id == plan.application_id && edge.asset_id == plan.asset_id
+  })
+  let logs = projections.map(_ => @trace.TraceLog::new())
   for source_index, mapped in source_events {
     let source = source_trace.events[source_index]
     if mapped.classification == "exchange" {
-      guard find_edge_by_index(assessment.edges, mapped.global_step_index)
-        is Some(edge) else {
+      guard find_edge_by_index(edges, mapped.global_step_index) is Some(edge) else {
         continue
       }
       append_projected_exchange(
-        assessment,
+        projections,
         logs,
         source,
         edge.from_role,
@@ -352,7 +445,7 @@ fn build_role_local_logs(
         edge.label,
       )
     } else if mapped.classification == "terminal" {
-      for index, projection in assessment.projections {
+      for index, projection in projections {
         logs[index].append(
           project_trace_event(
             source,
@@ -382,7 +475,7 @@ fn find_edge_by_index(
 
 ///|
 fn append_projected_exchange(
-  assessment : @binding.ProtocolSessionCapabilityAssessment,
+  projections : ArrayView[@binding.ProtocolRoleProjectionAssessment],
   logs : Array[@trace.TraceLog],
   source : @trace.TraceEvent,
   sender_role : String,
@@ -393,7 +486,7 @@ fn append_projected_exchange(
   receiver_direction : @trace.TraceDirection,
   label : String,
 ) -> Unit {
-  for index, projection in assessment.projections {
+  for index, projection in projections {
     if projection.role == sender_role && projection.device_id == sender_device {
       logs[index].append(
         project_trace_event(
@@ -445,6 +538,7 @@ fn project_trace_event(
 ///|
 fn evaluate_role_local_logs(
   assessment : @binding.ProtocolSessionCapabilityAssessment,
+  plan : WorkbenchProtocolMappingPlanResource,
   logs : ArrayView[@trace.TraceLog],
 ) -> (
   Array[WorkbenchProtocolRoleMonitorResource],
@@ -452,7 +546,11 @@ fn evaluate_role_local_logs(
 ) {
   let monitors : Array[WorkbenchProtocolRoleMonitorResource] = []
   let violations : Array[WorkbenchProtocolViolationResource] = []
-  for index, projection in assessment.projections {
+  let projections = assessment.projections.filter(projection => {
+    projection.application_id == plan.application_id &&
+    projection.asset_id == plan.asset_id
+  })
+  for index, projection in projections {
     let local_protocol = local_protocol_from_assessment(assessment, projection)
     let report = @protocol.ProtocolMonitor::new(local_protocol~)
       .bind_trace_node_id(projection.trace_node_id)
@@ -538,6 +636,7 @@ fn count_terminal_observations(
 ///|
 fn evaluated_protocol_monitor_resource(
   store : WorkbenchProtocolMonitorStore,
+  plan : WorkbenchProtocolMappingPlanResource,
   source_id : String,
   source_session_id : String,
   runtime_sequence : Int,
@@ -546,8 +645,16 @@ fn evaluated_protocol_monitor_resource(
   role_monitors : Array[WorkbenchProtocolRoleMonitorResource],
   violations : Array[WorkbenchProtocolViolationResource],
 ) -> WorkbenchProtocolMonitorResource {
-  let covered = count_covered_global_edges(store.assessment, source_events)
-  let duplicates = count_duplicate_global_edges(store.assessment, source_events)
+  let covered = count_covered_global_edges(
+    store.assessment,
+    plan,
+    source_events,
+  )
+  let duplicates = count_duplicate_global_edges(
+    store.assessment,
+    plan,
+    source_events,
+  )
   let gaps = source_events
     .filter(event => {
       event.classification == "unmapped" || event.classification == "ambiguous"
@@ -557,7 +664,7 @@ fn evaluated_protocol_monitor_resource(
     .filter(event => event.classification == "terminal")
     .length()
   let mapping_error = gaps > 0 ||
-    covered != store.assessment.message_edge_count ||
+    covered != plan.expected_global_edge_count ||
     duplicates > 0 ||
     terminal_count != 1
   let failing = role_monitors
@@ -575,23 +682,35 @@ fn evaluated_protocol_monitor_resource(
     status,
     project_id: store.project_id,
     project_revision: store.project_revision,
+    catalog_status: "",
+    project_session_count: 0,
+    catalog_mapping_count: 0,
+    ready_mapping_count: 0,
+    invalid_mapping_count: 0,
+    catalog_mapping_rule_count: 0,
+    catalog_issue_count: 0,
+    mapping_id: plan.id,
+    application_id: plan.application_id,
+    asset_id: plan.asset_id,
+    protocol_id: plan.protocol_id,
+    source_adapter_id: plan.source_adapter_id,
     source_id,
     source_session_id,
     runtime_sequence,
     monitor_sequence,
-    static_plan_ready: store.static_plan_ready,
-    session_count: store.assessment.session_binding_count,
-    expected_global_edge_count: store.assessment.message_edge_count,
-    projection_count: store.assessment.projection_count,
-    ready_projection_count: store.assessment.ready_projection_count,
-    mapping_rule_count: store.mapping_rules.length(),
+    static_plan_ready: plan.status == "ready",
+    session_count: 1,
+    expected_global_edge_count: plan.expected_global_edge_count,
+    projection_count: plan.projection_count,
+    ready_projection_count: plan.projection_count,
+    mapping_rule_count: plan.mapping_rule_count,
     source_event_count: source_events.length(),
     classified_source_event_count: source_events.length() - gaps,
     exchange_source_event_count: source_events
     .filter(event => event.classification == "exchange")
     .length(),
     covered_global_edge_count: covered,
-    missing_global_edge_count: store.assessment.message_edge_count - covered,
+    missing_global_edge_count: plan.expected_global_edge_count - covered,
     duplicate_global_edge_count: duplicates,
     terminal_source_event_count: terminal_count,
     ignored_source_event_count: source_events
@@ -613,7 +732,7 @@ fn evaluated_protocol_monitor_resource(
     .length(),
     failing_monitor_count: failing,
     violation_count: violations.length(),
-    terminal_epoch_policy: terminal_epoch_policy(),
+    terminal_epoch_policy: plan.terminal_epoch_policy,
     evaluation_performed: true,
     runner_reported: true,
     protocol_executed: true,
@@ -622,7 +741,10 @@ fn evaluated_protocol_monitor_resource(
     server_executes_live_io_now: false,
     server_opens_nic_now: false,
     live_evidence_claim: false,
-    mapping_rules: store.mapping_rules.copy(),
+    mapping_rules: plan.rules.copy(),
+    mapping_plans: [],
+    catalog_issues: [],
+    session_epochs: [],
     source_events,
     role_monitors,
     violations,
@@ -634,9 +756,13 @@ fn initial_protocol_monitor_resource(
   project_id : String,
   project_revision : Int,
   assessment : @binding.ProtocolSessionCapabilityAssessment,
-  mapping_rules : ArrayView[WorkbenchProtocolMappingRuleResource],
-  static_plan_ready : Bool,
+  plan : WorkbenchProtocolMappingPlanResource,
 ) -> WorkbenchProtocolMonitorResource {
+  let projections = assessment.projections.filter(projection => {
+    projection.application_id == plan.application_id &&
+    projection.asset_id == plan.asset_id
+  })
+  let static_plan_ready = plan.status == "ready"
   {
     schema: @shared.RuntimeProtocols.response_schema(),
     status: if static_plan_ready {
@@ -646,21 +772,37 @@ fn initial_protocol_monitor_resource(
     },
     project_id,
     project_revision,
+    catalog_status: "",
+    project_session_count: 0,
+    catalog_mapping_count: 0,
+    ready_mapping_count: 0,
+    invalid_mapping_count: 0,
+    catalog_mapping_rule_count: 0,
+    catalog_issue_count: 0,
+    mapping_id: plan.id,
+    application_id: plan.application_id,
+    asset_id: plan.asset_id,
+    protocol_id: plan.protocol_id,
+    source_adapter_id: plan.source_adapter_id,
     source_id: "",
     source_session_id: "",
     runtime_sequence: 0,
     monitor_sequence: 0,
     static_plan_ready,
-    session_count: assessment.session_binding_count,
-    expected_global_edge_count: assessment.message_edge_count,
-    projection_count: assessment.projection_count,
-    ready_projection_count: assessment.ready_projection_count,
-    mapping_rule_count: mapping_rules.length(),
+    session_count: 1,
+    expected_global_edge_count: plan.expected_global_edge_count,
+    projection_count: plan.projection_count,
+    ready_projection_count: if static_plan_ready {
+      plan.projection_count
+    } else {
+      0
+    },
+    mapping_rule_count: plan.mapping_rule_count,
     source_event_count: 0,
     classified_source_event_count: 0,
     exchange_source_event_count: 0,
     covered_global_edge_count: 0,
-    missing_global_edge_count: assessment.message_edge_count,
+    missing_global_edge_count: plan.expected_global_edge_count,
     duplicate_global_edge_count: 0,
     terminal_source_event_count: 0,
     ignored_source_event_count: 0,
@@ -668,11 +810,11 @@ fn initial_protocol_monitor_resource(
     mapping_gap_count: 0,
     exchange_projected_observation_count: 0,
     terminal_projected_observation_count: 0,
-    monitor_count: assessment.projection_count,
+    monitor_count: projections.length(),
     passing_monitor_count: 0,
     failing_monitor_count: 0,
     violation_count: 0,
-    terminal_epoch_policy: terminal_epoch_policy(),
+    terminal_epoch_policy: plan.terminal_epoch_policy,
     evaluation_performed: false,
     runner_reported: false,
     protocol_executed: false,
@@ -681,9 +823,12 @@ fn initial_protocol_monitor_resource(
     server_executes_live_io_now: false,
     server_opens_nic_now: false,
     live_evidence_claim: false,
-    mapping_rules: mapping_rules.to_owned(),
+    mapping_rules: plan.rules.copy(),
+    mapping_plans: [],
+    catalog_issues: [],
+    session_epochs: [],
     source_events: [],
-    role_monitors: assessment.projections.map(projection => {
+    role_monitors: projections.map(projection => {
       application_id: projection.application_id,
       asset_id: projection.asset_id,
       protocol_id: projection.protocol_id,
@@ -706,63 +851,105 @@ fn initial_protocol_monitor_resource(
 }
 
 ///|
-fn protocol_monitor_plan_ready(
-  assessment : @binding.ProtocolSessionCapabilityAssessment,
-  rules : ArrayView[WorkbenchProtocolMappingRuleResource],
-) -> Bool {
-  assessment.passes_static_boundary() &&
-  assessment.status == "valid" &&
-  assessment.session_binding_count == 1 &&
-  assessment.sessions.length() == 1 &&
-  assessment.sessions[0].protocol_id == "AxisAuthority" &&
-  assessment.message_edge_count == 4 &&
-  assessment.projection_count == 2 &&
-  assessment.ready_projection_count == assessment.projection_count &&
-  rules.filter(rule => rule.classification == "exchange").length() ==
-  assessment.message_edge_count &&
-  rules.filter(rule => rule.classification == "terminal").length() == 1 &&
-  assessment.edges.all(edge => {
-    rules
-    .filter(rule => {
-      rule.classification == "exchange" &&
-      rule.global_step_index == edge.step_index &&
-      rule.protocol_label == edge.label &&
-      rule.object_id == edge.object_id
-    })
-    .length() ==
-    1
-  }) &&
-  assessment.projections.all(projection => {
-    projection.monitor_binding_ready &&
-    projection.terminal_labels == ["axis.lifecycle.fault"]
-  }) &&
-  mapping_selectors_are_unique(rules)
+fn invalid_protocol_monitor_resource(
+  project_id : String,
+  project_revision : Int,
+) -> WorkbenchProtocolMonitorResource {
+  {
+    schema: @shared.RuntimeProtocols.response_schema(),
+    status: "not-ready",
+    project_id,
+    project_revision,
+    catalog_status: "invalid",
+    project_session_count: 0,
+    catalog_mapping_count: 0,
+    ready_mapping_count: 0,
+    invalid_mapping_count: 0,
+    catalog_mapping_rule_count: 0,
+    catalog_issue_count: 0,
+    mapping_id: "",
+    application_id: "",
+    asset_id: "",
+    protocol_id: "",
+    source_adapter_id: "",
+    source_id: "",
+    source_session_id: "",
+    runtime_sequence: 0,
+    monitor_sequence: 0,
+    static_plan_ready: false,
+    session_count: 0,
+    expected_global_edge_count: 0,
+    projection_count: 0,
+    ready_projection_count: 0,
+    mapping_rule_count: 0,
+    source_event_count: 0,
+    classified_source_event_count: 0,
+    exchange_source_event_count: 0,
+    covered_global_edge_count: 0,
+    missing_global_edge_count: 0,
+    duplicate_global_edge_count: 0,
+    terminal_source_event_count: 0,
+    ignored_source_event_count: 0,
+    recovery_source_event_count: 0,
+    mapping_gap_count: 0,
+    exchange_projected_observation_count: 0,
+    terminal_projected_observation_count: 0,
+    monitor_count: 0,
+    passing_monitor_count: 0,
+    failing_monitor_count: 0,
+    violation_count: 0,
+    terminal_epoch_policy: "",
+    evaluation_performed: false,
+    runner_reported: false,
+    protocol_executed: false,
+    trace_source_verified: false,
+    provider_runtime_verified: false,
+    server_executes_live_io_now: false,
+    server_opens_nic_now: false,
+    live_evidence_claim: false,
+    mapping_rules: [],
+    mapping_plans: [],
+    catalog_issues: [],
+    session_epochs: [],
+    source_events: [],
+    role_monitors: [],
+    violations: [],
+  }
 }
 
 ///|
-fn mapping_selectors_are_unique(
-  rules : ArrayView[WorkbenchProtocolMappingRuleResource],
-) -> Bool {
-  for index, rule in rules {
-    for other_index, other in rules {
-      if index != other_index &&
-        rule.source_label == other.source_label &&
-        rule.source_direction == other.source_direction &&
-        rule.source_payload_digest == other.source_payload_digest {
-        return false
-      }
-    }
+fn decorate_protocol_monitor_resource(
+  store : WorkbenchProtocolMonitorStore,
+  resource : WorkbenchProtocolMonitorResource,
+) -> WorkbenchProtocolMonitorResource {
+  let result = copy_protocol_monitor_resource(resource)
+  {
+    ..result,
+    catalog_status: store.catalog_assessment.status,
+    project_session_count: store.catalog_assessment.project_session_count,
+    catalog_mapping_count: store.catalog_assessment.mapping_count,
+    ready_mapping_count: store.catalog_assessment.ready_mapping_count,
+    invalid_mapping_count: store.catalog_assessment.invalid_mapping_count,
+    catalog_mapping_rule_count: store.catalog_assessment.mapping_rule_count,
+    catalog_issue_count: store.catalog_assessment.issue_count,
+    mapping_plans: store.plans.map(plan => plan.copy()),
+    catalog_issues: store.catalog_assessment.issues.copy(),
+    session_epochs: store.currents.map(current => {
+      session_epoch_resource(current)
+    }),
   }
-  true
 }
 
 ///|
 fn count_covered_global_edges(
   assessment : @binding.ProtocolSessionCapabilityAssessment,
+  plan : WorkbenchProtocolMappingPlanResource,
   events : ArrayView[WorkbenchProtocolSourceEventResource],
 ) -> Int {
   assessment.edges
   .filter(edge => {
+    edge.application_id == plan.application_id &&
+    edge.asset_id == plan.asset_id &&
     events.any(event => {
       event.classification == "exchange" &&
       event.global_step_index == edge.step_index
@@ -774,10 +961,15 @@ fn count_covered_global_edges(
 ///|
 fn count_duplicate_global_edges(
   assessment : @binding.ProtocolSessionCapabilityAssessment,
+  plan : WorkbenchProtocolMappingPlanResource,
   events : ArrayView[WorkbenchProtocolSourceEventResource],
 ) -> Int {
   let mut count = 0
-  for edge in assessment.edges {
+  for
+    edge in assessment.edges.filter(edge => {
+      edge.application_id == plan.application_id &&
+      edge.asset_id == plan.asset_id
+    }) {
     let matches = events
       .filter(event => {
         event.classification == "exchange" &&
@@ -792,151 +984,59 @@ fn count_duplicate_global_edges(
 }
 
 ///|
-fn terminal_epoch_policy() -> String {
-  "terminal-closes-axis-authority;reset-begins-next-recovery-epoch"
-}
-
-///|
-fn cia402_axis_authority_mapping_rules() -> Array[
-  WorkbenchProtocolMappingRuleResource,
-] {
-  [
-    mapping_rule(
-      "edge-0-enable",
-      "cia402.controlword.write",
-      "tx",
-      Some(0x0006),
-      "exchange",
-      0,
-      "axis.lifecycle.enable",
-      "axis.lifecycle",
-      "",
-      "shutdown controlword realizes AxisAuthority enable",
-    ),
-    mapping_rule(
-      "edge-1-status-ack",
-      "cia402.statusword.read",
-      "rx",
-      Some(0x0021),
-      "exchange",
-      1,
-      "axis.statusword.ack",
-      "axis.statusword",
-      "",
-      "ready-to-switch-on status realizes AxisAuthority acknowledgement",
-    ),
-    mapping_rule(
-      "config-mode",
-      "cia402.mode.write",
-      "tx",
-      Some(0x08),
-      "ignored-configuration",
-      -1,
-      "",
-      "",
-      "",
-      "mode selection is profile configuration outside AxisAuthority",
-    ),
-    mapping_rule(
-      "edge-2-target",
-      "cia402.target_position.write",
-      "tx",
-      Some(607_000),
-      "exchange",
-      2,
-      "axis.target_position.command",
-      "axis.target_position",
-      "",
-      "target write realizes AxisAuthority command",
-    ),
-    mapping_rule(
-      "edge-3-actual",
-      "cia402.actual_position.read",
-      "rx",
-      Some(606_400),
-      "exchange",
-      3,
-      "axis.actual_position.signal",
-      "axis.actual_position",
-      "",
-      "actual position read realizes AxisAuthority signal",
-    ),
-    mapping_rule(
-      "terminal-fault",
-      "cia402.fault.detected",
-      "rx",
-      Some(1),
-      "terminal",
-      -1,
-      "",
-      "",
-      "axis.lifecycle.fault",
-      "fault closes the current AxisAuthority epoch",
-    ),
-    mapping_rule(
-      "fault-drop-metadata",
-      "drop",
-      "fault",
-      None,
-      "ignored-fault-metadata",
-      -1,
-      "",
-      "",
-      "",
-      "fault injection metadata is not a role action",
-    ),
-    mapping_rule(
-      "recovery-reset-command",
-      "cia402.controlword.write",
-      "tx",
-      Some(0x0080),
-      "ignored-recovery",
-      -1,
-      "",
-      "",
-      "",
-      "fault reset begins the next recovery epoch",
-    ),
-    mapping_rule(
-      "recovery-reset-status",
-      "cia402.statusword.read",
-      "rx",
-      Some(0x0040),
-      "ignored-recovery",
-      -1,
-      "",
-      "",
-      "",
-      "reset status belongs to the next recovery epoch",
-    ),
-  ]
-}
-
-///|
-fn mapping_rule(
-  id : String,
-  source_label : String,
-  source_direction : String,
-  source_payload_digest : Int?,
-  classification : String,
-  global_step_index : Int,
-  protocol_label : String,
-  object_id : String,
-  terminal_label : String,
-  reason : String,
-) -> WorkbenchProtocolMappingRuleResource {
+fn session_epoch_resource(
+  resource : WorkbenchProtocolMonitorResource,
+) -> WorkbenchProtocolSessionEpochResource {
   {
-    id,
-    source_label,
-    source_direction,
-    source_payload_digest,
-    classification,
-    global_step_index,
-    protocol_label,
-    object_id,
-    terminal_label,
-    reason,
+    mapping_id: resource.mapping_id,
+    application_id: resource.application_id,
+    asset_id: resource.asset_id,
+    protocol_id: resource.protocol_id,
+    source_adapter_id: resource.source_adapter_id,
+    status: resource.status,
+    source_session_id: resource.source_session_id,
+    runtime_sequence: resource.runtime_sequence,
+    monitor_sequence: resource.monitor_sequence,
+    source_event_count: resource.source_event_count,
+    covered_global_edge_count: resource.covered_global_edge_count,
+    missing_global_edge_count: resource.missing_global_edge_count,
+    duplicate_global_edge_count: resource.duplicate_global_edge_count,
+    terminal_source_event_count: resource.terminal_source_event_count,
+    mapping_gap_count: resource.mapping_gap_count,
+    monitor_count: resource.monitor_count,
+    passing_monitor_count: resource.passing_monitor_count,
+    failing_monitor_count: resource.failing_monitor_count,
+    violation_count: resource.violation_count,
+    evaluation_performed: resource.evaluation_performed,
   }
+}
+
+///|
+fn mapping_indexes_by_id(
+  plans : ArrayView[WorkbenchProtocolMappingPlanResource],
+  mapping_id : String,
+) -> Array[Int] {
+  let indexes : Array[Int] = []
+  for index, plan in plans {
+    if plan.id == mapping_id {
+      indexes.push(index)
+    }
+  }
+  indexes
+}
+
+///|
+fn mapping_indexes_by_source_adapter(
+  plans : ArrayView[WorkbenchProtocolMappingPlanResource],
+  source_adapter_id : String,
+) -> Array[Int] {
+  let indexes : Array[Int] = []
+  for index, plan in plans {
+    if plan.source_adapter_id == source_adapter_id {
+      indexes.push(index)
+    }
+  }
+  indexes
 }
 
 ///|
@@ -946,6 +1046,9 @@ fn copy_protocol_monitor_resource(
   {
     ..resource,
     mapping_rules: resource.mapping_rules.copy(),
+    mapping_plans: resource.mapping_plans.map(plan => plan.copy()),
+    catalog_issues: resource.catalog_issues.copy(),
+    session_epochs: resource.session_epochs.copy(),
     source_events: resource.source_events.copy(),
     role_monitors: resource.role_monitors.copy(),
     violations: resource.violations.copy(),

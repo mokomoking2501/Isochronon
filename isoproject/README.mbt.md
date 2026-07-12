@@ -345,6 +345,24 @@ out-of-order, wrong-node, and post-terminal input fail closed. This remains
 deterministic offline evidence: the mapper does not attach a provider, open a
 NIC, inspect Npcap frames, or set any trace/provider/live verification field.
 
+E14 replaces the single hard-coded plan assumption with an explicit runtime
+mapping catalog and compiler. Every catalog entry binds one application,
+Protocol Contract asset, protocol id, source adapter, source-session namespace,
+terminal policy, and exact selector set. Exchange rules also declare the
+sender/receiver role and device expected from the E12 edge. Compilation rejects
+duplicate ids, targets, adapters, or selectors; missing/duplicate edges;
+unknown sessions, protocols, roles, devices, or terminal labels; missing
+terminal policy; unmapped project sessions; and cross-session selector leakage.
+The protocol monitor store retains an independent epoch for every compiled
+mapping, so two sessions in one revision may both use runtime/monitor sequence
+1 and one mapping can reset without clearing the other. The v2
+`GET /api/runtime/protocols` resource exposes catalog plans/issues, all session
+epochs, and the selected session detail. Runner events/resources,
+commissioning reports, and offline artifacts retain the selected mapping,
+application, asset, and source-adapter identity. The production fixture still
+executes one deterministic CIA402 adapter; the two-session fixture proves local
+catalog and epoch behavior, not concurrent live providers.
+
 Build the JS member before a clean native backend build:
 
 ```powershell
@@ -485,7 +503,8 @@ active-runner activation refusal, report/bundle revision reset, old-stream rejec
 different-project replacement, revision 1 through 4 Object Contract requirement and Protocol Contract session
 replacement, projection conservation and monitor-plan replacement,
 runtime protocol mapping/role-monitor execution, terminal/recovery accounting,
-runner/report protocol verdict propagation, protocol-monitor epoch reset and replacement,
+catalog v2 identity and endpoint declarations, runner/report protocol verdict
+propagation, protocol-monitor epoch reset and replacement,
 detached-import non-mutation, and incompatible-runner binding. Ordinary HTTP
 status and validation matrices are intentionally left to Hurl. Each phase has a timeout;
 the script stops the process in `finally` and only reports `PASS` after the
@@ -514,7 +533,7 @@ activation, revision 1 to 2, report/bundle reset, stale stream/start rejection,
 revision-bound library-registry, run-plan, project-validation, capability-matrix,
 and Object/Protocol Contract replacement, including protocol role projections,
 local steps, device-bound monitor plans, initial/reset runtime protocol-monitor
-state, capability mismatch preview
+catalog v2 state, explicit sender/receiver endpoints, capability mismatch preview
 and activation refusal,
 malformed/unsupported detached import, plus all no-live response fields. The
 wrapper owns process cleanup and port release; the
