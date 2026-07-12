@@ -1,13 +1,13 @@
-name = "afate/fieldbus_core"
+name = "mokomoking2501/fieldbus_core"
 
 version = "0.1.0"
 
 import {
-  "afate/concord@0.1.0",
-  "afate/isocontract@0.1.0",
-  "afate/lockwire@0.1.0",
-  "Afate2023/profinet_master@0.1.0",
-  "mokomoking2501/MoonECAT@0.1.0",
+  "mokomoking2501/concord@0.1.0",
+  "mokomoking2501/isocontract@0.1.0",
+  "mokomoking2501/lockwire@0.1.0",
+  "mokomoking2501/profinet_master@0.1.0",
+  "mokomoking2501/MoonECAT@0.2.0",
   "moonbitlang/x@0.4.38",
 }
 

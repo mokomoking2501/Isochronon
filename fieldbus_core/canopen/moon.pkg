@@ -1,7 +1,7 @@
 import {
-  "afate/concord/protocol_ast",
-  "afate/fieldbus_core/profile_cia402",
-  "afate/isocontract",
-  "afate/lockwire/core",
-  "afate/lockwire/trace",
+  "mokomoking2501/concord/protocol_ast",
+  "mokomoking2501/fieldbus_core/profile_cia402",
+  "mokomoking2501/isocontract",
+  "mokomoking2501/lockwire/core",
+  "mokomoking2501/lockwire/trace",
 }

@@ -22,7 +22,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| 时钟同步档位 | `ClockSyncGuarantee::{NoSync,Causal,Windowed,Physical}` | `afate/isoproject` | 保留架构表的无同步、HLC 因果、SYNC 窗口和 DC/物理钟差异；稳定 `label()` 用于 ingest/document/plan/API。 |
+| 时钟同步档位 | `ClockSyncGuarantee::{NoSync,Causal,Windowed,Physical}` | `mokomoking2501/isoproject` | 保留架构表的无同步、HLC 因果、SYNC 窗口和 DC/物理钟差异；稳定 `label()` 用于 ingest/document/plan/API。 |
 | 五分量声明 | `LinkCapabilityVector` | `DeviceNode.capabilities : LinkCapabilityVector?` | `None` 明确表示缺失声明；不引入猜测性默认值，现有构造器仍可创建供 lint 检查的 invalid project。 |
 | 派生义务 | `e2_strength()`、`envelope_kind()`、`partition_faults_required()`、`absolute_time_allowed()` | model/plan/workbench | 所有派生只读分量，避免 UI/plan 再按协议字符串 match。 |
 | 工程 lint | capability counts/issues + task/device compatibility | `IsoProject::lint()` | 缺向量、deadline task 绑定 unbounded device、physical clock task 绑定非 physical sync 均进入稳定 issue/code/count。 |

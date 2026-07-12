@@ -19,7 +19,7 @@
 ## 抽象与接口提案
 
 ### 新包 `fieldbus_core/moonecat_live_adapter`
-依赖：`mokomoking2501/MoonECAT`（hal/runtime）、`afate/lockwire/live_transport`。测试通过 `import "afate/lockwire/driver/native" for "test"` 链入 native 插件并触发 handler init。
+依赖：`mokomoking2501/MoonECAT`（hal/runtime）、`mokomoking2501/lockwire/live_transport`。测试通过 `import "mokomoking2501/lockwire/driver/native" for "test"` 链入 native 插件并触发 handler init。
 
 ### LockwireNic（实现 @hal.Nic）
 - 字段：`transport : @live.LiveTransport`、`interface_name`、`backend_label`

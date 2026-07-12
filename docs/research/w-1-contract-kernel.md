@@ -18,11 +18,11 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| 对象契约 | `ObjectContract`、`ObjectKind`、`Schema`、`TimingContract`、`SafetyContract` | `afate/isocontract` root package | 对象语义不依赖具体总线，可被 MoonECAT / CANopen / zenoh binding 复用。 |
+| 对象契约 | `ObjectContract`、`ObjectKind`、`Schema`、`TimingContract`、`SafetyContract` | `mokomoking2501/isocontract` root package | 对象语义不依赖具体总线，可被 MoonECAT / CANopen / zenoh binding 复用。 |
 | binding AST | `ObjectBinding`、`BindingKind`、`Authority` | `ObjectContract::with_binding` 与 `ContractRegistry` | 当前先以 trace label binding 闭环，后续可扩展到 PDO/SDO/key expression。 |
 | 契约 lint | `ContractRegistry::lint` | 检查重复对象、未知 binding、负 timing、非法 Command 权限和范围 | 本地包可静态挡住明显坏契约，不等待协议包运行。 |
 | ObjectMonitor | `ObjectMonitor::check_trace` | 消费 `@trace.TraceLog` | 与 Lockwire trace schema 对齐，可检查 authority、freshness、deadline/range、fault 后继续 command。 |
-| Protocol AST | `GlobalProtocol`、`ProtocolMessage`、`LocalProtocol` | `afate/concord/protocol_ast` | 显式规格工件，不从 moonchor 或协议实现反推。 |
+| Protocol AST | `GlobalProtocol`、`ProtocolMessage`、`LocalProtocol` | `mokomoking2501/concord/protocol_ast` | 显式规格工件，不从 moonchor 或协议实现反推。 |
 | local projection | `GlobalProtocol::project` | 按 `Role` 生成 `LocalStep` | W-1 先实现线性控制面投影，choice/recursion 后续扩展。 |
 | ProtocolMonitor | `ProtocolMonitor::check_trace` | 消费同一 `@trace.TraceLog` | 对照 local protocol 检查 label 顺序、role/direction 和 terminal fault。 |
 

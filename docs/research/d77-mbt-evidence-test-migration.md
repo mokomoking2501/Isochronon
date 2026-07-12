@@ -550,7 +550,7 @@
 
 ### provider_handoff_manifest（跨 fieldbus_core，单独入口）
 
-`fieldbus_core/provider_handoff_evidence` 已 import `afate/lockwire/driver` + `afate/lockwire/hal`，因此 fieldbus_core 位于 lockwire 之上；把 manifest oracle dispatch 塞进 `lockwire/test/cmd/main` 会形成 lockwire→fieldbus_core→lockwire 边界倒挂。故入口单独落在 `fieldbus_core/cmd/main`（已 import `@evidence`、`is-main`），新增 `oracle-check --oracle provider-handoff-manifest --manifest-file <path> --facts-file <path>` dispatch：
+`fieldbus_core/provider_handoff_evidence` 已 import `mokomoking2501/lockwire/driver` + `mokomoking2501/lockwire/hal`，因此 fieldbus_core 位于 lockwire 之上；把 manifest oracle dispatch 塞进 `lockwire/test/cmd/main` 会形成 lockwire→fieldbus_core→lockwire 边界倒挂。故入口单独落在 `fieldbus_core/cmd/main`（已 import `@evidence`、`is-main`），新增 `oracle-check --oracle provider-handoff-manifest --manifest-file <path> --facts-file <path>` dispatch：
 
 - 新增 `provider_handoff_manifest_file_facts_from_json(text)` 把 ps1 收集的 file facts（commands-text fact/lines、stdout/stderr stream、artifact facts）反序列化为 `ProviderHandoffManifestFileFacts`，lenient（缺字段降级为空 fact，由 oracle 报 mismatch 而非 abort）。
 - 入口读 manifest JSON + facts JSON，从 file facts 派生 `ProviderHandoffManifestDigestFacts{stdout_sha256, commands_text_sha256}`，依次调用 policy / digest-fact / file-fact 三份 report，`passes()` 取三者与。

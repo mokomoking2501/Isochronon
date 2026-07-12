@@ -16,7 +16,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| DCP live CLI 迁移 | `provider_harness_dcp_handoff_text()` | `profinet_master/cmd/main` 私有 helper | 子仓库保持零 `afate/lockwire` 依赖，同时让用户看到应迁入的 harness 入口、legacy surface 与参数摘要。 |
+| DCP live CLI 迁移 | `provider_harness_dcp_handoff_text()` | `profinet_master/cmd/main` 私有 helper | 子仓库保持零 `mokomoking2501/lockwire` 依赖，同时让用户看到应迁入的 harness 入口、legacy surface 与参数摘要。 |
 | provider 交付件 | `profinet_dcp_live_command_handoffs()` | `fieldbus_core/profinet_master_harness` | 父仓库记录 DCP live command surface，Lockwire 只消费 descriptor，不认识具体协议栈命令实现。 |
 | live evidence | `live_open_attempted=false`、`live_evidence_present=false` | CLI 输出、harness descriptor、`TASKS.md` | 本轮只证明迁移边界，不做 NIC open 或 DCP scan 实机声明。 |
 

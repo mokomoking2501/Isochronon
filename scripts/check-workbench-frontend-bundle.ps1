@@ -11,7 +11,7 @@ if (-not $resolvedOutDir.StartsWith($root, [System.StringComparison]::OrdinalIgn
 }
 New-Item -ItemType Directory -Force -Path $resolvedOutDir | Out-Null
 
-$frontendInput = Join-Path $root "_build\js\release\build\afate\isoproject_workbench_frontend\app\app.js"
+$frontendInput = Join-Path $root "_build\js\release\build\mokomoking2501\isoproject_workbench_frontend\app\app.js"
 $first = Join-Path $resolvedOutDir "frontend-first.js.gz"
 $second = Join-Path $resolvedOutDir "frontend-second.js.gz"
 $expanded = Join-Path $resolvedOutDir "frontend.js"

@@ -42,7 +42,7 @@ test "bounded and physical Object Contract requirements reject weak paths" {
     ],
   }
   let catalog = ObjectContractAssetCatalog::new().with_registry(
-    package_id="afate/isocontract",
+    package_id="mokomoking2501/isocontract",
     symbol="axis_authority_contracts",
     registry=physical_registry,
   )
@@ -74,7 +74,7 @@ test "catalog and project asset resolution failures are explicit" {
   assert_true(missing_catalog.passes_static_boundary())
   assert_true(has_issue(missing_catalog, "unresolved-object-contract-registry"))
   let duplicated_catalog = default_object_contract_asset_catalog().with_registry(
-    package_id="afate/isocontract",
+    package_id="mokomoking2501/isocontract",
     symbol="axis_authority_contracts",
     registry=@contract.axis_authority_contracts(),
   )
@@ -119,7 +119,7 @@ test "catalog and project asset resolution failures are explicit" {
   assert_true(has_issue(wrong_kind, "object-set-asset-kind-mismatch"))
   let object = @contract.axis_authority_contracts().objects[0]
   let invalid_catalog = ObjectContractAssetCatalog::new().with_registry(
-    package_id="afate/isocontract",
+    package_id="mokomoking2501/isocontract",
     symbol="axis_authority_contracts",
     registry={ objects: [object, object] },
   )
@@ -135,7 +135,7 @@ test "catalog and project asset resolution failures are explicit" {
 test "catalog owns defensive registry copies" {
   let source = @contract.axis_authority_contracts()
   let catalog = ObjectContractAssetCatalog::new().with_registry(
-    package_id="afate/isocontract",
+    package_id="mokomoking2501/isocontract",
     symbol="axis_authority_contracts",
     registry=source,
   )
@@ -154,7 +154,7 @@ test "catalog owns defensive registry copies" {
   )
   assert_eq(second.requirement_count, 4)
   guard catalog.registry_for(
-      package_id="afate/isocontract",
+      package_id="mokomoking2501/isocontract",
       symbol="axis_authority_contracts",
     )
     is Some(resolved) else {
@@ -162,7 +162,7 @@ test "catalog owns defensive registry copies" {
   }
   resolved.objects.clear()
   guard catalog.registry_for(
-      package_id="afate/isocontract",
+      package_id="mokomoking2501/isocontract",
       symbol="axis_authority_contracts",
     )
     is Some(resolved_again) else {

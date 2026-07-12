@@ -38,10 +38,10 @@
 - `Recording(SimMedium)` 装饰器需要 core/sim 接口继续演进；本轮先通过 `TxEvent` / `RxEvent` 显式转换证明 schema 和 digest。
 
 ## 实现目标
-- `lockwire/trace/moon.pkg`：引入 `afate/lockwire/core`。
+- `lockwire/trace/moon.pkg`：引入 `mokomoking2501/lockwire/core`。
 - `lockwire/trace/trace.mbt`：实现 `TraceDirection`、`TraceEvent`、`TraceLog`、`Recording`、`Replay`、digest、golden text 和 tx/rx 转换 helper。
 - `lockwire/trace/trace_test.mbt`：覆盖录制到回放 digest 一致、golden text 稳定、payload digest 占位和 replay cursor 行为。
-- `lockwire/observe/moon.pkg`：引入 `afate/lockwire/core` 与 `afate/lockwire/trace`。
+- `lockwire/observe/moon.pkg`：引入 `mokomoking2501/lockwire/core` 与 `mokomoking2501/lockwire/trace`。
 - `lockwire/observe/observe.mbt`：实现 `TraceSink`、`MetricSink`、`Probe`、`TimelineProbe`。
 - `lockwire/observe/observe_test.mbt`：覆盖 probe 写入 timeline event 和 metric。
 - `lockwire/Lockwire.mbt`：按需 re-export trace/observe 公共 API。

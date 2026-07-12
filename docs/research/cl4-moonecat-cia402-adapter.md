@@ -21,7 +21,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| adapter 包边界 | `afate/fieldbus_core/moonecat_cia402_adapter` | 新 public package，root `fieldbus_core` re-export 常用入口 | 保持 MoonECAT 只作为本地参考资产，不让 `fieldbus_core` 依赖 `mokomoking2501/MoonECAT` native/async 包。 |
+| adapter 包边界 | `mokomoking2501/fieldbus_core/moonecat_cia402_adapter` | 新 public package，root `fieldbus_core` re-export 常用入口 | 保持 MoonECAT 只作为本地参考资产，不让 `fieldbus_core` 依赖 `mokomoking2501/MoonECAT` native/async 包。 |
 | 资产来源表 | `MoonEcatCia402Asset` + `moonecat_cia402_assets()` | 记录 object id、label、index/subindex/channel、source path/symbol、behavior | 让 adapter 的每个 canonical event 都能回溯到 MoonECAT 本地源码或明确的 profile-level 派生来源。 |
 | canonical binding | `moonecat_cia402_bindings()` | 返回 `@profile_cia402.cia402_coe_bindings()` | binding 单一事实源仍在 W0 profile；adapter 不复制 contract 规则。 |
 | canonical trace fixture | `moonecat_cia402_trace_fixture()` | 8 步 enable → target/actual → fault → reset 合成 trace | 直接覆盖 CL4 验收，并为 CL5 scenario/replay 提供可复用 fixture。 |

@@ -1,8 +1,8 @@
 import {
-  "afate/lockwire/plugin_smoke",
+  "mokomoking2501/lockwire/plugin_smoke",
 }
 
 options(
   "is-main": true,
-  overrides: [ "afate/lockwire/plugin_mock" ],
+  overrides: [ "mokomoking2501/lockwire/plugin_mock" ],
 )

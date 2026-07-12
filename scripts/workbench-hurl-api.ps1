@@ -45,7 +45,7 @@ if ($LASTEXITCODE -ne 0) {
   throw "Failed to build workbench backend; exit=$LASTEXITCODE"
 }
 
-$backendExe = Join-Path $root "_build\native\debug\build\afate\isoproject\workbench_backend\workbench_backend.exe"
+$backendExe = Join-Path $root "_build\native\debug\build\mokomoking2501\isoproject\workbench_backend\workbench_backend.exe"
 if (-not (Test-Path -LiteralPath $backendExe)) {
   throw "Workbench backend executable not found after build: $backendExe"
 }

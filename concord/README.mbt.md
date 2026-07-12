@@ -1,6 +1,6 @@
 # Concord
 
-`afate/concord` is the local Protocol Contract package for Isochronon. The current W-1 surface re-exports `protocol_ast`, local projection, and trace-backed protocol monitoring.
+`mokomoking2501/concord` is the local Protocol Contract package for Isochronon. The current W-1 surface re-exports `protocol_ast`, local projection, and trace-backed protocol monitoring.
 
 ```mbt check
 ///|

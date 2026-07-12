@@ -3,7 +3,7 @@
 ///
 /// The package does not read C files. It consumes file/function facts supplied
 /// by a runner and delegates phase exact-set correctness to
-/// `afate/lockwire/driver/native`.
+/// `mokomoking2501/lockwire/driver/native`.
 
 ///|
 pub fn native_source_phase_policy_schema() -> String {

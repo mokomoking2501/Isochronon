@@ -1,8 +1,8 @@
 import {
-  "afate/fieldbus_core/canopen",
-  "afate/fieldbus_core/cia402_scenario_loop",
-  "afate/fieldbus_core/modbus",
-  "afate/fieldbus_core/moonecat_cia402_adapter",
-  "afate/fieldbus_core/profile_cia402",
-  "afate/fieldbus_core/zenoh_mirror",
+  "mokomoking2501/fieldbus_core/canopen",
+  "mokomoking2501/fieldbus_core/cia402_scenario_loop",
+  "mokomoking2501/fieldbus_core/modbus",
+  "mokomoking2501/fieldbus_core/moonecat_cia402_adapter",
+  "mokomoking2501/fieldbus_core/profile_cia402",
+  "mokomoking2501/fieldbus_core/zenoh_mirror",
 }

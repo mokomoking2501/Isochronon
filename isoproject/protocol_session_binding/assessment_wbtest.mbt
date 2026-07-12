@@ -159,7 +159,7 @@ test "message Object Contract authority constrains protocol sender role" {
     object_id="axis.target_position",
   )
   let catalog = ProtocolContractAssetCatalog::new().with_protocol(
-    package_id="afate/concord",
+    package_id="mokomoking2501/concord",
     symbol="axis_authority_protocol",
     protocol=bad_protocol,
   )
@@ -184,7 +184,7 @@ test "protocol catalog resolution, defensive copy and invalid shape are explicit
   assert_true(missing.passes_static_boundary())
   assert_true(protocol_has_issue(missing, "unresolved-protocol-contract"))
   let duplicate = default_protocol_contract_asset_catalog().with_protocol(
-    package_id="afate/concord",
+    package_id="mokomoking2501/concord",
     symbol="axis_authority_protocol",
     protocol=@protocol.axis_authority_protocol(),
   )
@@ -196,7 +196,7 @@ test "protocol catalog resolution, defensive copy and invalid shape are explicit
   assert_true(protocol_has_issue(ambiguous, "ambiguous-protocol-contract"))
   let source = @protocol.axis_authority_protocol()
   let copied_catalog = ProtocolContractAssetCatalog::new().with_protocol(
-    package_id="afate/concord",
+    package_id="mokomoking2501/concord",
     symbol="axis_authority_protocol",
     protocol=source,
   )
@@ -207,7 +207,7 @@ test "protocol catalog resolution, defensive copy and invalid shape are explicit
   )
   assert_eq(copied.message_edge_count, 4)
   let invalid_catalog = ProtocolContractAssetCatalog::new().with_protocol(
-    package_id="afate/concord",
+    package_id="mokomoking2501/concord",
     symbol="axis_authority_protocol",
     protocol=@protocol.GlobalProtocol::new(protocol_id="empty"),
   )
@@ -284,7 +284,7 @@ test "message object missing and cross-registry ambiguity are explicit" {
   let missing = assess_protocol_session_capabilities(
     base,
     protocol_catalog=ProtocolContractAssetCatalog::new().with_protocol(
-      package_id="afate/concord",
+      package_id="mokomoking2501/concord",
       symbol="axis_authority_protocol",
       protocol=missing_protocol,
     ),
@@ -293,7 +293,7 @@ test "message object missing and cross-registry ambiguity are explicit" {
   let duplicate_asset = @project.ProjectAssetRef::make(
     id="axis-object-contracts-copy",
     kind=@project.ObjectContractSet,
-    package_id="afate/isocontract-copy",
+    package_id="mokomoking2501/isocontract-copy",
     symbol="axis_authority_contracts_copy",
     source_path="isocontract/contract-copy.mbt",
   )
@@ -312,7 +312,7 @@ test "message object missing and cross-registry ambiguity are explicit" {
     ),
   }
   let object_catalog = @object_binding.default_object_contract_asset_catalog().with_registry(
-    package_id="afate/isocontract-copy",
+    package_id="mokomoking2501/isocontract-copy",
     symbol="axis_authority_contracts_copy",
     registry=@contract.axis_authority_contracts(),
   )
@@ -335,7 +335,7 @@ test "physical message requirement checks sender and receiver clocks" {
     bindings: object.bindings.copy(),
   })
   let object_catalog = @object_binding.ObjectContractAssetCatalog::new().with_registry(
-    package_id="afate/isocontract",
+    package_id="mokomoking2501/isocontract",
     symbol="axis_authority_contracts",
     registry={ objects, },
   )

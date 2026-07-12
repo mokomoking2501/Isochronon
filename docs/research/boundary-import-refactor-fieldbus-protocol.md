@@ -11,17 +11,17 @@
 
 | # | 包 | import | 性质 | 解决工作流 |
 | --- | --- | --- | --- | --- |
-| 1 | `fieldbus_core/cmd/main` | `afate/lockwire/driver/native` | 生产（入口构造 `@native.NpcapKind`/`RawSocketKind`） | WS2 挪到 isoproject |
-| 2 | `fieldbus_core/moonecat_live_adapter` | `afate/lockwire/driver/native` | `for "test"`（测试构造 kind 变体） | WS3 checker 排除 |
-| 3 | `fieldbus_core/profinet_live_adapter` | `afate/lockwire/driver/native` | `for "test"`（测试构造 kind 变体） | WS3 checker 排除 |
-| 4 | `fieldbus_core/provider_handoff_evidence` | `afate/lockwire/driver` | 生产（库级，取 readiness matrix/targets） | WS1 facade 切换 |
-| 5 | `fieldbus_core/provider_handoff_evidence` | `afate/lockwire/hal` | 生产（库级，取 threadx evidence plan） | WS1 facade 切换 |
+| 1 | `fieldbus_core/cmd/main` | `mokomoking2501/lockwire/driver/native` | 生产（入口构造 `@native.NpcapKind`/`RawSocketKind`） | WS2 挪到 isoproject |
+| 2 | `fieldbus_core/moonecat_live_adapter` | `mokomoking2501/lockwire/driver/native` | `for "test"`（测试构造 kind 变体） | WS3 checker 排除 |
+| 3 | `fieldbus_core/profinet_live_adapter` | `mokomoking2501/lockwire/driver/native` | `for "test"`（测试构造 kind 变体） | WS3 checker 排除 |
+| 4 | `fieldbus_core/provider_handoff_evidence` | `mokomoking2501/lockwire/driver` | 生产（库级，取 readiness matrix/targets） | WS1 facade 切换 |
+| 5 | `fieldbus_core/provider_handoff_evidence` | `mokomoking2501/lockwire/hal` | 生产（库级，取 threadx evidence plan） | WS1 facade 切换 |
 
 ### 规则与豁免现状
-- `fieldbus-protocol-no-os-capability-source` 规则（`package_boundary.mbt::count_fieldbus_protocol_runtime_deps`）：`fieldbus_core/` 前缀且**非** `*_harness` 的包禁止 import `real_only_lockwire_prefixes`（driver/native、os、hal、reactor）+ `afate/lockwire/driver`。
-- `*_harness` 包（moonecat/profinet_master_harness）已豁免（`is_fieldbus_harness_package` 过滤），其 `afate/lockwire/driver` import 不计。
-- `afate/lockwire/live_transport`（adapter 用的 `@live`）**不在**禁止列表，是合法 prod import。
-- root `afate/lockwire`（Lockwire.mbt facade）**不在**禁止列表（它比所有 forbidden 前缀短，`starts_with_any` 不命中），且在 wasm-gc 可构建。
+- `fieldbus-protocol-no-os-capability-source` 规则（`package_boundary.mbt::count_fieldbus_protocol_runtime_deps`）：`fieldbus_core/` 前缀且**非** `*_harness` 的包禁止 import `real_only_lockwire_prefixes`（driver/native、os、hal、reactor）+ `mokomoking2501/lockwire/driver`。
+- `*_harness` 包（moonecat/profinet_master_harness）已豁免（`is_fieldbus_harness_package` 过滤），其 `mokomoking2501/lockwire/driver` import 不计。
+- `mokomoking2501/lockwire/live_transport`（adapter 用的 `@live`）**不在**禁止列表，是合法 prod import。
+- root `mokomoking2501/lockwire`（Lockwire.mbt facade）**不在**禁止列表（它比所有 forbidden 前缀短，`starts_with_any` 不命中），且在 wasm-gc 可构建。
 
 ### 关键约束（影响可行性）
 1. **extenum kind 构造器在 `driver/native`**：`NpcapKind`/`RawSocketKind` 变体由 `driver/native/live_transport_plugin.mbt` 的 `extenum @live.LiveTransportKind += {...}` 扩展。base `live_transport` 无法构造这些变体；构造它们必须引用 `driver/native`。
@@ -37,14 +37,14 @@
 ## 抽象与接口提案
 
 ### WS1 — evidence facade 切换（修 #4 #5，库级）
-`fieldbus_core/provider_handoff_evidence` 把 `@driver`/`@hal` 换成 root `afate/lockwire` @lockwire：
-- moon.pkg：删 `afate/lockwire/driver`/`afate/lockwire/hal`，加 `afate/lockwire` @lockwire。
+`fieldbus_core/provider_handoff_evidence` 把 `@driver`/`@hal` 换成 root `mokomoking2501/lockwire` @lockwire：
+- moon.pkg：删 `mokomoking2501/lockwire/driver`/`mokomoking2501/lockwire/hal`，加 `mokomoking2501/lockwire` @lockwire。
 - evidence.mbt：`@driver.{link_readiness_matrix_report,link_readiness_targets,LinkReadinessTarget(×2)}` → `@lockwire.*`；`@hal.threadx_evidence_plan_report` → `@lockwire.threadx_evidence_plan_report`。
 - 代价：传递拉入 `driver/native` C stub；wasm-gc fallback 可构建，evidence 的 `replaces_*`/`live_io_evidence=false` 不变（仍不执行 live I/O）。
 
 ### WS2 — live-scan 挪到 isoproject 入口（修 #1，生产入口）
 新建 `isoproject/cmd/main`（`is-main`）承载 2 个 live-scan 命令；`fieldbus_core/cmd/main` 删 2 分支 + 对应 import，零 `@native`。
-- 新入口 moon.pkg：`afate/lockwire/driver/native` @native、`afate/fieldbus_core/profinet_live_adapter` @live、`afate/fieldbus_core/moonecat_live_adapter` @mcat、`moonbitlang/core/encoding/utf8`、`moonbitlang/core/env`。不设 `supported_targets`（wasm-gc no-live fallback、native live，与现状一致）。
+- 新入口 moon.pkg：`mokomoking2501/lockwire/driver/native` @native、`mokomoking2501/fieldbus_core/profinet_live_adapter` @live、`mokomoking2501/fieldbus_core/moonecat_live_adapter` @mcat、`moonbitlang/core/encoding/utf8`、`moonbitlang/core/env`。不设 `supported_targets`（wasm-gc no-live fallback、native live，与现状一致）。
 - 移植 `profinet-live-scan`/`moonecat-live-scan` 两分支 + arg helpers（parse_text_option/parse_int_option/has_flag/parse_positive_int_text）+ print_help。
 - isoproject/moon.mod 无需新依赖（lockwire + fieldbus_core 已在）。
 - fieldbus_core/cmd/main moon.pkg 删 `@native`/`@live`(live_adapter)/`@mcat`(live_adapter)；保留 @moonecat/@profinet(master_harness)/@evidence/utf8/env/fs/sys。
@@ -64,7 +64,7 @@
 - 不放宽 fieldbus-protocol 规则、不给 fieldbus_core 包加生产豁免（is-main 除外不适用——WS2 直接挪走）。
 - 不打开 NIC、不跑 Linux raw 权限实跑、不编译/烧录 STM32/ThreadX、不声明 pcap/tshark 或设备互操作 evidence（与 D77b 一致）。
 - 不改 `driver/native` 的 extenum/handler 注册机制；不引入 `live_transport_kind_from_label` 工厂（用户未选该路径，且无法消除 test-only import）。
-- master_harness 的合法 `afate/lockwire/driver` import 保持豁免，不动。
+- master_harness 的合法 `mokomoking2501/lockwire/driver` import 保持豁免，不动。
 
 ## 预期结果
 WS1+WS2+WS3 后 `fieldbus_protocol_runtime_dependency_count` 5→0；thinned checker `package_boundary_check=PASS`（workspace 84 个 tracked moon.pkg 全 prod 干净）。evidence `moon test`、package_boundary `moon test`、新入口 + fieldbus cmd/main `moon check --target native+wasm-gc` 通过；workspace wasm-gc 无回归。

@@ -36,10 +36,10 @@
 - Resource 使用 `@scenario.Event`，因此是 simulation/offline 能力，不声称 OS 调度或真实资源锁。
 
 ## 实现目标
-- `lockwire/fault/moon.pkg`：引入 `afate/lockwire/core` 与 `afate/lockwire/trace`。
+- `lockwire/fault/moon.pkg`：引入 `mokomoking2501/lockwire/core` 与 `mokomoking2501/lockwire/trace`。
 - `lockwire/fault/fault.mbt`：实现 `FaultKind`、`FaultSchedule`、`FaultRule`、`FaultPlan`、`FaultOutcome`、`FaultHit`、`FaultReport` 和 trace 转换。
 - `lockwire/fault/fault_test.mbt`：覆盖 delay/drop/corrupt/dup/reorder、schedule、hit report、seed 证据。
-- `lockwire/resource/moon.pkg`：引入 `afate/lockwire/core`、`afate/lockwire/scenario`、`afate/lockwire/trace`。
+- `lockwire/resource/moon.pkg`：引入 `mokomoking2501/lockwire/core`、`mokomoking2501/lockwire/scenario`、`mokomoking2501/lockwire/trace`。
 - `lockwire/resource/resource.mbt`：实现 `Resource`、`ResourceLease`、`ResourceSnapshot`、`Container`、`Store[T]`。
 - `lockwire/resource/resource_test.mbt`：覆盖 resource contention、queue length、release grant、preemption count、trace event、Container/Store 容量。
 - `lockwire/Lockwire.mbt`：按需 re-export fault/resource 公共 API。

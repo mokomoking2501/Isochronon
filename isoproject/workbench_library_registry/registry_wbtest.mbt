@@ -42,7 +42,10 @@ test "library registry exposes invalid protocol adapter declarations" {
       libraries: {
         ..base.libraries,
         protocol_adapter_bindings: [
-          { ..binding, provider_id: "afate/fieldbus_core/wrong_provider" },
+          {
+            ..binding,
+            provider_id: "mokomoking2501/fieldbus_core/wrong_provider",
+          },
         ],
       },
     },
@@ -65,7 +68,7 @@ test "library registry keeps declaration warnings without claiming runtime" {
           @project.ProjectAssetRef::make(
             id="unused-profile",
             kind=@project.FieldbusProfile,
-            package_id="afate/fieldbus_core",
+            package_id="mokomoking2501/fieldbus_core",
             symbol="unused_profile",
             source_path="fieldbus_core/unused.mbt",
           ),
@@ -75,7 +78,7 @@ test "library registry keeps declaration warnings without claiming runtime" {
           @project.ProviderSlot::make(
             id="unused-live-provider",
             provider_id="unused-live",
-            package_id="afate/fieldbus_core",
+            package_id="mokomoking2501/fieldbus_core",
             descriptor_path="fieldbus_core/unused-provider",
             live_default_allowed=true,
           ),
@@ -127,14 +130,14 @@ test "library registry reports invalid paths packages providers and usages" {
         @project.ProjectAssetRef::make(
           id="duplicate",
           kind=@project.LockwireBackend,
-          package_id="afate/lockwire",
+          package_id="mokomoking2501/lockwire",
           symbol="BackendProfile",
           source_path="C:\\outside.mbt",
         ),
         @project.ProjectAssetRef::make(
           id="wrong-kind",
           kind=@project.ProtocolContract,
-          package_id="afate/concord",
+          package_id="mokomoking2501/concord",
           symbol="wrong_kind",
           source_path="concord/wrong.mbt",
           provider_slot="slot",
@@ -142,7 +145,7 @@ test "library registry reports invalid paths packages providers and usages" {
         @project.ProjectAssetRef::make(
           id="mismatch",
           kind=@project.ProviderHarness,
-          package_id="afate/concord",
+          package_id="mokomoking2501/concord",
           symbol="mismatch",
           source_path="concord/mismatch.mbt",
           provider_slot="unique-slot",
@@ -152,19 +155,19 @@ test "library registry reports invalid paths packages providers and usages" {
         @project.ProviderSlot::make(
           id="slot",
           provider_id="same-provider",
-          package_id="afate/fieldbus_core",
+          package_id="mokomoking2501/fieldbus_core",
           descriptor_path="fieldbus_core/../bad",
         ),
         @project.ProviderSlot::make(
           id="slot",
           provider_id="same-provider",
-          package_id="afate/fieldbus_core",
+          package_id="mokomoking2501/fieldbus_core",
           descriptor_path="fieldbus_core/provider",
         ),
         @project.ProviderSlot::make(
           id="unique-slot",
           provider_id="",
-          package_id="afate/fieldbus_core",
+          package_id="mokomoking2501/fieldbus_core",
           descriptor_path="fieldbus_core/unique-provider",
         ),
       ],
@@ -209,7 +212,7 @@ test "package status includes application usage errors" {
   assert_true(resource.passes_no_live_boundary())
   assert_true(
     resource.packages.any(item => {
-      item.package_id == "afate/concord" &&
+      item.package_id == "mokomoking2501/concord" &&
       item.status == "invalid" &&
       item.issue_count > 0
     }),
@@ -225,13 +228,13 @@ test "duplicate provider id marks every conflicting slot" {
       @project.ProviderSlot::make(
         id="first-slot",
         provider_id="shared-provider",
-        package_id="afate/fieldbus_core",
+        package_id="mokomoking2501/fieldbus_core",
         descriptor_path="fieldbus_core/first-provider",
       ),
       @project.ProviderSlot::make(
         id="second-slot",
         provider_id="shared-provider",
-        package_id="afate/fieldbus_core",
+        package_id="mokomoking2501/fieldbus_core",
         descriptor_path="fieldbus_core/second-provider",
       ),
     ]),

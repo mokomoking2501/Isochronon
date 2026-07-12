@@ -18,7 +18,7 @@
 ## 抽象与接口提案
 
 ### 新包 `fieldbus_core/profinet_live_adapter`
-依赖：`afate/lockwire`（session）、`Afate2023/profinet_master`（dcp/frame）、`Afate2023/profinet_master/dcp`、`Afate2023/profinet_master/frame`。
+依赖：`mokomoking2501/lockwire`（session）、`mokomoking2501/profinet_master`（dcp/frame）、`mokomoking2501/profinet_master/dcp`、`mokomoking2501/profinet_master/frame`。
 
 ### ProfinetLockwireRawEthernetAdapter
 - `open_windows_npcap(iface, allow_live) -> Self raise`：构造 `NativeLinkSessionConfig{kind=Npcap, allow_live_open, ethertype=0x8892, promiscuous}`，开 `NativeNpcapLinkSession`，读 `local_mac`。

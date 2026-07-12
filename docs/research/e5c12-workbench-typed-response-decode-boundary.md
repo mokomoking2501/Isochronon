@@ -22,7 +22,7 @@
 
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Aggregation owner | `afate/isoproject/workbench_response_boundary` | 只依赖 shared endpoint 与 feature response packages，不依赖 backend/http/store | 依赖方向从聚合边界指向 domain owner，`workbench_shared` 仍保持浅层且可被所有 feature 导入。 |
+| Aggregation owner | `mokomoking2501/isoproject/workbench_response_boundary` | 只依赖 shared endpoint 与 feature response packages，不依赖 backend/http/store | 依赖方向从聚合边界指向 domain owner，`workbench_shared` 仍保持浅层且可被所有 feature 导入。 |
 | Decode result | `WorkbenchTypedResponseDecode` | `endpoint_id`、`http_status`、`accepted`、`state_write_allowed`、`canonical_json`、`issues` 与固定 no-live fields | 拒绝时不抛出跨 JS 异常，前端可输出稳定错误；接受时只返回 typed re-serialization 后的 canonical JSON。 |
 | Endpoint dispatch | `workbench_decode_state_response(endpoint_id, http_status, text)` | 先用 shared endpoint lookup/status set，再按 enum 调用对应 feature `FromJson`、schema/http-status/boundary predicate | 同时防止未声明 status 与“JSON 形状正确但 endpoint 错位”。 |
 | Resource predicates | feature-local `passes_no_live_boundary` / `passes_no_evidence_boundary` / `passes_no_open_boundary` | decoder 在 canonicalization 前执行 | 不把 no-live 规则复制到 JS；前端现有 identity/race 检查继续作为更高层状态机保护。 |

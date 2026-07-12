@@ -1,4 +1,4 @@
 import {
-  "afate/fieldbus_core/provider_handoff_evidence" @provider,
-  "afate/lockwire/test/bottom_layer_acceptance" @bottom,
+  "mokomoking2501/fieldbus_core/provider_handoff_evidence" @provider,
+  "mokomoking2501/lockwire/test/bottom_layer_acceptance" @bottom,
 }

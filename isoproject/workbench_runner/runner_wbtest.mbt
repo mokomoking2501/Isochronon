@@ -136,7 +136,7 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
   )
   assert_eq(
     resource.protocol_manifest_provider_id,
-    "afate/fieldbus_core/cia402_scenario_loop",
+    "mokomoking2501/fieldbus_core/cia402_scenario_loop",
   )
   assert_true(resource.protocol_manifest_digest.length() > 0)
   assert_eq(

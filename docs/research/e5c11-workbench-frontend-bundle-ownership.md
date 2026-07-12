@@ -2,7 +2,7 @@
 
 ## 范围
 
-- 任务：将 workbench 完整 DOM/CSS/behavior 从 `afate/isoproject/workbench_backend` 迁入 `afate/isoproject_workbench_frontend/app`，使 JS member 成为页面行为与 shared contract 的单一编译产物 owner，native backend 只提供 thin shell、gzip bundle 与 API。
+- 任务：将 workbench 完整 DOM/CSS/behavior 从 `mokomoking2501/isoproject/workbench_backend` 迁入 `mokomoking2501/isoproject_workbench_frontend/app`，使 JS member 成为页面行为与 shared contract 的单一编译产物 owner，native backend 只提供 thin shell、gzip bundle 与 API。
 - 运行阶段：engineering/workbench HTTP control plane 与静态前端交付；不进入 DCP、Endpoint Mapper、Connect、PrmEnd、AppReady、RT、alarm 或 release 协议阶段。
 - 证据类别：本地源码、本机 sibling PROFINET 工作区、MoonBit JS/native 构建、Node、Hurl、localhost lifecycle 与可用时的 browser 交互。
 - 非目标：不改写 E5C1-E5C10 的 UI 状态机，不引入 Rabbita 或新组件框架，不执行 provider command，不打开 NIC，不产生 pcap/tshark、真实 timing 或设备 evidence。

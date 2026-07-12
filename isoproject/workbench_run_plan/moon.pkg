@@ -1,9 +1,9 @@
 import {
-  "afate/isoproject" @project,
-  "afate/isoproject/object_contract_binding" @object_binding,
-  "afate/isoproject/protocol_session_binding" @protocol_binding,
-  "afate/isoproject/plan",
-  "afate/isoproject/workbench_shared" @shared,
+  "mokomoking2501/isoproject" @project,
+  "mokomoking2501/isoproject/object_contract_binding" @object_binding,
+  "mokomoking2501/isoproject/protocol_session_binding" @protocol_binding,
+  "mokomoking2501/isoproject/plan",
+  "mokomoking2501/isoproject/workbench_shared" @shared,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }

@@ -11,7 +11,7 @@
 - Existing design docs live under `docs/`.
 - Generated research notes for this repository live under `docs/research/` and use Chinese headings/prose while preserving file names, commands, package paths, and code symbols.
 - Isochronon is the MoonBit workspace/framework root, represented by `moon.work`.
-- `lockwire/` is the first workspace member module, named `afate/lockwire`; package paths below it are `afate/lockwire/core`, `afate/lockwire/clock`, and so on.
+- `lockwire/` is the first workspace member module, named `mokomoking2501/lockwire`; package paths below it are `mokomoking2501/lockwire/core`, `mokomoking2501/lockwire/clock`, and so on.
 
 ## MoonBit
 

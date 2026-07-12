@@ -30,8 +30,8 @@
 - 没有 pcap/tshark、PROFINET 设备、p-net/ART oracle、背景 netload 或长期运行证据；这些仍归 `W5V` locked validation。
 
 ## 实现目标
-- `fieldbus_core/profinet_trace_bridge/`：新增独立包，import `Afate2023/profinet_master/simulation`、`rpc`、`record`，输出 `TraceLog`、stage summary、ProtocolMonitor report 和 bridge report。
-- `fieldbus_core/moon.mod`：声明本地 `Afate2023/profinet_master` module dependency。
+- `fieldbus_core/profinet_trace_bridge/`：新增独立包，import `mokomoking2501/profinet_master/simulation`、`rpc`、`record`，输出 `TraceLog`、stage summary、ProtocolMonitor report 和 bridge report。
+- `fieldbus_core/moon.mod`：声明本地 `mokomoking2501/profinet_master` module dependency。
 - 不修改 `fieldbus_core/FieldbusCore.mbt` root re-export，避免未跟踪本地资产依赖泄漏到 root API。
 - `TASKS.md`：完成后归档 W5A，保留 W5V live/ART/netload blocker，W5B 继续作为非实机 Fabric load profile。
 

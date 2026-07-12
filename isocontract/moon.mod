@@ -1,9 +1,9 @@
-name = "afate/isocontract"
+name = "mokomoking2501/isocontract"
 
 version = "0.1.0"
 
 import {
-  "afate/lockwire@0.1.0",
+  "mokomoking2501/lockwire@0.1.0",
 }
 
 readme = "README.mbt.md"

@@ -1,6 +1,6 @@
 # Fieldbus Core
 
-`afate/fieldbus_core` is the local profile layer for protocol-neutral fieldbus semantics. W0 provides the CiA 402 profile as a pure MoonBit package before any protocol-specific adapter is published; W1A adds a local CANopen binding skeleton that reuses the same object contracts.
+`mokomoking2501/fieldbus_core` is the local profile layer for protocol-neutral fieldbus semantics. W0 provides the CiA 402 profile as a pure MoonBit package before any protocol-specific adapter is published; W1A adds a local CANopen binding skeleton that reuses the same object contracts.
 
 `moonecat_master_harness/` is the provider-owned delivery descriptor for a MoonECAT minimal master. It records the intended `@hal.Nic` / `@hal.ZeroCopyNic` / `@hal.Clock` bindings to Lockwire native link sessions and frame-pool/clock substrate without importing MoonECAT into Lockwire, and now owns the no-live handoff inventory for `list-if` / `scan` / `validate` / `run` / `run-zc` / diagnostic live CLI surfaces. Concrete MoonECAT adapter wrappers and live evidence remain provider-side work.
 
@@ -30,7 +30,7 @@ The provider run-plan and exec runner stdout policies require an exact
 machine-readable line set, so stale status or provider execution lines cannot be
 mixed into an otherwise passing evidence stream.
 
-`afate/fieldbus_core/provider_handoff_evidence` also owns the no-live command
+`mokomoking2501/fieldbus_core/provider_handoff_evidence` also owns the no-live command
 coverage gate for provider CLIs. It expands the MoonECAT/EtherCAT and PROFINET
 handoff inventory across `windows-npcap` and `linux-raw`, checks which commands
 produce external-runner argv templates, and keeps PROFINET root facade entries

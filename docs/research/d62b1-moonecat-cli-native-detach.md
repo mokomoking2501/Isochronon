@@ -23,7 +23,7 @@
 
 ## 架构裁决
 - 迁移面很窄：MoonECAT 的 `protocol` / `runtime` 只依赖公开 `@hal.Nic` / `@hal.ZeroCopyNic` trait，`profinet_master` 的 `dcp` / `rpc` / `frame` 等协议包也已经是 sans-I/O；两边真正碰自有 FFI 的位置集中在 `cmd/main` 和 profinet 根 facade。
-- 因此协议栈保持零 `afate/lockwire` 依赖几乎不增加成本，反而保住了 D1 已固化的 `protocol_import_free` 对称边界：Lockwire 不认识协议栈，协议栈也不认识 Lockwire，组合只发生在 `fieldbus_core` 的 provider harness seam。
+- 因此协议栈保持零 `mokomoking2501/lockwire` 依赖几乎不增加成本，反而保住了 D1 已固化的 `protocol_import_free` 对称边界：Lockwire 不认识协议栈，协议栈也不认识 Lockwire，组合只发生在 `fieldbus_core` 的 provider harness seam。
 - MoonECAT 作为 LGPL 且有独立 `mokomoking2501/` 模块身份的协议资产，不依赖 Lockwire 更便于独立发布、复用和许可证边界审计。
 - 代价是 live CLI 命令必须迁出协议栈 CLI：MoonECAT 的 `list-if` / `scan` / `read-sii` / `run-zc`，以及 profinet 的 `rpc-b4*` / `pcap-baseline` 等 live 入口，后续应由 `fieldbus_core` 侧 harness 或 companion wrapper 交付。
 

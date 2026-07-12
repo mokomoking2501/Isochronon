@@ -17,10 +17,10 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Object Contract JSON ingest | `parse_contract_registry_json(text)` | `afate/isocontract` | JSON fixture 能表达对象数组和 binding 数组，适合审计 `.mbti` 公共 API。 |
-| Object Contract YAML ingest | `parse_contract_registry_yaml(text)` | `afate/isocontract` | 只支持仓库 fixture 子集：`key: value` 行、`---` 分隔、重复 `binding:` 行。 |
-| Protocol JSON ingest | `parse_global_protocol_json(text)` | `afate/concord/protocol_ast` | 将 `protocol_id`、`messages[]`、`terminal_labels[]` 转为现有 builder。 |
-| Protocol YAML ingest | `parse_global_protocol_yaml(text)` | `afate/concord/protocol_ast` | 只支持 `protocol_id:`、重复 `message:` 与 `terminal_label:` 行，避免提前实现完整 YAML。 |
+| Object Contract JSON ingest | `parse_contract_registry_json(text)` | `mokomoking2501/isocontract` | JSON fixture 能表达对象数组和 binding 数组，适合审计 `.mbti` 公共 API。 |
+| Object Contract YAML ingest | `parse_contract_registry_yaml(text)` | `mokomoking2501/isocontract` | 只支持仓库 fixture 子集：`key: value` 行、`---` 分隔、重复 `binding:` 行。 |
+| Protocol JSON ingest | `parse_global_protocol_json(text)` | `mokomoking2501/concord/protocol_ast` | 将 `protocol_id`、`messages[]`、`terminal_labels[]` 转为现有 builder。 |
+| Protocol YAML ingest | `parse_global_protocol_yaml(text)` | `mokomoking2501/concord/protocol_ast` | 只支持 `protocol_id:`、重复 `message:` 与 `terminal_label:` 行，避免提前实现完整 YAML。 |
 | 自动入口 | `parse_*_text(text)` | 两个包各自提供 | 根据首个非空字符选择 JSON 或 YAML，方便 fixture 使用。 |
 
 ## 风险与开放问题

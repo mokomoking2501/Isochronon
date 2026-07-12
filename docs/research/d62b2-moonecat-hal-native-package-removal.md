@@ -17,7 +17,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| MoonECAT live 边界 | provider harness owns live NIC | `fieldbus_core/moonecat_master_harness` | 避免 MoonECAT import `afate/lockwire`，也避免 MoonECAT 继续拥有 native C ABI。 |
+| MoonECAT live 边界 | provider harness owns live NIC | `fieldbus_core/moonecat_master_harness` | 避免 MoonECAT import `mokomoking2501/lockwire`，也避免 MoonECAT 继续拥有 native C ABI。 |
 | MoonECAT 可复用面 | 泛型 `@hal.Nic` / `@hal.ZeroCopyNic` runner | `MoonECAT/cmd/main/*_commands.mbt`、`runtime/` | harness 可以提供自己的 NIC wrapper 并调用 MoonECAT 协议逻辑。 |
 | 文档指导面 | migration note | `README.mbt.md`、`CLAUDE.md`、`docs/ARCHITECTURE.md`、`docs/NATIVE_*` | 防止后续开发继续按旧 `hal/native/moon.pkg` 方式添加 C stubs。 |
 | 历史证据 | git history / historical docs | `project_workflow/` | 保留旧实机记录语境，但不把它当当前 package surface。 |

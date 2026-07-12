@@ -15,7 +15,7 @@
 | MoonECAT runtime | `MoonECAT/runtime/run.mbt`、`scheduler.mbt`、`diagnosis.mbt`、`verification_report.mbt` | 已有 `RunReport`、`Telemetry`、`DiagnosticSurface`、`VerificationReport`、monitor/verdict。 | 采纳 | 这些是 runtime envelope、diagnostic source 和后续 MC1D artifact 对齐的本地事实来源。 |
 | MoonECAT simulation | `MoonECAT/runtime/simulation/timebase.mbt`、`task_partition.mbt` | 已有 virtual timebase、cycle timing、process image slicing、multi-rate scheduling。 | 采纳 | MC1A provider 可用 simulation helper 证明 schema 能承载 mock/replay timing evidence。 |
 | MoonECAT mock HAL | `MoonECAT/hal/mock/event.mbt`、`recording_nic.mbt`、`replay_nic.mbt`、`virtual_bus.mbt`、`virtual_slave_template.mbt` | 已有 `NicEventLog`、`RecordingNic`、`ReplayNic`、`VirtualBus`、`VirtualSlaveTemplate`。 | 采纳 | 这是 oracle artifact、node model、Medium transport evidence 的后续真实落点。 |
-| 直接接入 Isochronon 判定层 | `afate/concord`、`afate/isocontract`、`afate/fieldbus_core` | 这些包拥有最终 contract/monitor/adapter 判定。 | 拒绝 | MC1A 是 MoonECAT 内部 schema，不应让 MoonECAT 反向依赖 Isochronon 最终判定层。 |
+| 直接接入 Isochronon 判定层 | `mokomoking2501/concord`、`mokomoking2501/isocontract`、`mokomoking2501/fieldbus_core` | 这些包拥有最终 contract/monitor/adapter 判定。 | 拒绝 | MC1A 是 MoonECAT 内部 schema，不应让 MoonECAT 反向依赖 Isochronon 最终判定层。 |
 
 ## 抽象与接口提案
 
@@ -59,7 +59,7 @@
 - `medium_evidence` schema 能覆盖 Medium/节点/Object evidence/包络/oracle/profile-protocol 六项；simulation provider 只声明 `MockSimulation`、`Replay`、`StaticSchema` 等边界，`live_claimed=false`。
 - provider package 通过 virtual slot `implement` 接入，consumer/cmd 入口用显式 `overrides` 选择 provider；companion vocab 以普通包扩展 `MediumEvidenceDiagnostic`，核心 label helper 用 wildcard 处理外部扩展。
 - 未声称真实 NIC、实机 WKC/DC、pcap/tshark、认证、发布或 MoonECAT live HAL 可用；这些仍由 MC1F blocked gate 约束。
-- MoonECAT 核心 runtime 未 import `afate/concord`、`afate/isocontract`、`afate/fieldbus_core`；后续 MC1B-D 继续在 MoonECAT 内补 EtherCAT medium/node/object/artifact 证据，MC1E 才在 Isochronon 父仓库做只读消费。
+- MoonECAT 核心 runtime 未 import `mokomoking2501/concord`、`mokomoking2501/isocontract`、`mokomoking2501/fieldbus_core`；后续 MC1B-D 继续在 MoonECAT 内补 EtherCAT medium/node/object/artifact 证据，MC1E 才在 Isochronon 父仓库做只读消费。
 
 ## 来源
 

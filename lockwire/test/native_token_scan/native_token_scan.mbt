@@ -2,7 +2,7 @@
 /// MoonBit contract wrapper for native C source token facts.
 ///
 /// The package does not read C files. It consumes token presence facts supplied
-/// by a runner and delegates correctness to `afate/lockwire/driver/native`.
+/// by a runner and delegates correctness to `mokomoking2501/lockwire/driver/native`.
 
 ///|
 pub fn native_source_token_policy_schema() -> String {

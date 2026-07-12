@@ -19,15 +19,15 @@
 
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| 核心开放词汇 | `plugin_vocab` 风格包拥有 `extenum` 和中立 descriptor | `afate/lockwire/plugin_vocab` | 核心可以识别内建构造子并用 `_` 跳过未知插件词汇，保持开放扩展。 |
-| 编译期世界选择 | `plugin_slot` virtual package | `afate/lockwire/plugin_slot/pkg.mbti` | 协议资产 implementation 由最终入口通过 `overrides` 选择，核心不绑定具体外部仓库。 |
+| 核心开放词汇 | `plugin_vocab` 风格包拥有 `extenum` 和中立 descriptor | `mokomoking2501/lockwire/plugin_vocab` | 核心可以识别内建构造子并用 `_` 跳过未知插件词汇，保持开放扩展。 |
+| 编译期世界选择 | `plugin_slot` virtual package | `mokomoking2501/lockwire/plugin_slot/pkg.mbti` | 协议资产 implementation 由最终入口通过 `overrides` 选择，核心不绑定具体外部仓库。 |
 | Provider implementation | `plugin_mock` 风格 `implement` 包 | `options("implement": ".../plugin_slot")` | implementation 包不能直接 import，强制它只作为 world provider 被选择，避免被普通代码偷用成硬依赖。 |
 | Companion vocabulary | `plugin_mock_vocab` 风格普通包 | consumer/adapter 可 import | 插件扩展的 `extenum`、artifact helper、evidence helper 放在 companion 包，而不是 virtual implementation 包。 |
 | Consumer smoke | `plugin_smoke` + `plugin_smoke_cmd` | `overrides` + run/test | 入口包必须显式选择 provider；验证命令能暴露缺失 override 或非法 direct import。 |
 
 ## 工具链结论
 
-- `moon.pkg` 当前写法：virtual slot 用 `options("virtual": { "has-default": false })`；implementation 用 `options("implement": "afate/lockwire/plugin_slot")`；入口或测试包用 `options("overrides": [ "afate/lockwire/plugin_mock" ])`。
+- `moon.pkg` 当前写法：virtual slot 用 `options("virtual": { "has-default": false })`；implementation 用 `options("implement": "mokomoking2501/lockwire/plugin_slot")`；入口或测试包用 `options("overrides": [ "mokomoking2501/lockwire/plugin_mock" ])`。
 - virtual package 接口文件使用 `pkg.mbti`，需要 `package "..."` 头；接口项按 `.mbti` 语法写 `fn ...`，不写 `pub fn ...`。
 - `implement` 包不能被普通包 import；需要可 import 的扩展 evidence 时，拆 companion package。
 - `overrides` 不从被依赖包向最终入口自动继承；运行入口、测试入口或 smoke 包都要显式声明。

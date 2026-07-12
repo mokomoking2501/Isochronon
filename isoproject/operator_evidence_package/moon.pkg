@@ -1,7 +1,7 @@
 import {
-  "afate/isoproject/bottom_layer_operator_acceptance" @operator,
-  "afate/isoproject/commissioning",
-  "afate/isoproject/operator_handoff_report" @handoff,
-  "afate/isoproject/plan",
-  "afate/lockwire/test/script_migration" @script,
+  "mokomoking2501/isoproject/bottom_layer_operator_acceptance" @operator,
+  "mokomoking2501/isoproject/commissioning",
+  "mokomoking2501/isoproject/operator_handoff_report" @handoff,
+  "mokomoking2501/isoproject/plan",
+  "mokomoking2501/lockwire/test/script_migration" @script,
 }

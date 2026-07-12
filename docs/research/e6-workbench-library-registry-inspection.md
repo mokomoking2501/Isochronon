@@ -23,7 +23,7 @@
 
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Feature owner | `afate/isoproject/workbench_library_registry` | 只 import E1 model、shared schema 与 JSON；不 import backend、filesystem 或 package manager | 保持 target-independent，可在 wasm/js/native 使用同一检查。 |
+| Feature owner | `mokomoking2501/isoproject/workbench_library_registry` | 只 import E1 model、shared schema 与 JSON；不 import backend、filesystem 或 package manager | 保持 target-independent，可在 wasm/js/native 使用同一检查。 |
 | Resource | `WorkbenchLibraryRegistryResource` | project id/revision、status/counts、packages/assets/providers/usages/issues、固定 unverified/no-live fields | 一次 response 包含全局守恒关系，frontend 不需要拼接多个可能撕裂的资源。 |
 | Package aggregation | `WorkbenchLibraryPackageResource` | package id、asset/slot/application usage/live-default counts、status/issue count | package 只是声明分组；不增加 installed/version/resolved 字段。 |
 | Asset projection | `WorkbenchLibraryAssetResource` | 原字段、application ids、provider device ids、usage count、status/issue count | 可看到 ObjectContract/Protocol/Profile/Harness/Lockwire 资产由谁消费。 |

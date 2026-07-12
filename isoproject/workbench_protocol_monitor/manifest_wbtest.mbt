@@ -20,7 +20,7 @@ fn protocol_shadow_adapter_manifest() -> WorkbenchProtocolAdapterManifest {
     schema: "isoproject.protocol-runtime-adapter-manifest.v1",
     version: 1,
     manifest_id: "cia402-shadow-runtime-adapter",
-    provider_id: "afate/fieldbus_core/cia402_shadow_scenario_loop",
+    provider_id: "mokomoking2501/fieldbus_core/cia402_shadow_scenario_loop",
     manifest_digest: "",
     mappings: [protocol_mapping_shadow_definition()],
   }.with_computed_digest()
@@ -32,7 +32,7 @@ fn protocol_multi_session_adapter_manifest() -> WorkbenchProtocolAdapterManifest
     schema: "isoproject.protocol-runtime-adapter-manifest.v1",
     version: 1,
     manifest_id: "cia402-dual-session-runtime-adapter",
-    provider_id: "afate/fieldbus_core/cia402_multi_session_loop",
+    provider_id: "mokomoking2501/fieldbus_core/cia402_multi_session_loop",
     manifest_digest: "",
     mappings: [
       cia402_axis_authority_mapping_definition(),
@@ -56,7 +56,7 @@ fn protocol_project_bound_to_manifest(
         @project.ProviderSlot::make(
           id=provider_slot_id,
           provider_id=manifest.provider_id,
-          package_id="afate/fieldbus_core",
+          package_id="mokomoking2501/fieldbus_core",
           descriptor_path="fieldbus_core/manifest_test_provider",
         ),
       ],
@@ -82,7 +82,7 @@ fn protocol_second_provider_adapter_manifest() -> WorkbenchProtocolAdapterManife
   {
     ..source,
     manifest_id: "cia402-shadow-provider-runtime-adapter",
-    provider_id: "afate/fieldbus_core/cia402_shadow_provider",
+    provider_id: "mokomoking2501/fieldbus_core/cia402_shadow_provider",
     mappings: source.mappings.map(mapping => {
       ..mapping,
       rules: mapping.rules.map(rule => {
@@ -110,7 +110,7 @@ fn protocol_dual_provider_project(
         @project.ProviderSlot::make(
           id="cia402-shadow-provider",
           provider_id=second.provider_id,
-          package_id="afate/fieldbus_core",
+          package_id="mokomoking2501/fieldbus_core",
           descriptor_path="fieldbus_core/cia402_shadow_provider",
         ),
       ],
@@ -169,7 +169,7 @@ test "default provider manifest parses digests and compiles E14 provenance" {
   )
   assert_eq(
     assessment.catalog.plans[0].manifest_provider_id,
-    "afate/fieldbus_core/cia402_scenario_loop",
+    "mokomoking2501/fieldbus_core/cia402_scenario_loop",
   )
   assert_eq(
     assessment.catalog.plans[0].manifest_digest,
@@ -390,7 +390,10 @@ test "project adapter bindings reject missing duplicate stale and mismatched ide
       libraries: {
         ..base.libraries,
         protocol_adapter_bindings: [
-          { ..binding, provider_id: "afate/fieldbus_core/wrong_provider" },
+          {
+            ..binding,
+            provider_id: "mokomoking2501/fieldbus_core/wrong_provider",
+          },
         ],
       },
     },

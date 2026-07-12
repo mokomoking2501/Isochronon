@@ -1,8 +1,8 @@
 import {
-  "Afate2023/profinet_master/record",
-  "Afate2023/profinet_master/rpc",
-  "Afate2023/profinet_master/simulation",
-  "afate/concord/protocol_ast",
-  "afate/lockwire/core",
-  "afate/lockwire/trace",
+  "mokomoking2501/profinet_master/record",
+  "mokomoking2501/profinet_master/rpc",
+  "mokomoking2501/profinet_master/simulation",
+  "mokomoking2501/concord/protocol_ast",
+  "mokomoking2501/lockwire/core",
+  "mokomoking2501/lockwire/trace",
 }

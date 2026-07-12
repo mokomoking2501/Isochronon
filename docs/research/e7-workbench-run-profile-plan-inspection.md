@@ -25,7 +25,7 @@
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
 | E3 canonicalization | 在 `iso_project_run_test_plan` 内排序 profile plans，并对 task/application/provider ids 做稳定排序 | E3 plan/bundle/report 全部调用者 | 一次修正计划 owner，避免 workbench 产生与 commissioning 不同的“第二计划”。 |
-| Feature owner | `afate/isoproject/workbench_run_plan` | import E1、E3、shared、JSON；不 import backend/runtime/filesystem | target-independent，可在 wasm/js/native 复用同一 JSON 与 boundary predicate。 |
+| Feature owner | `mokomoking2501/isoproject/workbench_run_plan` | import E1、E3、shared、JSON；不 import backend/runtime/filesystem | target-independent，可在 wasm/js/native 复用同一 JSON 与 boundary predicate。 |
 | 根 resource | `WorkbenchRunPlanResource` | project id/revision、fixed seed、plan id/digest/counts/issues/no-live fields | 一次 response 保证 profile/artifact/count守恒，frontend无需拼接可撕裂资源。 |
 | Profile resource | `WorkbenchRunProfileResource` | declaration fields、E3 backend/routes/bindings、artifact count、status/issues、live-required/planned-only | 显示 planned capability，但固定 `may_execute_live_io=false`、`runtime_executed=false`。 |
 | Artifact resource | `WorkbenchRunPlanArtifactResource` | profile id、kind/id/route/schema/consumer/offline-only | 直接投影 E3，不读取 route 对应文件或验证 consumer。 |

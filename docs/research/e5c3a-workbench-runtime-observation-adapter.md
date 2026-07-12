@@ -26,7 +26,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Package ownership | `afate/isoproject/workbench_runtime` | backend imports；target-independent unit tests | runtime observation 是工程工作台语义，不应塞入 native server 或 Lockwire driver。 |
+| Package ownership | `mokomoking2501/isoproject/workbench_runtime` | backend imports；target-independent unit tests | runtime observation 是工程工作台语义，不应塞入 native server 或 Lockwire driver。 |
 | Batch contract | `WorkbenchRuntimeObservationRequest` | `POST /api/runtime/observations` | 一批携带 project/source/session/sequence/time、全量 task observation、diagnostics、artifacts；全量 snapshot 避免 patch 后残留旧 task 状态。 |
 | Runtime task state | `WorkbenchRuntimeTaskStatus` + JSON label | request validation / snapshot | labels 固定 `not-observed`、`running`、`stopped`、`failed`；配置 period/deadline 来自 `IsoProject`，runner 指标独立保存。 |
 | Source lifecycle | `source_kind`、`source_status`、`source_id`、`source_session_id` | request/snapshot/UI | `connected` 才可 running；`disconnected` 必须全 task `not-observed`；`failed` 不可 running；source/session/provenance 必须显式。 |

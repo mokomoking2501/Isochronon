@@ -1,7 +1,7 @@
 import {
-  "afate/fieldbus_core/moonecat_master_harness" @moonecat,
-  "afate/fieldbus_core/profinet_master_harness" @profinet,
-  "afate/lockwire",
+  "mokomoking2501/fieldbus_core/moonecat_master_harness" @moonecat,
+  "mokomoking2501/fieldbus_core/profinet_master_harness" @profinet,
+  "mokomoking2501/lockwire",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }

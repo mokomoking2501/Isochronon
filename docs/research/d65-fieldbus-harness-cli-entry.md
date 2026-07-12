@@ -25,7 +25,7 @@
 
 ## 实现目标
 
-- 新增 `afate/fieldbus_core/cmd/main`，只 import `fieldbus_core/*_harness` 与 `moonbitlang/core/env`。
+- 新增 `mokomoking2501/fieldbus_core/cmd/main`，只 import `fieldbus_core/*_harness` 与 `moonbitlang/core/env`。
 - 测试覆盖默认 provider 列表、no-live 边界字段和未知 provider 拒绝。
 - README 与 `TASKS.md` 回填：D65 只证明可运行 no-live harness entry，不证明真实网卡或协议栈 live evidence。
 

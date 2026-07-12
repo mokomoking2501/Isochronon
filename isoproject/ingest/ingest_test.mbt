@@ -79,35 +79,35 @@ fn axis_project_json_fixture() -> String {
     #|      {
     #|        "id": "lockwire-runtime-substrate",
     #|        "kind": "lockwire-backend",
-    #|        "package_id": "afate/lockwire",
+    #|        "package_id": "mokomoking2501/lockwire",
     #|        "symbol": "BackendProfile",
     #|        "source_path": "lockwire/Lockwire.mbt"
     #|      },
     #|      {
     #|        "id": "axis-object-contracts",
     #|        "kind": "object-contract-set",
-    #|        "package_id": "afate/isocontract",
+    #|        "package_id": "mokomoking2501/isocontract",
     #|        "symbol": "axis_authority_contracts",
     #|        "source_path": "isocontract/contract.mbt"
     #|      },
     #|      {
     #|        "id": "cia402-enable-fault-reset",
     #|        "kind": "protocol-contract",
-    #|        "package_id": "afate/concord",
+    #|        "package_id": "mokomoking2501/concord",
     #|        "symbol": "axis_authority_protocol",
     #|        "source_path": "concord/Concord.mbt"
     #|      },
     #|      {
     #|        "id": "fieldbus-core-cia402",
     #|        "kind": "fieldbus-profile",
-    #|        "package_id": "afate/fieldbus_core",
+    #|        "package_id": "mokomoking2501/fieldbus_core",
     #|        "symbol": "cia402_object_contracts",
     #|        "source_path": "fieldbus_core/FieldbusCore.mbt"
     #|      },
     #|      {
     #|        "id": "moonecat-master-harness",
     #|        "kind": "provider-harness",
-    #|        "package_id": "afate/fieldbus_core",
+    #|        "package_id": "mokomoking2501/fieldbus_core",
     #|        "symbol": "moonecat_minimal_master_harness",
     #|        "source_path": "fieldbus_core/moonecat_master_harness/harness.mbt",
     #|        "provider_slot": "moonecat-provider"
@@ -117,21 +117,21 @@ fn axis_project_json_fixture() -> String {
     #|      {
     #|        "id": "sim-provider",
     #|        "provider_id": "lockwire-sim",
-    #|        "package_id": "afate/lockwire",
+    #|        "package_id": "mokomoking2501/lockwire",
     #|        "descriptor_path": "lockwire/sim",
     #|        "live_default_allowed": false
     #|      },
     #|      {
     #|        "id": "moonecat-provider",
     #|        "provider_id": "moonecat",
-    #|        "package_id": "afate/fieldbus_core",
+    #|        "package_id": "mokomoking2501/fieldbus_core",
     #|        "descriptor_path": "fieldbus_core/moonecat_master_harness",
     #|        "live_default_allowed": false
     #|      },
     #|      {
     #|        "id": "cia402-scenario-provider",
-    #|        "provider_id": "afate/fieldbus_core/cia402_scenario_loop",
-    #|        "package_id": "afate/fieldbus_core",
+    #|        "provider_id": "mokomoking2501/fieldbus_core/cia402_scenario_loop",
+    #|        "package_id": "mokomoking2501/fieldbus_core",
     #|        "descriptor_path": "fieldbus_core/cia402_scenario_loop",
     #|        "live_default_allowed": false
     #|      }
@@ -143,9 +143,9 @@ fn axis_project_json_fixture() -> String {
     #|        "protocol_asset_id": "cia402-enable-fault-reset",
     #|        "provider_slot_id": "cia402-scenario-provider",
     #|        "manifest_id": "cia402-deterministic-runtime-adapter",
-    #|        "provider_id": "afate/fieldbus_core/cia402_scenario_loop",
+    #|        "provider_id": "mokomoking2501/fieldbus_core/cia402_scenario_loop",
     #|        "source_adapter_id": "cia402-deterministic-runner",
-    #|        "manifest_digest": "-5289303644619302016:4822"
+    #|        "manifest_digest": "7748763689788634456:4831"
     #|      }
     #|    ]
     #|  },
@@ -177,15 +177,15 @@ fn axis_project_yaml_fixture() -> String {
     #|project: iso.demo.axis
     #|name: Isochronon demo axis project
     #|root_id: cell-0
-    #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
-    #|provider: moonecat-provider, moonecat, afate/fieldbus_core, fieldbus_core/moonecat_master_harness, false
-    #|provider: cia402-scenario-provider, afate/fieldbus_core/cia402_scenario_loop, afate/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
-    #|protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, afate/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, -5289303644619302016:4822
-    #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
-    #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
-    #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
-    #|asset: fieldbus-core-cia402, fieldbus-profile, afate/fieldbus_core, cia402_object_contracts, fieldbus_core/FieldbusCore.mbt
-    #|asset: moonecat-master-harness, provider-harness, afate/fieldbus_core, moonecat_minimal_master_harness, fieldbus_core/moonecat_master_harness/harness.mbt, moonecat-provider
+    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
+    #|provider: moonecat-provider, moonecat, mokomoking2501/fieldbus_core, fieldbus_core/moonecat_master_harness, false
+    #|provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop, mokomoking2501/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
+    #|protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, mokomoking2501/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, 7748763689788634456:4831
+    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
+    #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
+    #|asset: fieldbus-core-cia402, fieldbus-profile, mokomoking2501/fieldbus_core, cia402_object_contracts, fieldbus_core/FieldbusCore.mbt
+    #|asset: moonecat-master-harness, provider-harness, mokomoking2501/fieldbus_core, moonecat_minimal_master_harness, fieldbus_core/moonecat_master_harness/harness.mbt, moonecat-provider
     #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
     #|runtime: sim-native, sim-native, native-sim, trace.digest, offline-only, false
     #|device: cell-0, Demo cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical
@@ -331,10 +331,10 @@ test "isoproject ingest lint reports missing task" {
     #|project: bad.missing.task
     #|name: Bad missing task
     #|root_id: cell
-    #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
-    #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
-    #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
-    #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
+    #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
+    #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
     #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
     #|device: cell, Cell, workcell, sim-provider, sim-wasm
     #|application: app, App, cell, missing-task, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
@@ -350,10 +350,10 @@ test "isoproject ingest lint reports missing runtime profile" {
     #|project: bad.missing.runtime
     #|name: Bad missing runtime
     #|root_id: cell
-    #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
-    #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
-    #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
-    #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
+    #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
+    #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
     #|device: cell, Cell, workcell, sim-provider, sim-wasm
     #|task: fast-cycle, missing-runtime, 1000000, 5, 1000000, sim
     #|application: app, App, cell, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
@@ -369,10 +369,10 @@ test "isoproject ingest lint reports unknown library and provider" {
     #|project: bad.unknown.refs
     #|name: Bad unknown refs
     #|root_id: cell
-    #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
-    #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
-    #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
-    #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
+    #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
+    #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
     #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
     #|device: cell, Cell, workcell, missing-provider, sim-wasm
     #|task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim
@@ -390,10 +390,10 @@ test "isoproject ingest lint reports illegal binding fields" {
     #|project: bad.binding
     #|name: Bad binding
     #|root_id: cell
-    #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
-    #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
-    #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
-    #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
+    #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
+    #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
     #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
     #|device: cell, Cell, workcell, sim-provider, sim-wasm
     #|task: fast-cycle, sim-wasm, -1, -1, 0, sim

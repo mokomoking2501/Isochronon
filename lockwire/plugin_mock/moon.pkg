@@ -1,7 +1,7 @@
 import {
-  "afate/lockwire/plugin_vocab",
+  "mokomoking2501/lockwire/plugin_vocab",
 }
 
 options(
-  implement: "afate/lockwire/plugin_slot",
+  implement: "mokomoking2501/lockwire/plugin_slot",
 )

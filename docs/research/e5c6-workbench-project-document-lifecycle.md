@@ -23,7 +23,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Package owner | `afate/isoproject/workbench_project_document` | backend composition + target-independent tests | parse/preview/digest/current revision 属于 workbench engineering orchestration，不应放进通用 E2 parser 或 native HTTP main。 |
+| Package owner | `mokomoking2501/isoproject/workbench_project_document` | backend composition + target-independent tests | parse/preview/digest/current revision 属于 workbench engineering orchestration，不应放进通用 E2 parser 或 native HTTP main。 |
 | Current resource | `WorkbenchProjectDocumentResource` | `GET /api/project/document` | 返回 project revision、canonical digest/text、format、summary、runner compatibility 与 fixed no-live/reset provenance。 |
 | Preview | `WorkbenchProjectDocumentStore::preview(text)` | `POST /api/project/document/preview`，`text/plain` | 最大 64 KiB；backend 先检查 Content-Length，再最多读取 capacity+1 bytes，chunked/缺长度请求同样不会无界物化；每次 attempt 单调 preview sequence；区分 `too-large`/`parse-error`/`lint-invalid`/`preview-ready`，任何失败不改 current。 |
 | Canonical form | fixed-order canonical JSON + deterministic `SimDigest` | current resource、preview、activate request | entity 与 set-like id array 按 id/text 排序，固定字段顺序和 JSON escaping；digest 用 state+event count 标识同一 canonical typed project，不把它描述为 cryptographic signature。 |

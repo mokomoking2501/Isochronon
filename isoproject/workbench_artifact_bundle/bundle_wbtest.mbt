@@ -36,7 +36,7 @@ fn bundle_test_sources(
     project_protocol_status: "PASS",
     protocol_mapping_id: "axis-control-cia402-axis-authority",
     protocol_manifest_id: "cia402-deterministic-runtime-adapter",
-    protocol_manifest_provider_id: "afate/fieldbus_core/cia402_scenario_loop",
+    protocol_manifest_provider_id: "mokomoking2501/fieldbus_core/cia402_scenario_loop",
     protocol_manifest_digest: "fixture-manifest-digest",
     protocol_adapter_binding_id: "axis-control-cia402-runtime-adapter",
     protocol_provider_slot_id: "cia402-scenario-provider",

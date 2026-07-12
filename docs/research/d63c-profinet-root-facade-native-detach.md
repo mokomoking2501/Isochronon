@@ -9,7 +9,7 @@
 | 来源 | 位置 | 具体现有行为 | 采纳/拒绝 | 原因 |
 | --- | --- | --- | --- | --- |
 | `TASKS.md` | `D63C-PROFINET-ROOT-FACADE-NATIVE-DETACH` | 要求 `scan_native.mbt`、`gsd_native.mbt` 不再让根包 import `ffi/rawnet`，DCP scan/GSD live path 改由 harness entry 或 pending descriptor 承接。 | 采纳 | 这是本轮 acceptance。 |
-| `profinet_master/moon.pkg` | root package imports | 根包 native target 直接 import `Afate2023/profinet_master/ffi/rawnet`。 | 拒绝继续保留 | 这会让根 facade 成为旧 FFI owner，不符合 protocol/runtime sans-I/O 边界。 |
+| `profinet_master/moon.pkg` | root package imports | 根包 native target 直接 import `mokomoking2501/profinet_master/ffi/rawnet`。 | 拒绝继续保留 | 这会让根 facade 成为旧 FFI owner，不符合 protocol/runtime sans-I/O 边界。 |
 | `profinet_master/scan_native.mbt` | `scan_dcp_devices*`、`live_set_*`、`live_get_dcp_response` | 直接打开 `@rawnet.RawSocket`，读取 local MAC，发送/接收 DCP frame。 | 改为 no-live handoff | 根 facade 只保留 API shape 和参数摘要，真实 raw session 由 provider harness/Lockwire substrate 组合。 |
 | `profinet_master/gsd_native.mbt` | `validate_scanned_devices_against_gsd_file*`、`validate_live_set_*` | live scan 结果与 GSD summary 在根 facade 内直接结合。 | 改为 no-live handoff | fixture/GSD 离线校验继续保留；需要 live raw socket 的 validation 改为 provider 交付件。 |
 | `fieldbus_core/profinet_master_harness` | `profinet_lockwire_io_bindings()` | 已登记 rawnet 到 Lockwire native session 的 binding descriptor。 | 采纳 | D63C 只补根 facade public API 的 handoff descriptor，不让协议栈 import `fieldbus_core`。 |
@@ -43,7 +43,7 @@
 - `fieldbus_core/profinet_master_harness/harness.mbt`，访问日期 2026-07-02：provider-owned FFI-to-Lockwire binding descriptor。
 
 ## 实现结果
-- `profinet_master/moon.pkg` 已移除 `Afate2023/profinet_master/ffi/rawnet` import；`rg` 只在 handoff 文本中保留 `@rawnet` 作为 legacy surface 描述。
+- `profinet_master/moon.pkg` 已移除 `mokomoking2501/profinet_master/ffi/rawnet` import；`rg` 只在 handoff 文本中保留 `@rawnet` 作为 legacy surface 描述。
 - `scan_dcp_devices_text`、`live_get_dcp_response`、`live_set_*`、`observe_live_set_*` 与 `validate_scanned_devices_against_gsd_file*` 输出 no-live handoff 字段，包含 `provider_harness_entry=fieldbus_core/profinet_master_harness/profinet_root_facade_native_handoffs`、`live_open_attempted=false`、`lockwire_dependency_in_profinet=false`、`fieldbus_core_dependency_in_profinet=false`。
 - `scan_dcp_devices()` 在 no-live 默认下返回空数组，不打开 NIC，不 materialize native result。
 - `fieldbus_core/profinet_master_harness` 新增 `profinet_root_facade_native_handoffs()`，登记 8 个根 facade native API surface，全部 provider-owned、no-live 默认。

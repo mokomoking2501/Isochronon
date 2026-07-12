@@ -16,7 +16,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| 工程根对象 | `IsoProject` | `afate/isoproject` root package | 将设备树、应用、任务、库/provider 与 runtime profile 收到一个可 lint 模型。 |
+| 工程根对象 | `IsoProject` | `mokomoking2501/isoproject` root package | 将设备树、应用、任务、库/provider 与 runtime profile 收到一个可 lint 模型。 |
 | 设备树 | `DeviceTree` / `DeviceNode` | typed builder / fixture | 表达工程中的 workcell、axis、fieldbus provider slot 与 runtime target。 |
 | 应用与任务 | `Application` / `TaskConfig` | typed builder / lint | 对应 CODESYS Application + Task Configuration，先验证缺 task、未知 device、非法周期等静态错误。 |
 | 库/provider | `LibraryRegistry` / `ProjectAssetRef` / `ProviderSlot` | fixture / lint | 记录 `lockwire`、`isocontract`、`concord`、`fieldbus_core` 与 provider harness 资产来源；不替代 `moon.work`。 |

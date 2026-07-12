@@ -2,9 +2,9 @@
 /// PROFINET raw-Ethernet adapter bridging profinet_master protocol frames to a
 /// **pluggable** live transport. The adapter holds an opaque
 /// `@live.LiveTransport` handle (an open extenum) and operates on it only
-/// through the master `live_*` functions in `afate/lockwire/live_transport`.
+/// through the master `live_*` functions in `mokomoking2501/lockwire/live_transport`.
 ///
-/// It never imports `afate/lockwire/driver/native`: the concrete backend
+/// It never imports `mokomoking2501/lockwire/driver/native`: the concrete backend
 /// (Windows npcap, Linux raw socket, STM32/ThreadX ETH, ...) is selected by the
 /// caller passing a `LiveTransportKind` tag and is dispatched at runtime by the
 /// handler chain the backend plugin registered in its `init`. This is the

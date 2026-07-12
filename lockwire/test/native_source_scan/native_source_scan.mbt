@@ -2,7 +2,7 @@
 /// MoonBit contract wrapper for native C source symbol-owner facts.
 ///
 /// The package does not read C files. It consumes source-scan facts supplied by
-/// a runner and delegates correctness to `afate/lockwire/driver/native`.
+/// a runner and delegates correctness to `mokomoking2501/lockwire/driver/native`.
 
 ///|
 pub fn native_source_symbol_policy_schema() -> String {

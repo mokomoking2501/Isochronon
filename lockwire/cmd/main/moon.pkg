@@ -1,9 +1,9 @@
 import {
-  "afate/lockwire" @lib,
-  "afate/lockwire/core",
-  "afate/lockwire/sim",
-  "afate/lockwire/trace",
-  "afate/lockwire/wasm",
+  "mokomoking2501/lockwire" @lib,
+  "mokomoking2501/lockwire/core",
+  "mokomoking2501/lockwire/sim",
+  "mokomoking2501/lockwire/trace",
+  "mokomoking2501/lockwire/wasm",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
 }

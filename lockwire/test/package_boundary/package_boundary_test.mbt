@@ -29,7 +29,7 @@ test "package boundary policy rejects deterministic package importing runtime" {
   let report = package_boundary_policy_report(
     valid_packages_with({
       path: "lockwire/sim/moon.pkg",
-      imports: ["afate/lockwire/driver/native"],
+      imports: ["mokomoking2501/lockwire/driver/native"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
@@ -44,7 +44,7 @@ test "package boundary policy rejects wasm profile importing live runtime" {
   let report = package_boundary_policy_report(
     valid_packages_with({
       path: "lockwire/wasm/moon.pkg",
-      imports: ["afate/lockwire/reactor"],
+      imports: ["mokomoking2501/lockwire/reactor"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
@@ -59,7 +59,7 @@ test "package boundary policy rejects wasm zenoh runtime" {
   let report = package_boundary_policy_report(
     valid_packages_with({
       path: "lockwire/wasm/moon.pkg",
-      imports: ["afate/fieldbus_core/Zenoh_Mirror"],
+      imports: ["mokomoking2501/fieldbus_core/Zenoh_Mirror"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
@@ -74,7 +74,7 @@ test "package boundary policy rejects fieldbus protocol importing lockwire drive
   let report = package_boundary_policy_report(
     valid_packages_with({
       path: "fieldbus_core/modbus/moon.pkg",
-      imports: ["afate/lockwire/driver"],
+      imports: ["mokomoking2501/lockwire/driver"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
@@ -104,7 +104,7 @@ test "package boundary policy rejects lockwire core imports" {
   let report = package_boundary_policy_report(
     valid_packages_with({
       path: "lockwire/core/moon.pkg",
-      imports: ["afate/lockwire/trace"],
+      imports: ["mokomoking2501/lockwire/trace"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
@@ -155,7 +155,7 @@ test "package boundary policy ignores for-test imports" {
       imports: [],
       declares_native_stub: false,
       declares_native_ffi_target: false,
-      test_imports: ["afate/lockwire/driver/native"],
+      test_imports: ["mokomoking2501/lockwire/driver/native"],
     }),
   )
   assert_true(report.passes())
@@ -166,7 +166,7 @@ test "package boundary policy ignores for-test imports" {
 ///|
 test "package boundary policy report from json ignores for-test imports" {
   let report = package_boundary_policy_report_from_json(
-    "[{\"path\":\"fieldbus_core/moonecat_live_adapter/moon.pkg\",\"imports\":[],\"declares_native_stub\":false,\"declares_native_ffi_target\":false,\"test_imports\":[\"afate/lockwire/driver/native\"]}]",
+    "[{\"path\":\"fieldbus_core/moonecat_live_adapter/moon.pkg\",\"imports\":[],\"declares_native_stub\":false,\"declares_native_ffi_target\":false,\"test_imports\":[\"mokomoking2501/lockwire/driver/native\"]}]",
   )
   assert_eq(report.package_count, 1)
   assert_eq(report.test_import_count, 1)
@@ -186,7 +186,7 @@ test "package boundary policy report from json decodes clean descriptors" {
 ///|
 test "package boundary policy report from json detects violations" {
   let report = package_boundary_policy_report_from_json(
-    "[{\"path\":\"lockwire/wasm/moon.pkg\",\"imports\":[\"afate/lockwire/reactor\"],\"declares_native_stub\":false,\"declares_native_ffi_target\":false}]",
+    "[{\"path\":\"lockwire/wasm/moon.pkg\",\"imports\":[\"mokomoking2501/lockwire/reactor\"],\"declares_native_stub\":false,\"declares_native_ffi_target\":false}]",
   )
   assert_eq(report.package_count, 1)
   assert_true(!report.passes())
@@ -307,7 +307,7 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
     },
     {
       path: "lockwire/sim/moon.pkg",
-      imports: ["afate/lockwire/core", "afate/lockwire/trace"],
+      imports: ["mokomoking2501/lockwire/core", "mokomoking2501/lockwire/trace"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
@@ -321,7 +321,7 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
     },
     {
       path: "lockwire/wasm/moon.pkg",
-      imports: ["afate/lockwire/sim"],
+      imports: ["mokomoking2501/lockwire/sim"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
@@ -356,7 +356,7 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
     },
     {
       path: "isoproject/moon.pkg",
-      imports: ["afate/lockwire/trace"],
+      imports: ["mokomoking2501/lockwire/trace"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],

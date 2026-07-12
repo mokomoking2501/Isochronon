@@ -26,7 +26,7 @@
 | Timeout action 输入 | `ObjectTimeoutActionObservation{object_id, trigger_event_id, action}` | runner/workbench adapter → `ObjectMonitor` | action 与触发 timing violation 明确关联，不把补救动作伪装成普通 binding trace event。 |
 | Timeout action 评估 | `ObjectTimeoutActionEvaluation` + status `matched/missing/mismatch/duplicate/orphan` | `ObjectMonitor::assess_trace` | 每个 `(object,event)` timing trigger 只要求一个 action；exact match 才 matched，多条为 duplicate，无 trigger 为 orphan。action match 不删除原 timing violation。 |
 | 兼容报告 | 保留 `check_trace` / `ObjectMonitorReport`，新增 `ObjectMonitorAssessment` | 现有 fieldbus/concord 调用不改；workbench 使用 assessment | 现有协议测试继续消费基础报告，新功能获得 action counts/details 与 deterministic pass invariant。 |
-| Package ownership | `afate/isoproject/workbench_contract_monitor` | backend imports；target-independent tests | 工程 asset/source/sequence/JSON/UI 语义属于 workbench，不应塞入通用 `isocontract` 或 native server。 |
+| Package ownership | `mokomoking2501/isoproject/workbench_contract_monitor` | backend imports；target-independent tests | 工程 asset/source/sequence/JSON/UI 语义属于 workbench，不应塞入通用 `isocontract` 或 native server。 |
 | Trace request | `WorkbenchContractTraceRequest` | `POST /api/runtime/contracts/observations` | 包含 project/asset/source/session/runtime sequence、monitor sequence、observed-at、非空且最大 256 的全字段 trace events、最大 64 条 timeout-action observations。 |
 | Runtime binding | `Store::ingest(request, runtime_snapshot)` | backend 读取 E5C3A current snapshot 后调用 | 只接受当前 project/source/session/runtime sequence；runtime 未 observed、source disconnected 或 batch 混用均返回 validation error。 |
 | Configured inventory | contract/binding projection DTO | initial/current resource | 直接投影实际 registry；所有 Int64 timing 以 decimal string 输出；authority/range/timeout action/binding direction 可审计。 |

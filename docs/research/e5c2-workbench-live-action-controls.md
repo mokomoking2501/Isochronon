@@ -18,7 +18,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Action vocabulary | `WorkbenchLiveActionKind`：PROFINET scan、MoonECAT scan、commissioning、diagnostics capture | `afate/isoproject/workbench_view` | 与 E5A route 一一映射，UI/backend 不使用自由字符串决定命令。 |
+| Action vocabulary | `WorkbenchLiveActionKind`：PROFINET scan、MoonECAT scan、commissioning、diagnostics capture | `mokomoking2501/isoproject/workbench_view` | 与 E5A route 一一映射，UI/backend 不使用自由字符串决定命令。 |
 | Typed request | `WorkbenchLiveActionRequest`：adapter、interface_name、confirm_interface_name、allow_live、artifact_dir | browser POST body / backend `FromJson` | 所有 action 共用同一 gate 输入；route path 决定 action，不信任 body action 字段。 |
 | Typed response | `WorkbenchLiveActionResponse` | 四条 POST API / browser result pane | 固定 schema、HTTP status、gate status、blocker、command preview、handoff readiness、route may-open 与 server-now no-open 边界。 |
 | Gate conversion | `workbench_live_action_response(kind, request)` | `workbench_view` 调 E5A `workbench_server_plan` | `allow_live=false` → 403 refused；其余 gate 缺口 → 422 blocked；exact live-ready → 202 handoff-ready；所有分支都不执行命令。 |

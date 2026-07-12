@@ -1,7 +1,7 @@
 import {
-  "afate/lockwire/test/completion",
-  "afate/lockwire/test/intake_closeout" @closeout,
-  "afate/lockwire/test/request",
-  "afate/lockwire/test/transcript",
-  "afate/lockwire/test/verification_kit" @kit,
+  "mokomoking2501/lockwire/test/completion",
+  "mokomoking2501/lockwire/test/intake_closeout" @closeout,
+  "mokomoking2501/lockwire/test/request",
+  "mokomoking2501/lockwire/test/transcript",
+  "mokomoking2501/lockwire/test/verification_kit" @kit,
 }

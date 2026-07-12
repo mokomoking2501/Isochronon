@@ -2,7 +2,7 @@
 /// MoonBit contract wrapper for native C local include facts.
 ///
 /// The package does not read C files. It consumes include facts supplied by a
-/// runner and delegates correctness to `afate/lockwire/driver/native`.
+/// runner and delegates correctness to `mokomoking2501/lockwire/driver/native`.
 
 ///|
 pub fn native_include_policy_schema() -> String {

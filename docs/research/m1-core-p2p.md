@@ -36,7 +36,7 @@
 ## 实现目标
 - `lockwire/core/core.mbt`：新增核心 wrapper、事件、Frame 生命周期、Medium/Reactor/Endpoint trait、digest 与 invariant helpers。
 - `lockwire/core/core_test.mbt`：覆盖 FrameState 生命周期、线性化顺序和 invariant 检查。
-- `lockwire/sim/moon.pkg`：导入 `afate/lockwire/core`。
+- `lockwire/sim/moon.pkg`：导入 `mokomoking2501/lockwire/core`。
 - `lockwire/sim/sim.mbt`：实现无故障 `P2pLink`、deterministic `run_p2p_demo(seed~)` 和 benchmark 占位。
 - `lockwire/sim/sim_test.mbt`：覆盖同 seed 双跑 digest 一致、不同 seed 同刻 tie-break 可变、P2P lookahead。
 - `lockwire/Lockwire.mbt`：re-export M1 公共入口。

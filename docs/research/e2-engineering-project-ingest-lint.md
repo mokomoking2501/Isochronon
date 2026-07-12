@@ -15,7 +15,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| 子包边界 | `afate/isoproject/ingest` | `parse_iso_project_text/json/yaml` | root package 保持 typed model，解析细节放在工具子包。 |
+| 子包边界 | `mokomoking2501/isoproject/ingest` | `parse_iso_project_text/json/yaml` | root package 保持 typed model，解析细节放在工具子包。 |
 | 格式范围 | JSON object + YAML-like repeated rows | fixture / tests | 覆盖工程树、runtime profile、task、application、asset、provider slot，不引入完整 YAML 生态。 |
 | lint 扩展 | `lint_ingested_project` | ingest tests / 后续 plan | E1 lint 已覆盖 binding；E2 只补重复 id 这类文本摄取常见错误。 |
 | no-live 边界 | 文本只生成 model | README / tests | 不解析 NIC、不开设备、不替代 provider harness evidence。 |
@@ -26,7 +26,7 @@
 - 当前不做文件 I/O、schema version negotiation 或 IDE 工程导入。
 
 ## 实现目标
-- `isoproject/ingest/moon.pkg`：新增子包依赖 root `afate/isoproject`、`json`、`string`。
+- `isoproject/ingest/moon.pkg`：新增子包依赖 root `mokomoking2501/isoproject`、`json`、`string`。
 - `isoproject/ingest/ingest.mbt`：新增 JSON/YAML-like parser 与 ingest lint wrapper。
 - `isoproject/ingest/ingest_test.mbt`：覆盖 typed builder 等价、JSON/YAML auto-detect、重复 id、缺 task、缺 runtime profile、未知 library/provider、非法 binding。
 - `isoproject/README.mbt.md`：记录 ingest 子包边界。

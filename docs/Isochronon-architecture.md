@@ -45,7 +45,7 @@
 **命名空间约定**：
 
 - 顶层组织/命名空间根：`Isochronon`（文档、仓库组、叙事统一用此名）。
-- mooncake 包：保持既有具体名（`afate/lockwire`、`afate/moonecat`、`afate/moonzenoh`、`afate/fieldbus-core`…），归于 Isochronon 体系之下但各自独立发布（OSC2026 的 ~8 包计划即此体系的切片）。
+- mooncake 包：保持既有具体名（`mokomoking2501/lockwire`、`mokomoking2501/moonecat`、`mokomoking2501/moonzenoh`、`mokomoking2501/fieldbus-core`…），归于 Isochronon 体系之下但各自独立发布（OSC2026 的 ~8 包计划即此体系的切片）。
 - 文档族：本系列文档统一以 `Isochronon-architecture-vX` 命名；版本链语义不变（v2 = 理论内核，v3.x = 泛化与落地，v3.5 = 当前）。
 
 **身份取舍**——Isochronon 偏冷峻、学术，这对"可被引用的方法"是优点；若用作 OSC2026 参赛项目的对外叙事名，可在其上另起一个更具象的展示名，但**方法论/架构层始终以 Isochronon 为正名**，不混用。
@@ -423,18 +423,18 @@ options(
 
 // lockwire/reactor_sim/moon.pkg —— PDES 内核在此实现接口
 options(
-  "implement": "afate/lockwire/reactor",
+  "implement": "mokomoking2501/lockwire/reactor",
 )
 
 // 固件主包 / DST 主包：同一份协议代码，只改 overrides
 import {
-  "afate/lockwire/reactor",
-  "afate/moonecat/protocol",
+  "mokomoking2501/lockwire/reactor",
+  "mokomoking2501/moonecat/protocol",
 }
 
 options(
   "is-main": true,
-  "overrides": [ "afate/lockwire/reactor_threadx" ], // DST 包写 reactor_sim
+  "overrides": [ "mokomoking2501/lockwire/reactor_threadx" ], // DST 包写 reactor_sim
 )
 ```
 
@@ -578,32 +578,32 @@ ZenohBackend     落到 key 空间 put/sub——远端角色编舞；可与 BusB
 ## 6. 包布局（六层 mooncake 树，v3.5）
 
 ```
-afate/lockwire            vtime · rng(splitmix64) · trace(pcapng) ·
+mokomoking2501/lockwire            vtime · rng(splitmix64) · trace(pcapng) ·
                           reactor(virtual) · reactor_sim · reactor_epoll ·
                           reactor_threadx · medium(trait+装饰器) · sim(PDES)
-afate/lockwire-media      p2p · segment_ecat · fabric · can · token_dp ·
+mokomoking2501/lockwire-media      p2p · segment_ecat · fabric · can · token_dp ·
                           raw(native) · vcan(native)
-afate/isocontract         object_contract · schema · timing · freshness ·
+mokomoking2501/isocontract         object_contract · schema · timing · freshness ·
                           authority · validity · binding_ast · contract_lint ·
                           object_monitor
-afate/concord             protocol_ast(MPST-style) · projection · local_protocol ·
+mokomoking2501/concord             protocol_ast(MPST-style) · projection · local_protocol ·
                           monitor_builder · moonchor_backends(Sim/Bus/Observer/Zenoh) ·
                           protocol_lint
-afate/fieldbus-core       od · framing · eni(运行时解析) · binding_primitives ·
+mokomoking2501/fieldbus-core       od · framing · eni(运行时解析) · binding_primitives ·
                           profile_cia402 · profile_profidrive
-afate/moonecat            spec · protocol · mailbox · dc · esc(器件模型) ·
+mokomoking2501/moonecat            spec · protocol · mailbox · dc · esc(器件模型) ·
                           object_bindings · cmd · serve
-afate/mooncanopen         cia301 · nmt · sdo · pdo · emcy · esc 模型 · eds 表 ·
+mokomoking2501/mooncanopen         cia301 · nmt · sdo · pdo · emcy · esc 模型 · eds 表 ·
                           object_bindings
-afate/moonpnio            rt · ar · 器件模型 · gsdml 表 · object_bindings
-afate/moonmodbus          tcp · rtu(t3.5 framing) · object_bindings
-afate/moonzenoh           session · pubsub · reliability · frag ·
+mokomoking2501/moonpnio            rt · ar · 器件模型 · gsdml 表 · object_bindings
+mokomoking2501/moonmodbus          tcp · rtu(t3.5 framing) · object_bindings
+mokomoking2501/moonzenoh           session · pubsub · reliability · frag ·
                           zenoh_backend · keymap(object mirror/queryable) ·
                           object_bindings
-afate/oracle              ctt_bridge · diff_soem · diff_canopennode ·
+mokomoking2501/oracle              ctt_bridge · diff_soem · diff_canopennode ·
                           diff_zenohd(互通矩阵) ·
                           conform_monitor(TRON 风格,消费 spec/contract 谓词)
-afate/tools               esi_gen · gsdml_gen · eds_gen(编译期器件/夹具) ·
+mokomoking2501/tools               esi_gen · gsdml_gen · eds_gen(编译期器件/夹具) ·
                           capaudit · env_report · tracecheck
 ```
 

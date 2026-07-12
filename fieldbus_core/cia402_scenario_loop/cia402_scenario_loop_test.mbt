@@ -125,7 +125,9 @@ test "cia402 provider exports stable runtime adapter manifest text" {
   assert_eq(first, second)
   assert_true(first.contains("isoproject.protocol-runtime-adapter-manifest.v1"))
   assert_true(first.contains("cia402-deterministic-runtime-adapter"))
-  assert_true(first.contains("afate/fieldbus_core/cia402_scenario_loop"))
+  assert_true(
+    first.contains("mokomoking2501/fieldbus_core/cia402_scenario_loop"),
+  )
   assert_true(first.contains("axis-control-cia402-axis-authority"))
   assert_true(!first.contains("\"manifest_digest\":\"\""))
 }

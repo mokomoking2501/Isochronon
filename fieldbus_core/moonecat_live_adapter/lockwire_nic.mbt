@@ -7,8 +7,8 @@ let ether_type_ethercat : Int = 0x88A4
 /// Sends/receives raw EtherCAT frames through a pluggable live transport
 /// (@live.LiveTransport). The NIC holds an opaque transport handle and
 /// operates on it only through the master live_* functions in
-/// afate/lockwire/live_transport. It never imports
-/// afate/lockwire/driver/native: the concrete backend (Windows npcap, Linux
+/// mokomoking2501/lockwire/live_transport. It never imports
+/// mokomoking2501/lockwire/driver/native: the concrete backend (Windows npcap, Linux
 /// raw socket, STM32/ThreadX ETH, ...) is selected by the caller passing a
 /// LiveTransportKind tag and dispatched at runtime by the handler chain the
 /// backend plugin registered in its init. This is the extenum plugin

@@ -1,4 +1,4 @@
 import {
-  "afate/lockwire/core",
-  "afate/lockwire/trace",
+  "mokomoking2501/lockwire/core",
+  "mokomoking2501/lockwire/trace",
 }

@@ -1,5 +1,5 @@
 import {
-  "afate/lockwire/live_transport" @live,
+  "mokomoking2501/lockwire/live_transport" @live,
   "moonbitlang/core/encoding/ascii",
   "moonbitlang/core/encoding/utf8",
 }

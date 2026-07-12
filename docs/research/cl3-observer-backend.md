@@ -18,7 +18,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| 角色级 protocol verdict | `RoleProtocolReport` 保存 `role`、`matched_steps`、`violations`、`last_event_time` | `afate/concord/protocol_ast` public type | 逐角色 projection 是 Protocol AST 的自然边界，避免把多角色逻辑塞回 `ProtocolMonitor`。 |
+| 角色级 protocol verdict | `RoleProtocolReport` 保存 `role`、`matched_steps`、`violations`、`last_event_time` | `mokomoking2501/concord/protocol_ast` public type | 逐角色 projection 是 Protocol AST 的自然边界，避免把多角色逻辑塞回 `ProtocolMonitor`。 |
 | 汇总 report | `ConformanceReport` 保存 `protocol_id`、`object_report`、`protocol_reports`、`checked_events`、`matched_steps`、`first_failure` | `ObserverBackend::check_trace` 返回值 | 同一对象可归档 object/protocol verdict 与首个失败摘要，后续 artifact 层可直接保存。 |
 | 首个失败摘要 | `ConformanceFailure` 记录 `source`、`event_id`、`role`、`reason` | report helper | 满足验收对首个失败事件和原因的要求，同时不改变已有 violation 类型。 |
 | ObserverBackend | `ObserverBackend::new(registry, protocol, roles)` + `check_trace(log)` | Concord 侧 facade re-export | 明确这是 observer/conformance 层，只消费 trace，不参与通信或真实 I/O。 |

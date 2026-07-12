@@ -40,7 +40,7 @@ pub fn ProtocolContractAssetCatalog::with_protocol(
 ///|
 pub fn default_protocol_contract_asset_catalog() -> ProtocolContractAssetCatalog {
   ProtocolContractAssetCatalog::new().with_protocol(
-    package_id="afate/concord",
+    package_id="mokomoking2501/concord",
     symbol="axis_authority_protocol",
     protocol=@protocol.axis_authority_protocol(),
   )

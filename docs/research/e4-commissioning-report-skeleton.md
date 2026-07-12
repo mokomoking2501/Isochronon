@@ -17,7 +17,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| evidence slot | `CommissioningEvidenceSlot` | `afate/isoproject/commissioning` | 用统一 schema 表达 scan/import/check/plan/run/record/replay/report、observer verdict、timeline 与 live blocker。 |
+| evidence slot | `CommissioningEvidenceSlot` | `mokomoking2501/isoproject/commissioning` | 用统一 schema 表达 scan/import/check/plan/run/record/replay/report、observer verdict、timeline 与 live blocker。 |
 | slot 状态 | `CommissioningEvidenceStatus` | report/tests | `present` 表示离线可证明的 artifact/slot 已生成，`missing` 表示尚无 verdict/file，`blocked` 表示依赖 Locked Validation Backlog。 |
 | report 根对象 | `CommissioningReport` | `iso_project_commissioning_report(plan)` | 汇总 plan digest、trace、observer verdict、timeline artifact、blocked live evidence 与 no-live flags。 |
 | wasm timeline | `WasmTimelineArtifact` slot | `sim-wasm` profile | 承接 E3 `WasmTimelineEventStream` / `WasmTimelineViewer` 描述，但不实现浏览器渲染。 |
@@ -30,7 +30,7 @@
 - live NIC、pcap/tshark、认证、真实设备互操作必须保持 `blocked`，并链接 `TASKS.md` blocker id。
 
 ## 实现目标
-- `isoproject/commissioning/moon.pkg`：新增子包依赖 `afate/isoproject` 与 `afate/isoproject/plan`。
+- `isoproject/commissioning/moon.pkg`：新增子包依赖 `mokomoking2501/isoproject` 与 `mokomoking2501/isoproject/plan`。
 - `isoproject/commissioning/commissioning.mbt`：实现 evidence slot、report、fixture、stable text。
 - `isoproject/commissioning/commissioning_test.mbt`：覆盖离线 fixture report、observer verdict missing、timeline slot、live blocker、deterministic text。
 - `isoproject/README.mbt.md`：补充 commissioning 子包边界。

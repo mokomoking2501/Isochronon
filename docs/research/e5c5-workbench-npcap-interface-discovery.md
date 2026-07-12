@@ -26,7 +26,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Package owner | `afate/isoproject/workbench_interface_discovery` | backend composition root + target-independent tests | workbench DTO、normalization 和 current sequence 不属于通用 Lockwire，也不应放入 monolithic server。 |
+| Package owner | `mokomoking2501/isoproject/workbench_interface_discovery` | backend composition root + target-independent tests | workbench DTO、normalization 和 current sequence 不属于通用 Lockwire，也不应放入 monolithic server。 |
 | Host call | `WorkbenchInterfaceDiscoveryStore::new()` / `refresh()` | 内部唯一调用 `@native.native_npcap_interface_list_report()` | composition root 使用真实 owner function；白盒测试可直接测 private report projection，不扩大 public API。 |
 | Snapshot | `WorkbenchInterfaceDiscoverySnapshot` | `GET /api/interfaces`、`POST /api/interfaces/refresh`、browser | 包含 status、sequence、source、runtime/listing flags、raw/retained/dropped/invalid/duplicate/truncated count、digest/error、interfaces 与 trust flags。 |
 | Normalization | trim → exact path validation → name/description sort → exact-name dedupe → capacity 64 | private report projection | C listing 顺序和重复项不应造成 UI 抖动；拒绝空/非 `\Device\NPF_`/超长 name，保留 dropped 原因。 |

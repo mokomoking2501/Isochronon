@@ -1,5 +1,5 @@
 import {
-  "afate/lockwire/core",
+  "mokomoking2501/lockwire/core",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/string",
 }

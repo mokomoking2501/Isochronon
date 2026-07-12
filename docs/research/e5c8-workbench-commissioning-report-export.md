@@ -24,7 +24,7 @@
 
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Report owner | `afate/isoproject/workbench_report` | backend composition root、unit tests | target-independent store 依赖 E4/runner/runtime/contract typed resources，不依赖 native HTTP 或 DOM。 |
+| Report owner | `mokomoking2501/isoproject/workbench_report` | backend composition root、unit tests | target-independent store 依赖 E4/runner/runtime/contract typed resources，不依赖 native HTTP 或 DOM。 |
 | Generation request | `WorkbenchCommissioningReportGenerateRequest` | shared JS builder、backend parser、report store | 显式携带 `project_id`、`project_revision`、`source_session_id`，避免按钮对 stale UI state 生成报告。 |
 | Snapshot | `WorkbenchCommissioningReport` | collection JSON、export text、Reports UI | 保存 E4 plan/evidence slots及 runner/runtime/contract verdict；所有 trust/live flags原样保持 false。 |
 | Consistency gate | project/revision/session/source/runtime/monitor 全字段校验 | `WorkbenchCommissioningReportStore::generate` | 防止从不同 polling 时刻拼出资源撕裂的报告；not-ready 与 stale-context 必须区分 422/409。 |

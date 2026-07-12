@@ -17,7 +17,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| CiA 402 状态空间 | `Cia402State` 封闭 enum + `ControlwordCommand` | `afate/fieldbus_core/profile_cia402` | 状态空间必须穷尽检查，不能用开放扩展枚举。 |
+| CiA 402 状态空间 | `Cia402State` 封闭 enum + `ControlwordCommand` | `mokomoking2501/fieldbus_core/profile_cia402` | 状态空间必须穷尽检查，不能用开放扩展枚举。 |
 | typestate | `DriveSwitchOnDisabled`、`DriveReadyToSwitchOn`、`DriveSwitchedOn`、`DriveOperationEnabled`、`DriveFault` 分立 wrapper | wrapper method 只暴露合法迁移 | MoonBit 无需 GADT；分立类型足够表达 enable/reset 主路径，非法迁移没有方法。 |
 | statusword 解码 | `decode_statusword` 先按 `0x006F` mask 匹配状态 pattern，再把剩余 bit3 fallback 为 `Fault` | 覆盖 `0x000F` Fault Reaction Active 与 `0x0008` Fault | 避免把 fault reaction pattern 误判成 fault，同时保留未知 fault bit 的保守降级。 |
 | 对象契约 | `cia402_object_contracts` | 返回 `@isocontract.ContractRegistry` | 复用 W-1 ObjectMonitor 与 lint；对象语义独立于 CoE/CANopen。 |

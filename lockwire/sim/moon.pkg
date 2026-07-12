@@ -1,6 +1,6 @@
 import {
-  "afate/lockwire/core",
-  "afate/lockwire/fault",
-  "afate/lockwire/scenario",
-  "afate/lockwire/trace",
+  "mokomoking2501/lockwire/core",
+  "mokomoking2501/lockwire/fault",
+  "mokomoking2501/lockwire/scenario",
+  "mokomoking2501/lockwire/trace",
 }

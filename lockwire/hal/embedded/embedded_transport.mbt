@@ -2,7 +2,7 @@
 /// STM32 / ThreadX embedded live-transport backend.
 ///
 /// Extends the open `LiveTransport`/`LiveTransportKind` extenums declared in
-/// `afate/lockwire/live_transport` with an STM32 ETH link-port backend, and
+/// `mokomoking2501/lockwire/live_transport` with an STM32 ETH link-port backend, and
 /// registers transport handler chains (in `init`) so the protocol adapters can
 /// open/send/receive/close through the master `live_*` functions without ever
 /// importing this package. This mirrors the native plugin

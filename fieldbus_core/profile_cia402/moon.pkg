@@ -1,6 +1,6 @@
 import {
-  "afate/concord/protocol_ast",
-  "afate/isocontract",
-  "afate/lockwire/core",
-  "afate/lockwire/trace",
+  "mokomoking2501/concord/protocol_ast",
+  "mokomoking2501/isocontract",
+  "mokomoking2501/lockwire/core",
+  "mokomoking2501/lockwire/trace",
 }

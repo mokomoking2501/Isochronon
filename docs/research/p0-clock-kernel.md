@@ -32,7 +32,7 @@
 - P0 已确认当前 MoonBit trait 域绑定受限：`trait Foo[D]` 不能编译；本轮实现已回退到 `DomainId` 字段 + typed data path，后续 spec lint 需补跨域误用规则。
 
 ## 实现目标
-- `lockwire/clock/moon.pkg`：引入 `afate/lockwire/core`。
+- `lockwire/clock/moon.pkg`：引入 `mokomoking2501/lockwire/core`。
 - `lockwire/clock/clock.mbt`：实现 `DomainId`、marker domain、`Instant[D]`、`DomainInstant`、`Uncertain[T]`、`ClockRelation[A,B]`、clock traits、`VirtualClock[D]` 和 deterministic sequence。
 - `lockwire/clock/clock_test.mbt`：覆盖同域 duration、跨域 relation convert、VirtualClock deterministic sequence、typed path 与 trait fallback 编译路径。
 - `lockwire/Lockwire.mbt`：按需 re-export clock 公共 API。

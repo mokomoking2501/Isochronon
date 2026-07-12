@@ -107,7 +107,7 @@ test "protocol monitor starts with a ready explicit mapping plan" {
   assert_eq(resource.manifest_id, "cia402-deterministic-runtime-adapter")
   assert_eq(
     resource.manifest_provider_id,
-    "afate/fieldbus_core/cia402_scenario_loop",
+    "mokomoking2501/fieldbus_core/cia402_scenario_loop",
   )
   assert_true(resource.manifest_digest.length() > 0)
   assert_eq(resource.project_binding_id, "axis-control-cia402-runtime-adapter")

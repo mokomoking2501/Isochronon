@@ -24,7 +24,7 @@
 | --- | --- | --- | --- |
 | 对象时钟要求 | `ObjectClockRequirement::{AnyClock,PhysicalClock}` + `TimingContract.clock_requirement` | `isocontract` builder/ingest/lint consumer | 由 Object Contract owner 表达 absolute-time requirement；默认 `AnyClock` 保持现有 fixture 语义。 |
 | defensive registry copy | `ContractRegistry::copy()` | catalog、monitor、tests | catalog 不向调用方泄漏 mutable `objects/bindings` 数组。 |
-| 显式 registry catalog | `ObjectContractAssetCatalog` / `ObjectContractAssetCatalogEntry` | `isoproject/object_contract_binding` | entry 以 `package_id + symbol` 注册实际 `ContractRegistry`；default catalog 只登记本仓库已有 `afate/isocontract|axis_authority_contracts`，custom catalog 支持后续协议包与测试。 |
+| 显式 registry catalog | `ObjectContractAssetCatalog` / `ObjectContractAssetCatalogEntry` | `isoproject/object_contract_binding` | entry 以 `package_id + symbol` 注册实际 `ContractRegistry`；default catalog 只登记本仓库已有 `mokomoking2501/isocontract|axis_authority_contracts`，custom catalog 支持后续协议包与测试。 |
 | requirement flatten | `ObjectContractCapabilityRequirement` | assessment/E3/workbench | 每项保留 application/device/asset/object/kind、timing 值、bounded/physical requirement、device capability 与 compatibility；按全字段 canonical sort。 |
 | 工程 lint | `ObjectContractCapabilityAssessment` + stable issue codes | E2 full lint、project document、workbench | 区分 missing/ambiguous/wrong-kind asset、unknown/ambiguous catalog entry、invalid registry、missing/ambiguous device/capability、bounded/physical incompatibility。 |
 | full lint 聚合 | `lint_ingested_project()` 合并 assessment issues/counts | preview/activate/E8 validation | 基础 `IsoProject::lint()` 保持无跨包依赖；E2 owner 负责完整工程 lint 并使 invalid preview 不可 activate。 |

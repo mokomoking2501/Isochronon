@@ -20,7 +20,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Package ownership | `afate/isoproject/workbench_runner` | backend imports；target-independent store/adapter tests | request/session/journal/runtime/contract projection 属于 workbench orchestration，不应侵入通用 scenario 或 async 库。 |
+| Package ownership | `mokomoking2501/isoproject/workbench_runner` | backend imports；target-independent store/adapter tests | request/session/journal/runtime/contract projection 属于 workbench orchestration，不应侵入通用 scenario 或 async 库。 |
 | Start request | `WorkbenchRunnerStartRequest{project_id,seed,variant,pace_ms}` | `POST /api/runtime/runner/start` | seed/variant 决定真实 scenario；pace 只决定 UI stream replay 节奏，不改 scenario vtime/raw/digest。 |
 | Session context | opaque `WorkbenchRunnerSession` | start outcome → backend task | 固定 session id/source id/seed/variant/pace，防止后台 task 与后续 restart 混用 current session。 |
 | Actual execution | opaque `WorkbenchRunnerExecution` | `workbench_runner_execute(session)` | 函数内部唯一调用 `run_cia402_scenario`；公开 event count/record/finalize 方法，避免 backend 复制领域映射。 |

@@ -3,7 +3,7 @@
 ///
 /// The package does not read `.mbt` files. It consumes FFI wrapper/extern facts
 /// supplied by a runner and delegates correctness to
-/// `afate/lockwire/driver/native`.
+/// `mokomoking2501/lockwire/driver/native`.
 
 ///|
 pub fn native_ffi_shim_policy_schema() -> String {

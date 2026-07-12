@@ -1,7 +1,7 @@
 import {
-  "afate/fieldbus_core/moonecat_master_harness" @moonecat,
-  "afate/fieldbus_core/profinet_master_harness" @profinet,
-  "afate/fieldbus_core/provider_handoff_evidence" @evidence,
+  "mokomoking2501/fieldbus_core/moonecat_master_harness" @moonecat,
+  "mokomoking2501/fieldbus_core/profinet_master_harness" @profinet,
+  "mokomoking2501/fieldbus_core/provider_handoff_evidence" @evidence,
   "moonbitlang/core/env",
   "moonbitlang/x/fs",
   "moonbitlang/x/sys",

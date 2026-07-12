@@ -19,7 +19,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| PROFINET 旧 FFI 到 Lockwire substrate | `ProfinetLockwireIoBinding` | `fieldbus_core/profinet_master_harness` | companion 包可同时 import `afate/lockwire/driver` 与 `afate/lockwire/driver/native`，但不要求 `profinet_master` 反向依赖 Lockwire。 |
+| PROFINET 旧 FFI 到 Lockwire substrate | `ProfinetLockwireIoBinding` | `fieldbus_core/profinet_master_harness` | companion 包可同时 import `mokomoking2501/lockwire/driver` 与 `mokomoking2501/lockwire/driver/native`，但不要求 `profinet_master` 反向依赖 Lockwire。 |
 | 迁移验收报告 | `ProfinetLockwireIoBindingReport::passes` | harness tests | 用 count 和 reference check 证明 raw/UDP/pcap/clock/listing 都被登记，同时显式保留删除阻塞 gap。 |
 | live CLI 搬迁 | provider wrapper symbol，例如 `ProfinetLockwireRawEthernetAdapter` | 后续 `fieldbus_core` harness entry | `list-ifaces`、`scan`、`rpc-b4*`、`pcap-baseline` 应搬到 harness 入口，协议栈只保留 sans-I/O protocol/runtime。 |
 | rawnet 删除前缺口 | `delete_blocked_by_gap`、`gap_note` | D63B/D63C/D63D | 避免把 highres/sleep/realtime/local_mac/last_rx/set_nonblock 混在 raw frame 迁移里误报完成。 |

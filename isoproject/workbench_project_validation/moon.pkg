@@ -1,6 +1,6 @@
 import {
-  "afate/isoproject" @project,
-  "afate/isoproject/ingest",
-  "afate/isoproject/workbench_shared" @shared,
+  "mokomoking2501/isoproject" @project,
+  "mokomoking2501/isoproject/ingest",
+  "mokomoking2501/isoproject/workbench_shared" @shared,
   "moonbitlang/core/json",
 }

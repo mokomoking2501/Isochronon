@@ -20,7 +20,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| 包边界 | `afate/fieldbus_core/cia402_scenario_loop` | `run_cia402_scenario`、root facade re-export | 协议语义属于 fieldbus/profile 层；Lockwire 保持协议无关。 |
+| 包边界 | `mokomoking2501/fieldbus_core/cia402_scenario_loop` | `run_cia402_scenario`、root facade re-export | 协议语义属于 fieldbus/profile 层；Lockwire 保持协议无关。 |
 | 场景变体 | `Cia402ScenarioVariant` | `Nominal`、`StaleCommand`、`OutOfOrderStatus`、`InjectedFault` | 一组 API 覆盖正例和三个负例，便于 CL6 artifact 继续复用。 |
 | 场景报告 | `Cia402ScenarioReport` | 包含 seed/backend/variant、trace、scenario digest、recording digest、replay digest、portable digest、fault report、combined conformance | 把 Recording/Replay/Fault/Observer 的结果统一为可归档对象。 |
 | controller-gateway-drive 表达 | trace 保持 controller local projection，报告与 research 记录 gateway loop 语义 | public trace label 仍匹配 `CiA402EnableFaultReset` | 当前 Protocol AST 只有 controller/drive 两个角色；gateway 在 CL5 是 offline loop mediator，不扩展 protocol role，避免与 CL3/W0 合约不一致。 |

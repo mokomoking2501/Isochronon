@@ -358,7 +358,7 @@ fn count_matching_imports(
 fn deterministic_forbidden_prefixes() -> Array[String] {
   let prefixes = Array::new()
   append_all(prefixes, real_only_lockwire_prefixes())
-  prefixes.push("afate/lockwire/driver")
+  prefixes.push("mokomoking2501/lockwire/driver")
   append_all(prefixes, provider_prefixes())
   prefixes
 }
@@ -367,7 +367,7 @@ fn deterministic_forbidden_prefixes() -> Array[String] {
 fn fieldbus_protocol_forbidden_prefixes() -> Array[String] {
   let prefixes = Array::new()
   append_all(prefixes, real_only_lockwire_prefixes())
-  prefixes.push("afate/lockwire/driver")
+  prefixes.push("mokomoking2501/lockwire/driver")
   prefixes
 }
 
@@ -382,15 +382,16 @@ fn provider_harness_forbidden_prefixes() -> Array[String] {
 ///|
 fn real_only_lockwire_prefixes() -> Array[String] {
   [
-    "afate/lockwire/driver/native", "afate/lockwire/os", "afate/lockwire/hal", "afate/lockwire/reactor",
+    "mokomoking2501/lockwire/driver/native", "mokomoking2501/lockwire/os", "mokomoking2501/lockwire/hal",
+    "mokomoking2501/lockwire/reactor",
   ]
 }
 
 ///|
 fn provider_prefixes() -> Array[String] {
   [
-    "afate/fieldbus_core", "Afate2023/profinet_master", "mokomoking2501/MoonECAT",
-    "afate/concord", "afate/isocontract",
+    "mokomoking2501/fieldbus_core", "mokomoking2501/profinet_master", "mokomoking2501/MoonECAT",
+    "mokomoking2501/concord", "mokomoking2501/isocontract",
   ]
 }
 

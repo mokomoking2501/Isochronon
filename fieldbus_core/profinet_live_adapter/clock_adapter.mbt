@@ -1,6 +1,6 @@
 ///|
 /// PROFINET RT clock adapter binding profinet_master's rawnet clock surface to
-/// the **pluggable** live clock/RT surface in `afate/lockwire/live_transport`.
+/// the **pluggable** live clock/RT surface in `mokomoking2501/lockwire/live_transport`.
 /// The concrete highres/monotonic/sleep/RT-affinity provider (Windows native,
 /// STM32/ThreadX, ...) is registered by a backend plugin; on wasm-gc none is
 /// registered so the surface returns 0 / unsupported, proving the bridge shape

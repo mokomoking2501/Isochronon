@@ -1,4 +1,4 @@
 import {
-  "afate/lockwire/test/live_evidence_chain" @chain,
-  "afate/lockwire/test/script_migration" @script,
+  "mokomoking2501/lockwire/test/live_evidence_chain" @chain,
+  "mokomoking2501/lockwire/test/script_migration" @script,
 }

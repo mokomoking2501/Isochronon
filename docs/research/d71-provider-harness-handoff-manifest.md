@@ -14,7 +14,7 @@
 | D65 CLI entry | `fieldbus_core/cmd/main/main.mbt` | `harness-handoffs --provider all|moonecat|profinet` 输出 provider summary 与每个 handoff line。 | 采纳 | 这是 provider seam 的当前用户入口，适合作为 manifest source command。 |
 | D70 suite pattern | `scripts/multitarget-link-evidence-handoff-suite.ps1` | 生成 summary JSON、commands text、日志 hash 与 checker。 | 采纳 | D71 复用同类归档形状，但只针对 provider harness CLI。 |
 | 协议栈边界裁决 | `docs/research/d64-provider-harness-live-cli-ownership.md` | 协议栈保持零 `lockwire` 依赖；组合只发生在 `fieldbus_core/*_harness`。 | 采纳 | manifest 必须显式记录 `protocol_stack_dependency=none` 与 `provider_harness_boundary=fieldbus_core/*_harness`。 |
-| package boundary checker | `scripts/check-package-boundaries.ps1` | `provider-harness-descriptor-only` 规则禁止 `fieldbus_core/*_harness` import `afate/lockwire/driver/native`。 | 采纳并修正 | D71 归档 provider seam 时顺带把 harness descriptor 降为字符串级 session kind，避免 provider harness 直接依赖 native runtime。 |
+| package boundary checker | `scripts/check-package-boundaries.ps1` | `provider-harness-descriptor-only` 规则禁止 `fieldbus_core/*_harness` import `mokomoking2501/lockwire/driver/native`。 | 采纳并修正 | D71 归档 provider seam 时顺带把 harness descriptor 降为字符串级 session kind，避免 provider harness 直接依赖 native runtime。 |
 
 ## 抽象与接口提案
 
@@ -35,7 +35,7 @@
 
 - `scripts/provider-harness-handoff-manifest.ps1`：运行 `moon run fieldbus_core/cmd/main --target wasm-gc -- harness-handoffs --provider ...` 并生成 manifest。
 - `scripts/check-provider-harness-handoff-manifest.ps1`：校验 manifest schema、no-live policy、provider/handoff 覆盖、日志 hash、evidence slot 和 digest。
-- `fieldbus_core/*_harness`：移除对 `afate/lockwire/driver/native` 的直接 import，把 native session kind 改为 descriptor 字符串。
+- `fieldbus_core/*_harness`：移除对 `mokomoking2501/lockwire/driver/native` 的直接 import，把 native session kind 改为 descriptor 字符串。
 - `lockwire/README.mbt.md`：记录 provider harness manifest 生成和校验命令。
 - `TASKS.md`：归档 D71，并保留真实验证 blocker。
 

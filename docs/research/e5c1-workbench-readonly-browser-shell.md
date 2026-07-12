@@ -19,8 +19,8 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| 工程树 read model | `WorkbenchProjectTreeResource` + `WorkbenchProjectNode` | `afate/isoproject/workbench_view` | 从 `IsoProject.device_tree` 与 application binding 派生稳定 JSON，不泄漏 backend/UI 私有状态。 |
-| 任务监控 read model | `WorkbenchTaskResource` + `WorkbenchTaskItem` | `afate/isoproject/workbench_view` | 明确区分 `configuration_status=configured` 与 `runtime_status=not-observed`，避免把 fixture 当成运行证据。 |
+| 工程树 read model | `WorkbenchProjectTreeResource` + `WorkbenchProjectNode` | `mokomoking2501/isoproject/workbench_view` | 从 `IsoProject.device_tree` 与 application binding 派生稳定 JSON，不泄漏 backend/UI 私有状态。 |
+| 任务监控 read model | `WorkbenchTaskResource` + `WorkbenchTaskItem` | `mokomoking2501/isoproject/workbench_view` | 明确区分 `configuration_status=configured` 与 `runtime_status=not-observed`，避免把 fixture 当成运行证据。 |
 | JSON contract | `to_json_text()`，schema 分别为 `isoproject.workbench.project-tree.v1` 与 `isoproject.workbench.tasks.v1` | `GET /api/project/tree`、`GET /api/tasks` | `derive(ToJson)` 让字段和可选 `Int64` 结构化编码，避免字符串拼接与转义漂移。 |
 | Browser shell | backend 私有 `workbench_index_html()` / `workbench_frontend_js()` | `GET /`、`GET /workbench.js` | 第一屏就是工程工作台；工程树、task table、node inspector、refresh/error 状态形成可用闭环，不做营销页。 |
 | UI layout | 稳定三栏工程布局：project explorer、task table、inspector/status；移动端顺序折叠 | browser DOM/CSS | 对工程用户优先扫描、比较和重复操作；避免装饰性卡片与伪 live 指示。 |
@@ -34,7 +34,7 @@
 - `GET /api/interfaces` 继续保持 E5B planned handoff 文本，不把它包装成虚假 interface 列表。
 
 ## 实现目标
-- `isoproject/workbench_view/moon.pkg`：建立 target-independent read-model package，依赖根 `afate/isoproject`。
+- `isoproject/workbench_view/moon.pkg`：建立 target-independent read-model package，依赖根 `mokomoking2501/isoproject`。
 - `isoproject/workbench_view/view.mbt`：实现工程树/任务资源、stable JSON 与 no-live 状态。
 - `isoproject/workbench_view/view_test.mbt`：覆盖 fixture 投影、parent/application/task/profile binding、JSON schema 和 not-observed 边界。
 - `isoproject/workbench_backend/frontend.mbt`：提供实际 workbench HTML/CSS/JS asset。

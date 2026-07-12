@@ -55,7 +55,7 @@ fn cia402_runtime_adapter_manifest() -> Cia402RuntimeAdapterManifest {
     schema: "isoproject.protocol-runtime-adapter-manifest.v1",
     version: 1,
     manifest_id: "cia402-deterministic-runtime-adapter",
-    provider_id: "afate/fieldbus_core/cia402_scenario_loop",
+    provider_id: "mokomoking2501/fieldbus_core/cia402_scenario_loop",
     manifest_digest: "",
     mappings: [
       {

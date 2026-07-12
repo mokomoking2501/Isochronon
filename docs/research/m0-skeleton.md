@@ -22,7 +22,7 @@
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
 | 工作区命名 | 根目录使用 `moon.work` 表示 Isochronon workspace，`lockwire/` 是第一个成员模块。 | `moon check` / `moon test` 从 workspace root 运行。 | Isochronon 是框架容器，不应把所有后续工件压入一个 umbrella module。 |
-| 模块命名 | `lockwire` 成员模块使用 `afate/lockwire`。 | `@lockwire` facade 与 `@core` 等子包。 | 与路线图中的独立 artifact 命名一致，后续可继续增加 `isocontract`、`concord` 等成员。 |
+| 模块命名 | `lockwire` 成员模块使用 `mokomoking2501/lockwire`。 | `@lockwire` facade 与 `@core` 等子包。 | 与路线图中的独立 artifact 命名一致，后续可继续增加 `isocontract`、`concord` 等成员。 |
 | 包骨架 | 为 `lockwire/core`、`clock`、`sim`、`scenario`、`trace`、`fault`、`resource`、`observe` 建立最小 public package id。 | `lockwire` 根包 `package_ids()` smoke 导入所有骨架包。 | 证明包路径和依赖方向可编译，同时避免伪实现。 |
 | M0 API | `lockwire/core` 暴露 `MvpStage`、`BackendProfile` 与标签函数。 | README 示例、smoke test、CLI help。 | 给 README 和测试一个稳定、低风险的公共面；后续任务可替换为真实 core API。 |
 | CLI | `lockwire/cmd/main` 打印 M0 skeleton 帮助和当前包列表。 | `moon run lockwire/cmd/main`。 | 满足可运行入口，不绑定任何真实 I/O 或模拟语义。 |

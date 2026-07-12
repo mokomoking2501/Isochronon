@@ -1,5 +1,5 @@
 import {
-  "afate/isoproject/bottom_layer_operator_acceptance" @operator,
-  "afate/isoproject/commissioning",
-  "afate/isoproject/plan",
+  "mokomoking2501/isoproject/bottom_layer_operator_acceptance" @operator,
+  "mokomoking2501/isoproject/commissioning",
+  "mokomoking2501/isoproject/plan",
 }

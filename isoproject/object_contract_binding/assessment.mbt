@@ -52,7 +52,7 @@ pub fn ObjectContractAssetCatalog::registry_for(
 ///|
 pub fn default_object_contract_asset_catalog() -> ObjectContractAssetCatalog {
   ObjectContractAssetCatalog::new().with_registry(
-    package_id="afate/isocontract",
+    package_id="mokomoking2501/isocontract",
     symbol="axis_authority_contracts",
     registry=@contract.axis_authority_contracts(),
   )

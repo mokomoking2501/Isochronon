@@ -18,7 +18,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Binding 结构字段 | 在 `ObjectBinding` 直接新增 `index : UInt?`、`subindex : Byte?`、`channel : String`、`key : String` | `afate/isocontract` public struct + `ObjectBinding::make` optional 参数 | 保持现有 `ObjectBinding` 所有权和构造入口，旧 trace label binding 默认字段为空，不破坏 W-1/CL1。 |
+| Binding 结构字段 | 在 `ObjectBinding` 直接新增 `index : UInt?`、`subindex : Byte?`、`channel : String`、`key : String` | `mokomoking2501/isocontract` public struct + `ObjectBinding::make` optional 参数 | 保持现有 `ObjectBinding` 所有权和构造入口，旧 trace label binding 默认字段为空，不破坏 W-1/CL1。 |
 | Fieldbus binding lint | `lint_binding_shape` 按 `BindingKind` 校验结构字段 | `ContractRegistry::lint` | `CoeSdo` 要求 `index/subindex`；`EtherCatPdo` / `CanopenPdo` 要求 `index/subindex/channel`；`ZenohKey` 要求 `key`。 |
 | 对象类型 lint | `lint_object_shape` 校验 Command/Signal/Event 的 direction、authority、freshness/deadline | `ContractRegistry::lint` | 先以本地对象语义落地：Command 要显式 authority 且有 `valid_for_ns` 或 `deadline_ns`；Signal/Event 要有 freshness/deadline；Command/Signal/Event binding 方向受限。 |
 | CiA 402 profile | 移除 `Cia402CoeBinding` 到 trace label binding 的字段丢失，直接生成带 `index/subindex/channel` 的 `ObjectBinding` | `fieldbus_core/profile_cia402` | `cia402_coe_bindings()` 不再需要和 `ObjectBinding` 分裂表达 index/subindex。 |

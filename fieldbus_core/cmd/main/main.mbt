@@ -277,7 +277,7 @@ fn append_profinet_group(
 
 ///|
 fn print_help() -> Unit {
-  println("afate/fieldbus_core provider harness")
+  println("mokomoking2501/fieldbus_core provider harness")
   println("commands:")
   println("  - harness-handoffs [--provider all|moonecat|profinet]")
   println("  - harness-coverage")

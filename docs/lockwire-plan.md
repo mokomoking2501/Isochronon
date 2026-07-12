@@ -387,8 +387,8 @@ zenoh-boundary ← core + os/hal only
 // 示例：真机固件
 {
   "is-main": true,
-  "import": ["afate/lockwire/reactor", "afate/moonecat/protocol"],
-  "overrides": ["afate/lockwire/reactor_threadx"]
+  "import": ["mokomoking2501/lockwire/reactor", "mokomoking2501/moonecat/protocol"],
+  "overrides": ["mokomoking2501/lockwire/reactor_threadx"]
 }
 ```
 

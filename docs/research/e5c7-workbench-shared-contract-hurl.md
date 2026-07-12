@@ -22,10 +22,10 @@
 
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Shared owner | `afate/isoproject/workbench_shared` | native backend、JS frontend contract member、unit tests | package 不依赖 native/http/store，可在 `native`、`js`、`wasm-gc` 编译；只拥有 wire-level endpoint/DTO/validation facts。 |
+| Shared owner | `mokomoking2501/isoproject/workbench_shared` | native backend、JS frontend contract member、unit tests | package 不依赖 native/http/store，可在 `native`、`js`、`wasm-gc` 编译；只拥有 wire-level endpoint/DTO/validation facts。 |
 | Endpoint inventory | `WorkbenchApiEndpoint` + `WorkbenchApiEndpointContract` + manifest | backend dispatch/status gate、browser method/media/status/schema lookup、Hurl inventory assertions | method/path、request media/fields、response schemas、status codes 与 no-live boundary 只维护一次；browser 不手写 `POST`/media，backend 不发送未声明状态。 |
 | Shared write DTO | `WorkbenchProjectActivateRequest`、`WorkbenchRunnerStartRequest`、`WorkbenchLiveActionRequest` | browser request builder、backend JSON parser、domain operation | 消除三套 feature-local wire request 定义；domain store 继续验证 current project/revision/session 等状态。 |
-| Frontend member | `afate/isoproject_workbench_frontend/app` | `moon check/test/build --target js` + backend embed | 作为独立 JS target consumer 导入 `workbench_shared`，把 manifest 与三个 typed DTO serializer 安装到页面；native backend 嵌入该实际编译产物，behavior JS 不再另造 request fields。 |
+| Frontend member | `mokomoking2501/isoproject_workbench_frontend/app` | `moon check/test/build --target js` + backend embed | 作为独立 JS target consumer 导入 `workbench_shared`，把 manifest 与三个 typed DTO serializer 安装到页面；native backend 嵌入该实际编译产物，behavior JS 不再另造 request fields。 |
 | Backend adapter | shared route lookup + feature response adapters | `handle_workbench_request` | HTTP method/path 先解析成 typed endpoint enum，再进入现有 state owner；不改变 E5C6 状态机。 |
 | Browser bootstrap | `globalThis.IsoProjectWorkbenchApiContract` + `IsoProjectWorkbenchApiRequests` | `/workbench-contract.js` + `/workbench.js` | UI transport 不再散落 path/schema/request field literals；页面调用 JS-target typed serializers，`GET /api/workbench/contract` 可独立检查 manifest。 |
 | Hurl gate | `isoproject/workbench_backend/api.hurl` + `scripts/workbench-hurl-api.ps1` | localhost native server | 顺序覆盖 200/202/400/403/409/413/422、revision reset、stale revision、live/no-live；wrapper 总是回收 server。 |

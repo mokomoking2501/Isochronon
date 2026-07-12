@@ -2,7 +2,7 @@
 
 ## 范围
 - 任务：`F4-EXTENUM-LIVE-TRANSPORT-PLUGIN`
-- 目标：把 F2（profinet_live_adapter）与 F3（moonecat_live_adapter）从直接 `import "afate/lockwire/driver/native"` 重构为 extenum 插件化 live-transport 边界，使协议 adapter 只依赖开放 ADT，具体后端（Windows npcap / Linux raw socket / 未来 STM32-ThreadX ETH）在自身包内扩展变体并注册 handler，从而让 Profinet/EtherCAT 命令行实机入口与后端实现彻底解耦。
+- 目标：把 F2（profinet_live_adapter）与 F3（moonecat_live_adapter）从直接 `import "mokomoking2501/lockwire/driver/native"` 重构为 extenum 插件化 live-transport 边界，使协议 adapter 只依赖开放 ADT，具体后端（Windows npcap / Linux raw socket / 未来 STM32-ThreadX ETH）在自身包内扩展变体并注册 handler，从而让 Profinet/EtherCAT 命令行实机入口与后端实现彻底解耦。
 - 关键：用户明确要求“用 extenum 特性实现插件化”，并指向 `lockwire/plugin_mock_vocab/plugin_mock_vocab.mbt` 本地示例与 `References/extenum_test`（bobzhang/extenum_test）作为范式。
 
 ## extenum 范式（来自 References/extenum_test）

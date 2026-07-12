@@ -32,7 +32,7 @@
 - `AnyOf` / `AllOf` 的 trace 输出不在 M2 完成，M3 再把事件生命周期写入 trace/replay。
 
 ## 实现目标
-- `lockwire/scenario/moon.pkg`：引入 `afate/lockwire/core`。
+- `lockwire/scenario/moon.pkg`：引入 `mokomoking2501/lockwire/core`。
 - `lockwire/scenario/scenario.mbt`：实现 `SimEnv`、事件状态、timeout/manual event、组合事件、process handle、run/step/peek/checkpoint。
 - `lockwire/scenario/scenario_test.mbt`：覆盖复杂场景 `run_until_event`、单步、checkpoint 稳定、`AnyOf` winner/pending 和 `AllOf` 顺序。
 - `lockwire/Lockwire.mbt`：按需 re-export scenario 公共 API。

@@ -1,4 +1,4 @@
-name = "afate/lockwire"
+name = "mokomoking2501/lockwire"
 
 version = "0.1.0"
 

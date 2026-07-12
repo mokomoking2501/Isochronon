@@ -3,7 +3,7 @@
 ## 范围
 
 - 任务：在 MoonECAT 分支 `isochronon-medium-sixpack` 内验证节点模型与对象绑定 evidence，覆盖 virtual slave、SII/ESI、PDO/CoE/DS402 object index/subindex/channel/source path/process image offset。
-- 运行阶段：offline/static/simulation；本轮不进入真实 NIC、ObjectMonitor、`afate/isocontract`、父仓 conformance verdict、pcap/tshark、认证或发布。
+- 运行阶段：offline/static/simulation；本轮不进入真实 NIC、ObjectMonitor、`mokomoking2501/isocontract`、父仓 conformance verdict、pcap/tshark、认证或发布。
 - 证据类别：本地源码、本地测试、MC1A schema、MC1B medium semantics evidence 和 MoonBit 工具链。
 
 ## 现有实现综述
@@ -61,7 +61,7 @@
 
 - audit/review PASS。
 - `.mbti` diff 为预期 public API 新增，已随 MoonECAT 提交纳入审计。
-- 未引入 `afate/isocontract`、ObjectMonitor、Concord verdict、父仓 conformance verdict 或 Isochronon adapter。
+- 未引入 `mokomoking2501/isocontract`、ObjectMonitor、Concord verdict、父仓 conformance verdict 或 Isochronon adapter。
 - 未声称真实从站对象字典、在线 SDO Info 完整遍历、真实 NIC、pcap/tshark、认证或发布结论。
 - MC1C 只完成节点模型与对象绑定 evidence；record/replay、runtime metrics、diagnostic/report artifact 留给 MC1D。
 

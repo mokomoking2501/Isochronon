@@ -18,7 +18,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Server 部署契约 | `WorkbenchServerConfig` + `WorkbenchServerPlan` | `afate/isoproject/workbench_server` | 用静态 plan 表达 host/port、adapter、interface、allow_live、confirm-interface 和 artifact dir，不需要先引入 HTTP runtime。 |
+| Server 部署契约 | `WorkbenchServerConfig` + `WorkbenchServerPlan` | `mokomoking2501/isoproject/workbench_server` | 用静态 plan 表达 host/port、adapter、interface、allow_live、confirm-interface 和 artifact dir，不需要先引入 HTTP runtime。 |
 | 资源路由 | `WorkbenchRouteKind` + `WorkbenchRoute` | `workbench_server_plan_lines()` 与 CLI `workbench-server-plan` | 对齐 `profinet` 的资源 REST 思路：interfaces、project tree、task monitor、device scan、commissioning、diagnostics、evidence package。 |
 | Live gate | `allow_live && interface_name` 是 `\Device\NPF_...` && `interface_name == confirm_interface_name && adapter == "windows-npcap"` | 路由 `may_open_nic_when_invoked` | 让 server plan 能区分 no-live safe、live-ready、bad Npcap path 与 blocked-confirmation，避免把允许 live 误写成已经有 live evidence。 |
 | Npcap handoff | command preview 指向 `lockwire/cmd/main`、`isoproject/cmd/main`、`fieldbus_core/cmd/main` | 外部 runner / 后续 native HTTP server | 保持底层真实链路收敛到 Lockwire，fieldbus protocol 只经 provider harness 组合。 |

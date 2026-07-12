@@ -1,5 +1,5 @@
 import {
-  "afate/isoproject/workbench_shared" @shared,
-  "afate/lockwire/driver/native",
+  "mokomoking2501/isoproject/workbench_shared" @shared,
+  "mokomoking2501/lockwire/driver/native",
   "moonbitlang/core/json",
 }

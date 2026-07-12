@@ -104,7 +104,7 @@ pub fn profinet_offline_stage_summaries() -> Array[ProfinetOfflineStageSummary] 
     stage_summary_from_scenario(
       DcpStage,
       @simulation.fixture_dcp_identify(),
-      source_package="Afate2023/profinet_master/simulation",
+      source_package="mokomoking2501/profinet_master/simulation",
     ),
   )
   summaries.push(
@@ -112,14 +112,14 @@ pub fn profinet_offline_stage_summaries() -> Array[ProfinetOfflineStageSummary] 
       EndpointMapperStage,
       step_count=2,
       payload_octets=@rpc.endpoint_mapper_opnum_lookup + @rpc.rpc_udp_port,
-      source_package="Afate2023/profinet_master/rpc",
+      source_package="mokomoking2501/profinet_master/rpc",
     ),
   )
   summaries.push(
     stage_summary_from_scenario(
       ConnectStage,
       @simulation.fixture_rpc_connect(),
-      source_package="Afate2023/profinet_master/simulation",
+      source_package="mokomoking2501/profinet_master/simulation",
     ),
   )
   summaries.push(
@@ -127,7 +127,7 @@ pub fn profinet_offline_stage_summaries() -> Array[ProfinetOfflineStageSummary] 
       PrmEndStage,
       step_count=1,
       payload_octets=@record.control_command_prmend,
-      source_package="Afate2023/profinet_master/record",
+      source_package="mokomoking2501/profinet_master/record",
     ),
   )
   summaries.push(
@@ -135,28 +135,28 @@ pub fn profinet_offline_stage_summaries() -> Array[ProfinetOfflineStageSummary] 
       AppReadyStage,
       step_count=1,
       payload_octets=@record.control_command_application_ready,
-      source_package="Afate2023/profinet_master/record",
+      source_package="mokomoking2501/profinet_master/record",
     ),
   )
   summaries.push(
     stage_summary_from_scenario(
       RtExchangeStage,
       @simulation.fixture_io_cyclic(),
-      source_package="Afate2023/profinet_master/simulation",
+      source_package="mokomoking2501/profinet_master/simulation",
     ),
   )
   summaries.push(
     stage_summary_from_scenario(
       RecordStage,
       @simulation.fixture_record_read_im0(),
-      source_package="Afate2023/profinet_master/simulation",
+      source_package="mokomoking2501/profinet_master/simulation",
     ),
   )
   summaries.push(
     stage_summary_from_scenario(
       AlarmStage,
       @simulation.fixture_alarm_pull(),
-      source_package="Afate2023/profinet_master/simulation",
+      source_package="mokomoking2501/profinet_master/simulation",
     ),
   )
   summaries.push(
@@ -164,7 +164,7 @@ pub fn profinet_offline_stage_summaries() -> Array[ProfinetOfflineStageSummary] 
       ReleaseStage,
       step_count=1,
       payload_octets=@record.control_command_release,
-      source_package="Afate2023/profinet_master/record",
+      source_package="mokomoking2501/profinet_master/record",
     ),
   )
   summaries
@@ -177,56 +177,56 @@ pub fn profinet_offline_steps() -> Array[ProfinetOfflineStep] {
     steps,
     DcpStage,
     @simulation.fixture_dcp_identify(),
-    source_package="Afate2023/profinet_master/simulation",
+    source_package="mokomoking2501/profinet_master/simulation",
   )
   append_synthetic_exchange_steps(
     steps,
     EndpointMapperStage,
     tx_payload_octets=@rpc.endpoint_mapper_opnum_lookup,
     rx_payload_octets=@rpc.rpc_udp_port,
-    source_package="Afate2023/profinet_master/rpc",
+    source_package="mokomoking2501/profinet_master/rpc",
   )
   append_scenario_steps(
     steps,
     ConnectStage,
     @simulation.fixture_rpc_connect(),
-    source_package="Afate2023/profinet_master/simulation",
+    source_package="mokomoking2501/profinet_master/simulation",
   )
   append_synthetic_control_step(
     steps,
     PrmEndStage,
     payload_octets=@record.control_command_prmend,
-    source_package="Afate2023/profinet_master/record",
+    source_package="mokomoking2501/profinet_master/record",
   )
   append_synthetic_control_step(
     steps,
     AppReadyStage,
     payload_octets=@record.control_command_application_ready,
-    source_package="Afate2023/profinet_master/record",
+    source_package="mokomoking2501/profinet_master/record",
   )
   append_scenario_steps(
     steps,
     RtExchangeStage,
     @simulation.fixture_io_cyclic(),
-    source_package="Afate2023/profinet_master/simulation",
+    source_package="mokomoking2501/profinet_master/simulation",
   )
   append_scenario_steps(
     steps,
     RecordStage,
     @simulation.fixture_record_read_im0(),
-    source_package="Afate2023/profinet_master/simulation",
+    source_package="mokomoking2501/profinet_master/simulation",
   )
   append_scenario_steps(
     steps,
     AlarmStage,
     @simulation.fixture_alarm_pull(),
-    source_package="Afate2023/profinet_master/simulation",
+    source_package="mokomoking2501/profinet_master/simulation",
   )
   append_synthetic_control_step(
     steps,
     ReleaseStage,
     payload_octets=@record.control_command_release,
-    source_package="Afate2023/profinet_master/record",
+    source_package="mokomoking2501/profinet_master/record",
   )
   steps
 }

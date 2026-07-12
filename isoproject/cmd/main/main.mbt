@@ -96,7 +96,7 @@ fn main {
 
 ///|
 fn print_help() -> Unit {
-  println("afate/isoproject provider live-scan entry")
+  println("mokomoking2501/isoproject provider live-scan entry")
   println("commands:")
   println(
     "  - workbench-server-plan [--host 127.0.0.1] [--port 8765] [--adapter windows-npcap] [--iface NAME] [--confirm-interface NAME] [--artifact-dir DIR] [--allow-live]",

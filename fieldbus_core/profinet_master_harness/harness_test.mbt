@@ -208,7 +208,7 @@ test "profinet root facade native handoffs stay provider owned" {
   assert_true(
     handoffs.any(fn(handoff) {
       handoff.command == "scan_dcp_devices_text" &&
-      handoff.cli_surface.contains("Afate2023/profinet_master") &&
+      handoff.cli_surface.contains("mokomoking2501/profinet_master") &&
       handoff.legacy_surface.contains("@rawnet.RawSocket")
     }),
   )

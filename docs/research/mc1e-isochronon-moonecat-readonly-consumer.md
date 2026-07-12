@@ -18,7 +18,7 @@
 ## 抽象与接口提案
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| adapter 包边界 | `afate/fieldbus_core/moonecat_medium_evidence_adapter` + `afate/fieldbus_core/moonecat_medium_evidence_adapter_smoke` | 核心 adapter 只接收 `MediumEvidenceReport` 并直接读取 MC1D evidence package；smoke 包依赖 `medium_evidence_slot` 并声明 provider `overrides`；两者都不从 `afate/fieldbus_core` 根包 re-export | 保持 MoonECAT 只产出原始 evidence，父仓库只读消费并归一到 Isochronon 监控输入；避免 virtual slot provider 选择泄漏到 adapter 核心或 `fieldbus_core` 根 API。 |
+| adapter 包边界 | `mokomoking2501/fieldbus_core/moonecat_medium_evidence_adapter` + `mokomoking2501/fieldbus_core/moonecat_medium_evidence_adapter_smoke` | 核心 adapter 只接收 `MediumEvidenceReport` 并直接读取 MC1D evidence package；smoke 包依赖 `medium_evidence_slot` 并声明 provider `overrides`；两者都不从 `mokomoking2501/fieldbus_core` 根包 re-export | 保持 MoonECAT 只产出原始 evidence，父仓库只读消费并归一到 Isochronon 监控输入；避免 virtual slot provider 选择泄漏到 adapter 核心或 `fieldbus_core` 根 API。 |
 | evidence trace | `moonecat_medium_evidence_trace(report)` | `MediumEvidenceReport` -> `@trace.TraceLog` | 每个 section 变成一条 `Rx` evidence event，label 使用 `medium_evidence_stage_label`，medium_id 固定为 `moonecat.medium.evidence`。 |
 | object monitor 输入 | `moonecat_medium_evidence_contracts()` | 六个 stage object + `TraceLabel` binding | 不把 MoonECAT schema 改写为 `isocontract`，只在消费侧提供 monitor 输入。 |
 | protocol monitor 输入 | `moonecat_medium_evidence_protocol()` | provider -> adapter 的六阶段接收序列 | 验证 section 顺序和 label 可被 Concord monitor 消费，但不声称 EtherCAT live protocol conformance。 |
@@ -35,14 +35,14 @@
 - `moonecat_medium_evidence_trace(report)` 将六个 `MediumEvidenceSection` 映射为 `TraceLog` 的 `Rx` evidence events：`medium.transport`、`node.model`、`object.binding`、`runtime.envelope`、`oracle.artifact`、`profile.protocol`。
 - `moonecat_medium_evidence_contracts()` 和 `moonecat_medium_evidence_protocol()` 在父仓库消费侧生成只读 evidence object contracts 与 provider -> adapter 的六阶段接收协议。
 - `MoonEcatMediumEvidenceAdapterReport` 汇总 section count、sixpack coverage、live flag、TraceLog portable digest、Object/Protocol monitor verdict、MC1D artifact refs。
-- 首次尝试从 `afate/fieldbus_core` 根包 re-export 直接持有 slot 的 adapter 会让根包测试也要求 virtual slot override；已改为核心 adapter + smoke 入口拆分，并撤回 root re-export。
+- 首次尝试从 `mokomoking2501/fieldbus_core` 根包 re-export 直接持有 slot 的 adapter 会让根包测试也要求 virtual slot override；已改为核心 adapter + smoke 入口拆分，并撤回 root re-export。
 
 ## 实现目标
 - `fieldbus_core/moonecat_medium_evidence_adapter/moon.pkg`：新增核心 adapter 依赖，不声明 provider `overrides`。
 - `fieldbus_core/moonecat_medium_evidence_adapter/adapter.mbt`：实现 `MediumEvidenceReport` -> `TraceLog`、Object/Protocol monitor 输入和 MC1E 汇总报告。
 - `fieldbus_core/moonecat_medium_evidence_adapter/moonecat_medium_evidence_adapter_test.mbt`：覆盖 report 消费、MC1D artifact refs、TraceLog labels、ObjectMonitor/ProtocolMonitor/ObserverBackend 通过。
 - `fieldbus_core/moonecat_medium_evidence_adapter_smoke/`：通过 provider `overrides` 验证 MoonECAT simulation provider -> core adapter 调用链。
-- `fieldbus_core/moon.mod`：声明本地 `mokomoking2501/MoonECAT` module 依赖；adapter 不从 `fieldbus_core/FieldbusCore.mbt` 根包 re-export，调用方直接 import `afate/fieldbus_core/moonecat_medium_evidence_adapter`。
+- `fieldbus_core/moon.mod`：声明本地 `mokomoking2501/MoonECAT` module 依赖；adapter 不从 `fieldbus_core/FieldbusCore.mbt` 根包 re-export，调用方直接 import `mokomoking2501/fieldbus_core/moonecat_medium_evidence_adapter`。
 - `TASKS.md`：MC1E 完成后归档，并保留 MC1F live gate blocker。
 
 ## 验证

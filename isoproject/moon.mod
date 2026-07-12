@@ -1,12 +1,12 @@
-name = "afate/isoproject"
+name = "mokomoking2501/isoproject"
 
 version = "0.1.0"
 
 import {
-  "afate/concord@0.1.0",
-  "afate/fieldbus_core@0.1.0",
-  "afate/isocontract@0.1.0",
-  "afate/lockwire@0.1.0",
+  "mokomoking2501/concord@0.1.0",
+  "mokomoking2501/fieldbus_core@0.1.0",
+  "mokomoking2501/isocontract@0.1.0",
+  "mokomoking2501/lockwire@0.1.0",
   "moonbitlang/async@0.19.2",
 }
 

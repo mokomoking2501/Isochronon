@@ -24,10 +24,10 @@
 
 | 关注点 | 建议抽象 | 调用面 | 适配本仓库的原因 |
 | --- | --- | --- | --- |
-| Lockwire-owned C ABI | `afate/lockwire/driver/native` | `lockwire/driver/native` | 把 native stub 所有权放在 Lockwire，不再要求 MoonECAT/profinet provider 承担底层公共驱动。 |
+| Lockwire-owned C ABI | `mokomoking2501/lockwire/driver/native` | `lockwire/driver/native` | 把 native stub 所有权放在 Lockwire，不再要求 MoonECAT/profinet provider 承担底层公共驱动。 |
 | 可本地闭合的 native smoke | `NativePcapWriter`、`highres_micros`、`native_stub_version` | `lockwire/driver/native` | 不需要真实 NIC、Npcap runtime、root 权限或外部设备，可以稳定验证 MoonBit native-stub + C ABI。 |
 | 边界报告 | `NativeLinkStubReport` | tests / root facade | 明确 `lockwire_owns_c_stubs=true`，同时将 raw socket、UDP、Npcap live adapter 标为未实现并锁定。 |
-| Root 可见性 | `lockwire/Lockwire.mbt` re-export | `afate/lockwire` | 证明这不是孤立实验包，而是 Lockwire 可见功能；不 import MoonECAT/profinet provider。 |
+| Root 可见性 | `lockwire/Lockwire.mbt` re-export | `mokomoking2501/lockwire` | 证明这不是孤立实验包，而是 Lockwire 可见功能；不 import MoonECAT/profinet provider。 |
 | 后续 live adapter | raw Ethernet、UDP、Npcap、zero-copy | `D1V-LINK-DRIVER-NATIVE-FFI-SMOKE-LOCKED` | 需要 runtime 权限、接口名、pcap/tshark 或实机证据，仍应保留 Blocked。 |
 
 ## 实现决策

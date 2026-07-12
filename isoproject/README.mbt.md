@@ -1,6 +1,6 @@
 # IsoProject
 
-`afate/isoproject` is the headless engineering-project model for Isochronon.
+`mokomoking2501/isoproject` is the headless engineering-project model for Isochronon.
 It describes a local project as a device tree, applications, task
 configuration, library/provider registry, and runtime profiles.
 
@@ -9,12 +9,12 @@ interfaces, parse fieldbus packets, or replace MoonBit `moon.work` /
 `moon.mod`. Later packages can turn this model into run plans and commissioning
 reports.
 
-`afate/isoproject/ingest` contains the narrow fixture ingest layer for this
+`mokomoking2501/isoproject/ingest` contains the narrow fixture ingest layer for this
 model. It accepts a stable JSON object subset and a YAML-like repeated key/value
 subset, then returns the same typed `IsoProject` model and lint report; it is
 not a general project-file format or live import path.
 
-`afate/isoproject/plan` turns a typed project into an offline run/test plan
+`mokomoking2501/isoproject/plan` turns a typed project into an offline run/test plan
 artifact. It records runtime profiles, Lockwire backend references,
 trace/observer/report routes, provider slots, a stable digest, and the
 `sim-wasm` timeline event stream/viewer artifact description without executing
@@ -22,7 +22,7 @@ live I/O. Profiles with provider slots also declare a bottom-layer operator
 acceptance artifact slot so commissioning can later attach the real operator
 gate report.
 
-`afate/isoproject/commissioning` turns a run/test plan into an offline
+`mokomoking2501/isoproject/commissioning` turns a run/test plan into an offline
 commissioning report skeleton. It records scan/import/check/plan/run/record/
 replay/report evidence slots, keeps observer verdicts missing until an observer
 actually runs, carries wasm timeline artifact slots, and links live NIC,
@@ -30,7 +30,7 @@ pcap/tshark, real-device, and certification evidence to locked blockers. A
 separate operator handoff acceptance path can attach the bottom-layer operator
 gate to the commissioning report without changing the offline-only baseline.
 
-`afate/isoproject/bottom_layer_operator_acceptance` composes the Lockwire
+`mokomoking2501/isoproject/bottom_layer_operator_acceptance` composes the Lockwire
 bottom-layer acceptance report with the fieldbus provider operator package
 report. This keeps Lockwire provider-agnostic while giving the engineering
 project layer one gate for run/test substrate plus provider CLI handoff
@@ -42,7 +42,7 @@ failures are surfaced here as distinct counts rather than a single boolean. It
 still does not execute scripts, read
 artifacts, hash files, open interfaces, or claim live evidence.
 
-`afate/isoproject/operator_handoff_report` verifies the project-level operator
+`mokomoking2501/isoproject/operator_handoff_report` verifies the project-level operator
 handoff report policy for the bottom-layer operator acceptance artifact declared
 by the run plan and attached by commissioning. It consumes runner-supplied
 artifact facts and an exact required stdout line set, so stale or contradictory
@@ -53,7 +53,7 @@ failed gate without reopening artifacts or scripts.
 File reads, SHA256 calculation, provider command execution, NIC access, and
 TShark remain outside the framework.
 
-`afate/isoproject/operator_evidence_package` is the package-level handoff gate
+`mokomoking2501/isoproject/operator_evidence_package` is the package-level handoff gate
 above the run plan, commissioning report, operator acceptance report, and
 operator handoff report. It verifies the three package artifacts and outer
 stdout facts as a single engineering evidence package while keeping execution
@@ -86,7 +86,7 @@ summary and one exec summary per provider. This keeps the final project intake
 gate aware of the provider handoff chain while the scripts remain execute/collect
 wrappers and the summary correctness oracles stay in MoonBit tests.
 
-`afate/isoproject/workbench_server` is the first E5 workbench-server contract.
+`mokomoking2501/isoproject/workbench_server` is the first E5 workbench-server contract.
 It follows the `profinet` console resource-server pattern at the contract level:
 shared route inventory, stable line output, an explicit `allow_live` gate, and
 exact Windows/Npcap interface confirmation before any live route may later open
@@ -97,18 +97,18 @@ prints the deployment plan that a later native workbench server should expose.
 Even when the plan is `live-ready`, this command only emits handoff commands and
 keeps `server_executes_live_io_now=false` and `live_evidence_claim=false`.
 
-`afate/isoproject/workbench_view` projects the typed engineering model into the
+`mokomoking2501/isoproject/workbench_view` projects the typed engineering model into the
 stable JSON resources `isoproject.workbench.project-tree.v1` and
 `isoproject.workbench.tasks.v1`. Task periods and deadlines stay lossless decimal
 strings, and configuration is kept separate from runtime observation:
 `configuration_status=configured` does not imply a running task, so E5C1 always
 reports `runtime_status=not-observed` and `live_observed=false`. The same package
 owns the E5C2 `isoproject.workbench.live-action.v1` response state machine. Its
-request DTO now comes from `afate/isoproject/workbench_shared`. The response
+request DTO now comes from `mokomoking2501/isoproject/workbench_shared`. The response
 adapter converts E5A gate results into `400 invalid-json`, `403 refused`, `422
 blocked`, or `202 handoff-ready` without executing the returned command preview.
 
-`afate/isoproject/workbench_runtime` owns the E5C3A runner-fed observation
+`mokomoking2501/isoproject/workbench_runtime` owns the E5C3A runner-fed observation
 contract and in-memory current-state store. A complete observation batch names
 the project, source/session, monotonically increasing sequence, all configured
 tasks, diagnostic events, and artifact facts. The store rejects malformed,
@@ -119,7 +119,7 @@ decimal strings in JSON. Every accepted batch is still self-reported:
 `live_evidence_claim=false`. The package does not authenticate a producer, read
 artifact files, verify hashes, execute a runtime, or open a network interface.
 
-`afate/isoproject/workbench_contract_monitor` owns the E5C4 object-contract
+`mokomoking2501/isoproject/workbench_contract_monitor` owns the E5C4 object-contract
 read model and trace ingest store. It projects the configured
 `axis_authority_contracts()` registry, binds every trace batch to the current
 project, contract asset, runner source/session, and runtime sequence, then runs
@@ -133,7 +133,7 @@ it. The store is deterministic but not a trust boundary: accepted input remains
 `runner_reported=true`, `trace_source_verified=false`, and
 `live_evidence_claim=false`.
 
-`afate/isoproject/workbench_runner` owns the E5C3B1 local deterministic runner
+`mokomoking2501/isoproject/workbench_runner` owns the E5C3B1 local deterministic runner
 session and bounded replay journal. A start request selects a non-negative seed,
 one of `nominal`, `stale-command`, `out-of-order-status`, or `injected-fault`,
 and a browser replay pace. The background task calls the actual
@@ -150,7 +150,7 @@ scenario function ran. Every runner resource, action, event, and gap frame still
 sets `runtime_observation_verified=false`, `trace_source_verified=false`, and
 `live_evidence_claim=false`.
 
-`afate/isoproject/workbench_report` owns the E5C8 process-local offline report
+`mokomoking2501/isoproject/workbench_report` owns the E5C8 process-local offline report
 store. Generation is accepted only when the request matches the active project
 id/revision and a `completed` or `failed` deterministic runner session whose
 runtime snapshot, evidence resource, and Object Contract monitor share the same
@@ -169,7 +169,7 @@ Every report keeps `commissioning_complete=false`,
 `runtime_observation_verified=false`, `trace_source_verified=false`, and
 `live_evidence_claim=false`.
 
-`afate/isoproject/workbench_artifact_bundle` owns the E5C9 process-local
+`mokomoking2501/isoproject/workbench_artifact_bundle` owns the E5C9 process-local
 offline artifact bundle. It combines exactly three stable members in order:
 the active canonical project JSON, the E3 deterministic run-plan text rebuilt
 with the retained report seed, and the typed E5C8 commissioning-report export.
@@ -196,7 +196,7 @@ whether that source context is current, and the new preview sequence/digest.
 Import never activates a project, restores report or runner state, or promotes
 evidence; a later exact sequence+digest Activate remains mandatory.
 
-`afate/isoproject/workbench_shared` is the E5C7 target-independent HTTP contract
+`mokomoking2501/isoproject/workbench_shared` is the E5C7 target-independent HTTP contract
 owner. Its 40-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
 request media/field shape, response schema, status set, statefulness, stream
 classification, and no-live boundary. It also owns the browser write DTOs
@@ -209,7 +209,7 @@ report generation, and artifact generation execute those shared validators
 before their feature-owned state checks. Domain packages still own their
 response/state machines but read route and schema values from shared.
 
-E5C11 makes `afate/isoproject_workbench_frontend/app` the complete JS-target UI
+E5C11 makes `mokomoking2501/isoproject_workbench_frontend/app` the complete JS-target UI
 owner. It compiles the document template, CSS, existing DOM/fetch/WebSocket
 behavior, shared manifest, typed DTO serializers, and operation guards into one
 `app.js`. A deterministic local postprocessor normalizes that release output,
@@ -230,7 +230,7 @@ The frontend response uses `Content-Encoding: gzip`, `Vary: Accept-Encoding`,
 uses `moonbitlang/async@0.19.2` because the previous 0.16.8 sender discarded
 `Content-Encoding`; no manual raw-HTTP bypass is used.
 
-E5C12 adds `afate/isoproject/workbench_response_boundary` as the
+E5C12 adds `mokomoking2501/isoproject/workbench_response_boundary` as the
 target-independent response consumer. Feature packages continue to own and
 serialize their domain response types, but those response types now also derive
 `FromJson`. Before browser state changes, `IsoProjectWorkbenchApiResponses`
@@ -242,7 +242,7 @@ success bodies, raw artifact upload/download, and plain-text plan/live-route
 remain with their media owners. Typed attachment error JSON is readable but is
 marked `state_write_allowed=false`.
 
-E6 adds `afate/isoproject/workbench_library_registry` as a declaration-only
+E6 adds `mokomoking2501/isoproject/workbench_library_registry` as a declaration-only
 inspection owner. It deterministically groups library assets and provider slots
 by package, expands application usages and device/provider bindings, and emits
 stable errors or warnings for duplicate identifiers, missing or ambiguous
@@ -253,7 +253,7 @@ E5C12 typed response decoder. This surface does not inspect `moon.work` or
 `moon.mod`, resolve packages or exported symbols, read project paths, load a
 provider, or claim runtime/live evidence.
 
-E7 adds `afate/isoproject/workbench_run_plan` as the revision-bound inspection
+E7 adds `mokomoking2501/isoproject/workbench_run_plan` as the revision-bound inspection
 surface for the existing E3 `RunTestPlan`. E3 now canonicalizes runtime profile,
 task, application, and provider ordering before plan text and digest generation,
 and `RunProfilePlan` retains the declared evidence policy. The inspection
@@ -264,7 +264,7 @@ deterministic instance id when duplicate profile ids would otherwise collide.
 all artifacts are offline, `may_execute_live_io=false`, and runtime/provider/
 artifact-file verification fields remain false.
 
-E8 adds `afate/isoproject/workbench_project_validation` as the active-project
+E8 adds `mokomoking2501/isoproject/workbench_project_validation` as the active-project
 lint and binding inspection owner. It preserves every `IsoProject::lint()`
 issue and count, builds a canonical declaration catalog, and resolves
 project-root, device-parent/provider, application-device/task/asset,
@@ -364,7 +364,7 @@ executes one deterministic CIA402 adapter; the two-session fixture proves local
 catalog and epoch behavior, not concurrent live providers.
 
 E15 moves the production catalog source behind a provider-owned adapter
-manifest. `afate/fieldbus_core/cia402_scenario_loop` owns and exports the
+manifest. `mokomoking2501/fieldbus_core/cia402_scenario_loop` owns and exports the
 default CIA402 declaration as typed JSON with
 schema/version, manifest/provider identity, mappings, exact rules, and a
 canonical `SimDigest`; declaration and rule order do not affect that digest.
@@ -401,7 +401,7 @@ moon build isoproject_workbench_frontend\app --target js --release
 moon run isoproject\workbench_backend --target native -- --host 127.0.0.1 --port 8765
 ```
 
-`afate/isoproject/workbench_backend` is the native HTTP listener and browser
+`mokomoking2501/isoproject/workbench_backend` is the native HTTP listener and browser
 workbench around that contract. Run the two commands above from an x64
 MSVC-initialized shell on Windows, and stop the foreground server with `Ctrl-C`.
 Open `http://127.0.0.1:8765/` for the E5C1 project explorer, task monitor, and

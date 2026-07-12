@@ -22,7 +22,7 @@
 | --- | --- | --- | --- |
 | role declaration | `ProtocolRoleBinding { protocol_asset_id, role, device_id }` | `Application.protocol_role_bindings`、JSON nested array、YAML-like `protocol_role` row | application/session 是 role binding owner；单独 YAML row 避免继续膨胀七列 application row。 |
 | defensive protocol copy | `GlobalProtocol::copy()` | protocol catalog/tests | messages/terminal arrays 是 mutable；catalog 必须不泄漏调用方数组。 |
-| explicit protocol catalog | `ProtocolContractAssetCatalog` | 新 `isoproject/protocol_session_binding` | exact `package_id+symbol` 注册 typed GlobalProtocol；default 仅登记现有 `afate/concord|axis_authority_protocol`。 |
+| explicit protocol catalog | `ProtocolContractAssetCatalog` | 新 `isoproject/protocol_session_binding` | exact `package_id+symbol` 注册 typed GlobalProtocol；default 仅登记现有 `mokomoking2501/concord|axis_authority_protocol`。 |
 | object registry composition | `ObjectContractAssetCatalog::registry_for` + combined registry | protocol assessment | 只从 application 已声明 object-set assets 中组合 lint 输入；unknown/ambiguous catalog 继续由 E10 issue owner 报告。 |
 | session assessment | `ProtocolSessionCapabilityAssessment` | full lint/E3/workbench | 展平 session、role 与 message edge，输出稳定 counts/status/issues；所有 composite key 长度前缀编码。 |
 | edge legality | message→object + role devices | assessment | object `Authority::Role` 约束 sender；bounded/physical requirement 同时检查 sender/receiver device vectors，不按协议标签推断。 |

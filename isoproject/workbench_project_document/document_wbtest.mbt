@@ -11,12 +11,12 @@ fn alternate_project_yaml(project_id? : String = "iso.imported.axis") -> String 
   (
     #|name: Imported axis project
     #|root_id: cell-0
-    #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
-    #|provider: cia402-scenario-provider, afate/fieldbus_core/cia402_scenario_loop, afate/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
-    #|protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, afate/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, -5289303644619302016:4822
-    #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
-    #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
-    #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
+    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
+    #|provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop, mokomoking2501/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
+    #|protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, mokomoking2501/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, 7748763689788634456:4831
+    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
+    #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
     #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
     #|device: cell-0, Imported cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical
     #|device: axis-1, Imported axis, cia402-axis, sim-provider, sim-wasm, cell-0, true, true, true, false, physical
@@ -60,7 +60,7 @@ test "preview rejects legacy missing binding and stale manifest digest" {
   let legacy_json_result = store.preview(legacy_json)
   assert_eq(legacy_json_result.status, "parse-error")
   assert_eq(legacy_json_result.http_status, 400)
-  let binding_line = "protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, afate/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, -5289303644619302016:4822"
+  let binding_line = "protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, mokomoking2501/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, 7748763689788634456:4831"
   let missing = store.preview(
     alternate_project_yaml().replace(old=binding_line, new=""),
   )
@@ -70,7 +70,7 @@ test "preview rejects legacy missing binding and stale manifest digest" {
   )
   let stale = store.preview(
     alternate_project_yaml().replace(
-      old="-5289303644619302016:4822",
+      old="7748763689788634456:4831",
       new="stale-manifest-digest",
     ),
   )

@@ -17,7 +17,7 @@
 | ESM | `MoonECAT/protocol/esm.mbt`、`hal/mock/virtual_slave.mbt` | `EsmState::can_transition` 定义合法迁移；AL Control 写入更新 AL Status，非法迁移设置 error bit 与 AL Status Code。 | 采纳 | MC1B 应输出合法/非法迁移分类，而不把 ESM 变成 Isochronon protocol verdict。 |
 | DC | `MoonECAT/protocol/dc.mbt`、`protocol/discovery.mbt` | 已有 DC latch/read/configure/static sync/check sync window API 和 DC register 常量。 | 采纳为 offline evidence | 本轮只记录 DC 语义证据点和 register/API 边界，不声称实机 sync 达标。 |
 | Fault injection | `MoonECAT/hal/mock/fault_injection.mbt`、`event.mbt` | mock fault 覆盖 recv timeout、send failure、frame corrupt/drop、WKC corrupt；NIC event log 记录 Sent/Received/RecvTimeout/RecvFailed/LinkDown/SendFailed。 | 采纳 | MC1B 应把这些映射为 medium/HAL 事件分类，服务后续 MC1D artifact。 |
-| Isochronon bridge | `fieldbus_core/moonecat_cia402_adapter`、`afate/lockwire` | 父仓库已有只读消费示例和通用 medium/fabric 词汇。 | 拒绝 | MC1B 仍是 MoonECAT 内部 evidence，不引入 `@lockwire.core.Medium`、Fabric partition/heal 或 `afate/*` 判定层。 |
+| Isochronon bridge | `fieldbus_core/moonecat_cia402_adapter`、`mokomoking2501/lockwire` | 父仓库已有只读消费示例和通用 medium/fabric 词汇。 | 拒绝 | MC1B 仍是 MoonECAT 内部 evidence，不引入 `@lockwire.core.Medium`、Fabric partition/heal 或 `mokomoking2501/*` 判定层。 |
 
 ## 抽象与接口提案
 
@@ -59,7 +59,7 @@
 
 - audit/review PASS。
 - `.mbti` diff 为预期 public API 新增，已随 MoonECAT 提交纳入审计。
-- 未引入 `@lockwire.core.Medium`、Fabric partition/heal、`afate/isocontract`、ObjectMonitor 或父仓 conformance verdict。
+- 未引入 `@lockwire.core.Medium`、Fabric partition/heal、`mokomoking2501/isocontract`、ObjectMonitor 或父仓 conformance verdict。
 - 未声称真实 NIC、WKC/DC live、pcap/tshark、认证或发布结论。
 - MC1B 只完成 EtherCAT medium 语义 evidence；节点模型/Object binding 留给 MC1C，record/replay/oracle artifact 留给 MC1D。
 

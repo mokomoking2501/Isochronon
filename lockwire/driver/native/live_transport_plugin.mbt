@@ -2,7 +2,7 @@
 /// lockwire native plugin for the live-transport boundary.
 ///
 /// Extends the open `LiveTransportKind`/`LiveTransport` extenums declared in
-/// `afate/lockwire/live_transport` with the Windows-npcap and Linux-raw-socket
+/// `mokomoking2501/lockwire/live_transport` with the Windows-npcap and Linux-raw-socket
 /// backends, and registers handler chains (in `init`) so the protocol adapters
 /// can open/send/receive/close through the master `live_*` functions without
 /// ever importing this package. A future STM32/ThreadX backend would do the

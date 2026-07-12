@@ -3,7 +3,7 @@
 ///
 /// The package does not read C files. It consumes aggregate fallback source
 /// facts supplied by a runner and delegates correctness to
-/// `afate/lockwire/driver/native`.
+/// `mokomoking2501/lockwire/driver/native`.
 
 ///|
 pub fn native_fallback_lockdown_policy_schema() -> String {
