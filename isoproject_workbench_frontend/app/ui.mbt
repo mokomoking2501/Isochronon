@@ -646,6 +646,7 @@ let workbench_document_html : String =
   #|            </div>
   #|            <div class="contract-metrics">
   #|              <div class="contract-metric"><span>Runtime monitor</span><strong id="protocol-runtime-status">not observed</strong><span class="metric-detail" id="protocol-runtime-source">no runner session</span></div>
+  #|              <div class="contract-metric"><span>Adapter manifests</span><strong id="protocol-runtime-manifests">0 / 0</strong><span class="metric-detail" id="protocol-runtime-manifest-detail">not ingested</span></div>
   #|              <div class="contract-metric"><span>Catalog</span><strong id="protocol-runtime-catalog">0 / 0</strong><span class="metric-detail" id="protocol-runtime-catalog-detail">not compiled</span></div>
   #|              <div class="contract-metric"><span>Mapping</span><strong id="protocol-runtime-mapping">0 / 0</strong><span class="metric-detail" id="protocol-runtime-mapping-detail">0 gaps / 0 duplicates</span></div>
   #|              <div class="contract-metric"><span>Role monitors</span><strong id="protocol-runtime-roles">0 / 0</strong><span class="metric-detail" id="protocol-runtime-role-detail">0 violations</span></div>
@@ -661,6 +662,10 @@ let workbench_document_html : String =
   #|            <table class="task-table"><thead><tr><th style="width:22%">Role / local step</th><th style="width:24%">Direction / peer</th><th style="width:34%">Global message / object</th><th style="width:20%">Monitor binding</th></tr></thead><tbody id="protocol-local-step-body"></tbody></table>
   #|            <h3 class="table-section-title">Runtime mapping rules</h3>
   #|            <table class="task-table"><thead><tr><th style="width:23%">Source selector</th><th style="width:18%">Classification</th><th style="width:27%">Protocol target</th><th style="width:32%">Reason</th></tr></thead><tbody id="protocol-runtime-rule-body"></tbody></table>
+  #|            <h3 class="table-section-title">Provider adapter manifests</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:28%">Manifest / provider</th><th style="width:22%">Schema / version</th><th style="width:28%">Canonical digest</th><th style="width:22%">Status</th></tr></thead><tbody id="protocol-runtime-manifest-body"></tbody></table>
+  #|            <h3 class="table-section-title">Adapter manifest issues</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:20%">Code</th><th style="width:24%">Manifest / provider</th><th style="width:22%">Target</th><th style="width:34%">Message</th></tr></thead><tbody id="protocol-runtime-manifest-issue-body"></tbody></table>
   #|            <h3 class="table-section-title">Runtime mapping catalog</h3>
   #|            <table class="task-table"><thead><tr><th style="width:24%">Mapping / session</th><th style="width:24%">Source adapter</th><th style="width:30%">Coverage</th><th style="width:22%">Status</th></tr></thead><tbody id="protocol-runtime-plan-body"></tbody></table>
   #|            <h3 class="table-section-title">Protocol monitor epochs</h3>
@@ -1435,7 +1440,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  setText("runner-adapter", `${resource.adapter} / ${resource.status} / revision ${resource.project_revision} / ${resource.compatible_project ? `seed ${resource.seed} / ${resource.variant}` : "incompatible project"}`);
   #|  setText("runner-scenario", resource.scenario_conformance_status);
   #|  setText("runner-execution", `actual runner ${resource.actual_runner_executed} / ${resource.trace_event_count} events`);
-  #|  setText("runner-contract", `object ${resource.project_contract_status} / protocol ${resource.project_protocol_status} / ${resource.protocol_mapping_id || "no mapping"}`);
+  #|  setText("runner-contract", `object ${resource.project_contract_status} / protocol ${resource.project_protocol_status} / ${resource.protocol_manifest_id || "no manifest"} / ${resource.protocol_mapping_id || "no mapping"}`);
   #|  setText("runner-sequences", `runtime ${resource.runtime_sequence} / object ${resource.monitor_sequence} / protocol ${resource.protocol_monitor_sequence} / protocol gaps ${resource.protocol_mapping_gap_count}`);
   #|  setText("runner-stream", `${resource.retained_event_count} retained / cursor ${state.runnerCursor}`);
   #|  setText("runner-provenance", `gap ${state.runnerGapCount} / dropped ${resource.dropped_event_count} / runtime unverified / trace unverified / live false`);
@@ -2014,7 +2019,9 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|function applyProtocolMonitor(resource) {
-  #|  if (resource.evaluation_performed !== resource.runner_reported || resource.evaluation_performed !== resource.protocol_executed || resource.catalog_mapping_count !== resource.mapping_plans.length || (resource.catalog_status === "valid" ? resource.catalog_mapping_count !== resource.session_epochs.length : resource.session_epochs.length !== 0) || resource.catalog_issue_count !== resource.catalog_issues.length || resource.trace_source_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim) {
+  #|  const manifestCountsValid = resource.adapter_manifest_count === resource.adapter_manifests.length && resource.valid_adapter_manifest_count === resource.adapter_manifests.filter((item) => item.status === "valid").length && resource.invalid_adapter_manifest_count === resource.adapter_manifest_count - resource.valid_adapter_manifest_count && resource.adapter_manifest_issue_count === resource.adapter_manifest_issues.length;
+  #|  const manifestStateValid = resource.adapter_manifest_registry_status === "valid" ? resource.adapter_manifest_count > 0 && resource.valid_adapter_manifest_count === resource.adapter_manifest_count && resource.adapter_manifest_issue_count === 0 : resource.adapter_manifest_registry_status === "invalid" ? resource.adapter_manifest_issue_count > 0 && resource.session_epochs.length === 0 : resource.adapter_manifest_registry_status === "legacy-direct-catalog" && resource.adapter_manifest_count === 0 && resource.adapter_manifest_issue_count === 0;
+  #|  if (!manifestCountsValid || !manifestStateValid || resource.evaluation_performed !== resource.runner_reported || resource.evaluation_performed !== resource.protocol_executed || resource.catalog_mapping_count !== resource.mapping_plans.length || (resource.catalog_status === "valid" ? resource.catalog_mapping_count !== resource.session_epochs.length : resource.session_epochs.length !== 0) || resource.catalog_issue_count !== resource.catalog_issues.length || resource.trace_source_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim) {
   #|    throw new Error("protocol runtime monitor boundary mismatch");
   #|  }
   #|  state.protocolMonitor = resource;
@@ -2025,7 +2032,9 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  const resource = state.protocolMonitor;
   #|  if (!resource) return;
   #|  setText("protocol-runtime-status", resource.status);
-  #|  setText("protocol-runtime-source", resource.source_session_id ? `${resource.mapping_id} / ${resource.source_id} / ${resource.source_session_id}` : `revision ${resource.project_revision} / ${resource.mapping_id || "no selected mapping"}`);
+  #|  setText("protocol-runtime-source", resource.source_session_id ? `${resource.manifest_id} / ${resource.mapping_id} / ${resource.source_session_id}` : `revision ${resource.project_revision} / ${resource.manifest_id || "no selected manifest"} / ${resource.mapping_id || "no selected mapping"}`);
+  #|  setText("protocol-runtime-manifests", `${resource.valid_adapter_manifest_count} / ${resource.adapter_manifest_count}`);
+  #|  setText("protocol-runtime-manifest-detail", `${resource.adapter_manifest_registry_status} / ${resource.adapter_manifest_provider_count} providers / ${resource.adapter_manifest_issue_count} issues`);
   #|  setText("protocol-runtime-catalog", `${resource.ready_mapping_count} / ${resource.catalog_mapping_count}`);
   #|  setText("protocol-runtime-catalog-detail", `${resource.catalog_status} / ${resource.project_session_count} project sessions / ${resource.catalog_issue_count} issues`);
   #|  setText("protocol-runtime-mapping", `${resource.covered_global_edge_count} / ${resource.expected_global_edge_count}`);
@@ -2054,13 +2063,48 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    ruleBody.appendChild(row);
   #|  }
   #|
+  #|  const manifestBody = byId("protocol-runtime-manifest-body");
+  #|  manifestBody.replaceChildren();
+  #|  if (!resource.adapter_manifests.length) appendRegistryEmpty(manifestBody, 4, "No provider adapter manifests");
+  #|  for (const manifest of resource.adapter_manifests) {
+  #|    const row = document.createElement("tr");
+  #|    const identity = document.createElement("td");
+  #|    addCellCopy(identity, manifest.manifest_id, manifest.provider_id);
+  #|    row.appendChild(identity);
+  #|    row.appendChild(make("td", "", `${manifest.schema || "invalid schema"} / v${manifest.version}`));
+  #|    const digest = document.createElement("td");
+  #|    addCellCopy(digest, manifest.canonical_digest, manifest.declared_digest === manifest.canonical_digest ? "declared digest matches" : "declared digest mismatch");
+  #|    row.appendChild(digest);
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${manifest.status === "valid" ? "valid" : "error"}`, manifest.status));
+  #|    status.appendChild(make("span", "cell-secondary", `${manifest.mapping_count} mappings / ${manifest.mapping_rule_count} rules / ${manifest.issue_count} issues`));
+  #|    row.appendChild(status);
+  #|    manifestBody.appendChild(row);
+  #|  }
+  #|
+  #|  const manifestIssueBody = byId("protocol-runtime-manifest-issue-body");
+  #|  manifestIssueBody.replaceChildren();
+  #|  if (!resource.adapter_manifest_issues.length) appendRegistryEmpty(manifestIssueBody, 4, "No adapter manifest issues");
+  #|  for (const issue of resource.adapter_manifest_issues) {
+  #|    const row = document.createElement("tr");
+  #|    row.appendChild(make("td", "", issue.code));
+  #|    const identity = document.createElement("td");
+  #|    addCellCopy(identity, issue.manifest_id, issue.provider_id);
+  #|    row.appendChild(identity);
+  #|    const target = document.createElement("td");
+  #|    addCellCopy(target, issue.target_kind, issue.target_id);
+  #|    row.appendChild(target);
+  #|    row.appendChild(make("td", "", issue.message));
+  #|    manifestIssueBody.appendChild(row);
+  #|  }
+  #|
   #|  const planBody = byId("protocol-runtime-plan-body");
   #|  planBody.replaceChildren();
   #|  if (!resource.mapping_plans.length) appendRegistryEmpty(planBody, 4, "No runtime mapping catalog entries");
   #|  for (const plan of resource.mapping_plans) {
   #|    const row = document.createElement("tr");
   #|    const identity = document.createElement("td");
-  #|    addCellCopy(identity, plan.id, `${plan.application_id} / ${plan.asset_id} / ${plan.protocol_id}`);
+  #|    addCellCopy(identity, plan.id, `${plan.manifest_id || "legacy direct catalog"} / ${plan.application_id} / ${plan.asset_id} / ${plan.protocol_id}`);
   #|    row.appendChild(identity);
   #|    const source = document.createElement("td");
   #|    addCellCopy(source, plan.source_adapter_id || "unresolved", plan.source_session_prefix || "no session prefix");
@@ -2079,7 +2123,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  for (const epoch of resource.session_epochs) {
   #|    const row = document.createElement("tr");
   #|    const identity = document.createElement("td");
-  #|    addCellCopy(identity, epoch.mapping_id, `${epoch.application_id} / ${epoch.asset_id} / ${epoch.protocol_id}`);
+  #|    addCellCopy(identity, epoch.mapping_id, `${epoch.manifest_id || "legacy direct catalog"} / ${epoch.application_id} / ${epoch.asset_id} / ${epoch.protocol_id}`);
   #|    row.appendChild(identity);
   #|    const source = document.createElement("td");
   #|    addCellCopy(source, epoch.source_adapter_id || "unresolved", epoch.source_session_id || "not observed");
@@ -2509,7 +2553,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    addCellCopy(session, report.runner_session_id, `revision ${report.project_revision} / runner ${report.runner_session_sequence}`);
   #|    row.appendChild(session);
   #|    const verdict = document.createElement("td");
-  #|    addCellCopy(verdict, report.scenario_conformance_status, `object ${report.project_contract_status} / protocol ${report.project_protocol_status} / ${report.protocol_mapping_id}`);
+  #|    addCellCopy(verdict, report.scenario_conformance_status, `object ${report.project_contract_status} / protocol ${report.project_protocol_status} / ${report.protocol_manifest_id} / ${report.protocol_mapping_id}`);
   #|    row.appendChild(verdict);
   #|    row.appendChild(make("td", "", `${report.runtime_sequence} / ${report.contract_monitor_sequence}`));
   #|    row.appendChild(make("td", "", `${report.base_present_count} / ${report.base_missing_count} / ${report.base_blocked_count}`));
@@ -3038,7 +3082,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    if (state.projectDocument && artifacts.project_revision !== state.projectDocument.project_revision) {
   #|      throw new Error("offline artifacts do not match project revision");
   #|    }
-  #|    if (protocolMonitor.evaluation_performed && (protocolMonitor.source_session_id !== runner.source_session_id || protocolMonitor.runtime_sequence !== runner.runtime_sequence || protocolMonitor.monitor_sequence !== runner.protocol_monitor_sequence || protocolMonitor.mapping_id !== runner.protocol_mapping_id || protocolMonitor.application_id !== runner.protocol_application_id || protocolMonitor.asset_id !== runner.protocol_asset_id || protocolMonitor.source_adapter_id !== runner.protocol_source_adapter_id)) {
+  #|    if (protocolMonitor.evaluation_performed && (protocolMonitor.source_session_id !== runner.source_session_id || protocolMonitor.runtime_sequence !== runner.runtime_sequence || protocolMonitor.monitor_sequence !== runner.protocol_monitor_sequence || protocolMonitor.mapping_id !== runner.protocol_mapping_id || protocolMonitor.manifest_id !== runner.protocol_manifest_id || protocolMonitor.manifest_provider_id !== runner.protocol_manifest_provider_id || protocolMonitor.manifest_digest !== runner.protocol_manifest_digest || protocolMonitor.application_id !== runner.protocol_application_id || protocolMonitor.asset_id !== runner.protocol_asset_id || protocolMonitor.source_adapter_id !== runner.protocol_source_adapter_id)) {
   #|      throw new Error("protocol monitor does not match runner provenance");
   #|    }
   #|    applyRuntimeResources(resources);

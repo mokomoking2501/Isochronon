@@ -9,6 +9,7 @@ pub struct WorkbenchProtocolMonitorStore {
   priv project_id : String
   priv project_revision : Int
   priv assessment : @binding.ProtocolSessionCapabilityAssessment
+  priv manifest_assessment : WorkbenchProtocolAdapterManifestRegistryAssessment?
   priv catalog_assessment : WorkbenchProtocolMappingCatalogAssessment
   priv plans : Array[WorkbenchProtocolMappingPlanResource]
   priv mut currents : Array[WorkbenchProtocolMonitorResource]
@@ -19,16 +20,55 @@ pub struct WorkbenchProtocolMonitorStore {
 pub fn WorkbenchProtocolMonitorStore::new(
   project : @project.IsoProject,
   project_revision? : Int = 1,
-  catalog? : WorkbenchProtocolMappingCatalog = default_workbench_protocol_mapping_catalog(),
+  manifest_registry? : WorkbenchProtocolAdapterManifestRegistry = default_workbench_protocol_adapter_manifest_registry(),
 ) -> WorkbenchProtocolMonitorStore {
-  let assessment = @binding.assess_protocol_session_capabilities(project)
+  let manifest_assessment = compile_workbench_protocol_adapter_manifest_registry(
+    project,
+    project_revision~,
+    registry=manifest_registry,
+  )
+  make_protocol_monitor_store(
+    project,
+    project_revision,
+    manifest_assessment.catalog,
+    Some(manifest_assessment),
+  )
+}
+
+///|
+/// Explicit E14 compatibility path for callers that still own code-built catalogs.
+pub fn WorkbenchProtocolMonitorStore::new_with_catalog(
+  project : @project.IsoProject,
+  catalog : WorkbenchProtocolMappingCatalog,
+  project_revision? : Int = 1,
+) -> WorkbenchProtocolMonitorStore {
   let catalog_assessment = compile_workbench_protocol_mapping_catalog(
     project,
     project_revision~,
     catalog~,
   )
+  make_protocol_monitor_store(
+    project,
+    project_revision,
+    catalog_assessment,
+    None,
+  )
+}
+
+///|
+fn make_protocol_monitor_store(
+  project : @project.IsoProject,
+  project_revision : Int,
+  catalog_assessment : WorkbenchProtocolMappingCatalogAssessment,
+  manifest_assessment : WorkbenchProtocolAdapterManifestRegistryAssessment?,
+) -> WorkbenchProtocolMonitorStore {
+  let assessment = @binding.assess_protocol_session_capabilities(project)
   let plans = catalog_assessment.plans.map(plan => plan.copy())
-  let currents = if catalog_assessment.status == "valid" {
+  let manifest_ready = match manifest_assessment {
+    Some(value) => value.status == "valid"
+    None => true
+  }
+  let currents = if manifest_ready && catalog_assessment.status == "valid" {
     plans.map(plan => {
       initial_protocol_monitor_resource(
         project.id,
@@ -44,6 +84,7 @@ pub fn WorkbenchProtocolMonitorStore::new(
     project_id: project.id,
     project_revision,
     assessment,
+    manifest_assessment,
     catalog_assessment,
     plans,
     currents,
@@ -55,8 +96,8 @@ pub fn WorkbenchProtocolMonitorStore::new(
 pub fn workbench_protocol_monitor_plan_ready(
   project : @project.IsoProject,
 ) -> Bool {
-  let assessment = compile_workbench_protocol_mapping_catalog(project)
-  assessment.status == "valid" && assessment.ready_mapping_count > 0
+  let assessment = compile_workbench_protocol_adapter_manifest_registry(project)
+  assessment.status == "valid" && assessment.catalog.ready_mapping_count > 0
 }
 
 ///|
@@ -73,7 +114,7 @@ pub fn workbench_protocol_monitor_fixture_resource(
 pub fn WorkbenchProtocolMonitorStore::is_ready(
   self : WorkbenchProtocolMonitorStore,
 ) -> Bool {
-  self.catalog_assessment.status == "valid" &&
+  self.execution_ready() &&
   !self.plans.is_empty() &&
   self.plans.all(plan => plan.status == "ready")
 }
@@ -96,7 +137,7 @@ pub fn WorkbenchProtocolMonitorStore::resource_for_mapping(
   mapping_id : String,
 ) -> WorkbenchProtocolMonitorResource? {
   let indexes = mapping_indexes_by_id(self.plans, mapping_id)
-  if self.catalog_assessment.status == "valid" &&
+  if self.execution_ready() &&
     indexes.length() == 1 &&
     indexes[0] < self.currents.length() {
     Some(decorate_protocol_monitor_resource(self, self.currents[indexes[0]]))
@@ -109,7 +150,7 @@ pub fn WorkbenchProtocolMonitorStore::resource_for_mapping(
 pub fn WorkbenchProtocolMonitorStore::reset(
   self : WorkbenchProtocolMonitorStore,
 ) -> Unit {
-  self.currents = if self.catalog_assessment.status == "valid" {
+  self.currents = if self.execution_ready() {
     self.plans.map(plan => {
       initial_protocol_monitor_resource(
         self.project_id,
@@ -130,7 +171,7 @@ pub fn WorkbenchProtocolMonitorStore::reset_mapping(
   mapping_id : String,
 ) -> Bool {
   let indexes = mapping_indexes_by_id(self.plans, mapping_id)
-  if self.catalog_assessment.status != "valid" ||
+  if !self.execution_ready() ||
     indexes.length() != 1 ||
     indexes[0] >= self.currents.length() {
     return false
@@ -156,13 +197,13 @@ pub fn WorkbenchProtocolMonitorStore::evaluate(
   trace~ : @trace.TraceLog,
 ) -> WorkbenchProtocolMonitorApplyResult {
   let indexes = mapping_indexes_by_source_adapter(self.plans, source_id)
-  if self.catalog_assessment.status != "valid" || indexes.length() != 1 {
+  if !self.execution_ready() || indexes.length() != 1 {
     return {
       status: "validation-error",
       applied: false,
       issues: [
-        if self.catalog_assessment.status != "valid" {
-          "project protocol mapping catalog is not ready"
+        if !self.execution_ready() {
+          "project protocol adapter manifest registry or mapping catalog is not ready"
         } else {
           "source_id does not select exactly one protocol mapping"
         },
@@ -239,6 +280,17 @@ pub fn WorkbenchProtocolMonitorStore::evaluate(
   )
   self.current_index = index
   { status: "accepted", applied: true, issues: [], resource: self.resource() }
+}
+
+///|
+fn WorkbenchProtocolMonitorStore::execution_ready(
+  self : WorkbenchProtocolMonitorStore,
+) -> Bool {
+  self.catalog_assessment.status == "valid" &&
+  (match self.manifest_assessment {
+    Some(value) => value.status == "valid"
+    None => true
+  })
 }
 
 ///|
@@ -682,6 +734,13 @@ fn evaluated_protocol_monitor_resource(
     status,
     project_id: store.project_id,
     project_revision: store.project_revision,
+    adapter_manifest_registry_status: "",
+    adapter_manifest_registry_digest: "",
+    adapter_manifest_count: 0,
+    valid_adapter_manifest_count: 0,
+    invalid_adapter_manifest_count: 0,
+    adapter_manifest_provider_count: 0,
+    adapter_manifest_issue_count: 0,
     catalog_status: "",
     project_session_count: 0,
     catalog_mapping_count: 0,
@@ -690,6 +749,9 @@ fn evaluated_protocol_monitor_resource(
     catalog_mapping_rule_count: 0,
     catalog_issue_count: 0,
     mapping_id: plan.id,
+    manifest_id: plan.manifest_id,
+    manifest_provider_id: plan.manifest_provider_id,
+    manifest_digest: plan.manifest_digest,
     application_id: plan.application_id,
     asset_id: plan.asset_id,
     protocol_id: plan.protocol_id,
@@ -742,6 +804,8 @@ fn evaluated_protocol_monitor_resource(
     server_opens_nic_now: false,
     live_evidence_claim: false,
     mapping_rules: plan.rules.copy(),
+    adapter_manifests: [],
+    adapter_manifest_issues: [],
     mapping_plans: [],
     catalog_issues: [],
     session_epochs: [],
@@ -772,6 +836,13 @@ fn initial_protocol_monitor_resource(
     },
     project_id,
     project_revision,
+    adapter_manifest_registry_status: "",
+    adapter_manifest_registry_digest: "",
+    adapter_manifest_count: 0,
+    valid_adapter_manifest_count: 0,
+    invalid_adapter_manifest_count: 0,
+    adapter_manifest_provider_count: 0,
+    adapter_manifest_issue_count: 0,
     catalog_status: "",
     project_session_count: 0,
     catalog_mapping_count: 0,
@@ -780,6 +851,9 @@ fn initial_protocol_monitor_resource(
     catalog_mapping_rule_count: 0,
     catalog_issue_count: 0,
     mapping_id: plan.id,
+    manifest_id: plan.manifest_id,
+    manifest_provider_id: plan.manifest_provider_id,
+    manifest_digest: plan.manifest_digest,
     application_id: plan.application_id,
     asset_id: plan.asset_id,
     protocol_id: plan.protocol_id,
@@ -824,6 +898,8 @@ fn initial_protocol_monitor_resource(
     server_opens_nic_now: false,
     live_evidence_claim: false,
     mapping_rules: plan.rules.copy(),
+    adapter_manifests: [],
+    adapter_manifest_issues: [],
     mapping_plans: [],
     catalog_issues: [],
     session_epochs: [],
@@ -860,6 +936,13 @@ fn invalid_protocol_monitor_resource(
     status: "not-ready",
     project_id,
     project_revision,
+    adapter_manifest_registry_status: "invalid",
+    adapter_manifest_registry_digest: "",
+    adapter_manifest_count: 0,
+    valid_adapter_manifest_count: 0,
+    invalid_adapter_manifest_count: 0,
+    adapter_manifest_provider_count: 0,
+    adapter_manifest_issue_count: 0,
     catalog_status: "invalid",
     project_session_count: 0,
     catalog_mapping_count: 0,
@@ -868,6 +951,9 @@ fn invalid_protocol_monitor_resource(
     catalog_mapping_rule_count: 0,
     catalog_issue_count: 0,
     mapping_id: "",
+    manifest_id: "",
+    manifest_provider_id: "",
+    manifest_digest: "",
     application_id: "",
     asset_id: "",
     protocol_id: "",
@@ -908,6 +994,8 @@ fn invalid_protocol_monitor_resource(
     server_opens_nic_now: false,
     live_evidence_claim: false,
     mapping_rules: [],
+    adapter_manifests: [],
+    adapter_manifest_issues: [],
     mapping_plans: [],
     catalog_issues: [],
     session_epochs: [],
@@ -923,15 +1011,48 @@ fn decorate_protocol_monitor_resource(
   resource : WorkbenchProtocolMonitorResource,
 ) -> WorkbenchProtocolMonitorResource {
   let result = copy_protocol_monitor_resource(resource)
+  let manifest_status = match store.manifest_assessment {
+    Some(value) => value.status
+    None => "legacy-direct-catalog"
+  }
+  let manifest_digest = match store.manifest_assessment {
+    Some(value) => value.registry_digest
+    None => ""
+  }
+  let manifests = match store.manifest_assessment {
+    Some(value) => value.manifests.copy()
+    None => []
+  }
+  let manifest_issues = match store.manifest_assessment {
+    Some(value) => value.issues.copy()
+    None => []
+  }
   {
     ..result,
-    catalog_status: store.catalog_assessment.status,
+    adapter_manifest_registry_status: manifest_status,
+    adapter_manifest_registry_digest: manifest_digest,
+    adapter_manifest_count: manifests.length(),
+    valid_adapter_manifest_count: manifests
+    .filter(item => item.status == "valid")
+    .length(),
+    invalid_adapter_manifest_count: manifests
+    .filter(item => item.status == "invalid")
+    .length(),
+    adapter_manifest_provider_count: manifest_provider_count(manifests),
+    adapter_manifest_issue_count: manifest_issues.length(),
+    catalog_status: if store.execution_ready() {
+      "valid"
+    } else {
+      "invalid"
+    },
     project_session_count: store.catalog_assessment.project_session_count,
     catalog_mapping_count: store.catalog_assessment.mapping_count,
     ready_mapping_count: store.catalog_assessment.ready_mapping_count,
     invalid_mapping_count: store.catalog_assessment.invalid_mapping_count,
     catalog_mapping_rule_count: store.catalog_assessment.mapping_rule_count,
     catalog_issue_count: store.catalog_assessment.issue_count,
+    adapter_manifests: manifests,
+    adapter_manifest_issues: manifest_issues,
     mapping_plans: store.plans.map(plan => plan.copy()),
     catalog_issues: store.catalog_assessment.issues.copy(),
     session_epochs: store.currents.map(current => {
@@ -989,6 +1110,9 @@ fn session_epoch_resource(
 ) -> WorkbenchProtocolSessionEpochResource {
   {
     mapping_id: resource.mapping_id,
+    manifest_id: resource.manifest_id,
+    manifest_provider_id: resource.manifest_provider_id,
+    manifest_digest: resource.manifest_digest,
     application_id: resource.application_id,
     asset_id: resource.asset_id,
     protocol_id: resource.protocol_id,
@@ -1046,6 +1170,8 @@ fn copy_protocol_monitor_resource(
   {
     ..resource,
     mapping_rules: resource.mapping_rules.copy(),
+    adapter_manifests: resource.adapter_manifests.copy(),
+    adapter_manifest_issues: resource.adapter_manifest_issues.copy(),
     mapping_plans: resource.mapping_plans.map(plan => plan.copy()),
     catalog_issues: resource.catalog_issues.copy(),
     session_epochs: resource.session_epochs.copy(),

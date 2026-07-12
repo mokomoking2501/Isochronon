@@ -108,7 +108,8 @@ pub fn WorkbenchCommissioningReportStore::generate(
       existing.runtime_sequence == runner.runtime_sequence &&
       existing.contract_monitor_sequence == runner.monitor_sequence &&
       existing.protocol_monitor_sequence == runner.protocol_monitor_sequence &&
-      existing.protocol_mapping_id == runner.protocol_mapping_id {
+      existing.protocol_mapping_id == runner.protocol_mapping_id &&
+      existing.protocol_manifest_digest == runner.protocol_manifest_digest {
       return report_action(self, "idempotent", 200, false, true, [])
     }
   }
@@ -298,6 +299,9 @@ fn report_resource_context_issues(
     issues.push("protocol monitor sequence does not match the runner resource")
   }
   if protocol.mapping_id != runner.protocol_mapping_id ||
+    protocol.manifest_id != runner.protocol_manifest_id ||
+    protocol.manifest_provider_id != runner.protocol_manifest_provider_id ||
+    protocol.manifest_digest != runner.protocol_manifest_digest ||
     protocol.application_id != runner.protocol_application_id ||
     protocol.asset_id != runner.protocol_asset_id ||
     protocol.source_adapter_id != runner.protocol_source_adapter_id {
@@ -396,6 +400,9 @@ fn make_report(
     project_contract_violation_count: runner.project_contract_violation_count,
     project_protocol_status: runner.project_protocol_status,
     protocol_mapping_id: protocol.mapping_id,
+    protocol_manifest_id: protocol.manifest_id,
+    protocol_manifest_provider_id: protocol.manifest_provider_id,
+    protocol_manifest_digest: protocol.manifest_digest,
     protocol_application_id: protocol.application_id,
     protocol_asset_id: protocol.asset_id,
     protocol_source_adapter_id: protocol.source_adapter_id,
@@ -512,6 +519,7 @@ fn report_summary(
     project_contract_status: report.project_contract_status,
     project_protocol_status: report.project_protocol_status,
     protocol_mapping_id: report.protocol_mapping_id,
+    protocol_manifest_id: report.protocol_manifest_id,
     runtime_sequence: report.runtime_sequence,
     contract_monitor_sequence: report.contract_monitor_sequence,
     protocol_monitor_sequence: report.protocol_monitor_sequence,

@@ -205,6 +205,18 @@ test "typed response boundary accepts protocol runtime and rejects execution fli
     { ..resource, catalog_status: "invalid" }.to_json_text(),
   )
   assert_false(status_rejected.accepted)
+  let registry_digest_rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    { ..resource, adapter_manifest_registry_digest: "tampered-registry-digest" }.to_json_text(),
+  )
+  assert_false(registry_digest_rejected.accepted)
+  let selected_manifest_rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    { ..resource, manifest_id: "wrong-manifest" }.to_json_text(),
+  )
+  assert_false(selected_manifest_rejected.accepted)
   let tampered_epochs = resource.session_epochs.copy()
   tampered_epochs[0] = {
     ..tampered_epochs[0],
@@ -292,6 +304,9 @@ test "typed runner stream accepts event and gap but rejects malformed frame" {
     project_contract_status: "not-evaluated",
     project_protocol_status: "not-observed",
     protocol_mapping_id: "",
+    protocol_manifest_id: "",
+    protocol_manifest_provider_id: "",
+    protocol_manifest_digest: "",
     protocol_application_id: "",
     protocol_asset_id: "",
     protocol_source_adapter_id: "",

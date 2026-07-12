@@ -67,6 +67,9 @@ pub(all) struct WorkbenchProtocolViolationResource {
 ///|
 pub(all) struct WorkbenchProtocolSessionEpochResource {
   mapping_id : String
+  manifest_id : String
+  manifest_provider_id : String
+  manifest_digest : String
   application_id : String
   asset_id : String
   protocol_id : String
@@ -94,6 +97,13 @@ pub(all) struct WorkbenchProtocolMonitorResource {
   status : String
   project_id : String
   project_revision : Int
+  adapter_manifest_registry_status : String
+  adapter_manifest_registry_digest : String
+  adapter_manifest_count : Int
+  valid_adapter_manifest_count : Int
+  invalid_adapter_manifest_count : Int
+  adapter_manifest_provider_count : Int
+  adapter_manifest_issue_count : Int
   catalog_status : String
   project_session_count : Int
   catalog_mapping_count : Int
@@ -102,6 +112,9 @@ pub(all) struct WorkbenchProtocolMonitorResource {
   catalog_mapping_rule_count : Int
   catalog_issue_count : Int
   mapping_id : String
+  manifest_id : String
+  manifest_provider_id : String
+  manifest_digest : String
   application_id : String
   asset_id : String
   protocol_id : String
@@ -142,6 +155,8 @@ pub(all) struct WorkbenchProtocolMonitorResource {
   server_opens_nic_now : Bool
   live_evidence_claim : Bool
   mapping_rules : Array[WorkbenchProtocolMappingRuleResource]
+  adapter_manifests : Array[WorkbenchProtocolAdapterManifestResource]
+  adapter_manifest_issues : Array[WorkbenchProtocolAdapterManifestIssue]
   mapping_plans : Array[WorkbenchProtocolMappingPlanResource]
   catalog_issues : Array[WorkbenchProtocolMappingCatalogIssue]
   session_epochs : Array[WorkbenchProtocolSessionEpochResource]
@@ -176,6 +191,7 @@ pub fn WorkbenchProtocolMonitorResource::passes_no_live_boundary(
   self.schema == @shared.RuntimeProtocols.response_schema() &&
   self.project_id.length() > 0 &&
   self.project_revision > 0 &&
+  protocol_adapter_manifest_state_valid(self) &&
   (self.catalog_status == "valid" || self.catalog_status == "invalid") &&
   self.project_session_count >= 0 &&
   self.catalog_mapping_count == self.mapping_plans.length() &&
@@ -283,6 +299,9 @@ fn selected_mapping_resource_valid(
   if resource.catalog_status == "invalid" {
     !resource.static_plan_ready &&
     resource.mapping_id.is_empty() &&
+    resource.manifest_id.is_empty() &&
+    resource.manifest_provider_id.is_empty() &&
+    resource.manifest_digest.is_empty() &&
     resource.mapping_rules.is_empty() &&
     resource.role_monitors.is_empty() &&
     resource.session_epochs.is_empty() &&
@@ -290,6 +309,9 @@ fn selected_mapping_resource_valid(
   } else if resource.mapping_plans.is_empty() {
     !resource.static_plan_ready &&
     resource.mapping_id.is_empty() &&
+    resource.manifest_id.is_empty() &&
+    resource.manifest_provider_id.is_empty() &&
+    resource.manifest_digest.is_empty() &&
     resource.mapping_rules.is_empty() &&
     resource.role_monitors.is_empty() &&
     resource.terminal_epoch_policy.is_empty()
@@ -298,6 +320,9 @@ fn selected_mapping_resource_valid(
       plan.id == resource.mapping_id
     })
     matches.length() == 1 &&
+    matches[0].manifest_id == resource.manifest_id &&
+    matches[0].manifest_provider_id == resource.manifest_provider_id &&
+    matches[0].manifest_digest == resource.manifest_digest &&
     matches[0].application_id == resource.application_id &&
     matches[0].asset_id == resource.asset_id &&
     matches[0].protocol_id == resource.protocol_id &&
@@ -307,6 +332,9 @@ fn selected_mapping_resource_valid(
     matches[0].rules == resource.mapping_rules &&
     resource.session_epochs.any(epoch => {
       epoch.mapping_id == resource.mapping_id &&
+      epoch.manifest_id == resource.manifest_id &&
+      epoch.manifest_provider_id == resource.manifest_provider_id &&
+      epoch.manifest_digest == resource.manifest_digest &&
       epoch.status == resource.status &&
       epoch.source_session_id == resource.source_session_id &&
       epoch.runtime_sequence == resource.runtime_sequence &&
@@ -331,8 +359,82 @@ fn protocol_monitor_catalog_state_valid(
     resource.session_epochs.length() == resource.mapping_plans.length() &&
     protocol_epochs_match_plans(resource.session_epochs, resource.mapping_plans)
   } else {
-    resource.catalog_issue_count > 0 && resource.session_epochs.is_empty()
+    (
+      resource.catalog_issue_count > 0 ||
+      resource.adapter_manifest_issue_count > 0
+    ) &&
+    resource.session_epochs.is_empty()
   }
+}
+
+///|
+fn protocol_adapter_manifest_state_valid(
+  resource : WorkbenchProtocolMonitorResource,
+) -> Bool {
+  resource.adapter_manifest_count == resource.adapter_manifests.length() &&
+  resource.valid_adapter_manifest_count ==
+  resource.adapter_manifests.filter(item => item.status == "valid").length() &&
+  resource.invalid_adapter_manifest_count ==
+  resource.adapter_manifest_count - resource.valid_adapter_manifest_count &&
+  resource.adapter_manifest_provider_count ==
+  manifest_provider_count(resource.adapter_manifests) &&
+  resource.adapter_manifest_issue_count ==
+  resource.adapter_manifest_issues.length() &&
+  (if resource.adapter_manifest_registry_status == "legacy-direct-catalog" {
+    resource.adapter_manifest_registry_digest.is_empty()
+  } else {
+    resource.adapter_manifest_registry_digest ==
+    manifest_registry_resource_digest(resource.adapter_manifests)
+  }) &&
+  resource.adapter_manifests.all(item => {
+    protocol_adapter_manifest_resource_valid(item)
+  }) &&
+  resource.adapter_manifest_issues.all(issue => {
+    protocol_adapter_manifest_issue_valid(issue)
+  }) &&
+  protocol_adapter_manifest_resources_sorted(resource.adapter_manifests) &&
+  protocol_adapter_manifest_issues_sorted(resource.adapter_manifest_issues) &&
+  (match resource.adapter_manifest_registry_status {
+    "valid" =>
+      resource.adapter_manifest_registry_digest.length() > 0 &&
+      resource.adapter_manifest_count > 0 &&
+      resource.valid_adapter_manifest_count == resource.adapter_manifest_count &&
+      resource.invalid_adapter_manifest_count == 0 &&
+      resource.adapter_manifest_issue_count == 0 &&
+      manifest_resources_unique(resource.adapter_manifests) &&
+      resource.mapping_plans.all(plan => {
+        protocol_mapping_plan_manifest_matches(plan, resource.adapter_manifests)
+      })
+    "invalid" =>
+      resource.adapter_manifest_issue_count > 0 &&
+      resource.session_epochs.is_empty()
+    "legacy-direct-catalog" =>
+      resource.adapter_manifest_registry_digest.is_empty() &&
+      resource.adapter_manifest_count == 0 &&
+      resource.adapter_manifest_provider_count == 0 &&
+      resource.adapter_manifest_issue_count == 0 &&
+      resource.adapter_manifests.is_empty() &&
+      resource.adapter_manifest_issues.is_empty() &&
+      resource.mapping_plans.all(plan => {
+        plan.manifest_id.is_empty() &&
+        plan.manifest_provider_id.is_empty() &&
+        plan.manifest_digest.is_empty()
+      })
+    _ => false
+  })
+}
+
+///|
+fn protocol_mapping_plan_manifest_matches(
+  plan : WorkbenchProtocolMappingPlanResource,
+  manifests : ArrayView[WorkbenchProtocolAdapterManifestResource],
+) -> Bool {
+  let matches = manifests.filter(item => {
+    item.manifest_id == plan.manifest_id &&
+    item.provider_id == plan.manifest_provider_id &&
+    item.canonical_digest == plan.manifest_digest
+  })
+  matches.length() == 1 && matches[0].status == "valid"
 }
 
 ///|
@@ -346,6 +448,9 @@ fn protocol_epochs_match_plans(
   for index, epoch in epochs {
     let plan = plans[index]
     if epoch.mapping_id != plan.id ||
+      epoch.manifest_id != plan.manifest_id ||
+      epoch.manifest_provider_id != plan.manifest_provider_id ||
+      epoch.manifest_digest != plan.manifest_digest ||
       epoch.application_id != plan.application_id ||
       epoch.asset_id != plan.asset_id ||
       epoch.protocol_id != plan.protocol_id ||
@@ -382,6 +487,7 @@ fn protocol_session_epochs_valid(
   let ids : Array[String] = []
   for epoch in epochs {
     if epoch.mapping_id.is_empty() ||
+      !protocol_epoch_manifest_identity_valid(epoch) ||
       ids.contains(epoch.mapping_id) ||
       epoch.runtime_sequence < 0 ||
       epoch.monitor_sequence < 0 ||
@@ -421,6 +527,22 @@ fn protocol_session_epochs_valid(
     ids.push(epoch.mapping_id)
   }
   true
+}
+
+///|
+fn protocol_epoch_manifest_identity_valid(
+  epoch : WorkbenchProtocolSessionEpochResource,
+) -> Bool {
+  (
+    epoch.manifest_id.is_empty() &&
+    epoch.manifest_provider_id.is_empty() &&
+    epoch.manifest_digest.is_empty()
+  ) ||
+  (
+    epoch.manifest_id.length() > 0 &&
+    epoch.manifest_provider_id.length() > 0 &&
+    epoch.manifest_digest.length() > 0
+  )
 }
 
 ///|

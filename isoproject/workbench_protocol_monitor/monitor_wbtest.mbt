@@ -86,6 +86,18 @@ test "protocol monitor starts with a ready explicit mapping plan" {
   assert_true(store.is_ready())
   assert_eq(resource.status, "not-observed")
   assert_eq(resource.project_revision, 1)
+  assert_eq(resource.adapter_manifest_registry_status, "valid")
+  assert_eq(resource.adapter_manifest_count, 1)
+  assert_eq(resource.valid_adapter_manifest_count, 1)
+  assert_eq(resource.adapter_manifest_provider_count, 1)
+  assert_eq(resource.adapter_manifest_issue_count, 0)
+  assert_eq(resource.manifest_id, "cia402-deterministic-runtime-adapter")
+  assert_eq(
+    resource.manifest_provider_id,
+    "afate/fieldbus_core/cia402_scenario_loop",
+  )
+  assert_true(resource.manifest_digest.length() > 0)
+  assert_eq(resource.session_epochs[0].manifest_id, resource.manifest_id)
   assert_eq(resource.mapping_rule_count, 9)
   assert_eq(resource.expected_global_edge_count, 4)
   assert_eq(resource.monitor_count, 2)
@@ -425,11 +437,17 @@ test "multi session monitor epochs execute and reset independently" {
   let store = WorkbenchProtocolMonitorStore::new(
     project,
     project_revision=2,
-    catalog=protocol_mapping_multi_session_catalog(),
+    manifest_registry=WorkbenchProtocolAdapterManifestRegistry::new().with_manifest_text(
+      protocol_multi_session_adapter_manifest().to_json_text(),
+    ),
   )
   let initial = store.resource()
   assert_true(store.is_ready())
   assert_eq(initial.catalog_status, "valid")
+  assert_eq(initial.adapter_manifest_registry_status, "valid")
+  assert_eq(initial.adapter_manifest_count, 1)
+  assert_eq(initial.adapter_manifest_provider_count, 1)
+  assert_eq(initial.adapter_manifest_issue_count, 0)
   assert_eq(initial.project_session_count, 2)
   assert_eq(initial.catalog_mapping_count, 2)
   assert_eq(initial.ready_mapping_count, 2)
@@ -513,12 +531,16 @@ test "multi session monitor epochs execute and reset independently" {
 ///|
 test "invalid or ambiguous catalog prevents monitor execution" {
   let project = protocol_mapping_multi_session_project()
-  let incomplete = WorkbenchProtocolMonitorStore::new(
+  let incomplete = WorkbenchProtocolMonitorStore::new_with_catalog(
     project,
-    catalog=default_workbench_protocol_mapping_catalog(),
+    default_workbench_protocol_mapping_catalog(),
   )
   assert_false(incomplete.is_ready())
   assert_eq(incomplete.resource().catalog_status, "invalid")
+  assert_eq(
+    incomplete.resource().adapter_manifest_registry_status,
+    "legacy-direct-catalog",
+  )
   let session = "cia402-project-1-session-1-seed-42"
   let refused = incomplete.evaluate(
     source_id="cia402-deterministic-runner",
@@ -535,17 +557,45 @@ test "invalid or ambiguous catalog prevents monitor execution" {
 }
 
 ///|
-test "duplicate mapping ids remain inspectable without executable epochs" {
-  let source = cia402_axis_authority_mapping_definition()
+test "invalid provider manifest prevents executable epochs even with valid mappings" {
+  let source = cia402_protocol_runtime_adapter_manifest()
   let store = WorkbenchProtocolMonitorStore::new(
     @project.iso_project_fixture(),
-    catalog=WorkbenchProtocolMappingCatalog::new()
-      .with_mapping(source)
-      .with_mapping({
-        ..source,
-        source_adapter_id: "duplicate-id-adapter",
-        source_session_namespace: "duplicate-id",
-      }),
+    manifest_registry=WorkbenchProtocolAdapterManifestRegistry::new().with_manifest_text(
+      { ..source, manifest_digest: "tampered" }.to_json_text(),
+    ),
+  )
+  let resource = store.resource()
+  assert_false(store.is_ready())
+  assert_eq(resource.status, "not-ready")
+  assert_eq(resource.catalog_status, "invalid")
+  assert_eq(resource.adapter_manifest_registry_status, "invalid")
+  assert_eq(resource.adapter_manifest_count, 1)
+  assert_eq(resource.invalid_adapter_manifest_count, 1)
+  assert_eq(resource.catalog_mapping_count, 1)
+  assert_eq(resource.catalog_issue_count, 0)
+  assert_true(resource.adapter_manifest_issue_count > 0)
+  assert_true(resource.session_epochs.is_empty())
+  assert_true(
+    resource.adapter_manifest_issues.any(issue => {
+      issue.code == "manifest-digest-mismatch"
+    }),
+  )
+  assert_true(resource.passes_no_live_boundary())
+}
+
+///|
+test "duplicate mapping ids remain inspectable without executable epochs" {
+  let source = cia402_axis_authority_mapping_definition()
+  let store = WorkbenchProtocolMonitorStore::new_with_catalog(
+    @project.iso_project_fixture(),
+    WorkbenchProtocolMappingCatalog::new()
+    .with_mapping(source)
+    .with_mapping({
+      ..source,
+      source_adapter_id: "duplicate-id-adapter",
+      source_session_namespace: "duplicate-id",
+    }),
   )
   let resource = store.resource()
   assert_false(store.is_ready())

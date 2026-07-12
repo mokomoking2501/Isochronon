@@ -355,13 +355,30 @@ unknown sessions, protocols, roles, devices, or terminal labels; missing
 terminal policy; unmapped project sessions; and cross-session selector leakage.
 The protocol monitor store retains an independent epoch for every compiled
 mapping, so two sessions in one revision may both use runtime/monitor sequence
-1 and one mapping can reset without clearing the other. The v2
+1 and one mapping can reset without clearing the other. The
 `GET /api/runtime/protocols` resource exposes catalog plans/issues, all session
 epochs, and the selected session detail. Runner events/resources,
 commissioning reports, and offline artifacts retain the selected mapping,
 application, asset, and source-adapter identity. The production fixture still
 executes one deterministic CIA402 adapter; the two-session fixture proves local
 catalog and epoch behavior, not concurrent live providers.
+
+E15 moves the production catalog source behind a provider-owned adapter
+manifest. `afate/fieldbus_core/cia402_scenario_loop` owns and exports the
+default CIA402 declaration as typed JSON with
+schema/version, manifest/provider identity, mappings, exact rules, and a
+canonical `SimDigest`; declaration and rule order do not affect that digest.
+An in-memory defensive registry rejects malformed JSON, unsupported schema or
+version, digest mismatch, duplicate provider/manifest/mapping/adapter/rule/
+selector ownership, cross-manifest conflicts, incomplete terminal policy, and
+all E14 compiler errors. The default monitor constructor now performs manifest
+decode, registry validation, and E14 compilation before creating epochs;
+`new_with_catalog` remains an explicitly labelled `legacy-direct-catalog`
+compatibility path. The v3 runtime resource, Protocols view, runner/WebSocket,
+and commissioning report retain manifest id, provider id, and digest alongside
+mapping provenance. Backend code does not accept a manifest file path, load a
+provider, open a NIC, or promote declaration integrity to runtime/live
+verification.
 
 Build the JS member before a clean native backend build:
 

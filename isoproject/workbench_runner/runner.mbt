@@ -87,6 +87,9 @@ pub struct WorkbenchRunnerStore {
   priv mut project_contract_violation_count : Int
   priv mut project_protocol_status : String
   priv mut protocol_mapping_id : String
+  priv mut protocol_manifest_id : String
+  priv mut protocol_manifest_provider_id : String
+  priv mut protocol_manifest_digest : String
   priv mut protocol_application_id : String
   priv mut protocol_asset_id : String
   priv mut protocol_source_adapter_id : String
@@ -133,6 +136,9 @@ pub fn WorkbenchRunnerStore::new(
     project_contract_violation_count: 0,
     project_protocol_status: "not-observed",
     protocol_mapping_id: "",
+    protocol_manifest_id: "",
+    protocol_manifest_provider_id: "",
+    protocol_manifest_digest: "",
     protocol_application_id: "",
     protocol_asset_id: "",
     protocol_source_adapter_id: "",
@@ -187,6 +193,9 @@ pub fn WorkbenchRunnerStore::resource(
     project_contract_violation_count: self.project_contract_violation_count,
     project_protocol_status: self.project_protocol_status,
     protocol_mapping_id: self.protocol_mapping_id,
+    protocol_manifest_id: self.protocol_manifest_id,
+    protocol_manifest_provider_id: self.protocol_manifest_provider_id,
+    protocol_manifest_digest: self.protocol_manifest_digest,
     protocol_application_id: self.protocol_application_id,
     protocol_asset_id: self.protocol_asset_id,
     protocol_source_adapter_id: self.protocol_source_adapter_id,
@@ -253,6 +262,9 @@ pub fn WorkbenchRunnerStore::start(
   self.project_contract_violation_count = 0
   self.project_protocol_status = "not-observed"
   self.protocol_mapping_id = ""
+  self.protocol_manifest_id = ""
+  self.protocol_manifest_provider_id = ""
+  self.protocol_manifest_digest = ""
   self.protocol_application_id = ""
   self.protocol_asset_id = ""
   self.protocol_source_adapter_id = ""
@@ -503,6 +515,9 @@ pub fn WorkbenchRunnerStore::complete(
   self.protocol_monitor_sequence = protocol_resource.monitor_sequence
   self.project_protocol_status = protocol_resource.status
   self.protocol_mapping_id = protocol_resource.mapping_id
+  self.protocol_manifest_id = protocol_resource.manifest_id
+  self.protocol_manifest_provider_id = protocol_resource.manifest_provider_id
+  self.protocol_manifest_digest = protocol_resource.manifest_digest
   self.protocol_application_id = protocol_resource.application_id
   self.protocol_asset_id = protocol_resource.asset_id
   self.protocol_source_adapter_id = protocol_resource.source_adapter_id
@@ -564,6 +579,9 @@ pub fn WorkbenchRunnerStore::stop(
   self.status = "stopped"
   self.project_protocol_status = "not-observed"
   self.protocol_mapping_id = ""
+  self.protocol_manifest_id = ""
+  self.protocol_manifest_provider_id = ""
+  self.protocol_manifest_digest = ""
   self.protocol_application_id = ""
   self.protocol_asset_id = ""
   self.protocol_source_adapter_id = ""
@@ -865,6 +883,9 @@ fn append_runner_event(
     project_contract_status: store.project_contract_status,
     project_protocol_status: store.project_protocol_status,
     protocol_mapping_id: store.protocol_mapping_id,
+    protocol_manifest_id: store.protocol_manifest_id,
+    protocol_manifest_provider_id: store.protocol_manifest_provider_id,
+    protocol_manifest_digest: store.protocol_manifest_digest,
     protocol_application_id: store.protocol_application_id,
     protocol_asset_id: store.protocol_asset_id,
     protocol_source_adapter_id: store.protocol_source_adapter_id,

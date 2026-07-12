@@ -5,6 +5,7 @@ import {
   "afate/isoproject/workbench_runtime" @runtime,
   "afate/isoproject/workbench_shared" @shared,
   "afate/fieldbus_core/cia402_scenario_loop" @scenario,
+  "afate/lockwire/core",
   "afate/lockwire/trace",
   "moonbitlang/core/json",
 }

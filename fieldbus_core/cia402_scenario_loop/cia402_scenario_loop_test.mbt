@@ -117,3 +117,15 @@ test "cia402 conformance artifact records failing summary" {
   assert_true(artifact.summary.contains("|first_failure=object:1:none:"))
   assert_true(artifact.summary.contains("max_age_ns exceeded"))
 }
+
+///|
+test "cia402 provider exports stable runtime adapter manifest text" {
+  let first = @cia402_scenario_loop.cia402_protocol_runtime_adapter_manifest_text()
+  let second = @cia402_scenario_loop.cia402_protocol_runtime_adapter_manifest_text()
+  assert_eq(first, second)
+  assert_true(first.contains("isoproject.protocol-runtime-adapter-manifest.v1"))
+  assert_true(first.contains("cia402-deterministic-runtime-adapter"))
+  assert_true(first.contains("afate/fieldbus_core/cia402_scenario_loop"))
+  assert_true(first.contains("axis-control-cia402-axis-authority"))
+  assert_true(!first.contains("\"manifest_digest\":\"\""))
+}

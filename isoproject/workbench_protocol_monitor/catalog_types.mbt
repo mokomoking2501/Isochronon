@@ -60,6 +60,9 @@ pub(all) struct WorkbenchProtocolMappingCatalogIssue {
 ///|
 pub(all) struct WorkbenchProtocolMappingPlanResource {
   id : String
+  manifest_id : String
+  manifest_provider_id : String
+  manifest_digest : String
   application_id : String
   asset_id : String
   protocol_id : String
@@ -170,6 +173,18 @@ fn protocol_mapping_plan_valid(
   plan.mapping_rule_count == plan.rules.length() &&
   plan.issue_count >= 0 &&
   (
+    (
+      plan.manifest_id.is_empty() &&
+      plan.manifest_provider_id.is_empty() &&
+      plan.manifest_digest.is_empty()
+    ) ||
+    (
+      plan.manifest_id.length() > 0 &&
+      plan.manifest_provider_id.length() > 0 &&
+      plan.manifest_digest.length() > 0
+    )
+  ) &&
+  (
     (plan.status == "ready" && plan.issue_count == 0) ||
     (plan.status == "invalid" && plan.issue_count > 0)
   ) &&
@@ -240,6 +255,8 @@ fn protocol_mapping_plans_unique(
 fn protocol_mapping_plan_key(
   plan : WorkbenchProtocolMappingPlanResource,
 ) -> String {
+  key_part(plan.manifest_provider_id) +
+  key_part(plan.manifest_id) +
   key_part(plan.application_id) +
   key_part(plan.asset_id) +
   key_part(plan.source_adapter_id) +

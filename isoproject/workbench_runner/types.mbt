@@ -20,6 +20,9 @@ pub(all) struct WorkbenchRunnerEvent {
   project_contract_status : String
   project_protocol_status : String
   protocol_mapping_id : String
+  protocol_manifest_id : String
+  protocol_manifest_provider_id : String
+  protocol_manifest_digest : String
   protocol_application_id : String
   protocol_asset_id : String
   protocol_source_adapter_id : String
@@ -56,6 +59,9 @@ pub fn WorkbenchRunnerEvent::passes_no_live_boundary(
   (if self.protocol_monitor_sequence > 0 {
     valid_runner_protocol_status(self.project_protocol_status) &&
     self.protocol_mapping_id.length() > 0 &&
+    self.protocol_manifest_id.length() > 0 &&
+    self.protocol_manifest_provider_id.length() > 0 &&
+    self.protocol_manifest_digest.length() > 0 &&
     self.protocol_application_id.length() > 0 &&
     self.protocol_asset_id.length() > 0 &&
     self.protocol_source_adapter_id.length() > 0
@@ -64,6 +70,9 @@ pub fn WorkbenchRunnerEvent::passes_no_live_boundary(
     self.project_protocol_violation_count == 0 &&
     self.protocol_mapping_gap_count == 0 &&
     self.protocol_mapping_id.is_empty() &&
+    self.protocol_manifest_id.is_empty() &&
+    self.protocol_manifest_provider_id.is_empty() &&
+    self.protocol_manifest_digest.is_empty() &&
     self.protocol_application_id.is_empty() &&
     self.protocol_asset_id.is_empty() &&
     self.protocol_source_adapter_id.is_empty()
@@ -95,6 +104,9 @@ pub(all) struct WorkbenchRunnerResource {
   project_contract_violation_count : Int
   project_protocol_status : String
   protocol_mapping_id : String
+  protocol_manifest_id : String
+  protocol_manifest_provider_id : String
+  protocol_manifest_digest : String
   protocol_application_id : String
   protocol_asset_id : String
   protocol_source_adapter_id : String
@@ -172,6 +184,9 @@ pub fn WorkbenchRunnerResource::passes_no_live_boundary(
       valid_runner_protocol_status(self.project_protocol_status) &&
       self.source_id == self.protocol_source_adapter_id &&
       self.protocol_mapping_id.length() > 0 &&
+      self.protocol_manifest_id.length() > 0 &&
+      self.protocol_manifest_provider_id.length() > 0 &&
+      self.protocol_manifest_digest.length() > 0 &&
       self.protocol_application_id.length() > 0 &&
       self.protocol_asset_id.length() > 0 &&
       self.protocol_source_adapter_id.length() > 0
@@ -182,6 +197,9 @@ pub fn WorkbenchRunnerResource::passes_no_live_boundary(
     self.project_protocol_violation_count == 0 &&
     self.protocol_mapping_gap_count == 0 &&
     self.protocol_mapping_id.is_empty() &&
+    self.protocol_manifest_id.is_empty() &&
+    self.protocol_manifest_provider_id.is_empty() &&
+    self.protocol_manifest_digest.is_empty() &&
     self.protocol_application_id.is_empty() &&
     self.protocol_asset_id.is_empty() &&
     self.protocol_source_adapter_id.is_empty()
