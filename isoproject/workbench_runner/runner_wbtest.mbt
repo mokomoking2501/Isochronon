@@ -3,18 +3,21 @@ fn runner_test_stores() -> (
   WorkbenchRunnerStore,
   @runtime.WorkbenchRuntimeStore,
   @contract_monitor.WorkbenchContractMonitorStore,
+  @protocol_monitor.WorkbenchProtocolMonitorStore,
 ) {
   let project = @project.iso_project_fixture()
   (
     WorkbenchRunnerStore::new(project),
     @runtime.WorkbenchRuntimeStore::new(project),
     @contract_monitor.workbench_axis_contract_monitor_store(project),
+    @protocol_monitor.WorkbenchProtocolMonitorStore::new(project),
   )
 }
 
 ///|
 fn runner_test_start(
   store : WorkbenchRunnerStore,
+  protocol_store : @protocol_monitor.WorkbenchProtocolMonitorStore,
   seed? : Int = 23,
   variant? : String = "nominal",
   pace_ms? : Int = 1,
@@ -26,6 +29,7 @@ fn runner_test_start(
       variant~,
       pace_ms~,
     ),
+    protocol_store,
   )
   assert_eq(outcome.response.status, "accepted")
   assert_eq(outcome.response.http_status, 202)
@@ -40,6 +44,7 @@ fn runner_test_execute_to_completion(
   store : WorkbenchRunnerStore,
   runtime_store : @runtime.WorkbenchRuntimeStore,
   contract_store : @contract_monitor.WorkbenchContractMonitorStore,
+  protocol_store : @protocol_monitor.WorkbenchProtocolMonitorStore,
   session : WorkbenchRunnerSession,
 ) -> WorkbenchRunnerExecution raise {
   assert_true(store.mark_running(session, runtime_store))
@@ -48,13 +53,17 @@ fn runner_test_execute_to_completion(
   for index in 0..<execution.event_count() {
     assert_true(store.record_trace_event(session, execution, index))
   }
-  assert_true(store.complete(session, execution, runtime_store, contract_store))
+  assert_true(
+    store.complete(
+      session, execution, runtime_store, contract_store, protocol_store,
+    ),
+  )
   execution
 }
 
 ///|
 test "runner starts idle and rejects malformed or incompatible requests" {
-  let (store, _, _) = runner_test_stores()
+  let (store, _, _, protocol_store) = runner_test_stores()
   let initial = store.resource()
   assert_eq(initial.status, "idle")
   assert_eq(initial.project_revision, 1)
@@ -69,6 +78,7 @@ test "runner starts idle and rejects malformed or incompatible requests" {
       variant="unknown",
       pace_ms=0,
     ),
+    protocol_store,
   )
   assert_eq(invalid.response.status, "validation-error")
   assert_eq(invalid.response.http_status, 422)
@@ -84,8 +94,8 @@ test "runner starts idle and rejects malformed or incompatible requests" {
 
 ///|
 test "nominal runner executes actual scenario and binds runtime plus contracts" {
-  let (store, runtime_store, contract_store) = runner_test_stores()
-  let session = runner_test_start(store, seed=31)
+  let (store, runtime_store, contract_store, protocol_store) = runner_test_stores()
+  let session = runner_test_start(store, protocol_store, seed=31)
   let starting = store.resource()
   assert_eq(starting.status, "starting")
   assert_eq(starting.project_revision, 1)
@@ -101,6 +111,7 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
       seed=32,
       pace_ms=1,
     ),
+    protocol_store,
   )
   assert_eq(conflict.response.status, "session-conflict")
   assert_eq(conflict.response.http_status, 409)
@@ -108,7 +119,7 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
   assert_eq(store.resource().source_session_id, session.id())
 
   let execution = runner_test_execute_to_completion(
-    store, runtime_store, contract_store, session,
+    store, runtime_store, contract_store, protocol_store, session,
   )
   let resource = store.resource()
   assert_eq(resource.status, "completed")
@@ -117,8 +128,12 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
   assert_eq(resource.scenario_conformance_status, "pass")
   assert_eq(resource.project_contract_status, "pass")
   assert_eq(resource.project_contract_violation_count, 0)
+  assert_eq(resource.project_protocol_status, "pass")
+  assert_eq(resource.project_protocol_violation_count, 0)
+  assert_eq(resource.protocol_mapping_gap_count, 0)
   assert_eq(resource.runtime_sequence, 2)
   assert_eq(resource.monitor_sequence, 1)
+  assert_eq(resource.protocol_monitor_sequence, 1)
   assert_true(resource.passes_no_live_boundary())
 
   let runtime = runtime_store.snapshot()
@@ -133,16 +148,23 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
   assert_eq(contract.runtime_sequence, resource.runtime_sequence)
   assert_eq(contract.monitor_sequence, resource.monitor_sequence)
   assert_true(contract.passes_no_live_boundary())
+  let protocol = protocol_store.resource()
+  assert_eq(protocol.source_id, resource.source_id)
+  assert_eq(protocol.source_session_id, resource.source_session_id)
+  assert_eq(protocol.runtime_sequence, resource.runtime_sequence)
+  assert_eq(protocol.monitor_sequence, resource.protocol_monitor_sequence)
+  assert_eq(protocol.status, resource.project_protocol_status)
+  assert_true(protocol.passes_no_live_boundary())
 }
 
 ///|
 test "failure variants preserve scenario runtime and project verdict separation" {
   for variant in ["stale-command", "out-of-order-status", "injected-fault"] {
-    let (store, runtime_store, contract_store) = runner_test_stores()
-    let session = runner_test_start(store, seed=41, variant~)
+    let (store, runtime_store, contract_store, protocol_store) = runner_test_stores()
+    let session = runner_test_start(store, protocol_store, seed=41, variant~)
     ignore(
       runner_test_execute_to_completion(
-        store, runtime_store, contract_store, session,
+        store, runtime_store, contract_store, protocol_store, session,
       ),
     )
     let resource = store.resource()
@@ -152,6 +174,13 @@ test "failure variants preserve scenario runtime and project verdict separation"
     assert_true(resource.scenario_failure_source.length() > 0)
     assert_true(resource.scenario_failure_reason.length() > 0)
     assert_true(resource.project_contract_status != "not-observed")
+    assert_true(resource.project_protocol_status != "not-observed")
+    if variant == "out-of-order-status" {
+      assert_eq(resource.project_protocol_status, "fail")
+      assert_true(resource.project_protocol_violation_count > 0)
+    } else {
+      assert_eq(resource.project_protocol_status, "pass")
+    }
     assert_eq(runtime_store.snapshot().tasks[0].status, "failed")
     assert_true(
       runtime_store.diagnostics().events.any(event => {
@@ -164,24 +193,25 @@ test "failure variants preserve scenario runtime and project verdict separation"
 
 ///|
 test "stop restart and stale session callbacks cannot corrupt current state" {
-  let (store, runtime_store, _) = runner_test_stores()
-  let first = runner_test_start(store, seed=51)
+  let (store, runtime_store, _, protocol_store) = runner_test_stores()
+  let first = runner_test_start(store, protocol_store, seed=51)
   assert_true(store.mark_running(first, runtime_store))
-  let stopped = store.stop(runtime_store)
+  let stopped = store.stop(runtime_store, protocol_store)
   assert_eq(stopped.status, "stopped")
   assert_eq(stopped.http_status, 202)
   assert_eq(store.resource().status, "stopped")
   assert_eq(runtime_store.snapshot().source_status, "disconnected")
 
-  let second = runner_test_start(store, seed=52)
+  assert_eq(protocol_store.resource().status, "not-observed")
+  let second = runner_test_start(store, protocol_store, seed=52)
   assert_true(first.id() != second.id())
   assert_true(!store.mark_running(first, runtime_store))
   assert_true(store.mark_running(second, runtime_store))
   assert_eq(store.resource().source_session_id, second.id())
   assert_eq(store.resource().status, "running")
-  let stopped_again = store.stop(runtime_store)
+  let stopped_again = store.stop(runtime_store, protocol_store)
   assert_eq(stopped_again.status, "stopped")
-  let idempotent = store.stop(runtime_store)
+  let idempotent = store.stop(runtime_store, protocol_store)
   assert_eq(idempotent.status, "not-running")
   assert_eq(idempotent.http_status, 200)
   assert_eq(store.resource().source_session_id, second.id())
@@ -189,8 +219,8 @@ test "stop restart and stale session callbacks cannot corrupt current state" {
 
 ///|
 test "bounded journal reports gaps and supports independent cursors" {
-  let (store, _, _) = runner_test_stores()
-  let session = runner_test_start(store, seed=61)
+  let (store, _, _, protocol_store) = runner_test_stores()
+  let session = runner_test_start(store, protocol_store, seed=61)
   for index in 0..<70 {
     append_runner_event(
       store,
@@ -231,6 +261,10 @@ test "bounded journal reports gaps and supports independent cursors" {
 test "runner revision rejects stale starts and scopes session identity" {
   let project = @project.iso_project_fixture()
   let store = WorkbenchRunnerStore::new(project, project_revision=7)
+  let protocol_store = @protocol_monitor.WorkbenchProtocolMonitorStore::new(
+    project,
+    project_revision=7,
+  )
   let stale = store.start(
     @shared.WorkbenchRunnerStartRequest::make(
       project_id="iso.demo.axis",
@@ -238,6 +272,7 @@ test "runner revision rejects stale starts and scopes session identity" {
       seed=71,
       pace_ms=1,
     ),
+    protocol_store,
   )
   assert_eq(stale.response.status, "validation-error")
   assert_eq(stale.response.issue_count, 1)
@@ -249,6 +284,7 @@ test "runner revision rejects stale starts and scopes session identity" {
       seed=72,
       pace_ms=1,
     ),
+    protocol_store,
   )
   guard accepted.session is Some(session) else {
     abort("revision-bound runner start did not return a session")

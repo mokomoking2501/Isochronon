@@ -644,6 +644,12 @@ let workbench_document_html : String =
   #|              <div class="contract-metric"><span>Edges</span><strong id="protocol-edge-count">0</strong><span class="metric-detail" id="protocol-edge-status">0 compatible / 0 incompatible</span></div>
   #|              <div class="contract-metric"><span>Issues</span><strong id="protocol-issue-count">0</strong><span class="metric-detail" id="protocol-boundary-status">catalog declaration only / unverified</span></div>
   #|            </div>
+  #|            <div class="contract-metrics">
+  #|              <div class="contract-metric"><span>Runtime monitor</span><strong id="protocol-runtime-status">not observed</strong><span class="metric-detail" id="protocol-runtime-source">no runner session</span></div>
+  #|              <div class="contract-metric"><span>Mapping</span><strong id="protocol-runtime-mapping">0 / 0</strong><span class="metric-detail" id="protocol-runtime-mapping-detail">0 gaps / 0 duplicates</span></div>
+  #|              <div class="contract-metric"><span>Role monitors</span><strong id="protocol-runtime-roles">0 / 0</strong><span class="metric-detail" id="protocol-runtime-role-detail">0 violations</span></div>
+  #|              <div class="contract-metric"><span>Epoch</span><strong id="protocol-runtime-epoch">sequence 0</strong><span class="metric-detail" id="protocol-runtime-policy">terminal closes current session</span></div>
+  #|            </div>
   #|            <h3 class="table-section-title">Protocol sessions</h3>
   #|            <table class="task-table"><thead><tr><th style="width:22%">Application</th><th style="width:24%">Asset / protocol</th><th style="width:32%">Package / symbol</th><th style="width:22%">Status</th></tr></thead><tbody id="protocol-session-body"></tbody></table>
   #|            <h3 class="table-section-title">Role capability bindings</h3>
@@ -652,6 +658,14 @@ let workbench_document_html : String =
   #|            <table class="task-table"><thead><tr><th style="width:24%">Protocol / role</th><th style="width:22%">Device / trace node</th><th style="width:32%">Local steps / terminal labels</th><th style="width:22%">Status</th></tr></thead><tbody id="protocol-projection-body"></tbody></table>
   #|            <h3 class="table-section-title">Local protocol steps</h3>
   #|            <table class="task-table"><thead><tr><th style="width:22%">Role / local step</th><th style="width:24%">Direction / peer</th><th style="width:34%">Global message / object</th><th style="width:20%">Monitor binding</th></tr></thead><tbody id="protocol-local-step-body"></tbody></table>
+  #|            <h3 class="table-section-title">Runtime mapping rules</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:23%">Source selector</th><th style="width:18%">Classification</th><th style="width:27%">Protocol target</th><th style="width:32%">Reason</th></tr></thead><tbody id="protocol-runtime-rule-body"></tbody></table>
+  #|            <h3 class="table-section-title">Classified source events</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:12%">Source</th><th style="width:24%">Profile event</th><th style="width:18%">Class</th><th style="width:24%">Protocol projection</th><th style="width:22%">Reason</th></tr></thead><tbody id="protocol-runtime-event-body"></tbody></table>
+  #|            <h3 class="table-section-title">Runtime role monitors</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:22%">Protocol / role</th><th style="width:22%">Device / trace</th><th style="width:22%">Steps</th><th style="width:20%">Observations</th><th style="width:14%">Status</th></tr></thead><tbody id="protocol-runtime-role-body"></tbody></table>
+  #|            <h3 class="table-section-title">Runtime protocol violations</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:20%">Role / device</th><th style="width:12%">Event</th><th style="width:22%">Expected</th><th style="width:22%">Observed</th><th style="width:24%">Reason</th></tr></thead><tbody id="protocol-runtime-violation-body"></tbody></table>
   #|            <h3 class="table-section-title">Message edges</h3>
   #|            <table class="task-table"><thead><tr><th style="width:22%">Message / object</th><th style="width:26%">Route</th><th style="width:32%">Requirement / capability</th><th style="width:20%">Status</th></tr></thead><tbody id="protocol-edge-body"></tbody></table>
   #|            <h3 class="table-section-title">Issues</h3>
@@ -892,6 +906,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  capabilities: null,
   #|  contractRequirements: null,
   #|  protocolSessions: null,
+  #|  protocolMonitor: null,
   #|  libraries: null,
   #|  runPlans: null,
   #|  tasks: null,
@@ -1115,7 +1130,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|}
   #|
   #|async function fetchProjectResources() {
-  #|  const [documentResource, project, projectValidation, capabilities, contractRequirements, protocolSessions, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts] = await Promise.all([
+  #|  const [documentResource, project, projectValidation, capabilities, contractRequirements, protocolSessions, libraries, runPlans, tasks, runtimeResources, contractMonitor, protocolMonitor, runner, reports, artifacts] = await Promise.all([
   #|    fetchResource("project-document"),
   #|    fetchResource("project-tree"),
   #|    fetchResource("project-validation"),
@@ -1127,11 +1142,12 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    fetchResource("tasks"),
   #|    fetchRuntimeResources(),
   #|    fetchContractMonitor(),
+  #|    fetchProtocolMonitor(),
   #|    fetchRunner(),
   #|    fetchReports(),
   #|    fetchArtifacts(),
   #|  ]);
-  #|  if (documentResource.summary.project_id !== project.project_id || projectValidation.project_id !== project.project_id || capabilities.project_id !== project.project_id || contractRequirements.project_id !== project.project_id || protocolSessions.project_id !== project.project_id || libraries.project_id !== project.project_id || runPlans.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
+  #|  if (documentResource.summary.project_id !== project.project_id || projectValidation.project_id !== project.project_id || capabilities.project_id !== project.project_id || contractRequirements.project_id !== project.project_id || protocolSessions.project_id !== project.project_id || libraries.project_id !== project.project_id || runPlans.project_id !== project.project_id || tasks.project_id !== project.project_id || runtimeResources.runtime.project_id !== project.project_id || contractMonitor.project_id !== project.project_id || protocolMonitor.project_id !== project.project_id || runner.project_id !== project.project_id || reports.project_id !== project.project_id || artifacts.project_id !== project.project_id) {
   #|    throw new Error("project-dependent resource identity mismatch");
   #|  }
   #|  if (projectValidation.project_revision !== documentResource.project_revision) {
@@ -1145,6 +1161,9 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  }
   #|  if (protocolSessions.project_revision !== documentResource.project_revision) {
   #|    throw new Error("protocol session project revision mismatch");
+  #|  }
+  #|  if (protocolMonitor.project_revision !== documentResource.project_revision) {
+  #|    throw new Error("protocol monitor project revision mismatch");
   #|  }
   #|  if (libraries.project_revision !== documentResource.project_revision) {
   #|    throw new Error("library registry project revision mismatch");
@@ -1161,7 +1180,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  if (artifacts.project_revision !== documentResource.project_revision) {
   #|    throw new Error("offline artifacts project revision mismatch");
   #|  }
-  #|  return { documentResource, project, projectValidation, capabilities, contractRequirements, protocolSessions, libraries, runPlans, tasks, runtimeResources, contractMonitor, runner, reports, artifacts };
+  #|  return { documentResource, project, projectValidation, capabilities, contractRequirements, protocolSessions, libraries, runPlans, tasks, runtimeResources, contractMonitor, protocolMonitor, runner, reports, artifacts };
   #|}
   #|
   #|function applyProjectResources(resources, replaceDocumentText = false) {
@@ -1180,6 +1199,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  renderProject();
   #|  applyRuntimeResources(resources.runtimeResources);
   #|  applyContractMonitor(resources.contractMonitor);
+  #|  applyProtocolMonitor(resources.protocolMonitor);
   #|  applyRunner(resources.runner);
   #|  applyReports(resources.reports);
   #|  applyArtifacts(resources.artifacts);
@@ -1408,8 +1428,8 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  setText("runner-adapter", `${resource.adapter} / ${resource.status} / revision ${resource.project_revision} / ${resource.compatible_project ? `seed ${resource.seed} / ${resource.variant}` : "incompatible project"}`);
   #|  setText("runner-scenario", resource.scenario_conformance_status);
   #|  setText("runner-execution", `actual runner ${resource.actual_runner_executed} / ${resource.trace_event_count} events`);
-  #|  setText("runner-contract", `${resource.project_contract_status} / ${resource.project_contract_violation_count} violations`);
-  #|  setText("runner-sequences", `runtime ${resource.runtime_sequence} / monitor ${resource.monitor_sequence}`);
+  #|  setText("runner-contract", `object ${resource.project_contract_status} / protocol ${resource.project_protocol_status}`);
+  #|  setText("runner-sequences", `runtime ${resource.runtime_sequence} / object ${resource.monitor_sequence} / protocol ${resource.protocol_monitor_sequence} / protocol gaps ${resource.protocol_mapping_gap_count}`);
   #|  setText("runner-stream", `${resource.retained_event_count} retained / cursor ${state.runnerCursor}`);
   #|  setText("runner-provenance", `gap ${state.runnerGapCount} / dropped ${resource.dropped_event_count} / runtime unverified / trace unverified / live false`);
   #|  byId("monitor-runner").dataset.streamConnections = String(state.runnerSocketOpenCount);
@@ -1983,6 +2003,101 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    row.appendChild(make("td", "", issue.message));
   #|    issueBody.appendChild(row);
   #|  }
+  #|  renderProtocolRuntime();
+  #|}
+  #|
+  #|function applyProtocolMonitor(resource) {
+  #|  if (resource.evaluation_performed !== resource.runner_reported || resource.evaluation_performed !== resource.protocol_executed || resource.trace_source_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim) {
+  #|    throw new Error("protocol runtime monitor boundary mismatch");
+  #|  }
+  #|  state.protocolMonitor = resource;
+  #|  renderProtocolRuntime();
+  #|}
+  #|
+  #|function renderProtocolRuntime() {
+  #|  const resource = state.protocolMonitor;
+  #|  if (!resource) return;
+  #|  setText("protocol-runtime-status", resource.status);
+  #|  setText("protocol-runtime-source", resource.source_session_id ? `${resource.source_id} / ${resource.source_session_id}` : `revision ${resource.project_revision} / plan ${resource.static_plan_ready ? "ready" : "not ready"}`);
+  #|  setText("protocol-runtime-mapping", `${resource.covered_global_edge_count} / ${resource.expected_global_edge_count}`);
+  #|  setText("protocol-runtime-mapping-detail", `${resource.mapping_gap_count} unmapped / ${resource.missing_global_edge_count} missing / ${resource.duplicate_global_edge_count} duplicate / ${resource.recovery_source_event_count} recovery`);
+  #|  setText("protocol-runtime-roles", `${resource.passing_monitor_count} / ${resource.monitor_count}`);
+  #|  setText("protocol-runtime-role-detail", `${resource.failing_monitor_count} failing / ${resource.violation_count} violations / ${resource.exchange_projected_observation_count} exchange observations`);
+  #|  setText("protocol-runtime-epoch", `runtime ${resource.runtime_sequence} / monitor ${resource.monitor_sequence}`);
+  #|  setText("protocol-runtime-policy", resource.terminal_epoch_policy);
+  #|  setText("protocol-boundary-status", `${resource.evaluation_performed ? "monitor executed" : "monitor not executed"} / trace unverified / live false`);
+  #|
+  #|  const ruleBody = byId("protocol-runtime-rule-body");
+  #|  ruleBody.replaceChildren();
+  #|  if (!resource.mapping_rules.length) appendRegistryEmpty(ruleBody, 4, "No runtime mapping rules");
+  #|  for (const rule of resource.mapping_rules) {
+  #|    const row = document.createElement("tr");
+  #|    const selector = document.createElement("td");
+  #|    addCellCopy(selector, `${rule.source_label} / ${rule.source_direction}`, `payload ${rule.source_payload_digest == null ? "none" : rule.source_payload_digest} / ${rule.id}`);
+  #|    row.appendChild(selector);
+  #|    const classification = document.createElement("td");
+  #|    classification.appendChild(make("span", `badge ${rule.classification === "exchange" || rule.classification === "terminal" ? "valid" : "draft"}`, rule.classification));
+  #|    row.appendChild(classification);
+  #|    const target = document.createElement("td");
+  #|    addCellCopy(target, rule.classification === "exchange" ? `${rule.global_step_index}. ${rule.protocol_label}` : (rule.terminal_label || "outside current protocol"), rule.object_id || "no object");
+  #|    row.appendChild(target);
+  #|    row.appendChild(make("td", "", rule.reason));
+  #|    ruleBody.appendChild(row);
+  #|  }
+  #|
+  #|  const eventBody = byId("protocol-runtime-event-body");
+  #|  eventBody.replaceChildren();
+  #|  if (!resource.source_events.length) appendRegistryEmpty(eventBody, 5, "No runner source events classified");
+  #|  for (const event of resource.source_events) {
+  #|    const row = document.createElement("tr");
+  #|    row.appendChild(make("td", "", `${event.source_index} / #${event.event_id}`));
+  #|    const source = document.createElement("td");
+  #|    addCellCopy(source, `${event.source_label} / ${event.source_direction}`, `payload ${event.source_payload_digest == null ? "none" : event.source_payload_digest}`);
+  #|    row.appendChild(source);
+  #|    const classification = document.createElement("td");
+  #|    classification.appendChild(make("span", `badge ${event.classification === "unmapped" || event.classification === "ambiguous" ? "error" : "valid"}`, event.classification));
+  #|    classification.appendChild(make("span", "cell-secondary", event.mapping_rule_id || "no rule"));
+  #|    row.appendChild(classification);
+  #|    const projection = document.createElement("td");
+  #|    addCellCopy(projection, event.protocol_label || "not projected", event.object_id ? `${event.object_id} / ${event.projected_observation_count} observations` : `${event.projected_observation_count} observations`);
+  #|    row.appendChild(projection);
+  #|    row.appendChild(make("td", "", event.reason));
+  #|    eventBody.appendChild(row);
+  #|  }
+  #|
+  #|  const roleBody = byId("protocol-runtime-role-body");
+  #|  roleBody.replaceChildren();
+  #|  if (!resource.role_monitors.length) appendRegistryEmpty(roleBody, 5, "No runtime role monitors");
+  #|  for (const monitor of resource.role_monitors) {
+  #|    const row = document.createElement("tr");
+  #|    const identity = document.createElement("td");
+  #|    addCellCopy(identity, `${monitor.protocol_id} / ${monitor.role}`, `${monitor.application_id} / ${monitor.asset_id}`);
+  #|    row.appendChild(identity);
+  #|    const device = document.createElement("td");
+  #|    addCellCopy(device, monitor.device_id || "unresolved", `trace ${monitor.trace_node_id || "unresolved"}`);
+  #|    row.appendChild(device);
+  #|    row.appendChild(make("td", "", `${monitor.matched_step_count} / ${monitor.expected_step_count} matched`));
+  #|    row.appendChild(make("td", "", `${monitor.observation_count} total / ${monitor.terminal_observation_count} terminal / ${monitor.violation_count} violations`));
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${monitor.status === "pass" ? "valid" : monitor.status === "fail" ? "error" : "draft"}`, monitor.status));
+  #|    row.appendChild(status);
+  #|    roleBody.appendChild(row);
+  #|  }
+  #|
+  #|  const violationBody = byId("protocol-runtime-violation-body");
+  #|  violationBody.replaceChildren();
+  #|  if (!resource.violations.length) appendRegistryEmpty(violationBody, 5, "No runtime protocol violations");
+  #|  for (const violation of resource.violations) {
+  #|    const row = document.createElement("tr");
+  #|    const owner = document.createElement("td");
+  #|    addCellCopy(owner, `${violation.role} / ${violation.device_id}`, `${violation.protocol_id} / ${violation.asset_id}`);
+  #|    row.appendChild(owner);
+  #|    row.appendChild(make("td", "", violation.event_id == null ? "missing" : `#${violation.event_id}`));
+  #|    row.appendChild(make("td", "", violation.expected_label || "none"));
+  #|    row.appendChild(make("td", "", violation.observed_label || "none"));
+  #|    row.appendChild(make("td", "", violation.reason));
+  #|    violationBody.appendChild(row);
+  #|  }
   #|}
   #|
   #|function applyLibraries(resource) {
@@ -2333,7 +2448,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    addCellCopy(session, report.runner_session_id, `revision ${report.project_revision} / runner ${report.runner_session_sequence}`);
   #|    row.appendChild(session);
   #|    const verdict = document.createElement("td");
-  #|    addCellCopy(verdict, report.scenario_conformance_status, `contract ${report.project_contract_status}`);
+  #|    addCellCopy(verdict, report.scenario_conformance_status, `object ${report.project_contract_status} / protocol ${report.project_protocol_status}`);
   #|    row.appendChild(verdict);
   #|    row.appendChild(make("td", "", `${report.runtime_sequence} / ${report.contract_monitor_sequence}`));
   #|    row.appendChild(make("td", "", `${report.base_present_count} / ${report.base_missing_count} / ${report.base_blocked_count}`));
@@ -2785,6 +2900,10 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  return await fetchResource("runtime-contracts");
   #|}
   #|
+  #|async function fetchProtocolMonitor() {
+  #|  return await fetchResource("runtime-protocols");
+  #|}
+  #|
   #|async function fetchRunner() {
   #|  return await fetchResource("runtime-runner");
   #|}
@@ -2825,9 +2944,10 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  state.runtimeLoading = true;
   #|  const operationEpoch = state.projectEpoch;
   #|  try {
-  #|    const [resources, contractMonitor, runner, reports, artifacts] = await Promise.all([
+  #|    const [resources, contractMonitor, protocolMonitor, runner, reports, artifacts] = await Promise.all([
   #|      fetchRuntimeResources(),
   #|      fetchContractMonitor(),
+  #|      fetchProtocolMonitor(),
   #|      fetchRunner(),
   #|      fetchReports(),
   #|      fetchArtifacts(),
@@ -2838,6 +2958,12 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    }
   #|    if (state.project && contractMonitor.project_id !== state.project.project_id) {
   #|      throw new Error("contract monitor does not match project resource");
+  #|    }
+  #|    if (state.project && protocolMonitor.project_id !== state.project.project_id) {
+  #|      throw new Error("protocol monitor does not match project resource");
+  #|    }
+  #|    if (state.projectDocument && protocolMonitor.project_revision !== state.projectDocument.project_revision) {
+  #|      throw new Error("protocol monitor does not match project revision");
   #|    }
   #|    if (state.project && runner.project_id !== state.project.project_id) {
   #|      throw new Error("runner does not match project resource");
@@ -2851,14 +2977,18 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    if (state.projectDocument && artifacts.project_revision !== state.projectDocument.project_revision) {
   #|      throw new Error("offline artifacts do not match project revision");
   #|    }
+  #|    if (protocolMonitor.evaluation_performed && (protocolMonitor.source_session_id !== runner.source_session_id || protocolMonitor.runtime_sequence !== runner.runtime_sequence || protocolMonitor.monitor_sequence !== runner.protocol_monitor_sequence)) {
+  #|      throw new Error("protocol monitor does not match runner provenance");
+  #|    }
   #|    applyRuntimeResources(resources);
   #|    applyContractMonitor(contractMonitor);
+  #|    applyProtocolMonitor(protocolMonitor);
   #|    applyRunner(runner);
   #|    applyReports(reports, operationEpoch);
   #|    applyArtifacts(artifacts, operationEpoch);
-  #|    setText("status-message", `Runtime sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence} / runner ${runner.status}`);
+  #|    setText("status-message", `Runtime sequence ${resources.runtime.sequence} / contract ${contractMonitor.monitor_sequence} / protocol ${protocolMonitor.monitor_sequence} / runner ${runner.status}`);
   #|    if (state.runtimeError) {
-  #|      setConnection(true, `Runtime polling recovered at sequence ${resources.runtime.sequence} / contract monitor ${contractMonitor.monitor_sequence}`);
+  #|      setConnection(true, `Runtime polling recovered at sequence ${resources.runtime.sequence} / contract ${contractMonitor.monitor_sequence} / protocol ${protocolMonitor.monitor_sequence}`);
   #|    }
   #|    state.runtimeError = false;
   #|  } catch (error) {

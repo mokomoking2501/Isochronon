@@ -8,6 +8,7 @@ import {
   "afate/isoproject/workbench_project_document" @document,
   "afate/isoproject/workbench_project_validation" @validation,
   "afate/isoproject/workbench_protocol_sessions" @protocol_sessions,
+  "afate/isoproject/workbench_protocol_monitor" @protocol_monitor,
   "afate/isoproject/workbench_report" @report,
   "afate/isoproject/workbench_run_plan" @run_plans,
   "afate/isoproject/workbench_runner" @runner,

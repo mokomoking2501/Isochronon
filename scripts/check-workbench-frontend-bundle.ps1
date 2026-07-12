@@ -97,6 +97,11 @@ $requiredTokens = @(
   "protocol-edge-body",
   "protocol-projection-body",
   "protocol-local-step-body",
+  'fetchResource("runtime-protocols")',
+  "protocol-runtime-rule-body",
+  "protocol-runtime-event-body",
+  "protocol-runtime-role-body",
+  "protocol-runtime-violation-body",
   'apiFetch("project-artifact-import"',
   "window.setInterval(refreshRuntime"
 )

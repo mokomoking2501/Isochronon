@@ -165,6 +165,31 @@ test "typed response boundary accepts protocol sessions and rejects assessment f
 }
 
 ///|
+test "typed response boundary accepts protocol runtime and rejects execution flip" {
+  let resource = @protocol_monitor.workbench_protocol_monitor_fixture_resource()
+  let accepted = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    resource.to_json_text(),
+  )
+  assert_true(accepted.accepted)
+  assert_true(accepted.state_write_allowed)
+  assert_eq(accepted.canonical_json, resource.to_json_text())
+  let rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    { ..resource, protocol_executed: true }.to_json_text(),
+  )
+  assert_false(rejected.accepted)
+  let count_rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    { ..resource, mapping_rule_count: 99 }.to_json_text(),
+  )
+  assert_false(count_rejected.accepted)
+}
+
+///|
 test "typed response boundary rejects unknown endpoint and undeclared status" {
   let text = @shared.workbench_api_contract_manifest_json()
   let unknown = workbench_decode_state_response("missing", 200, text)
@@ -185,7 +210,7 @@ test "typed response boundary rejects missing field wrong type and no-live flip"
   let wrong_type = workbench_decode_state_response(
     "workbench-contract",
     200,
-    text.replace(old="\"endpoint_count\":39", new="\"endpoint_count\":\"39\""),
+    text.replace(old="\"endpoint_count\":40", new="\"endpoint_count\":\"40\""),
   )
   assert_false(wrong_type.accepted)
   let manifest = @shared.workbench_api_contract_manifest()
@@ -217,8 +242,12 @@ test "typed runner stream accepts event and gap but rejects malformed frame" {
     actual_runner_executed: true,
     scenario_conformance_status: "not-evaluated",
     project_contract_status: "not-evaluated",
+    project_protocol_status: "not-observed",
     runtime_sequence: 0,
     monitor_sequence: 0,
+    protocol_monitor_sequence: 0,
+    project_protocol_violation_count: 0,
+    protocol_mapping_gap_count: 0,
     runtime_observation_verified: false,
     trace_source_verified: false,
     live_evidence_claim: false,

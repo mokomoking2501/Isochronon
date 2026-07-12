@@ -44,6 +44,8 @@ pub(all) struct WorkbenchCommissioningReport {
   scenario_failure_reason : String
   project_contract_status : String
   project_contract_violation_count : Int
+  project_protocol_status : String
+  project_protocol_violation_count : Int
   runtime_status : String
   runtime_source_id : String
   runtime_source_status : String
@@ -56,6 +58,10 @@ pub(all) struct WorkbenchCommissioningReport {
   runtime_verified_artifact_count : Int
   contract_status : String
   contract_monitor_sequence : Int
+  protocol_monitor_sequence : Int
+  protocol_monitor_count : Int
+  protocol_passing_monitor_count : Int
+  protocol_mapping_gap_count : Int
   contract_covered_object_count : Int
   contract_violation_count : Int
   timeout_action_evaluation_count : Int
@@ -94,6 +100,12 @@ pub fn WorkbenchCommissioningReport::passes_no_live_boundary(
   self.project_revision > 0 &&
   self.runner_session_id.length() > 0 &&
   self.actual_runner_executed &&
+  self.protocol_monitor_sequence > 0 &&
+  self.protocol_monitor_count > 0 &&
+  self.protocol_passing_monitor_count >= 0 &&
+  self.protocol_passing_monitor_count <= self.protocol_monitor_count &&
+  self.project_protocol_violation_count >= 0 &&
+  self.protocol_mapping_gap_count >= 0 &&
   self.offline_acceptance_passed &&
   !self.commissioning_complete &&
   self.runner_reported &&
@@ -122,8 +134,10 @@ pub(all) struct WorkbenchCommissioningReportSummary {
   runner_variant : String
   scenario_conformance_status : String
   project_contract_status : String
+  project_protocol_status : String
   runtime_sequence : Int
   contract_monitor_sequence : Int
+  protocol_monitor_sequence : Int
   base_present_count : Int
   base_missing_count : Int
   base_blocked_count : Int

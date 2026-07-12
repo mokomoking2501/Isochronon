@@ -1,0 +1,396 @@
+///|
+fn protocol_monitor_runtime_snapshot(
+  project : @project.IsoProject,
+  source_session_id : String,
+  sequence? : Int = 1,
+) -> @runtime.WorkbenchRuntimeSnapshot raise {
+  let runtime = @runtime.WorkbenchRuntimeStore::new(project)
+  let response = runtime.ingest(
+    @runtime.WorkbenchRuntimeObservationRequest::make(
+      project_id=project.id,
+      source_id="cia402-deterministic-runner",
+      source_kind="simulation",
+      source_session_id~,
+      source_status="connected",
+      sequence~,
+      observed_at_ns="100",
+      tasks=[
+        @runtime.WorkbenchRuntimeTaskInput::make(
+          task_id="fast-cycle",
+          status="stopped",
+          cycle_count=8,
+        ),
+      ],
+    ),
+  )
+  assert_eq(response.status, "accepted")
+  runtime.snapshot()
+}
+
+///|
+fn apply_scenario_trace(
+  store : WorkbenchProtocolMonitorStore,
+  trace : @trace.TraceLog,
+  runtime_sequence? : Int = 1,
+  monitor_sequence? : Int = 1,
+  source_session_id? : String = "cia402-project-1-session-1-seed-42",
+) -> WorkbenchProtocolMonitorApplyResult raise {
+  let project = @project.iso_project_fixture()
+  store.evaluate(
+    source_id="cia402-deterministic-runner",
+    source_session_id~,
+    runtime_sequence~,
+    monitor_sequence~,
+    runtime_snapshot=protocol_monitor_runtime_snapshot(
+      project,
+      source_session_id,
+      sequence=runtime_sequence,
+    ),
+    trace~,
+  )
+}
+
+///|
+fn copy_trace(trace : @trace.TraceLog) -> @trace.TraceLog {
+  let copy = @trace.TraceLog::new()
+  for event in trace.events {
+    copy.append(event)
+  }
+  copy
+}
+
+///|
+fn source_event(
+  template : @trace.TraceEvent,
+  event_id : Int,
+  label : String,
+  direction : @trace.TraceDirection,
+  payload_digest : Int?,
+) -> @trace.TraceEvent {
+  { ..template, event_id, direction, payload_digest, label }
+}
+
+///|
+fn resource_has_violation_reason(
+  resource : WorkbenchProtocolMonitorResource,
+  token : String,
+) -> Bool {
+  resource.violations.any(violation => violation.reason.contains(token))
+}
+
+///|
+test "protocol monitor starts with a ready explicit mapping plan" {
+  let store = WorkbenchProtocolMonitorStore::new(@project.iso_project_fixture())
+  let resource = store.resource()
+  assert_true(store.is_ready())
+  assert_eq(resource.status, "not-observed")
+  assert_eq(resource.project_revision, 1)
+  assert_eq(resource.mapping_rule_count, 9)
+  assert_eq(resource.expected_global_edge_count, 4)
+  assert_eq(resource.monitor_count, 2)
+  assert_eq(resource.missing_global_edge_count, 4)
+  assert_true(!resource.evaluation_performed)
+  assert_true(resource.passes_no_live_boundary())
+}
+
+///|
+test "nominal source trace projects two observations per exchange and passes roles" {
+  let store = WorkbenchProtocolMonitorStore::new(@project.iso_project_fixture())
+  let scenario = @scenario.run_cia402_scenario(seed=42)
+  let result = apply_scenario_trace(store, scenario.trace)
+  assert_true(result.applied)
+  let resource = result.resource
+  assert_eq(resource.status, "pass")
+  assert_eq(resource.source_event_count, 8)
+  assert_eq(resource.classified_source_event_count, 8)
+  assert_eq(resource.exchange_source_event_count, 4)
+  assert_eq(resource.covered_global_edge_count, 4)
+  assert_eq(resource.missing_global_edge_count, 0)
+  assert_eq(resource.duplicate_global_edge_count, 0)
+  assert_eq(resource.terminal_source_event_count, 1)
+  assert_eq(resource.ignored_source_event_count, 3)
+  assert_eq(resource.recovery_source_event_count, 2)
+  assert_eq(resource.exchange_projected_observation_count, 8)
+  assert_eq(resource.terminal_projected_observation_count, 2)
+  assert_eq(resource.passing_monitor_count, 2)
+  assert_eq(resource.violation_count, 0)
+  assert_true(
+    resource.role_monitors.all(monitor => {
+      monitor.expected_step_count == 4 &&
+      monitor.matched_step_count == 4 &&
+      monitor.observation_count == 5 &&
+      monitor.terminal_observation_count == 1
+    }),
+  )
+  assert_true(resource.passes_no_live_boundary())
+}
+
+///|
+test "out of order source exchange reaches real ProtocolMonitor violations" {
+  let store = WorkbenchProtocolMonitorStore::new(@project.iso_project_fixture())
+  let scenario = @scenario.run_cia402_scenario(
+    seed=42,
+    variant=@scenario.OutOfOrderStatus,
+  )
+  let result = apply_scenario_trace(store, scenario.trace)
+  assert_true(result.applied)
+  assert_eq(result.resource.status, "fail")
+  assert_eq(result.resource.mapping_gap_count, 0)
+  assert_eq(result.resource.covered_global_edge_count, 4)
+  assert_true(result.resource.failing_monitor_count > 0)
+  assert_true(
+    resource_has_violation_reason(
+      result.resource,
+      "unexpected protocol message",
+    ),
+  )
+  assert_true(result.resource.passes_no_live_boundary())
+}
+
+///|
+test "terminal closes AxisAuthority while reset belongs to recovery epoch" {
+  let store = WorkbenchProtocolMonitorStore::new(@project.iso_project_fixture())
+  let scenario = @scenario.run_cia402_scenario(
+    seed=42,
+    variant=@scenario.InjectedFault,
+  )
+  assert_false(scenario.passes())
+  let result = apply_scenario_trace(store, scenario.trace)
+  assert_true(result.applied)
+  assert_eq(result.resource.status, "pass")
+  assert_eq(result.resource.source_event_count, 9)
+  assert_eq(result.resource.ignored_source_event_count, 4)
+  assert_eq(result.resource.recovery_source_event_count, 2)
+  assert_true(
+    result.resource.source_events.any(event => {
+      event.mapping_rule_id == "fault-drop-metadata" &&
+      event.classification == "ignored-fault-metadata"
+    }),
+  )
+  assert_true(result.resource.passes_no_live_boundary())
+}
+
+///|
+test "unknown missing and duplicate source mappings fail closed" {
+  let nominal = @scenario.run_cia402_scenario(seed=42).trace
+
+  let unknown_store = WorkbenchProtocolMonitorStore::new(
+    @project.iso_project_fixture(),
+  )
+  let unknown = copy_trace(nominal)
+  unknown.append(
+    source_event(
+      nominal.events[nominal.events.length() - 1],
+      90,
+      "unknown.profile.event",
+      @trace.Meta,
+      None,
+    ),
+  )
+  let unknown_result = apply_scenario_trace(unknown_store, unknown)
+  assert_eq(unknown_result.resource.status, "mapping-error")
+  assert_eq(unknown_result.resource.mapping_gap_count, 1)
+  assert_true(unknown_result.resource.passes_no_live_boundary())
+
+  let missing_store = WorkbenchProtocolMonitorStore::new(
+    @project.iso_project_fixture(),
+  )
+  let missing = @trace.TraceLog::new()
+  for event in nominal.events {
+    if !(event.label == "cia402.target_position.write" &&
+      event.payload_digest == Some(607_000)) {
+      missing.append(event)
+    }
+  }
+  let missing_result = apply_scenario_trace(missing_store, missing)
+  assert_eq(missing_result.resource.status, "mapping-error")
+  assert_eq(missing_result.resource.missing_global_edge_count, 1)
+  assert_true(resource_has_violation_reason(missing_result.resource, "missing"))
+
+  let duplicate_store = WorkbenchProtocolMonitorStore::new(
+    @project.iso_project_fixture(),
+  )
+  let duplicate = copy_trace(nominal)
+  duplicate.append(
+    source_event(
+      nominal.events[3],
+      91,
+      "cia402.target_position.write",
+      @trace.Tx,
+      Some(607_000),
+    ),
+  )
+  let duplicate_result = apply_scenario_trace(duplicate_store, duplicate)
+  assert_eq(duplicate_result.resource.status, "mapping-error")
+  assert_eq(duplicate_result.resource.duplicate_global_edge_count, 1)
+  assert_true(
+    resource_has_violation_reason(
+      duplicate_result.resource,
+      "after terminal label",
+    ),
+  )
+
+  let missing_terminal_store = WorkbenchProtocolMonitorStore::new(
+    @project.iso_project_fixture(),
+  )
+  let missing_terminal = @trace.TraceLog::new()
+  for event in nominal.events {
+    if event.label != "cia402.fault.detected" {
+      missing_terminal.append(event)
+    }
+  }
+  let missing_terminal_result = apply_scenario_trace(
+    missing_terminal_store, missing_terminal,
+  )
+  assert_eq(missing_terminal_result.resource.status, "mapping-error")
+  assert_eq(missing_terminal_result.resource.terminal_source_event_count, 0)
+
+  let duplicate_terminal_store = WorkbenchProtocolMonitorStore::new(
+    @project.iso_project_fixture(),
+  )
+  let duplicate_terminal = copy_trace(nominal)
+  let terminal_events = nominal.events.filter(event => {
+    event.label == "cia402.fault.detected"
+  })
+  guard terminal_events.length() == 1 else {
+    abort("nominal trace did not contain the terminal event")
+  }
+  let terminal = terminal_events[0]
+  duplicate_terminal.append({ ..terminal, event_id: 92 })
+  let duplicate_terminal_result = apply_scenario_trace(
+    duplicate_terminal_store, duplicate_terminal,
+  )
+  assert_eq(duplicate_terminal_result.resource.status, "mapping-error")
+  assert_eq(duplicate_terminal_result.resource.terminal_source_event_count, 2)
+}
+
+///|
+test "device identity violation is preserved by role monitor projection" {
+  let store = WorkbenchProtocolMonitorStore::new(@project.iso_project_fixture())
+  let trace = @scenario.run_cia402_scenario(seed=42).trace
+  let mapped = classify_source_events(
+    trace,
+    store.mapping_rules,
+    store.assessment.projection_count,
+  )
+  let logs = build_role_local_logs(store.assessment, trace, mapped)
+  let first = logs[0].events[0]
+  logs[0].events[0] = { ..first, node_id: "wrong-device" }
+  let (monitors, violations) = evaluate_role_local_logs(store.assessment, logs)
+  assert_true(monitors.any(monitor => monitor.status == "fail"))
+  assert_true(
+    violations.any(violation => {
+      violation.reason == "unexpected protocol message"
+    }),
+  )
+}
+
+///|
+test "stale provenance is rejected without mutation and reset clears epoch" {
+  let project = @project.iso_project_fixture()
+  let store = WorkbenchProtocolMonitorStore::new(project, project_revision=2)
+  let initial = store.resource()
+  let trace = @scenario.run_cia402_scenario(seed=42).trace
+  let stale = store.evaluate(
+    source_id="cia402-deterministic-runner",
+    source_session_id="cia402-project-1-session-1-seed-42",
+    runtime_sequence=1,
+    monitor_sequence=1,
+    runtime_snapshot=protocol_monitor_runtime_snapshot(
+      project, "cia402-project-1-session-1-seed-42",
+    ),
+    trace~,
+  )
+  assert_false(stale.applied)
+  assert_eq(stale.status, "validation-error")
+  assert_true(store.resource() == initial)
+
+  let accepted = store.evaluate(
+    source_id="cia402-deterministic-runner",
+    source_session_id="cia402-project-2-session-1-seed-42",
+    runtime_sequence=1,
+    monitor_sequence=1,
+    runtime_snapshot=protocol_monitor_runtime_snapshot(
+      project, "cia402-project-2-session-1-seed-42",
+    ),
+    trace~,
+  )
+  assert_true(accepted.applied)
+  let stale_runtime = store.evaluate(
+    source_id="cia402-deterministic-runner",
+    source_session_id="cia402-project-2-session-1-seed-42",
+    runtime_sequence=1,
+    monitor_sequence=2,
+    runtime_snapshot=protocol_monitor_runtime_snapshot(
+      project, "cia402-project-2-session-1-seed-42",
+    ),
+    trace~,
+  )
+  assert_eq(stale_runtime.status, "stale-runtime-sequence")
+  assert_false(stale_runtime.applied)
+  let stale_monitor = store.evaluate(
+    source_id="cia402-deterministic-runner",
+    source_session_id="cia402-project-2-session-1-seed-42",
+    runtime_sequence=2,
+    monitor_sequence=1,
+    runtime_snapshot=protocol_monitor_runtime_snapshot(
+      project,
+      "cia402-project-2-session-1-seed-42",
+      sequence=2,
+    ),
+    trace~,
+  )
+  assert_eq(stale_monitor.status, "stale-sequence")
+  assert_false(stale_monitor.applied)
+  let stale_session = store.evaluate(
+    source_id="cia402-deterministic-runner",
+    source_session_id="cia402-project-2-session-2-seed-43",
+    runtime_sequence=2,
+    monitor_sequence=2,
+    runtime_snapshot=protocol_monitor_runtime_snapshot(
+      project,
+      "cia402-project-2-session-2-seed-43",
+      sequence=2,
+    ),
+    trace~,
+  )
+  assert_eq(stale_session.status, "stale-session")
+  assert_false(stale_session.applied)
+  assert_true(store.resource() == accepted.resource)
+  store.reset()
+  assert_eq(store.resource().status, "not-observed")
+  assert_eq(store.resource().monitor_sequence, 0)
+  assert_true(store.resource().passes_no_live_boundary())
+}
+
+///|
+test "incomplete role plan remains typed but refuses execution" {
+  let project = @project.iso_project_fixture()
+  let app = project.applications[0]
+  let changed = {
+    ..project,
+    applications: [{ ..app, protocol_role_bindings: [] }],
+  }
+  let store = WorkbenchProtocolMonitorStore::new(changed)
+  assert_false(store.is_ready())
+  assert_eq(store.resource().status, "not-ready")
+  assert_true(store.resource().passes_no_live_boundary())
+  let result = apply_scenario_trace(
+    store,
+    @scenario.run_cia402_scenario(seed=42).trace,
+  )
+  assert_false(result.applied)
+  assert_eq(result.status, "validation-error")
+}
+
+///|
+test "resource arrays are defensive across reads" {
+  let store = WorkbenchProtocolMonitorStore::new(@project.iso_project_fixture())
+  let first = store.resource()
+  first.mapping_rules.clear()
+  first.role_monitors.clear()
+  let second = store.resource()
+  assert_eq(second.mapping_rule_count, 9)
+  assert_eq(second.role_monitors.length(), 2)
+  assert_true(second.passes_no_live_boundary())
+}

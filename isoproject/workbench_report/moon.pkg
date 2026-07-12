@@ -2,6 +2,7 @@ import {
   "afate/isoproject" @project,
   "afate/isoproject/commissioning",
   "afate/isoproject/workbench_contract_monitor" @contract_monitor,
+  "afate/isoproject/workbench_protocol_monitor" @protocol_monitor,
   "afate/isoproject/workbench_runner" @runner,
   "afate/isoproject/workbench_runtime" @runtime,
   "afate/isoproject/workbench_shared" @shared,

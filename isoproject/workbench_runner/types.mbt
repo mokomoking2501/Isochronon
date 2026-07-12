@@ -18,8 +18,12 @@ pub(all) struct WorkbenchRunnerEvent {
   actual_runner_executed : Bool
   scenario_conformance_status : String
   project_contract_status : String
+  project_protocol_status : String
   runtime_sequence : Int
   monitor_sequence : Int
+  protocol_monitor_sequence : Int
+  project_protocol_violation_count : Int
+  protocol_mapping_gap_count : Int
   runtime_observation_verified : Bool
   trace_source_verified : Bool
   live_evidence_claim : Bool
@@ -39,6 +43,9 @@ pub fn WorkbenchRunnerEvent::passes_no_live_boundary(
   self.stream_sequence > 0 &&
   self.project_revision > 0 &&
   self.session_id.length() > 0 &&
+  self.protocol_monitor_sequence >= 0 &&
+  self.project_protocol_violation_count >= 0 &&
+  self.protocol_mapping_gap_count >= 0 &&
   !self.runtime_observation_verified &&
   !self.trace_source_verified &&
   !self.live_evidence_claim
@@ -51,6 +58,7 @@ pub(all) struct WorkbenchRunnerResource {
   project_id : String
   project_revision : Int
   compatible_project : Bool
+  protocol_monitor_ready : Bool
   adapter : String
   source_id : String
   source_session_id : String
@@ -66,8 +74,12 @@ pub(all) struct WorkbenchRunnerResource {
   scenario_failure_reason : String
   project_contract_status : String
   project_contract_violation_count : Int
+  project_protocol_status : String
+  project_protocol_violation_count : Int
+  protocol_mapping_gap_count : Int
   runtime_sequence : Int
   monitor_sequence : Int
+  protocol_monitor_sequence : Int
   journal_capacity : Int
   retained_event_count : Int
   session_first_sequence : Int
@@ -105,6 +117,9 @@ pub fn WorkbenchRunnerResource::passes_no_live_boundary(
   self.retained_event_count >= 0 &&
   self.retained_event_count <= self.journal_capacity &&
   self.dropped_event_count >= 0 &&
+  self.project_protocol_violation_count >= 0 &&
+  self.protocol_mapping_gap_count >= 0 &&
+  self.protocol_monitor_sequence >= 0 &&
   !self.runtime_observation_verified &&
   !self.trace_source_verified &&
   !self.live_evidence_claim &&
@@ -124,6 +139,14 @@ pub fn WorkbenchRunnerResource::passes_no_live_boundary(
     (
       self.trace_event_count > 0 &&
       self.scenario_conformance_status != "not-evaluated"
+    )
+  ) &&
+  (
+    self.protocol_monitor_sequence == 0 ||
+    (
+      self.protocol_monitor_ready &&
+      self.actual_runner_executed &&
+      self.project_protocol_status != "not-observed"
     )
   )
 }

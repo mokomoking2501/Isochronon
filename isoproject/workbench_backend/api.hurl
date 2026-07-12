@@ -47,6 +47,11 @@ body contains "fetchResource(\"project-protocol-sessions\")"
 body contains "protocol-edge-body"
 body contains "protocol-projection-body"
 body contains "protocol-local-step-body"
+body contains "fetchResource(\"runtime-protocols\")"
+body contains "protocol-runtime-rule-body"
+body contains "protocol-runtime-event-body"
+body contains "protocol-runtime-role-body"
+body contains "protocol-runtime-violation-body"
 body contains "fetchResource(\"project-tree\")"
 body contains "method: endpoint.http_method"
 body contains "headers[\"Content-Type\"] = endpoint.request_media_type"
@@ -68,7 +73,7 @@ HTTP 200
 [Asserts]
 header "Content-Type" contains "application/json"
 jsonpath "$.schema" == "isoproject.workbench.api-contract.v1"
-jsonpath "$.endpoint_count" == 39
+jsonpath "$.endpoint_count" == 40
 jsonpath "$.endpoints[0].id" == "workbench-plan"
 jsonpath "$.endpoints[1].id" == "workbench-contract"
 jsonpath "$.endpoints[5].id" == "project-preview"
@@ -78,38 +83,57 @@ jsonpath "$.endpoints[5].status_codes[2]" == 413
 jsonpath "$.endpoints[6].id" == "project-artifact-import"
 jsonpath "$.endpoints[6].http_method" == "POST"
 jsonpath "$.endpoints[6].status_codes[2]" == 413
-jsonpath "$.endpoints[21].id" == "commissioning-reports"
-jsonpath "$.endpoints[22].id" == "commissioning-report-generate"
-jsonpath "$.endpoints[22].status_codes[1]" == 201
-jsonpath "$.endpoints[23].id" == "commissioning-report-export"
-jsonpath "$.endpoints[23].status_codes[2]" == 404
-jsonpath "$.endpoints[24].id" == "commissioning-artifacts"
-jsonpath "$.endpoints[25].id" == "commissioning-artifact-generate"
-jsonpath "$.endpoints[25].status_codes[1]" == 201
-jsonpath "$.endpoints[26].id" == "commissioning-artifact-export"
-jsonpath "$.endpoints[27].id" == "commissioning-artifact-verify"
-jsonpath "$.endpoints[27].status_codes[3]" == 413
-jsonpath "$.endpoints[32].id" == "project-libraries"
-jsonpath "$.endpoints[32].http_method" == "GET"
-jsonpath "$.endpoints[32].path" == "/api/project/libraries"
-jsonpath "$.endpoints[33].id" == "project-run-plans"
+jsonpath "$.endpoints[15].id" == "runtime-protocols"
+jsonpath "$.endpoints[15].path" == "/api/runtime/protocols"
+jsonpath "$.endpoints[22].id" == "commissioning-reports"
+jsonpath "$.endpoints[23].id" == "commissioning-report-generate"
+jsonpath "$.endpoints[23].status_codes[1]" == 201
+jsonpath "$.endpoints[24].id" == "commissioning-report-export"
+jsonpath "$.endpoints[24].status_codes[2]" == 404
+jsonpath "$.endpoints[25].id" == "commissioning-artifacts"
+jsonpath "$.endpoints[26].id" == "commissioning-artifact-generate"
+jsonpath "$.endpoints[26].status_codes[1]" == 201
+jsonpath "$.endpoints[27].id" == "commissioning-artifact-export"
+jsonpath "$.endpoints[28].id" == "commissioning-artifact-verify"
+jsonpath "$.endpoints[28].status_codes[3]" == 413
+jsonpath "$.endpoints[33].id" == "project-libraries"
 jsonpath "$.endpoints[33].http_method" == "GET"
-jsonpath "$.endpoints[33].path" == "/api/project/run-plans"
-jsonpath "$.endpoints[34].id" == "project-validation"
+jsonpath "$.endpoints[33].path" == "/api/project/libraries"
+jsonpath "$.endpoints[34].id" == "project-run-plans"
 jsonpath "$.endpoints[34].http_method" == "GET"
-jsonpath "$.endpoints[34].path" == "/api/project/validation"
-jsonpath "$.endpoints[35].id" == "project-capabilities"
+jsonpath "$.endpoints[34].path" == "/api/project/run-plans"
+jsonpath "$.endpoints[35].id" == "project-validation"
 jsonpath "$.endpoints[35].http_method" == "GET"
-jsonpath "$.endpoints[35].path" == "/api/project/capabilities"
-jsonpath "$.endpoints[36].id" == "project-contract-requirements"
+jsonpath "$.endpoints[35].path" == "/api/project/validation"
+jsonpath "$.endpoints[36].id" == "project-capabilities"
 jsonpath "$.endpoints[36].http_method" == "GET"
-jsonpath "$.endpoints[36].path" == "/api/project/contract-requirements"
-jsonpath "$.endpoints[37].id" == "project-protocol-sessions"
+jsonpath "$.endpoints[36].path" == "/api/project/capabilities"
+jsonpath "$.endpoints[37].id" == "project-contract-requirements"
 jsonpath "$.endpoints[37].http_method" == "GET"
-jsonpath "$.endpoints[37].path" == "/api/project/protocol-sessions"
-jsonpath "$.endpoints[38].id" == "workbench-live-route"
+jsonpath "$.endpoints[37].path" == "/api/project/contract-requirements"
+jsonpath "$.endpoints[38].id" == "project-protocol-sessions"
+jsonpath "$.endpoints[38].http_method" == "GET"
+jsonpath "$.endpoints[38].path" == "/api/project/protocol-sessions"
+jsonpath "$.endpoints[39].id" == "workbench-live-route"
 jsonpath "$.server_executes_live_io_now" == false
 jsonpath "$.server_opens_nic_now" == false
+jsonpath "$.live_evidence_claim" == false
+
+# Runtime protocol plan is revision-bound and not executed before a runner.
+GET {{base_url}}/api/runtime/protocols
+HTTP 200
+[Asserts]
+jsonpath "$.schema" == "isoproject.workbench.protocol-monitor.v1"
+jsonpath "$.status" == "not-observed"
+jsonpath "$.project_id" == "iso.demo.axis"
+jsonpath "$.project_revision" == 1
+jsonpath "$.static_plan_ready" == true
+jsonpath "$.mapping_rule_count" == 9
+jsonpath "$.expected_global_edge_count" == 4
+jsonpath "$.monitor_count" == 2
+jsonpath "$.evaluation_performed" == false
+jsonpath "$.protocol_executed" == false
+jsonpath "$.trace_source_verified" == false
 jsonpath "$.live_evidence_claim" == false
 
 # Protocol Contract roles and message edges resolve through explicit catalogs.
@@ -527,6 +551,15 @@ POST {{base_url}}/api/runtime/runner/stop
 HTTP 202
 [Asserts]
 jsonpath "$.status" == "stopped"
+jsonpath "$.resource.project_protocol_status" == "not-observed"
+jsonpath "$.resource.protocol_monitor_sequence" == 0
+
+GET {{base_url}}/api/runtime/protocols
+HTTP 200
+[Asserts]
+jsonpath "$.status" == "not-observed"
+jsonpath "$.monitor_sequence" == 0
+jsonpath "$.evaluation_performed" == false
 
 POST {{base_url}}/api/commissioning/reports
 Content-Type: application/json
@@ -940,6 +973,17 @@ jsonpath "$.assessment.capability_verified" == false
 jsonpath "$.assessment.protocol_executed" == false
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
+
+GET {{base_url}}/api/runtime/protocols
+HTTP 200
+[Asserts]
+jsonpath "$.status" == "not-observed"
+jsonpath "$.project_id" == "iso.demo.axis"
+jsonpath "$.project_revision" == 2
+jsonpath "$.monitor_sequence" == 0
+jsonpath "$.static_plan_ready" == true
+jsonpath "$.evaluation_performed" == false
+jsonpath "$.trace_source_verified" == false
 
 GET {{base_url}}/api/commissioning/reports
 HTTP 200

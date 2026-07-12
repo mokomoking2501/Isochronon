@@ -7,6 +7,7 @@ fn report_test_stores(
   @runner.WorkbenchRunnerStore,
   @runtime.WorkbenchRuntimeStore,
   @contract_monitor.WorkbenchContractMonitorStore,
+  @protocol_monitor.WorkbenchProtocolMonitorStore,
 ) {
   let project = @project.iso_project_fixture()
   (
@@ -18,6 +19,10 @@ fn report_test_stores(
     @runner.WorkbenchRunnerStore::new(project, project_revision~),
     @runtime.WorkbenchRuntimeStore::new(project),
     @contract_monitor.workbench_axis_contract_monitor_store(project),
+    @protocol_monitor.WorkbenchProtocolMonitorStore::new(
+      project,
+      project_revision~,
+    ),
   )
 }
 
@@ -26,6 +31,7 @@ fn complete_report_test_session(
   runner_store : @runner.WorkbenchRunnerStore,
   runtime_store : @runtime.WorkbenchRuntimeStore,
   contract_store : @contract_monitor.WorkbenchContractMonitorStore,
+  protocol_store : @protocol_monitor.WorkbenchProtocolMonitorStore,
   project_revision : Int,
   seed : Int,
   variant? : String = "nominal",
@@ -38,6 +44,7 @@ fn complete_report_test_session(
       variant~,
       pace_ms=1,
     ),
+    protocol_store,
   )
   guard outcome.session is Some(session) else {
     abort("report test runner did not create a session")
@@ -49,7 +56,9 @@ fn complete_report_test_session(
     assert_true(runner_store.record_trace_event(session, execution, index))
   }
   assert_true(
-    runner_store.complete(session, execution, runtime_store, contract_store),
+    runner_store.complete(
+      session, execution, runtime_store, contract_store, protocol_store,
+    ),
   )
   runner_store.resource()
 }
@@ -84,7 +93,7 @@ fn report_test_export_text(
 
 ///|
 test "report collection starts empty and invalid JSON is non-mutating" {
-  let (_, report_store, _, _, _) = report_test_stores()
+  let (_, report_store, _, _, _, _) = report_test_stores()
   let initial = report_store.collection()
   assert_eq(initial.status, "empty")
   assert_eq(initial.report_count, 0)
@@ -107,7 +116,14 @@ test "report collection starts empty and invalid JSON is non-mutating" {
 
 ///|
 test "active runner is not report-ready" {
-  let (project, report_store, runner_store, runtime_store, contract_store) = report_test_stores()
+  let (
+    project,
+    report_store,
+    runner_store,
+    runtime_store,
+    contract_store,
+    protocol_store,
+  ) = report_test_stores()
   let outcome = runner_store.start(
     @shared.WorkbenchRunnerStartRequest::make(
       project_id=project.id,
@@ -115,6 +131,7 @@ test "active runner is not report-ready" {
       seed=51,
       pace_ms=1,
     ),
+    protocol_store,
   )
   guard outcome.session is Some(session) else {
     abort("report test runner did not create an active session")
@@ -130,6 +147,7 @@ test "active runner is not report-ready" {
     runtime_store.snapshot(),
     runtime_store.evidence(),
     contract_store.resource(),
+    protocol_store.resource(),
   )
   assert_eq(response.status, "not-ready")
   assert_eq(response.http_status, 422)
@@ -138,9 +156,16 @@ test "active runner is not report-ready" {
 
 ///|
 test "completed session creates one deterministic idempotent export" {
-  let (project, report_store, runner_store, runtime_store, contract_store) = report_test_stores()
+  let (
+    project,
+    report_store,
+    runner_store,
+    runtime_store,
+    contract_store,
+    protocol_store,
+  ) = report_test_stores()
   let runner = complete_report_test_session(
-    runner_store, runtime_store, contract_store, 1, 73,
+    runner_store, runtime_store, contract_store, protocol_store, 1, 73,
   )
   let request = report_test_request(runner)
   let created = report_store.generate(
@@ -150,6 +175,7 @@ test "completed session creates one deterministic idempotent export" {
     runtime_store.snapshot(),
     runtime_store.evidence(),
     contract_store.resource(),
+    protocol_store.resource(),
   )
   assert_eq(created.status, "created")
   assert_eq(created.http_status, 201)
@@ -162,6 +188,8 @@ test "completed session creates one deterministic idempotent export" {
     report.runner_session_id == runner.source_session_id &&
     report.runtime_sequence == runner.runtime_sequence &&
     report.contract_monitor_sequence == runner.monitor_sequence &&
+    report.protocol_monitor_sequence == runner.protocol_monitor_sequence &&
+    report.project_protocol_status == "pass" &&
     report.passes_no_live_boundary(),
   )
   guard created.resource.current is Some(created_report) else {
@@ -200,6 +228,7 @@ test "completed session creates one deterministic idempotent export" {
     runtime_store.snapshot(),
     runtime_store.evidence(),
     contract_store.resource(),
+    protocol_store.resource(),
   )
   assert_eq(idempotent.status, "idempotent")
   assert_eq(idempotent.http_status, 200)
@@ -216,9 +245,10 @@ test "completed session creates one deterministic idempotent export" {
     runner_again,
     runtime_again,
     contract_again,
+    protocol_again,
   ) = report_test_stores()
   let repeated_runner = complete_report_test_session(
-    runner_again, runtime_again, contract_again, 1, 73,
+    runner_again, runtime_again, contract_again, protocol_again, 1, 73,
   )
   let repeated = report_store_again.generate(
     report_test_request(repeated_runner),
@@ -227,6 +257,7 @@ test "completed session creates one deterministic idempotent export" {
     runtime_again.snapshot(),
     runtime_again.evidence(),
     contract_again.resource(),
+    protocol_again.resource(),
   )
   assert_eq(repeated.http_status, 201)
   guard repeated.resource.current is Some(repeated_report) else {
@@ -239,9 +270,16 @@ test "completed session creates one deterministic idempotent export" {
 
 ///|
 test "stale request or torn terminal resources do not create a report" {
-  let (project, report_store, runner_store, runtime_store, contract_store) = report_test_stores()
+  let (
+    project,
+    report_store,
+    runner_store,
+    runtime_store,
+    contract_store,
+    protocol_store,
+  ) = report_test_stores()
   let runner = complete_report_test_session(
-    runner_store, runtime_store, contract_store, 1, 74,
+    runner_store, runtime_store, contract_store, protocol_store, 1, 74,
   )
   let stale = report_store.generate(
     @shared.WorkbenchCommissioningReportGenerateRequest::make(
@@ -254,6 +292,7 @@ test "stale request or torn terminal resources do not create a report" {
     runtime_store.snapshot(),
     runtime_store.evidence(),
     contract_store.resource(),
+    protocol_store.resource(),
   )
   assert_eq(stale.status, "stale-context")
   assert_eq(stale.http_status, 409)
@@ -268,6 +307,7 @@ test "stale request or torn terminal resources do not create a report" {
     torn_runtime,
     runtime_store.evidence(),
     contract_store.resource(),
+    protocol_store.resource(),
   )
   assert_eq(torn.status, "stale-context")
   assert_eq(torn.http_status, 409)
@@ -276,11 +316,19 @@ test "stale request or torn terminal resources do not create a report" {
 
 ///|
 test "scenario violation is exported as offline fail without live trust" {
-  let (project, report_store, runner_store, runtime_store, contract_store) = report_test_stores()
+  let (
+    project,
+    report_store,
+    runner_store,
+    runtime_store,
+    contract_store,
+    protocol_store,
+  ) = report_test_stores()
   let runner = complete_report_test_session(
     runner_store,
     runtime_store,
     contract_store,
+    protocol_store,
     1,
     75,
     variant="injected-fault",
@@ -296,6 +344,7 @@ test "scenario violation is exported as offline fail without live trust" {
     runtime_store.snapshot(),
     runtime_store.evidence(),
     contract_store.resource(),
+    protocol_store.resource(),
   )
   assert_eq(internal_failure.status, "not-ready")
   assert_eq(internal_failure.http_status, 422)
@@ -307,6 +356,7 @@ test "scenario violation is exported as offline fail without live trust" {
     runtime_store.snapshot(),
     runtime_store.evidence(),
     contract_store.resource(),
+    protocol_store.resource(),
   )
   assert_eq(response.http_status, 201)
   assert_true(
@@ -321,12 +371,20 @@ test "scenario violation is exported as offline fail without live trust" {
 
 ///|
 test "report history is bounded newest-first and defensively copied" {
-  let (project, report_store, runner_store, runtime_store, contract_store) = report_test_stores()
+  let (
+    project,
+    report_store,
+    runner_store,
+    runtime_store,
+    contract_store,
+    protocol_store,
+  ) = report_test_stores()
   for index in 0..<17 {
     let runner = complete_report_test_session(
       runner_store,
       runtime_store,
       contract_store,
+      protocol_store,
       1,
       100 + index,
     )
@@ -337,6 +395,7 @@ test "report history is bounded newest-first and defensively copied" {
       runtime_store.snapshot(),
       runtime_store.evidence(),
       contract_store.resource(),
+      protocol_store.resource(),
     )
     assert_eq(response.http_status, 201)
   }

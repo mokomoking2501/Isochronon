@@ -19,6 +19,7 @@ pub(all) enum WorkbenchApiEndpoint {
   RuntimeDiagnostics
   RuntimeEvidence
   RuntimeContracts
+  RuntimeProtocols
   RuntimeRunner
   RuntimeRunnerStart
   RuntimeRunnerStop
@@ -140,7 +141,7 @@ pub fn WorkbenchApiContractManifest::passes_no_live_boundary(
 ) -> Bool {
   self.schema == "isoproject.workbench.api-contract.v1" &&
   self.endpoint_count == self.endpoints.length() &&
-  self.endpoint_count == 39 &&
+  self.endpoint_count == 40 &&
   self.endpoints.all(endpoint => endpoint.passes_no_live_boundary()) &&
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&
@@ -316,6 +317,14 @@ pub fn WorkbenchApiEndpoint::contract(
         "GET",
         "/api/runtime/contracts",
         ["isoproject.workbench.contract-monitor.v1"],
+        [200],
+      )
+    RuntimeProtocols =>
+      endpoint_contract(
+        "runtime-protocols",
+        "GET",
+        "/api/runtime/protocols",
+        ["isoproject.workbench.protocol-monitor.v1"],
         [200],
       )
     RuntimeRunner =>
@@ -568,6 +577,7 @@ pub fn workbench_api_endpoints() -> Array[WorkbenchApiEndpoint] {
     RuntimeDiagnostics,
     RuntimeEvidence,
     RuntimeContracts,
+    RuntimeProtocols,
     RuntimeRunner,
     RuntimeRunnerStart,
     RuntimeRunnerStop,

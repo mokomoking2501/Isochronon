@@ -15,11 +15,12 @@ test "API contract inventory is unique complete and no-live" {
       assert_eq(endpoint.http_method, "POST")
     }
   }
-  assert_eq(ids.length(), 39)
+  assert_eq(ids.length(), 40)
   assert_true(ids.contains("workbench-contract"))
   assert_true(ids.contains("project-activate"))
   assert_true(ids.contains("project-artifact-import"))
   assert_true(ids.contains("runtime-runner-stream"))
+  assert_true(ids.contains("runtime-protocols"))
   assert_true(ids.contains("commissioning-reports"))
   assert_true(ids.contains("commissioning-report-generate"))
   assert_true(ids.contains("commissioning-report-export"))

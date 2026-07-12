@@ -1,0 +1,10 @@
+import {
+  "afate/concord/protocol_ast" @protocol,
+  "afate/isoproject" @project,
+  "afate/isoproject/protocol_session_binding" @binding,
+  "afate/isoproject/workbench_runtime" @runtime,
+  "afate/isoproject/workbench_shared" @shared,
+  "afate/fieldbus_core/cia402_scenario_loop" @scenario,
+  "afate/lockwire/trace",
+  "moonbitlang/core/json",
+}

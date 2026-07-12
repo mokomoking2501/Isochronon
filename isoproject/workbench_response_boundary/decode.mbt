@@ -308,6 +308,20 @@ pub fn workbench_decode_state_response(
         value.to_json_text(),
       )
     }
+    @shared.RuntimeProtocols => {
+      let value : @protocol_monitor.WorkbenchProtocolMonitorResource = @json.from_json(
+        json,
+      ) catch {
+        _ => return rejected(endpoint_id, http_status, "typed-decode-failed")
+      }
+      finish(
+        endpoint_id,
+        http_status,
+        value.schema == endpoint.response_schema() &&
+        value.passes_no_live_boundary(),
+        value.to_json_text(),
+      )
+    }
     @shared.RuntimeRunner => {
       let value : @runner.WorkbenchRunnerResource = @json.from_json(json) catch {
         _ => return rejected(endpoint_id, http_status, "typed-decode-failed")

@@ -112,7 +112,7 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
   let manifest = @shared.workbench_api_contract_manifest()
   assert_true(manifest.passes_no_live_boundary())
   let manifest_text = @shared.workbench_api_contract_manifest_json()
-  assert_true(manifest_text.contains("\"endpoint_count\":39"))
+  assert_true(manifest_text.contains("\"endpoint_count\":40"))
   assert_true(manifest_text.contains("\"id\":\"project-activate\""))
   assert_true(manifest_text.contains("\"id\":\"project-artifact-import\""))
   assert_true(manifest_text.contains("\"id\":\"project-libraries\""))
@@ -123,6 +123,7 @@ test "backend dispatch and browser bootstrap use the shared API inventory" {
     manifest_text.contains("\"id\":\"project-contract-requirements\""),
   )
   assert_true(manifest_text.contains("\"id\":\"project-protocol-sessions\""))
+  assert_true(manifest_text.contains("\"id\":\"runtime-protocols\""))
   assert_true(manifest_text.contains("\"server_opens_nic_now\":false"))
   let get : @http.Request = {
     meth: Get,
@@ -661,6 +662,8 @@ test "project activation replaces every project-dependent backend store" {
   assert_eq(monitor_response.status, "accepted")
   assert_eq(state.runtime_store.snapshot().sequence, 1)
   assert_eq(state.contract_monitor_store.resource().monitor_sequence, 1)
+  assert_eq(state.protocol_monitor_store.resource().status, "not-observed")
+  assert_eq(state.protocol_monitor_store.resource().project_revision, 1)
 
   let preview = state.document_store.preview(current.document_text)
   assert_eq(preview.status, "preview-ready")
@@ -682,6 +685,9 @@ test "project activation replaces every project-dependent backend store" {
   assert_eq(state.runtime_store.snapshot().sequence, 0)
   assert_eq(state.runtime_store.snapshot().project_id, "iso.demo.axis")
   assert_eq(state.contract_monitor_store.resource().monitor_sequence, 0)
+  assert_eq(state.protocol_monitor_store.resource().monitor_sequence, 0)
+  assert_eq(state.protocol_monitor_store.resource().project_revision, 2)
+  assert_eq(state.protocol_monitor_store.resource().status, "not-observed")
   assert_eq(state.runner_store.resource().project_revision, 2)
   assert_eq(state.runner_store.resource().status, "idle")
   assert_eq(state.report_store.collection().project_revision, 2)

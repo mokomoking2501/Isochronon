@@ -197,7 +197,7 @@ Import never activates a project, restores report or runner state, or promotes
 evidence; a later exact sequence+digest Activate remains mandatory.
 
 `afate/isoproject/workbench_shared` is the E5C7 target-independent HTTP contract
-owner. Its 39-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
+owner. Its 40-entry `WorkbenchApiEndpoint` inventory fixes each API method, path,
 request media/field shape, response schema, status set, statefulness, stream
 classification, and no-live boundary. It also owns the browser write DTOs
 `WorkbenchProjectActivateRequest`, `WorkbenchRunnerStartRequest`, and
@@ -331,6 +331,20 @@ state resources. This is a static engineering projection only:
 provider/runner events into sender and receiver local observations and executing
 the monitors remains a separate runtime binding task.
 
+E13 adds that runtime binding for the deterministic CIA402 runner. A typed,
+revision-bound mapping store classifies each source event by exact label,
+direction, and optional payload digest; four exchange rules project every
+global edge into one sender `Tx` plus one receiver `Rx`, while terminal, mode,
+fault metadata, and reset events follow explicit terminal/recovery epoch rules.
+Both device-bound role monitors execute the real `ProtocolMonitor`, and
+`GET /api/runtime/protocols` exposes mapping coverage, source classifications,
+role verdicts, violations, and runtime/monitor provenance. The runner,
+Protocols view, typed response decoder, commissioning report, and offline
+artifact bundle consume the same verdict. Missing, duplicate, unmapped,
+out-of-order, wrong-node, and post-terminal input fail closed. This remains
+deterministic offline evidence: the mapper does not attach a provider, open a
+NIC, inspect Npcap frames, or set any trace/provider/live verification field.
+
 Build the JS member before a clean native backend build:
 
 ```powershell
@@ -361,6 +375,7 @@ raw/retained counts, and a process-local sequence. The same origin serves
 `GET /api/runtime/snapshot`, `GET /api/runtime/diagnostics`,
 `GET /api/runtime/evidence`, `POST /api/runtime/observations`,
 `GET /api/runtime/contracts`, `POST /api/runtime/contracts/observations`,
+`GET /api/runtime/protocols`,
 `GET /api/runtime/runner`, `POST /api/runtime/runner/start`,
 `POST /api/runtime/runner/stop`, the cursor-resumable WebSocket
 `GET /api/runtime/runner/stream?after=N&revision=R`,
@@ -455,7 +470,7 @@ Run the repeatable localhost API check with
 The script builds the complete JS frontend and native package, starts the generated
 backend executable directly, decompresses and executes the single served bundle,
 checks typed builders plus shared method/media/status metadata, executes the
-typed response decoder against 19 served state resources, 15 action responses,
+typed response decoder against 20 served state resources, 15 action responses,
 two attachment errors, and actual runner WebSocket frames, verifies Npcap
 inventory refresh without opening an interface, and proves both declared
 Content-Length and chunked requests receive 413 plus `Connection: close` and EOF
@@ -469,6 +484,8 @@ replacement, explicit import activation,
 active-runner activation refusal, report/bundle revision reset, old-stream rejection,
 different-project replacement, revision 1 through 4 Object Contract requirement and Protocol Contract session
 replacement, projection conservation and monitor-plan replacement,
+runtime protocol mapping/role-monitor execution, terminal/recovery accounting,
+runner/report protocol verdict propagation, protocol-monitor epoch reset and replacement,
 detached-import non-mutation, and incompatible-runner binding. Ordinary HTTP
 status and validation matrices are intentionally left to Hurl. Each phase has a timeout;
 the script stops the process in `finally` and only reports `PASS` after the
@@ -496,7 +513,8 @@ refusal, missing exports, digest-bound
 activation, revision 1 to 2, report/bundle reset, stale stream/start rejection,
 revision-bound library-registry, run-plan, project-validation, capability-matrix,
 and Object/Protocol Contract replacement, including protocol role projections,
-local steps, device-bound monitor plans, capability mismatch preview
+local steps, device-bound monitor plans, initial/reset runtime protocol-monitor
+state, capability mismatch preview
 and activation refusal,
 malformed/unsupported detached import, plus all no-live response fields. The
 wrapper owns process cleanup and port release; the

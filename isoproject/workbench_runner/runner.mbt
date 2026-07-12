@@ -69,6 +69,7 @@ pub struct WorkbenchRunnerStore {
   priv project_id : String
   priv project_revision : Int
   priv compatible_project : Bool
+  priv protocol_monitor_ready : Bool
   priv mut status : String
   priv mut source_id : String
   priv mut source_session_id : String
@@ -84,8 +85,12 @@ pub struct WorkbenchRunnerStore {
   priv mut scenario_failure_reason : String
   priv mut project_contract_status : String
   priv mut project_contract_violation_count : Int
+  priv mut project_protocol_status : String
+  priv mut project_protocol_violation_count : Int
+  priv mut protocol_mapping_gap_count : Int
   priv mut runtime_sequence : Int
   priv mut monitor_sequence : Int
+  priv mut protocol_monitor_sequence : Int
   priv mut stream_sequence : Int
   priv mut session_first_sequence : Int
   priv mut dropped_event_count : Int
@@ -97,11 +102,16 @@ pub fn WorkbenchRunnerStore::new(
   project : @project.IsoProject,
   project_revision? : Int = 1,
 ) -> WorkbenchRunnerStore {
+  let protocol_monitor_ready = @protocol_monitor.workbench_protocol_monitor_plan_ready(
+    project,
+  )
   {
     project_id: project.id,
     project_revision,
     compatible_project: project.tasks.length() == 1 &&
-    project.tasks[0].id == "fast-cycle",
+    project.tasks[0].id == "fast-cycle" &&
+    protocol_monitor_ready,
+    protocol_monitor_ready,
     status: "idle",
     source_id: "",
     source_session_id: "",
@@ -117,8 +127,12 @@ pub fn WorkbenchRunnerStore::new(
     scenario_failure_reason: "",
     project_contract_status: "not-observed",
     project_contract_violation_count: 0,
+    project_protocol_status: "not-observed",
+    project_protocol_violation_count: 0,
+    protocol_mapping_gap_count: 0,
     runtime_sequence: 0,
     monitor_sequence: 0,
+    protocol_monitor_sequence: 0,
     stream_sequence: 0,
     session_first_sequence: 0,
     dropped_event_count: 0,
@@ -147,6 +161,7 @@ pub fn WorkbenchRunnerStore::resource(
     project_id: self.project_id,
     project_revision: self.project_revision,
     compatible_project: self.compatible_project,
+    protocol_monitor_ready: self.protocol_monitor_ready,
     adapter: "cia402-scenario-loop",
     source_id: self.source_id,
     source_session_id: self.source_session_id,
@@ -162,8 +177,12 @@ pub fn WorkbenchRunnerStore::resource(
     scenario_failure_reason: self.scenario_failure_reason,
     project_contract_status: self.project_contract_status,
     project_contract_violation_count: self.project_contract_violation_count,
+    project_protocol_status: self.project_protocol_status,
+    project_protocol_violation_count: self.project_protocol_violation_count,
+    protocol_mapping_gap_count: self.protocol_mapping_gap_count,
     runtime_sequence: self.runtime_sequence,
     monitor_sequence: self.monitor_sequence,
+    protocol_monitor_sequence: self.protocol_monitor_sequence,
     journal_capacity: RUNNER_JOURNAL_CAPACITY,
     retained_event_count: retained.length(),
     session_first_sequence: self.session_first_sequence,
@@ -180,6 +199,7 @@ pub fn WorkbenchRunnerStore::resource(
 pub fn WorkbenchRunnerStore::start(
   self : WorkbenchRunnerStore,
   request : @shared.WorkbenchRunnerStartRequest,
+  protocol_monitor_store : @protocol_monitor.WorkbenchProtocolMonitorStore,
 ) -> WorkbenchRunnerStartOutcome {
   let issues = validate_runner_start(self, request)
   if !issues.is_empty() {
@@ -219,8 +239,13 @@ pub fn WorkbenchRunnerStore::start(
   self.scenario_failure_reason = ""
   self.project_contract_status = "not-observed"
   self.project_contract_violation_count = 0
+  self.project_protocol_status = "not-observed"
+  self.project_protocol_violation_count = 0
+  self.protocol_mapping_gap_count = 0
   self.runtime_sequence = 0
   self.monitor_sequence = 0
+  self.protocol_monitor_sequence = 0
+  protocol_monitor_store.reset()
   self.dropped_event_count = 0
   self.session_first_sequence = self.stream_sequence + 1
   let session = WorkbenchRunnerSession::{
@@ -365,6 +390,7 @@ pub fn WorkbenchRunnerStore::complete(
   execution : WorkbenchRunnerExecution,
   runtime_store : @runtime.WorkbenchRuntimeStore,
   contract_store : @contract_monitor.WorkbenchContractMonitorStore,
+  protocol_monitor_store : @protocol_monitor.WorkbenchProtocolMonitorStore,
 ) -> Bool {
   guard runner_session_matches_active(self, session) else { return false }
   let scenario_passes = execution.report.passes()
@@ -442,6 +468,34 @@ pub fn WorkbenchRunnerStore::complete(
     status=contract_resource.status,
     message="project contract monitor evaluated projected scenario trace",
   )
+  let protocol_response = protocol_monitor_store.evaluate_cia402_scenario(
+    source_id=self.source_id,
+    source_session_id=self.source_session_id,
+    runtime_sequence=self.runtime_sequence,
+    monitor_sequence=protocol_monitor_store.resource().monitor_sequence + 1,
+    runtime_snapshot=runtime_store.snapshot(),
+    scenario=execution.report,
+  )
+  if !protocol_response.applied {
+    mark_runner_failed(
+      self,
+      "protocol observation rejected: " + protocol_response.issues.join(", "),
+    )
+    return false
+  }
+  let protocol_resource = protocol_response.resource
+  self.protocol_monitor_sequence = protocol_resource.monitor_sequence
+  self.project_protocol_status = protocol_resource.status
+  self.project_protocol_violation_count = protocol_resource.violation_count
+  self.protocol_mapping_gap_count = protocol_resource.mapping_gap_count +
+    protocol_resource.missing_global_edge_count +
+    protocol_resource.duplicate_global_edge_count
+  append_runner_event(
+    self,
+    kind="protocol",
+    status=protocol_resource.status,
+    message="project protocol monitors evaluated device-bound role traces",
+  )
   self.status = if scenario_passes { "completed" } else { "failed" }
   append_runner_event(
     self,
@@ -460,6 +514,7 @@ pub fn WorkbenchRunnerStore::complete(
 pub fn WorkbenchRunnerStore::stop(
   self : WorkbenchRunnerStore,
   runtime_store : @runtime.WorkbenchRuntimeStore,
+  protocol_monitor_store : @protocol_monitor.WorkbenchProtocolMonitorStore,
 ) -> WorkbenchRunnerActionResponse {
   if !runner_status_is_active(self.status) {
     return runner_action_response(self, "not-running", 200, [
@@ -487,6 +542,11 @@ pub fn WorkbenchRunnerStore::stop(
   }
   self.runtime_sequence = response.current_sequence
   self.status = "stopped"
+  self.project_protocol_status = "not-observed"
+  self.project_protocol_violation_count = 0
+  self.protocol_mapping_gap_count = 0
+  self.protocol_monitor_sequence = 0
+  protocol_monitor_store.reset()
   append_runner_event(
     self,
     kind="lifecycle",
@@ -608,6 +668,11 @@ fn validate_runner_start(
   }
   if !store.compatible_project {
     issues.push("deterministic runner requires exactly the fast-cycle task")
+  }
+  if !store.protocol_monitor_ready {
+    issues.push(
+      "deterministic runner requires a ready project protocol monitor plan",
+    )
   }
   issues
 }
@@ -774,8 +839,12 @@ fn append_runner_event(
     actual_runner_executed: store.actual_runner_executed,
     scenario_conformance_status: store.scenario_conformance_status,
     project_contract_status: store.project_contract_status,
+    project_protocol_status: store.project_protocol_status,
     runtime_sequence: store.runtime_sequence,
     monitor_sequence: store.monitor_sequence,
+    protocol_monitor_sequence: store.protocol_monitor_sequence,
+    project_protocol_violation_count: store.project_protocol_violation_count,
+    protocol_mapping_gap_count: store.protocol_mapping_gap_count,
     runtime_observation_verified: false,
     trace_source_verified: false,
     live_evidence_claim: false,

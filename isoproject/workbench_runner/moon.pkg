@@ -3,6 +3,7 @@ import {
   "afate/isoproject/workbench_shared" @shared,
   "afate/isoproject/workbench_runtime" @runtime,
   "afate/isoproject/workbench_contract_monitor" @contract_monitor,
+  "afate/isoproject/workbench_protocol_monitor" @protocol_monitor,
   "afate/fieldbus_core/cia402_scenario_loop" @scenario_runner,
   "afate/lockwire/core",
   "afate/lockwire/trace",

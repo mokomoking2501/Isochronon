@@ -61,6 +61,7 @@ struct WorkbenchBackendProjectState {
   document_store : @document.WorkbenchProjectDocumentStore
   mut runtime_store : @runtime.WorkbenchRuntimeStore
   mut contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore
+  mut protocol_monitor_store : @protocol_monitor.WorkbenchProtocolMonitorStore
   mut runner_store : @runner.WorkbenchRunnerStore
   mut report_store : @report.WorkbenchCommissioningReportStore
   mut artifact_bundle_store : @artifact_bundle.WorkbenchOfflineArtifactBundleStore
@@ -91,6 +92,10 @@ fn WorkbenchBackendProjectState::new(
     document_store,
     runtime_store: workbench_backend_runtime_store(project),
     contract_monitor_store: workbench_backend_contract_monitor_store(project),
+    protocol_monitor_store: @protocol_monitor.WorkbenchProtocolMonitorStore::new(
+      project,
+      project_revision=revision,
+    ),
     runner_store: workbench_backend_runner_store(project, revision),
     report_store: @report.WorkbenchCommissioningReportStore::new(
       project_id=project.id,
@@ -116,6 +121,10 @@ fn WorkbenchBackendProjectState::activate(
       self.runtime_store = @runtime.WorkbenchRuntimeStore::new(project)
       self.contract_monitor_store = @contract_monitor.workbench_axis_contract_monitor_store(
         project,
+      )
+      self.protocol_monitor_store = @protocol_monitor.WorkbenchProtocolMonitorStore::new(
+        project,
+        project_revision=revision,
       )
       self.runner_store = @runner.WorkbenchRunnerStore::new(
         project,
@@ -524,6 +533,15 @@ async fn handle_workbench_request(
         "application/json; charset=utf-8",
         project_state.contract_monitor_store.resource().to_json_text(),
       )
+    @shared.RuntimeProtocols =>
+      send_api_content(
+        conn,
+        @shared.RuntimeProtocols,
+        200,
+        "OK",
+        "application/json; charset=utf-8",
+        project_state.protocol_monitor_store.resource().to_json_text(),
+      )
     @shared.RuntimeRunner =>
       send_api_content(
         conn,
@@ -541,6 +559,7 @@ async fn handle_workbench_request(
         runner_task_slot,
         project_state.runtime_store,
         project_state.contract_monitor_store,
+        project_state.protocol_monitor_store,
         body,
       )
     @shared.RuntimeRunnerStop =>
@@ -549,6 +568,7 @@ async fn handle_workbench_request(
         project_state.runner_store,
         runner_task_slot,
         project_state.runtime_store,
+        project_state.protocol_monitor_store,
       )
     @shared.RuntimeRunnerStream =>
       respond_runner_stream(request, conn, project_state.runner_store)
@@ -852,12 +872,13 @@ async fn respond_runner_start(
   runner_task_slot : Ref[WorkbenchRunnerTaskHandle?],
   runtime_store : @runtime.WorkbenchRuntimeStore,
   contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore,
+  protocol_monitor_store : @protocol_monitor.WorkbenchProtocolMonitorStore,
   body : &@io.Reader,
 ) -> Unit {
   let raw_body = body.read_all().text() catch { _ => "" }
   let outcome = match
     @shared.workbench_runner_start_request_from_json(raw_body) {
-    Some(request) => runner_store.start(request)
+    Some(request) => runner_store.start(request, protocol_monitor_store)
     None => {
       let response = @runner.workbench_runner_invalid_json_response(
         runner_store,
@@ -899,7 +920,7 @@ async fn respond_runner_start(
           }
           ignore(
             runner_store.complete(
-              session, execution, runtime_store, contract_monitor_store,
+              session, execution, runtime_store, contract_monitor_store, protocol_monitor_store,
             ),
           )
         } catch {
@@ -929,8 +950,9 @@ async fn respond_runner_stop(
   runner_store : @runner.WorkbenchRunnerStore,
   runner_task_slot : Ref[WorkbenchRunnerTaskHandle?],
   runtime_store : @runtime.WorkbenchRuntimeStore,
+  protocol_monitor_store : @protocol_monitor.WorkbenchProtocolMonitorStore,
 ) -> Unit {
-  let response = runner_store.stop(runtime_store)
+  let response = runner_store.stop(runtime_store, protocol_monitor_store)
   if response.status == "stopped" {
     match runner_task_slot.val {
       Some(handle) => {
@@ -1171,6 +1193,7 @@ async fn respond_commissioning_report_generate(
         project_state.runtime_store.snapshot(),
         project_state.runtime_store.evidence(),
         project_state.contract_monitor_store.resource(),
+        project_state.protocol_monitor_store.resource(),
       )
     None =>
       @report.workbench_commissioning_report_invalid_json_response(

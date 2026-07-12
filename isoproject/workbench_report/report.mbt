@@ -72,6 +72,7 @@ pub fn WorkbenchCommissioningReportStore::generate(
   runtime : @runtime.WorkbenchRuntimeSnapshot,
   evidence : @runtime.WorkbenchRuntimeEvidenceResource,
   contract : @contract_monitor.WorkbenchContractMonitorResource,
+  protocol : @protocol_monitor.WorkbenchProtocolMonitorResource,
 ) -> WorkbenchCommissioningReportActionResponse {
   let request_issues = @shared.workbench_commissioning_report_generate_request_issues(
     request,
@@ -88,13 +89,13 @@ pub fn WorkbenchCommissioningReportStore::generate(
     return report_action(self, "stale-context", 409, false, false, stale_issues)
   }
   let readiness_issues = report_readiness_issues(
-    runner, runtime, evidence, contract,
+    runner, runtime, evidence, contract, protocol,
   )
   if !readiness_issues.is_empty() {
     return report_action(self, "not-ready", 422, false, false, readiness_issues)
   }
   let resource_issues = report_resource_context_issues(
-    runner, runtime, evidence, contract,
+    runner, runtime, evidence, contract, protocol,
   )
   if !resource_issues.is_empty() {
     return report_action(
@@ -105,7 +106,8 @@ pub fn WorkbenchCommissioningReportStore::generate(
     let existing = stored.resource
     if existing.runner_session_id == runner.source_session_id &&
       existing.runtime_sequence == runner.runtime_sequence &&
-      existing.contract_monitor_sequence == runner.monitor_sequence {
+      existing.contract_monitor_sequence == runner.monitor_sequence &&
+      existing.protocol_monitor_sequence == runner.protocol_monitor_sequence {
       return report_action(self, "idempotent", 200, false, true, [])
     }
   }
@@ -126,6 +128,7 @@ pub fn WorkbenchCommissioningReportStore::generate(
     runtime,
     evidence,
     contract,
+    protocol,
   )
   let unsigned_export = make_report_export(
     report_without_digest,
@@ -253,36 +256,45 @@ fn report_resource_context_issues(
   runtime : @runtime.WorkbenchRuntimeSnapshot,
   evidence : @runtime.WorkbenchRuntimeEvidenceResource,
   contract : @contract_monitor.WorkbenchContractMonitorResource,
+  protocol : @protocol_monitor.WorkbenchProtocolMonitorResource,
 ) -> Array[String] {
   let issues : Array[String] = []
   if runtime.project_id != runner.project_id ||
     evidence.project_id != runner.project_id ||
-    contract.project_id != runner.project_id {
+    contract.project_id != runner.project_id ||
+    protocol.project_id != runner.project_id ||
+    protocol.project_revision != runner.project_revision {
     issues.push(
       "runtime, evidence, and contract project context is inconsistent",
     )
   }
   if runtime.source_id != runner.source_id ||
     evidence.source_id != runner.source_id ||
-    contract.source_id != runner.source_id {
+    contract.source_id != runner.source_id ||
+    protocol.source_id != runner.source_id {
     issues.push("runtime, evidence, and contract source_id is inconsistent")
   }
   if runtime.source_session_id != runner.source_session_id ||
     evidence.source_session_id != runner.source_session_id ||
-    contract.source_session_id != runner.source_session_id {
+    contract.source_session_id != runner.source_session_id ||
+    protocol.source_session_id != runner.source_session_id {
     issues.push(
       "runtime, evidence, and contract source session is inconsistent",
     )
   }
   if runtime.sequence != runner.runtime_sequence ||
     evidence.sequence != runner.runtime_sequence ||
-    contract.runtime_sequence != runner.runtime_sequence {
+    contract.runtime_sequence != runner.runtime_sequence ||
+    protocol.runtime_sequence != runner.runtime_sequence {
     issues.push(
       "runtime and contract sequence does not match the runner resource",
     )
   }
   if contract.monitor_sequence != runner.monitor_sequence {
     issues.push("contract monitor sequence does not match the runner resource")
+  }
+  if protocol.monitor_sequence != runner.protocol_monitor_sequence {
+    issues.push("protocol monitor sequence does not match the runner resource")
   }
   issues
 }
@@ -293,6 +305,7 @@ fn report_readiness_issues(
   runtime : @runtime.WorkbenchRuntimeSnapshot,
   evidence : @runtime.WorkbenchRuntimeEvidenceResource,
   contract : @contract_monitor.WorkbenchContractMonitorResource,
+  protocol : @protocol_monitor.WorkbenchProtocolMonitorResource,
 ) -> Array[String] {
   let issues : Array[String] = []
   if !runner.is_terminal() ||
@@ -302,7 +315,9 @@ fn report_readiness_issues(
   if !runner.actual_runner_executed {
     issues.push("runner has not executed the deterministic scenario")
   }
-  if runner.runtime_sequence <= 0 || runner.monitor_sequence <= 0 {
+  if runner.runtime_sequence <= 0 ||
+    runner.monitor_sequence <= 0 ||
+    runner.protocol_monitor_sequence <= 0 {
     issues.push(
       "runner has not published runtime and contract terminal sequences",
     )
@@ -310,10 +325,14 @@ fn report_readiness_issues(
   if !contract.evaluation_performed {
     issues.push("Object Contract evaluation has not been performed")
   }
+  if !protocol.evaluation_performed {
+    issues.push("Protocol Contract evaluation has not been performed")
+  }
   if !runner.passes_no_live_boundary() ||
     !runtime.passes_no_evidence_boundary() ||
     !evidence.passes_no_evidence_boundary() ||
-    !contract.passes_no_live_boundary() {
+    !contract.passes_no_live_boundary() ||
+    !protocol.passes_no_live_boundary() {
     issues.push("source resources crossed the workbench no-live boundary")
   }
   if evidence.verified_count != 0 {
@@ -331,10 +350,17 @@ fn make_report(
   runtime : @runtime.WorkbenchRuntimeSnapshot,
   evidence : @runtime.WorkbenchRuntimeEvidenceResource,
   contract : @contract_monitor.WorkbenchContractMonitorResource,
+  protocol : @protocol_monitor.WorkbenchProtocolMonitorResource,
 ) -> WorkbenchCommissioningReport {
   let offline_pass = runner.scenario_conformance_status == "pass" &&
     runner.project_contract_status == "pass" &&
+    runner.project_protocol_status == "pass" &&
     contract.status == "pass" &&
+    protocol.status == "pass" &&
+    protocol.mapping_gap_count == 0 &&
+    protocol.missing_global_edge_count == 0 &&
+    protocol.duplicate_global_edge_count == 0 &&
+    protocol.passing_monitor_count == protocol.monitor_count &&
     runtime.failed_count == 0
   {
     schema: "isoproject.workbench.commissioning-report.v1",
@@ -361,6 +387,8 @@ fn make_report(
     scenario_failure_reason: runner.scenario_failure_reason,
     project_contract_status: runner.project_contract_status,
     project_contract_violation_count: runner.project_contract_violation_count,
+    project_protocol_status: runner.project_protocol_status,
+    project_protocol_violation_count: runner.project_protocol_violation_count,
     runtime_status: runtime.status,
     runtime_source_id: runtime.source_id,
     runtime_source_status: runtime.source_status,
@@ -373,6 +401,12 @@ fn make_report(
     runtime_verified_artifact_count: evidence.verified_count,
     contract_status: contract.status,
     contract_monitor_sequence: contract.monitor_sequence,
+    protocol_monitor_sequence: protocol.monitor_sequence,
+    protocol_monitor_count: protocol.monitor_count,
+    protocol_passing_monitor_count: protocol.passing_monitor_count,
+    protocol_mapping_gap_count: protocol.mapping_gap_count +
+    protocol.missing_global_edge_count +
+    protocol.duplicate_global_edge_count,
     contract_covered_object_count: contract.covered_object_count,
     contract_violation_count: contract.violation_count,
     timeout_action_evaluation_count: contract.timeout_action_evaluation_count,
@@ -465,8 +499,10 @@ fn report_summary(
     runner_variant: report.runner_variant,
     scenario_conformance_status: report.scenario_conformance_status,
     project_contract_status: report.project_contract_status,
+    project_protocol_status: report.project_protocol_status,
     runtime_sequence: report.runtime_sequence,
     contract_monitor_sequence: report.contract_monitor_sequence,
+    protocol_monitor_sequence: report.protocol_monitor_sequence,
     base_present_count: report.base_present_count,
     base_missing_count: report.base_missing_count,
     base_blocked_count: report.base_blocked_count,
