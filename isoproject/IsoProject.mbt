@@ -300,6 +300,41 @@ pub fn ProviderSlot::make(
 }
 
 ///|
+pub(all) struct ProtocolAdapterBinding {
+  id : String
+  application_id : String
+  protocol_asset_id : String
+  provider_slot_id : String
+  manifest_id : String
+  provider_id : String
+  source_adapter_id : String
+  manifest_digest : String
+} derive(Eq, Debug)
+
+///|
+pub fn ProtocolAdapterBinding::make(
+  id~ : String,
+  application_id~ : String,
+  protocol_asset_id~ : String,
+  provider_slot_id~ : String,
+  manifest_id~ : String,
+  provider_id~ : String,
+  source_adapter_id~ : String,
+  manifest_digest~ : String,
+) -> ProtocolAdapterBinding {
+  {
+    id,
+    application_id,
+    protocol_asset_id,
+    provider_slot_id,
+    manifest_id,
+    provider_id,
+    source_adapter_id,
+    manifest_digest,
+  }
+}
+
+///|
 pub(all) struct ProjectAssetRef {
   id : String
   kind : ProjectAssetKind
@@ -325,19 +360,21 @@ pub fn ProjectAssetRef::make(
 pub(all) struct LibraryRegistry {
   assets : Array[ProjectAssetRef]
   provider_slots : Array[ProviderSlot]
+  protocol_adapter_bindings : Array[ProtocolAdapterBinding]
 } derive(Eq, Debug)
 
 ///|
 pub fn LibraryRegistry::make(
   assets~ : Array[ProjectAssetRef],
   provider_slots? : Array[ProviderSlot] = [],
+  protocol_adapter_bindings? : Array[ProtocolAdapterBinding] = [],
 ) -> LibraryRegistry {
-  { assets, provider_slots }
+  { assets, provider_slots, protocol_adapter_bindings }
 }
 
 ///|
 pub fn LibraryRegistry::empty() -> LibraryRegistry {
-  { assets: [], provider_slots: [] }
+  { assets: [], provider_slots: [], protocol_adapter_bindings: [] }
 }
 
 ///|
@@ -409,6 +446,107 @@ pub(all) struct ProjectLintReport {
 ///|
 pub fn ProjectLintReport::passes(self : ProjectLintReport) -> Bool {
   self.issue_count == 0
+}
+
+///|
+pub fn IsoProject::protocol_adapter_binding_declaration_issues(
+  self : IsoProject,
+) -> Array[ProjectLintIssue] {
+  let issues : Array[ProjectLintIssue] = []
+  let bindings = self.libraries.protocol_adapter_bindings
+  for application in self.applications {
+    for protocol_asset_id in application.protocol_session_assets {
+      let matches = bindings.filter(binding => {
+        binding.application_id == application.id &&
+        binding.protocol_asset_id == protocol_asset_id
+      })
+      if matches.is_empty() {
+        push_unique_issue(
+          issues,
+          code="missing-protocol-adapter-binding",
+          target=application.id + ":" + protocol_asset_id,
+          message="project protocol session must select one runtime adapter manifest",
+        )
+      } else if matches.length() > 1 {
+        push_unique_issue(
+          issues,
+          code="ambiguous-protocol-adapter-binding",
+          target=application.id + ":" + protocol_asset_id,
+          message="project protocol session selects more than one runtime adapter manifest",
+        )
+      }
+    }
+  }
+  for binding in bindings {
+    let target = if binding.id.is_empty() {
+      "<empty-protocol-adapter-binding>"
+    } else {
+      binding.id
+    }
+    if binding.id.is_empty() ||
+      binding.application_id.is_empty() ||
+      binding.protocol_asset_id.is_empty() ||
+      binding.provider_slot_id.is_empty() ||
+      binding.manifest_id.is_empty() ||
+      binding.provider_id.is_empty() ||
+      binding.source_adapter_id.is_empty() ||
+      binding.manifest_digest.is_empty() {
+      push_unique_issue(
+        issues,
+        code="empty-protocol-adapter-binding-field",
+        target~,
+        message="protocol adapter binding fields must not be empty",
+      )
+    }
+    if bindings.filter(other => other.id == binding.id).length() > 1 {
+      push_unique_issue(
+        issues,
+        code="duplicate-protocol-adapter-binding-id",
+        target~,
+        message="protocol adapter binding id must be unique",
+      )
+    }
+    let applications = self.applications.filter(application => {
+      application.id == binding.application_id
+    })
+    if applications.length() != 1 ||
+      !applications[0].protocol_session_assets.contains(
+        binding.protocol_asset_id,
+      ) {
+      push_unique_issue(
+        issues,
+        code="orphan-protocol-adapter-binding",
+        target~,
+        message="protocol adapter binding must target one selected project protocol session",
+      )
+    }
+    let slots = self.libraries.provider_slots.filter(slot => {
+      slot.id == binding.provider_slot_id
+    })
+    if slots.is_empty() {
+      push_unique_issue(
+        issues,
+        code="unknown-protocol-adapter-provider-slot",
+        target~,
+        message="protocol adapter binding references an unknown provider slot",
+      )
+    } else if slots.length() > 1 {
+      push_unique_issue(
+        issues,
+        code="ambiguous-protocol-adapter-provider-slot",
+        target~,
+        message="protocol adapter binding provider slot is ambiguous",
+      )
+    } else if slots[0].provider_id != binding.provider_id {
+      push_unique_issue(
+        issues,
+        code="protocol-adapter-provider-mismatch",
+        target~,
+        message="protocol adapter binding provider id does not match its provider slot",
+      )
+    }
+  }
+  issues
 }
 
 ///|
@@ -493,6 +631,11 @@ pub fn IsoProject::lint(self : IsoProject) -> ProjectLintReport {
   }
   for app in self.applications {
     invalid_binding_count += lint_application(self, app, issues)
+  }
+  let protocol_adapter_issues = self.protocol_adapter_binding_declaration_issues()
+  invalid_binding_count += protocol_adapter_issues.length()
+  for issue in protocol_adapter_issues {
+    issues.push(issue)
   }
   incompatible_capability_binding_count = lint_capability_bindings(self, issues)
   invalid_binding_count += incompatible_capability_binding_count
@@ -659,6 +802,24 @@ pub fn iso_project_library_registry_fixture() -> LibraryRegistry {
         provider_id="moonecat",
         package_id="afate/fieldbus_core",
         descriptor_path="fieldbus_core/moonecat_master_harness",
+      ),
+      ProviderSlot::make(
+        id="cia402-scenario-provider",
+        provider_id="afate/fieldbus_core/cia402_scenario_loop",
+        package_id="afate/fieldbus_core",
+        descriptor_path="fieldbus_core/cia402_scenario_loop",
+      ),
+    ],
+    protocol_adapter_bindings=[
+      ProtocolAdapterBinding::make(
+        id="axis-control-cia402-runtime-adapter",
+        application_id="axis-control",
+        protocol_asset_id="cia402-enable-fault-reset",
+        provider_slot_id="cia402-scenario-provider",
+        manifest_id="cia402-deterministic-runtime-adapter",
+        provider_id="afate/fieldbus_core/cia402_scenario_loop",
+        source_adapter_id="cia402-deterministic-runner",
+        manifest_digest="-5289303644619302016:4822",
       ),
     ],
   )
@@ -907,4 +1068,17 @@ fn push_issue(
   message~ : String,
 ) -> Unit {
   issues.push({ code, target, message })
+}
+
+///|
+fn push_unique_issue(
+  issues : Array[ProjectLintIssue],
+  code~ : String,
+  target~ : String,
+  message~ : String,
+) -> Unit {
+  let issue = { code, target, message }
+  if !issues.contains(issue) {
+    issues.push(issue)
+  }
 }

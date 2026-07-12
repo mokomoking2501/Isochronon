@@ -223,7 +223,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "project-document",
         "GET",
         "/api/project/document",
-        ["isoproject.workbench.project-document.v1"],
+        ["isoproject.workbench.project-document.v2"],
         [200],
       )
     ProjectPreview =>
@@ -231,7 +231,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "project-preview",
         "POST",
         "/api/project/document/preview",
-        ["isoproject.workbench.project-preview.v1"],
+        ["isoproject.workbench.project-preview.v2"],
         [200, 400, 413, 422],
         request_media_type="text/plain; charset=utf-8",
         request_shape="project-document-text",
@@ -253,7 +253,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "project-activate",
         "POST",
         "/api/project/document/activate",
-        ["isoproject.workbench.project-activation.v1"],
+        ["isoproject.workbench.project-activation.v2"],
         [202, 400, 409, 422],
         request_media_type="application/json",
         request_shape="project-activate",
@@ -324,7 +324,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "runtime-protocols",
         "GET",
         "/api/runtime/protocols",
-        ["isoproject.workbench.protocol-monitor.v3"],
+        ["isoproject.workbench.protocol-monitor.v4"],
         [200],
       )
     RuntimeRunner =>
@@ -484,7 +484,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "project-libraries",
         "GET",
         "/api/project/libraries",
-        ["isoproject.workbench.library-registry.v1"],
+        ["isoproject.workbench.library-registry.v2"],
         [200],
       )
     ProjectRunPlans =>

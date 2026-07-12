@@ -139,6 +139,11 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
     "afate/fieldbus_core/cia402_scenario_loop",
   )
   assert_true(resource.protocol_manifest_digest.length() > 0)
+  assert_eq(
+    resource.protocol_adapter_binding_id,
+    "axis-control-cia402-runtime-adapter",
+  )
+  assert_eq(resource.protocol_provider_slot_id, "cia402-scenario-provider")
   assert_eq(resource.protocol_application_id, "axis-control")
   assert_eq(resource.protocol_asset_id, "cia402-enable-fault-reset")
   assert_eq(resource.protocol_source_adapter_id, "cia402-deterministic-runner")
@@ -174,6 +179,8 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
     resource.protocol_manifest_provider_id,
   )
   assert_eq(protocol.manifest_digest, resource.protocol_manifest_digest)
+  assert_eq(protocol.project_binding_id, resource.protocol_adapter_binding_id)
+  assert_eq(protocol.provider_slot_id, resource.protocol_provider_slot_id)
   assert_eq(protocol.application_id, resource.protocol_application_id)
   assert_eq(protocol.asset_id, resource.protocol_asset_id)
   assert_eq(protocol.source_adapter_id, resource.protocol_source_adapter_id)

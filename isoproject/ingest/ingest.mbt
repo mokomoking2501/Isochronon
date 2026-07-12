@@ -59,6 +59,7 @@ pub fn parse_iso_project_yaml(
     libraries=@project.LibraryRegistry::make(
       assets=parse_assets_fields(fields),
       provider_slots=parse_provider_slots_fields(fields),
+      protocol_adapter_bindings=parse_protocol_adapter_bindings_fields(fields),
     ),
     runtime_profiles=parse_runtime_profiles_fields(fields),
   )
@@ -239,6 +240,7 @@ fn parse_library_registry_json(
   @project.LibraryRegistry::make(
     assets=parse_assets_json(json),
     provider_slots=parse_provider_slots_json(json),
+    protocol_adapter_bindings=parse_protocol_adapter_bindings_json(json),
   )
 }
 
@@ -300,6 +302,38 @@ fn parse_provider_slot_json(
     live_default_allowed=json_optional_bool(json, "live_default_allowed").unwrap_or(
       false,
     ),
+  )
+}
+
+///|
+fn parse_protocol_adapter_bindings_json(
+  json : Json,
+) -> Array[@project.ProtocolAdapterBinding] raise ProjectIngestError {
+  match json {
+    { "protocol_adapter_bindings": Array(bindings_json), .. } => {
+      let bindings : Array[@project.ProtocolAdapterBinding] = []
+      for binding_json in bindings_json {
+        bindings.push(parse_protocol_adapter_binding_json(binding_json))
+      }
+      bindings
+    }
+    _ => raise ProjectIngestError::MissingField("protocol_adapter_bindings")
+  }
+}
+
+///|
+fn parse_protocol_adapter_binding_json(
+  json : Json,
+) -> @project.ProtocolAdapterBinding raise ProjectIngestError {
+  @project.ProtocolAdapterBinding::make(
+    id=json_required_string(json, "id"),
+    application_id=json_required_string(json, "application_id"),
+    protocol_asset_id=json_required_string(json, "protocol_asset_id"),
+    provider_slot_id=json_required_string(json, "provider_slot_id"),
+    manifest_id=json_required_string(json, "manifest_id"),
+    provider_id=json_required_string(json, "provider_id"),
+    source_adapter_id=json_required_string(json, "source_adapter_id"),
+    manifest_digest=json_required_string(json, "manifest_digest"),
   )
 }
 
@@ -527,6 +561,37 @@ fn parse_provider_slot_row(
     package_id=clean_value(parts[2].trim().to_owned()),
     descriptor_path=clean_value(parts[3].trim().to_owned()),
     live_default_allowed=optional_bool_row_value(parts, 4),
+  )
+}
+
+///|
+fn parse_protocol_adapter_bindings_fields(
+  fields : Array[(String, String)],
+) -> Array[@project.ProtocolAdapterBinding] raise ProjectIngestError {
+  let bindings : Array[@project.ProtocolAdapterBinding] = []
+  for field in fields {
+    let (key, value) = field
+    if key == "protocol_adapter_binding" {
+      bindings.push(parse_protocol_adapter_binding_row(value))
+    }
+  }
+  bindings
+}
+
+///|
+fn parse_protocol_adapter_binding_row(
+  value : String,
+) -> @project.ProtocolAdapterBinding raise ProjectIngestError {
+  let parts = split_row(value, "protocol_adapter_binding", 8)
+  @project.ProtocolAdapterBinding::make(
+    id=clean_value(parts[0].trim().to_owned()),
+    application_id=clean_value(parts[1].trim().to_owned()),
+    protocol_asset_id=clean_value(parts[2].trim().to_owned()),
+    provider_slot_id=clean_value(parts[3].trim().to_owned()),
+    manifest_id=clean_value(parts[4].trim().to_owned()),
+    provider_id=clean_value(parts[5].trim().to_owned()),
+    source_adapter_id=clean_value(parts[6].trim().to_owned()),
+    manifest_digest=clean_value(parts[7].trim().to_owned()),
   )
 }
 
@@ -852,17 +917,19 @@ fn parse_key_value_lines(
 fn parse_key_value_line(
   line : String,
 ) -> (String, String) raise ProjectIngestError {
-  let parts = if line.contains(":") {
-    line.split(":").to_array()
-  } else {
-    line.split("=").to_array()
+  let separator = if line.contains(":") { ':' } else { '=' }
+  let mut separator_index = -1
+  for index, char in line {
+    if separator_index < 0 && char == separator {
+      separator_index = index
+    }
   }
-  guard parts.length() == 2 else {
+  guard separator_index > 0 && separator_index + 1 <= line.length() else {
     raise ProjectIngestError::ParseFailed("invalid line: " + line)
   }
   (
-    normalized(parts[0].trim().to_owned()),
-    clean_value(parts[1].trim().to_owned()),
+    normalized(line[:separator_index].trim().to_owned()),
+    clean_value(line[separator_index + 1:].trim().to_owned()),
   )
 }
 
@@ -992,6 +1059,16 @@ fn json_optional_string(
   match (field, json) {
     ("id", { "id": value, .. }) => Some(decode_json_string(value, field))
     ("protocol_asset_id", { "protocol_asset_id": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("application_id", { "application_id": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("provider_slot_id", { "provider_slot_id": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("manifest_id", { "manifest_id": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("source_adapter_id", { "source_adapter_id": value, .. }) =>
+      Some(decode_json_string(value, field))
+    ("manifest_digest", { "manifest_digest": value, .. }) =>
       Some(decode_json_string(value, field))
     ("role", { "role": value, .. }) => Some(decode_json_string(value, field))
     ("name", { "name": value, .. }) => Some(decode_json_string(value, field))

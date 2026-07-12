@@ -194,6 +194,8 @@ test "completed session creates one deterministic idempotent export" {
     report.protocol_manifest_id == runner.protocol_manifest_id &&
     report.protocol_manifest_provider_id == runner.protocol_manifest_provider_id &&
     report.protocol_manifest_digest == runner.protocol_manifest_digest &&
+    report.protocol_adapter_binding_id == runner.protocol_adapter_binding_id &&
+    report.protocol_provider_slot_id == runner.protocol_provider_slot_id &&
     report.protocol_application_id == runner.protocol_application_id &&
     report.protocol_asset_id == runner.protocol_asset_id &&
     report.protocol_source_adapter_id == runner.protocol_source_adapter_id &&

@@ -239,7 +239,19 @@ pub fn compile_workbench_protocol_adapter_manifest_registry(
     }
   }
   append_manifest_registry_conflicts(parsed, issues)
-  let catalog = manifest_catalog(parsed)
+  let binding_issues : Array[WorkbenchProtocolAdapterProjectBindingIssue] = []
+  append_protocol_adapter_project_binding_issues(
+    project, parsed, issues, binding_issues,
+  )
+  binding_issues.sort_by((left, right) => {
+    protocol_adapter_project_binding_issue_key(left).compare(
+      protocol_adapter_project_binding_issue_key(right),
+    )
+  })
+  let bindings = protocol_adapter_project_binding_resources(
+    project, parsed, binding_issues,
+  )
+  let catalog = manifest_catalog(parsed, bindings)
   let base_catalog = compile_workbench_protocol_mapping_catalog(
     project,
     project_revision~,
@@ -249,9 +261,13 @@ pub fn compile_workbench_protocol_adapter_manifest_registry(
   issues.sort_by((left, right) => {
     manifest_issue_key(left).compare(manifest_issue_key(right))
   })
-  let compiled_catalog = enrich_manifest_catalog_plans(base_catalog, parsed)
+  let compiled_catalog = enrich_manifest_catalog_plans(
+    base_catalog, parsed, bindings,
+  )
   let manifests = manifest_resources(texts, parsed, issues)
-  let status = if issues.is_empty() && compiled_catalog.status == "valid" {
+  let status = if issues.is_empty() &&
+    binding_issues.is_empty() &&
+    compiled_catalog.status == "valid" {
     "valid"
   } else {
     "invalid"
@@ -277,7 +293,16 @@ pub fn compile_workbench_protocol_adapter_manifest_registry(
     mapping_rule_count: manifests.fold(init=0, (sum, item) => {
       sum + item.mapping_rule_count
     }),
-    issue_count: issues.length(),
+    binding_digest: protocol_adapter_project_binding_resource_digest(bindings),
+    binding_count: bindings.length(),
+    valid_binding_count: bindings
+    .filter(item => item.status == "valid")
+    .length(),
+    invalid_binding_count: bindings
+    .filter(item => item.status == "invalid")
+    .length(),
+    binding_issue_count: binding_issues.length(),
+    issue_count: issues.length() + binding_issues.length(),
     source_text_ingested: !texts.is_empty(),
     filesystem_read_performed: false,
     provider_runtime_verified: false,
@@ -287,6 +312,8 @@ pub fn compile_workbench_protocol_adapter_manifest_registry(
     live_evidence_claim: false,
     manifests,
     issues,
+    bindings,
+    binding_issues,
     catalog: compiled_catalog,
   }
 }
@@ -458,6 +485,335 @@ fn validate_protocol_adapter_manifest(
 }
 
 ///|
+fn append_protocol_adapter_project_binding_issues(
+  project : @project.IsoProject,
+  parsed : ArrayView[ParsedProtocolAdapterManifest],
+  manifest_issues : ArrayView[WorkbenchProtocolAdapterManifestIssue],
+  issues : Array[WorkbenchProtocolAdapterProjectBindingIssue],
+) -> Unit {
+  for issue in project.protocol_adapter_binding_declaration_issues() {
+    push_protocol_adapter_project_binding_issue(
+      issues,
+      code=issue.code,
+      binding_id=protocol_adapter_binding_display_id(issue.target),
+      target_kind="project-binding",
+      target_id=if issue.target.is_empty() {
+        "<empty-target>"
+      } else {
+        issue.target
+      },
+      message=issue.message,
+    )
+  }
+  for index, binding in project.libraries.protocol_adapter_bindings {
+    let binding_id = protocol_adapter_binding_display_id(binding.id)
+    let manifest_matches = parsed.filter(entry => {
+      entry.manifest.manifest_id == binding.manifest_id &&
+      entry.manifest.provider_id == binding.provider_id
+    })
+    if manifest_matches.is_empty() {
+      let id_matches = parsed.filter(entry => {
+        entry.manifest.manifest_id == binding.manifest_id
+      })
+      push_protocol_adapter_project_binding_issue(
+        issues,
+        code=if id_matches.is_empty() {
+          "unknown-project-adapter-manifest"
+        } else {
+          "cross-provider-manifest-identity-mismatch"
+        },
+        binding_id~,
+        target_kind="manifest",
+        target_id=protocol_adapter_binding_display_value(
+          binding.manifest_id,
+          "manifest-" + index.to_string(),
+        ),
+        message=if id_matches.is_empty() {
+          "project adapter binding references an unknown manifest"
+        } else {
+          "project adapter binding manifest id belongs to a different provider"
+        },
+      )
+      continue
+    }
+    if manifest_matches.length() > 1 {
+      push_protocol_adapter_project_binding_issue(
+        issues,
+        code="ambiguous-project-adapter-manifest",
+        binding_id~,
+        target_kind="manifest",
+        target_id=protocol_adapter_binding_display_value(
+          binding.manifest_id,
+          "manifest-" + index.to_string(),
+        ),
+        message="project adapter binding resolves more than one manifest",
+      )
+      continue
+    }
+    let owner = manifest_matches[0]
+    if binding.manifest_digest != owner.canonical_digest {
+      push_protocol_adapter_project_binding_issue(
+        issues,
+        code="stale-project-adapter-manifest-digest",
+        binding_id~,
+        target_kind="manifest-digest",
+        target_id=protocol_adapter_binding_display_value(
+          binding.manifest_digest,
+          "empty-digest-" + index.to_string(),
+        ),
+        message="project adapter binding digest does not match canonical manifest content",
+      )
+    }
+    if manifest_issues.any(issue => {
+        issue.manifest_id == manifest_display_id(owner.manifest.manifest_id) &&
+        issue.provider_id ==
+        manifest_display_provider(owner.manifest.provider_id)
+      }) {
+      push_protocol_adapter_project_binding_issue(
+        issues,
+        code="bound-project-adapter-manifest-invalid",
+        binding_id~,
+        target_kind="manifest",
+        target_id=manifest_display_id(owner.manifest.manifest_id),
+        message="project adapter binding selects an invalid provider manifest",
+      )
+    }
+    let target_mappings = owner.manifest.mappings.filter(mapping => {
+      mapping.application_id == binding.application_id &&
+      mapping.asset_id == binding.protocol_asset_id
+    })
+    let mapping_matches = target_mappings.filter(mapping => {
+      mapping.source_adapter_id == binding.source_adapter_id
+    })
+    if mapping_matches.is_empty() {
+      push_protocol_adapter_project_binding_issue(
+        issues,
+        code=if target_mappings.is_empty() {
+          "unknown-project-adapter-mapping"
+        } else {
+          "unknown-project-source-adapter"
+        },
+        binding_id~,
+        target_kind=if target_mappings.is_empty() {
+          "protocol-session"
+        } else {
+          "source-adapter"
+        },
+        target_id=if target_mappings.is_empty() {
+          protocol_adapter_binding_session_key(
+            binding.application_id,
+            binding.protocol_asset_id,
+          )
+        } else {
+          protocol_adapter_binding_display_value(
+            binding.source_adapter_id,
+            "source-adapter-" + index.to_string(),
+          )
+        },
+        message=if target_mappings.is_empty() {
+          "project adapter binding target is not declared by the selected manifest"
+        } else {
+          "project adapter binding source adapter is not declared for its session"
+        },
+      )
+    } else if mapping_matches.length() > 1 {
+      push_protocol_adapter_project_binding_issue(
+        issues,
+        code="ambiguous-project-adapter-mapping",
+        binding_id~,
+        target_kind="protocol-session",
+        target_id=protocol_adapter_binding_session_key(
+          binding.application_id,
+          binding.protocol_asset_id,
+        ),
+        message="project adapter binding resolves more than one manifest mapping",
+      )
+    }
+  }
+  for owner in parsed {
+    for mapping in owner.manifest.mappings {
+      let matches = project.libraries.protocol_adapter_bindings.filter(binding => {
+        binding.manifest_id == owner.manifest.manifest_id &&
+        binding.provider_id == owner.manifest.provider_id &&
+        binding.application_id == mapping.application_id &&
+        binding.protocol_asset_id == mapping.asset_id &&
+        binding.source_adapter_id == mapping.source_adapter_id
+      })
+      if matches.is_empty() {
+        let synthetic_id = "<unbound:" +
+          manifest_display_id(owner.manifest.manifest_id) +
+          ":" +
+          display_mapping_id(mapping.id) +
+          ">"
+        push_protocol_adapter_project_binding_issue(
+          issues,
+          code="unbound-provider-manifest-mapping",
+          binding_id=synthetic_id,
+          target_kind="mapping",
+          target_id=display_mapping_id(mapping.id),
+          message="provider manifest mapping is not selected by the project",
+        )
+      } else if matches.length() > 1 {
+        for binding in matches {
+          push_protocol_adapter_project_binding_issue(
+            issues,
+            code="duplicate-project-adapter-mapping-selection",
+            binding_id=protocol_adapter_binding_display_id(binding.id),
+            target_kind="mapping",
+            target_id=display_mapping_id(mapping.id),
+            message="provider manifest mapping is selected more than once",
+          )
+        }
+      }
+    }
+  }
+}
+
+///|
+fn protocol_adapter_project_binding_resources(
+  project : @project.IsoProject,
+  parsed : ArrayView[ParsedProtocolAdapterManifest],
+  issues : ArrayView[WorkbenchProtocolAdapterProjectBindingIssue],
+) -> Array[WorkbenchProtocolAdapterProjectBindingResource] {
+  let resources = project.libraries.protocol_adapter_bindings.map(binding => {
+    let id = protocol_adapter_binding_display_id(binding.id)
+    let issue_count = protocol_adapter_project_binding_target_issue_count(
+      issues, id,
+    )
+    {
+      id,
+      application_id: protocol_adapter_binding_display_value(
+        binding.application_id,
+        "empty-application",
+      ),
+      protocol_asset_id: protocol_adapter_binding_display_value(
+        binding.protocol_asset_id,
+        "empty-protocol-asset",
+      ),
+      provider_slot_id: protocol_adapter_binding_display_value(
+        binding.provider_slot_id,
+        "empty-provider-slot",
+      ),
+      manifest_id: protocol_adapter_binding_display_value(
+        binding.manifest_id,
+        "empty-manifest",
+      ),
+      manifest_provider_id: protocol_adapter_binding_display_value(
+        binding.provider_id,
+        "empty-provider",
+      ),
+      source_adapter_id: protocol_adapter_binding_display_value(
+        binding.source_adapter_id,
+        "empty-source-adapter",
+      ),
+      manifest_digest: protocol_adapter_binding_display_value(
+        binding.manifest_digest,
+        "empty-manifest-digest",
+      ),
+      mapping_id: resolved_protocol_adapter_project_binding_mapping_id(
+        binding, parsed,
+      ),
+      status: if issue_count == 0 {
+        "valid"
+      } else {
+        "invalid"
+      },
+      issue_count,
+    }
+  })
+  resources.sort_by((left, right) => {
+    protocol_adapter_project_binding_resource_key(left).compare(
+      protocol_adapter_project_binding_resource_key(right),
+    )
+  })
+  resources
+}
+
+///|
+fn resolved_protocol_adapter_project_binding_mapping_id(
+  binding : @project.ProtocolAdapterBinding,
+  parsed : ArrayView[ParsedProtocolAdapterManifest],
+) -> String {
+  let owners = parsed.filter(entry => {
+    entry.manifest.manifest_id == binding.manifest_id &&
+    entry.manifest.provider_id == binding.provider_id &&
+    entry.canonical_digest == binding.manifest_digest
+  })
+  if owners.length() != 1 {
+    return ""
+  }
+  let mappings = owners[0].manifest.mappings.filter(mapping => {
+    mapping.application_id == binding.application_id &&
+    mapping.asset_id == binding.protocol_asset_id &&
+    mapping.source_adapter_id == binding.source_adapter_id
+  })
+  if mappings.length() == 1 {
+    mappings[0].id
+  } else {
+    ""
+  }
+}
+
+///|
+fn protocol_adapter_project_binding_target_issue_count(
+  issues : ArrayView[WorkbenchProtocolAdapterProjectBindingIssue],
+  binding_id : String,
+) -> Int {
+  issues.filter(issue => issue.binding_id == binding_id).length()
+}
+
+///|
+fn push_protocol_adapter_project_binding_issue(
+  issues : Array[WorkbenchProtocolAdapterProjectBindingIssue],
+  code~ : String,
+  binding_id~ : String,
+  target_kind~ : String,
+  target_id~ : String,
+  message~ : String,
+) -> Unit {
+  let issue = {
+    severity: "error",
+    code,
+    binding_id: protocol_adapter_binding_display_id(binding_id),
+    target_kind,
+    target_id: if target_id.is_empty() {
+      "<empty-target>"
+    } else {
+      target_id
+    },
+    message,
+  }
+  if !issues.contains(issue) {
+    issues.push(issue)
+  }
+}
+
+///|
+fn protocol_adapter_binding_display_id(value : String) -> String {
+  protocol_adapter_binding_display_value(value, "empty-binding-id")
+}
+
+///|
+fn protocol_adapter_binding_display_value(
+  value : String,
+  placeholder : String,
+) -> String {
+  if value.is_empty() {
+    "<" + placeholder + ">"
+  } else {
+    value
+  }
+}
+
+///|
+fn protocol_adapter_binding_session_key(
+  application_id : String,
+  protocol_asset_id : String,
+) -> String {
+  manifest_key_part(application_id) + manifest_key_part(protocol_asset_id)
+}
+
+///|
 fn append_manifest_registry_conflicts(
   parsed : ArrayView[ParsedProtocolAdapterManifest],
   issues : Array[WorkbenchProtocolAdapterManifestIssue],
@@ -625,11 +981,27 @@ fn push_catalog_issue_for_manifest(
 ///|
 fn manifest_catalog(
   parsed : ArrayView[ParsedProtocolAdapterManifest],
+  bindings : ArrayView[WorkbenchProtocolAdapterProjectBindingResource],
 ) -> WorkbenchProtocolMappingCatalog {
   let mut catalog = WorkbenchProtocolMappingCatalog::new()
-  for entry in parsed {
-    for mapping in entry.manifest.mappings {
-      catalog = catalog.with_mapping(mapping)
+  for binding in bindings {
+    if !binding.mapping_id.is_empty() {
+      let owners = parsed.filter(entry => {
+        entry.manifest.manifest_id == binding.manifest_id &&
+        entry.manifest.provider_id == binding.manifest_provider_id &&
+        entry.canonical_digest == binding.manifest_digest
+      })
+      if owners.length() == 1 {
+        let mappings = owners[0].manifest.mappings.filter(mapping => {
+          mapping.id == binding.mapping_id &&
+          mapping.application_id == binding.application_id &&
+          mapping.asset_id == binding.protocol_asset_id &&
+          mapping.source_adapter_id == binding.source_adapter_id
+        })
+        if mappings.length() == 1 {
+          catalog = catalog.with_mapping(mappings[0])
+        }
+      }
     }
   }
   catalog
@@ -639,19 +1011,39 @@ fn manifest_catalog(
 fn enrich_manifest_catalog_plans(
   catalog : WorkbenchProtocolMappingCatalogAssessment,
   parsed : ArrayView[ParsedProtocolAdapterManifest],
+  bindings : ArrayView[WorkbenchProtocolAdapterProjectBindingResource],
 ) -> WorkbenchProtocolMappingCatalogAssessment {
   let plans = catalog.plans.map(plan => {
-    let owners = parsed.filter(entry => {
-      entry.manifest.mappings.any(mapping => {
-        display_mapping_id(mapping.id) == plan.id
-      })
+    let project_bindings = bindings.filter(binding => {
+      binding.status == "valid" &&
+      binding.mapping_id == plan.id &&
+      binding.application_id == plan.application_id &&
+      binding.protocol_asset_id == plan.asset_id &&
+      binding.source_adapter_id == plan.source_adapter_id
     })
-    if owners.length() == 1 {
+    if project_bindings.length() == 1 {
+      let binding = project_bindings[0]
+      let owners = parsed.filter(entry => {
+        entry.manifest.manifest_id == binding.manifest_id &&
+        entry.manifest.provider_id == binding.manifest_provider_id &&
+        entry.canonical_digest == binding.manifest_digest &&
+        entry.manifest.mappings.any(mapping => {
+          display_mapping_id(mapping.id) == plan.id &&
+          mapping.application_id == plan.application_id &&
+          mapping.asset_id == plan.asset_id &&
+          mapping.source_adapter_id == plan.source_adapter_id
+        })
+      })
+      if owners.length() != 1 {
+        return plan.copy()
+      }
       {
         ..plan,
-        manifest_id: owners[0].manifest.manifest_id,
-        manifest_provider_id: owners[0].manifest.provider_id,
-        manifest_digest: owners[0].canonical_digest,
+        manifest_id: binding.manifest_id,
+        manifest_provider_id: binding.manifest_provider_id,
+        manifest_digest: binding.manifest_digest,
+        project_binding_id: binding.id,
+        provider_slot_id: binding.provider_slot_id,
       }
     } else {
       plan.copy()
@@ -739,6 +1131,27 @@ fn manifest_registry_resource_digest(
   }
   entries.sort()
   manifest_deterministic_digest(entries.join("\n"), 5_512)
+}
+
+///|
+fn protocol_adapter_project_binding_resource_digest(
+  bindings : ArrayView[WorkbenchProtocolAdapterProjectBindingResource],
+) -> String {
+  let entries = bindings.map(binding => {
+    manifest_key_part(binding.id) +
+    manifest_key_part(binding.application_id) +
+    manifest_key_part(binding.protocol_asset_id) +
+    manifest_key_part(binding.provider_slot_id) +
+    manifest_key_part(binding.manifest_id) +
+    manifest_key_part(binding.manifest_provider_id) +
+    manifest_key_part(binding.source_adapter_id) +
+    manifest_key_part(binding.manifest_digest) +
+    manifest_key_part(binding.mapping_id) +
+    manifest_key_part(binding.status) +
+    manifest_key_part(binding.issue_count.to_string())
+  })
+  entries.sort()
+  manifest_deterministic_digest(entries.join("\n"), 5_513)
 }
 
 ///|

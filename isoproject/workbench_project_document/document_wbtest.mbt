@@ -12,15 +12,18 @@ fn alternate_project_yaml(project_id? : String = "iso.imported.axis") -> String 
     #|name: Imported axis project
     #|root_id: cell-0
     #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+    #|provider: cia402-scenario-provider, afate/fieldbus_core/cia402_scenario_loop, afate/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
+    #|protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, afate/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, -5289303644619302016:4822
     #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
     #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
     #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
     #|device: cell-0, Imported cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical
+    #|device: axis-1, Imported axis, cia402-axis, sim-provider, sim-wasm, cell-0, true, true, true, false, physical
     #|task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim
-    #|application: axis-control, Axis control, cell-0, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+    #|application: axis-control, Axis control, axis-1, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
     #|protocol_role: axis-control, cia402-enable-fault-reset, controller, cell-0
-    #|protocol_role: axis-control, cia402-enable-fault-reset, drive, cell-0
+    #|protocol_role: axis-control, cia402-enable-fault-reset, drive, axis-1
   )
 }
 
@@ -32,6 +35,10 @@ test "initial project document is canonical lint-clean and defensive" {
   assert_eq(current.lint_status, "pass")
   assert_eq(current.summary.capability_vector_count, 2)
   assert_eq(current.summary.missing_capability_count, 0)
+  assert_eq(current.summary.protocol_adapter_binding_count, 1)
+  assert_eq(current.summary.valid_protocol_adapter_binding_count, 1)
+  assert_eq(current.summary.protocol_adapter_binding_issue_count, 0)
+  assert_true(current.summary.protocol_adapter_binding_digest.length() > 0)
   assert_true(current.passes_no_live_boundary())
   let project = store.project()
   project.tasks.clear()
@@ -40,6 +47,48 @@ test "initial project document is canonical lint-clean and defensive" {
   assert_eq(reparsed.status, "preview-ready")
   assert_eq(reparsed.document_digest, current.document_digest)
   assert_true(reparsed.summary is Some(_))
+}
+
+///|
+test "preview rejects legacy missing binding and stale manifest digest" {
+  let store = project_document_store_fixture()
+  let current = store.current()
+  let legacy_json = current.document_text.replace(
+    old="\"protocol_adapter_bindings\"",
+    new="\"legacy_protocol_adapter_bindings\"",
+  )
+  let legacy_json_result = store.preview(legacy_json)
+  assert_eq(legacy_json_result.status, "parse-error")
+  assert_eq(legacy_json_result.http_status, 400)
+  let binding_line = "protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, afate/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, -5289303644619302016:4822"
+  let missing = store.preview(
+    alternate_project_yaml().replace(old=binding_line, new=""),
+  )
+  assert_eq(missing.status, "lint-invalid")
+  assert_true(
+    missing.issues.any(issue => issue.code == "missing-protocol-adapter-binding"),
+  )
+  let stale = store.preview(
+    alternate_project_yaml().replace(
+      old="-5289303644619302016:4822",
+      new="stale-manifest-digest",
+    ),
+  )
+  assert_eq(stale.status, "lint-invalid")
+  assert_false(stale.activation_ready)
+  assert_true(
+    stale.issues.any(issue => {
+      issue.code == "stale-project-adapter-manifest-digest"
+    }),
+  )
+  let outcome = store.activate(
+    @shared.WorkbenchProjectActivateRequest::make(
+      preview_sequence=stale.preview_sequence,
+      preview_digest=stale.document_digest,
+    ),
+  )
+  assert_eq(outcome.response.status, "preview-invalid")
+  assert_true(store.current() == current)
 }
 
 ///|
@@ -94,6 +143,10 @@ test "object contract capability mismatch blocks preview activation" {
     .replace(
       old="device: cell-0, Imported cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical",
       new="device: cell-0, Imported cell, workcell, sim-provider, sim-wasm, , true, false, false, true, causal",
+    )
+    .replace(
+      old="device: axis-1, Imported axis, cia402-axis, sim-provider, sim-wasm, cell-0, true, true, true, false, physical",
+      new="device: axis-1, Imported axis, cia402-axis, sim-provider, sim-wasm, cell-0, true, false, false, true, causal",
     )
     .replace(
       old="task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim",

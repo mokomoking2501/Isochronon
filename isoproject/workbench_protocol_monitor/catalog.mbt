@@ -631,6 +631,8 @@ fn mapping_plan_resource(
     manifest_id: "",
     manifest_provider_id: "",
     manifest_digest: "",
+    project_binding_id: "",
+    provider_slot_id: "",
     application_id: definition.application_id,
     asset_id: definition.asset_id,
     protocol_id: definition.protocol_id,

@@ -22,6 +22,19 @@ fn protocol_mapping_multi_session_project() -> @project.IsoProject {
     libraries: {
       ..base.libraries,
       assets: base.libraries.assets + [shadow_asset],
+      protocol_adapter_bindings: base.libraries.protocol_adapter_bindings +
+      [
+        @project.ProtocolAdapterBinding::make(
+          id="axis-shadow-cia402-runtime-adapter",
+          application_id="axis-shadow-control",
+          protocol_asset_id="cia402-shadow-session",
+          provider_slot_id="cia402-scenario-provider",
+          manifest_id="cia402-deterministic-runtime-adapter",
+          provider_id="afate/fieldbus_core/cia402_scenario_loop",
+          source_adapter_id="cia402-shadow-deterministic-runner",
+          manifest_digest="-5289303644619302016:4822",
+        ),
+      ],
     },
   }
 }

@@ -70,6 +70,8 @@ pub(all) struct WorkbenchProtocolSessionEpochResource {
   manifest_id : String
   manifest_provider_id : String
   manifest_digest : String
+  project_binding_id : String
+  provider_slot_id : String
   application_id : String
   asset_id : String
   protocol_id : String
@@ -104,6 +106,11 @@ pub(all) struct WorkbenchProtocolMonitorResource {
   invalid_adapter_manifest_count : Int
   adapter_manifest_provider_count : Int
   adapter_manifest_issue_count : Int
+  adapter_binding_digest : String
+  adapter_binding_count : Int
+  valid_adapter_binding_count : Int
+  invalid_adapter_binding_count : Int
+  adapter_binding_issue_count : Int
   catalog_status : String
   project_session_count : Int
   catalog_mapping_count : Int
@@ -115,6 +122,8 @@ pub(all) struct WorkbenchProtocolMonitorResource {
   manifest_id : String
   manifest_provider_id : String
   manifest_digest : String
+  project_binding_id : String
+  provider_slot_id : String
   application_id : String
   asset_id : String
   protocol_id : String
@@ -157,6 +166,8 @@ pub(all) struct WorkbenchProtocolMonitorResource {
   mapping_rules : Array[WorkbenchProtocolMappingRuleResource]
   adapter_manifests : Array[WorkbenchProtocolAdapterManifestResource]
   adapter_manifest_issues : Array[WorkbenchProtocolAdapterManifestIssue]
+  adapter_bindings : Array[WorkbenchProtocolAdapterProjectBindingResource]
+  adapter_binding_issues : Array[WorkbenchProtocolAdapterProjectBindingIssue]
   mapping_plans : Array[WorkbenchProtocolMappingPlanResource]
   catalog_issues : Array[WorkbenchProtocolMappingCatalogIssue]
   session_epochs : Array[WorkbenchProtocolSessionEpochResource]
@@ -262,6 +273,8 @@ pub fn WorkbenchProtocolMonitorResource::passes_no_live_boundary(
     self.static_plan_ready &&
     self.catalog_status == "valid" &&
     self.mapping_id.length() > 0 &&
+    self.project_binding_id.length() > 0 &&
+    self.provider_slot_id.length() > 0 &&
     self.application_id.length() > 0 &&
     self.asset_id.length() > 0 &&
     self.protocol_id.length() > 0 &&
@@ -302,6 +315,8 @@ fn selected_mapping_resource_valid(
     resource.manifest_id.is_empty() &&
     resource.manifest_provider_id.is_empty() &&
     resource.manifest_digest.is_empty() &&
+    resource.project_binding_id.is_empty() &&
+    resource.provider_slot_id.is_empty() &&
     resource.mapping_rules.is_empty() &&
     resource.role_monitors.is_empty() &&
     resource.session_epochs.is_empty() &&
@@ -312,6 +327,8 @@ fn selected_mapping_resource_valid(
     resource.manifest_id.is_empty() &&
     resource.manifest_provider_id.is_empty() &&
     resource.manifest_digest.is_empty() &&
+    resource.project_binding_id.is_empty() &&
+    resource.provider_slot_id.is_empty() &&
     resource.mapping_rules.is_empty() &&
     resource.role_monitors.is_empty() &&
     resource.terminal_epoch_policy.is_empty()
@@ -323,6 +340,8 @@ fn selected_mapping_resource_valid(
     matches[0].manifest_id == resource.manifest_id &&
     matches[0].manifest_provider_id == resource.manifest_provider_id &&
     matches[0].manifest_digest == resource.manifest_digest &&
+    matches[0].project_binding_id == resource.project_binding_id &&
+    matches[0].provider_slot_id == resource.provider_slot_id &&
     matches[0].application_id == resource.application_id &&
     matches[0].asset_id == resource.asset_id &&
     matches[0].protocol_id == resource.protocol_id &&
@@ -335,6 +354,8 @@ fn selected_mapping_resource_valid(
       epoch.manifest_id == resource.manifest_id &&
       epoch.manifest_provider_id == resource.manifest_provider_id &&
       epoch.manifest_digest == resource.manifest_digest &&
+      epoch.project_binding_id == resource.project_binding_id &&
+      epoch.provider_slot_id == resource.provider_slot_id &&
       epoch.status == resource.status &&
       epoch.source_session_id == resource.source_session_id &&
       epoch.runtime_sequence == resource.runtime_sequence &&
@@ -361,7 +382,8 @@ fn protocol_monitor_catalog_state_valid(
   } else {
     (
       resource.catalog_issue_count > 0 ||
-      resource.adapter_manifest_issue_count > 0
+      resource.adapter_manifest_issue_count > 0 ||
+      resource.adapter_binding_issue_count > 0
     ) &&
     resource.session_epochs.is_empty()
   }
@@ -380,6 +402,13 @@ fn protocol_adapter_manifest_state_valid(
   manifest_provider_count(resource.adapter_manifests) &&
   resource.adapter_manifest_issue_count ==
   resource.adapter_manifest_issues.length() &&
+  resource.adapter_binding_count == resource.adapter_bindings.length() &&
+  resource.valid_adapter_binding_count ==
+  resource.adapter_bindings.filter(item => item.status == "valid").length() &&
+  resource.invalid_adapter_binding_count ==
+  resource.adapter_binding_count - resource.valid_adapter_binding_count &&
+  resource.adapter_binding_issue_count ==
+  resource.adapter_binding_issues.length() &&
   (if resource.adapter_manifest_registry_status == "legacy-direct-catalog" {
     resource.adapter_manifest_registry_digest.is_empty()
   } else {
@@ -392,8 +421,18 @@ fn protocol_adapter_manifest_state_valid(
   resource.adapter_manifest_issues.all(issue => {
     protocol_adapter_manifest_issue_valid(issue)
   }) &&
+  resource.adapter_bindings.all(item => {
+    protocol_adapter_project_binding_resource_valid(item)
+  }) &&
+  resource.adapter_binding_issues.all(issue => {
+    protocol_adapter_project_binding_issue_valid(issue)
+  }) &&
   protocol_adapter_manifest_resources_sorted(resource.adapter_manifests) &&
   protocol_adapter_manifest_issues_sorted(resource.adapter_manifest_issues) &&
+  protocol_adapter_project_bindings_sorted(resource.adapter_bindings) &&
+  protocol_adapter_project_binding_issues_sorted(
+    resource.adapter_binding_issues,
+  ) &&
   (match resource.adapter_manifest_registry_status {
     "valid" =>
       resource.adapter_manifest_registry_digest.length() > 0 &&
@@ -401,20 +440,47 @@ fn protocol_adapter_manifest_state_valid(
       resource.valid_adapter_manifest_count == resource.adapter_manifest_count &&
       resource.invalid_adapter_manifest_count == 0 &&
       resource.adapter_manifest_issue_count == 0 &&
+      resource.adapter_binding_digest ==
+      protocol_adapter_project_binding_resource_digest(
+        resource.adapter_bindings,
+      ) &&
+      resource.adapter_binding_count > 0 &&
+      resource.valid_adapter_binding_count == resource.adapter_binding_count &&
+      resource.invalid_adapter_binding_count == 0 &&
+      resource.adapter_binding_issue_count == 0 &&
+      resource.adapter_binding_count == resource.mapping_plans.length() &&
       manifest_resources_unique(resource.adapter_manifests) &&
       resource.mapping_plans.all(plan => {
-        protocol_mapping_plan_manifest_matches(plan, resource.adapter_manifests)
+        protocol_mapping_plan_manifest_matches(plan, resource.adapter_manifests) &&
+        protocol_mapping_plan_binding_matches(plan, resource.adapter_bindings)
+      }) &&
+      resource.adapter_bindings.all(binding => {
+        resource.mapping_plans.any(plan => {
+          protocol_mapping_plan_binding_matches(plan, [binding])
+        })
       })
     "invalid" =>
-      resource.adapter_manifest_issue_count > 0 &&
+      resource.adapter_binding_digest ==
+      protocol_adapter_project_binding_resource_digest(
+        resource.adapter_bindings,
+      ) &&
+      (
+        resource.adapter_manifest_issue_count > 0 ||
+        resource.adapter_binding_issue_count > 0
+      ) &&
       resource.session_epochs.is_empty()
     "legacy-direct-catalog" =>
       resource.adapter_manifest_registry_digest.is_empty() &&
       resource.adapter_manifest_count == 0 &&
       resource.adapter_manifest_provider_count == 0 &&
       resource.adapter_manifest_issue_count == 0 &&
+      resource.adapter_binding_digest.is_empty() &&
+      resource.adapter_binding_count == 0 &&
+      resource.adapter_binding_issue_count == 0 &&
       resource.adapter_manifests.is_empty() &&
       resource.adapter_manifest_issues.is_empty() &&
+      resource.adapter_bindings.is_empty() &&
+      resource.adapter_binding_issues.is_empty() &&
       resource.mapping_plans.all(plan => {
         plan.manifest_id.is_empty() &&
         plan.manifest_provider_id.is_empty() &&
@@ -422,6 +488,25 @@ fn protocol_adapter_manifest_state_valid(
       })
     _ => false
   })
+}
+
+///|
+fn protocol_mapping_plan_binding_matches(
+  plan : WorkbenchProtocolMappingPlanResource,
+  bindings : ArrayView[WorkbenchProtocolAdapterProjectBindingResource],
+) -> Bool {
+  let matches = bindings.filter(binding => {
+    binding.mapping_id == plan.id &&
+    binding.application_id == plan.application_id &&
+    binding.protocol_asset_id == plan.asset_id &&
+    binding.manifest_id == plan.manifest_id &&
+    binding.manifest_provider_id == plan.manifest_provider_id &&
+    binding.manifest_digest == plan.manifest_digest &&
+    binding.id == plan.project_binding_id &&
+    binding.provider_slot_id == plan.provider_slot_id &&
+    binding.source_adapter_id == plan.source_adapter_id
+  })
+  matches.length() == 1 && matches[0].status == "valid"
 }
 
 ///|
@@ -451,6 +536,8 @@ fn protocol_epochs_match_plans(
       epoch.manifest_id != plan.manifest_id ||
       epoch.manifest_provider_id != plan.manifest_provider_id ||
       epoch.manifest_digest != plan.manifest_digest ||
+      epoch.project_binding_id != plan.project_binding_id ||
+      epoch.provider_slot_id != plan.provider_slot_id ||
       epoch.application_id != plan.application_id ||
       epoch.asset_id != plan.asset_id ||
       epoch.protocol_id != plan.protocol_id ||

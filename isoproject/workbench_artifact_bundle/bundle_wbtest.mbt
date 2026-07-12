@@ -38,6 +38,8 @@ fn bundle_test_sources(
     protocol_manifest_id: "cia402-deterministic-runtime-adapter",
     protocol_manifest_provider_id: "afate/fieldbus_core/cia402_scenario_loop",
     protocol_manifest_digest: "fixture-manifest-digest",
+    protocol_adapter_binding_id: "axis-control-cia402-runtime-adapter",
+    protocol_provider_slot_id: "cia402-scenario-provider",
     protocol_application_id: "axis-control",
     protocol_asset_id: "cia402-enable-fault-reset",
     protocol_source_adapter_id: "cia402-deterministic-runner",

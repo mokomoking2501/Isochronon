@@ -10,7 +10,11 @@ test "library registry fixture is a valid declaration snapshot" {
   assert_eq(resource.project_revision, 7)
   assert_eq(resource.package_count, 4)
   assert_eq(resource.asset_count, 5)
-  assert_eq(resource.provider_slot_count, 2)
+  assert_eq(resource.provider_slot_count, 3)
+  assert_eq(resource.protocol_adapter_binding_count, 1)
+  assert_eq(resource.valid_protocol_adapter_binding_count, 1)
+  assert_eq(resource.invalid_protocol_adapter_binding_count, 0)
+  assert_eq(resource.protocol_adapter_bindings[0].status, "valid")
   assert_eq(resource.application_usage_count, 4)
   assert_eq(resource.unused_asset_count, 0)
   assert_eq(resource.unused_provider_slot_count, 0)
@@ -18,6 +22,36 @@ test "library registry fixture is a valid declaration snapshot" {
   assert_false(resource.workspace_package_verified)
   assert_false(resource.symbol_link_verified)
   assert_false(resource.provider_runtime_verified)
+}
+
+///|
+test "library registry exposes invalid protocol adapter declarations" {
+  let base = @project.iso_project_fixture()
+  let missing = workbench_library_registry_resource(
+    { ..base, libraries: { ..base.libraries, protocol_adapter_bindings: [] } },
+    1,
+  )
+  assert_eq(missing.status, "invalid")
+  assert_eq(missing.protocol_adapter_binding_count, 0)
+  assert_true(has_issue(missing, "missing-protocol-adapter-binding"))
+  assert_true(missing.passes_no_live_boundary())
+  let binding = base.libraries.protocol_adapter_bindings[0]
+  let mismatched = workbench_library_registry_resource(
+    {
+      ..base,
+      libraries: {
+        ..base.libraries,
+        protocol_adapter_bindings: [
+          { ..binding, provider_id: "afate/fieldbus_core/wrong_provider" },
+        ],
+      },
+    },
+    1,
+  )
+  assert_eq(mismatched.invalid_protocol_adapter_binding_count, 1)
+  assert_eq(mismatched.protocol_adapter_bindings[0].status, "invalid")
+  assert_true(has_issue(mismatched, "protocol-adapter-provider-mismatch"))
+  assert_true(mismatched.passes_no_live_boundary())
 }
 
 ///|
@@ -46,6 +80,7 @@ test "library registry keeps declaration warnings without claiming runtime" {
             live_default_allowed=true,
           ),
         ],
+      protocol_adapter_bindings=base.libraries.protocol_adapter_bindings,
     ),
   }
   let resource = workbench_library_registry_resource(project, 2)
@@ -221,6 +256,7 @@ test "library registry output is independent of declaration order" {
     libraries: @project.LibraryRegistry::make(
       assets=base.libraries.assets.rev(),
       provider_slots=base.libraries.provider_slots.rev(),
+      protocol_adapter_bindings=base.libraries.protocol_adapter_bindings.rev(),
     ),
     applications: base.applications.rev(),
     device_tree: @project.DeviceTree::make(

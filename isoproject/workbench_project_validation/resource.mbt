@@ -345,6 +345,15 @@ fn project_bindings(
       })
     }
   }
+  for binding in project.libraries.protocol_adapter_bindings {
+    seeds.push({
+      kind: "protocol-adapter-provider",
+      source_kind: "application",
+      source_id: binding.application_id,
+      target_kind: "provider-slot",
+      target_id: binding.provider_slot_id,
+    })
+  }
   for application in project.applications {
     seeds.push({
       kind: "application-device",
@@ -571,7 +580,8 @@ fn valid_binding_kind(kind : String) -> Bool {
   kind == "application-task" ||
   kind == "application-asset" ||
   kind == "task-profile" ||
-  kind == "asset-provider"
+  kind == "asset-provider" ||
+  kind == "protocol-adapter-provider"
 }
 
 ///|
@@ -633,7 +643,20 @@ fn valid_model_issue_code(code : String) -> Bool {
   code == "missing-object-requirement-capability" ||
   code == "object-bounded-timing-on-unbounded-link" ||
   code == "object-physical-clock-without-physical-sync" ||
-  is_protocol_session_issue_code(code)
+  is_protocol_session_issue_code(code) ||
+  is_protocol_adapter_binding_issue_code(code)
+}
+
+///|
+fn is_protocol_adapter_binding_issue_code(code : String) -> Bool {
+  code == "missing-protocol-adapter-binding" ||
+  code == "ambiguous-protocol-adapter-binding" ||
+  code == "empty-protocol-adapter-binding-field" ||
+  code == "duplicate-protocol-adapter-binding-id" ||
+  code == "orphan-protocol-adapter-binding" ||
+  code == "unknown-protocol-adapter-provider-slot" ||
+  code == "ambiguous-protocol-adapter-provider-slot" ||
+  code == "protocol-adapter-provider-mismatch"
 }
 
 ///|
@@ -665,7 +688,9 @@ fn is_protocol_session_issue_code(code : String) -> Bool {
 
 ///|
 fn model_issue_target_kind(code : String) -> String {
-  if is_protocol_session_target_issue_code(code) {
+  if is_protocol_adapter_binding_issue_code(code) {
+    "protocol-adapter-binding"
+  } else if is_protocol_session_target_issue_code(code) {
     "protocol-session"
   } else if is_protocol_role_target_issue_code(code) {
     "protocol-role"

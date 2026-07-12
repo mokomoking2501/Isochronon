@@ -380,6 +380,20 @@ mapping provenance. Backend code does not accept a manifest file path, load a
 provider, open a NIC, or promote declaration integrity to runtime/live
 verification.
 
+E16 makes that manifest choice an explicit project declaration instead of an
+implicit registry match. Every Protocol Contract session binds exactly one
+library provider slot, manifest id/provider/digest, source adapter, and selected
+mapping. JSON/YAML ingest and canonical project serialization preserve the
+binding in stable order; preview and activation reject missing, duplicate,
+ambiguous, orphaned, stale-digest, provider-mismatched, source-adapter-mismatched,
+or unbound manifest mappings. Libraries shows the declaration while Protocols
+shows its resolved status. The selected binding id and provider slot now travel
+with mapping plans, session epochs, runner resources/events, commissioning
+reports, and offline artifacts, so report provenance can be traced back to the
+activated project document. The registry remains a bounded in-memory backend
+composition input: project documents cannot name arbitrary files, load a
+provider, open a NIC, or claim provider/runtime/live verification.
+
 Build the JS member before a clean native backend build:
 
 ```powershell

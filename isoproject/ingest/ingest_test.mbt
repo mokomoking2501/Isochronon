@@ -127,6 +127,25 @@ fn axis_project_json_fixture() -> String {
     #|        "package_id": "afate/fieldbus_core",
     #|        "descriptor_path": "fieldbus_core/moonecat_master_harness",
     #|        "live_default_allowed": false
+    #|      },
+    #|      {
+    #|        "id": "cia402-scenario-provider",
+    #|        "provider_id": "afate/fieldbus_core/cia402_scenario_loop",
+    #|        "package_id": "afate/fieldbus_core",
+    #|        "descriptor_path": "fieldbus_core/cia402_scenario_loop",
+    #|        "live_default_allowed": false
+    #|      }
+    #|    ],
+    #|    "protocol_adapter_bindings": [
+    #|      {
+    #|        "id": "axis-control-cia402-runtime-adapter",
+    #|        "application_id": "axis-control",
+    #|        "protocol_asset_id": "cia402-enable-fault-reset",
+    #|        "provider_slot_id": "cia402-scenario-provider",
+    #|        "manifest_id": "cia402-deterministic-runtime-adapter",
+    #|        "provider_id": "afate/fieldbus_core/cia402_scenario_loop",
+    #|        "source_adapter_id": "cia402-deterministic-runner",
+    #|        "manifest_digest": "-5289303644619302016:4822"
     #|      }
     #|    ]
     #|  },
@@ -160,6 +179,8 @@ fn axis_project_yaml_fixture() -> String {
     #|root_id: cell-0
     #|provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
     #|provider: moonecat-provider, moonecat, afate/fieldbus_core, fieldbus_core/moonecat_master_harness, false
+    #|provider: cia402-scenario-provider, afate/fieldbus_core/cia402_scenario_loop, afate/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
+    #|protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, afate/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, -5289303644619302016:4822
     #|asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
     #|asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
@@ -190,7 +211,10 @@ fn lint_has_code(report : @project.ProjectLintReport, code : String) -> Bool {
 
 ///|
 test "isoproject ingest loads JSON fixture equivalent to typed builder" {
-  let loaded = parse_iso_project_json(axis_project_json_fixture())
+  let loaded = parse_iso_project_json(axis_project_json_fixture()) catch {
+    ProjectIngestError::MissingField(field) => fail("missing field: " + field)
+    error => fail(to_repr(error).to_string())
+  }
   assert_true(loaded == @project.iso_project_fixture())
   assert_true(lint_ingested_project(loaded).passes())
 }

@@ -49,6 +49,8 @@ pub(all) struct WorkbenchCommissioningReport {
   protocol_manifest_id : String
   protocol_manifest_provider_id : String
   protocol_manifest_digest : String
+  protocol_adapter_binding_id : String
+  protocol_provider_slot_id : String
   protocol_application_id : String
   protocol_asset_id : String
   protocol_source_adapter_id : String
@@ -112,6 +114,8 @@ pub fn WorkbenchCommissioningReport::passes_no_live_boundary(
   self.protocol_manifest_id.length() > 0 &&
   self.protocol_manifest_provider_id.length() > 0 &&
   self.protocol_manifest_digest.length() > 0 &&
+  self.protocol_adapter_binding_id.length() > 0 &&
+  self.protocol_provider_slot_id.length() > 0 &&
   self.protocol_application_id.length() > 0 &&
   self.protocol_asset_id.length() > 0 &&
   self.protocol_source_adapter_id.length() > 0 &&
@@ -152,6 +156,8 @@ pub(all) struct WorkbenchCommissioningReportSummary {
   project_protocol_status : String
   protocol_mapping_id : String
   protocol_manifest_id : String
+  protocol_adapter_binding_id : String
+  protocol_provider_slot_id : String
   runtime_sequence : Int
   contract_monitor_sequence : Int
   protocol_monitor_sequence : Int

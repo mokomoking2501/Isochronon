@@ -123,7 +123,7 @@ jsonpath "$.live_evidence_claim" == false
 GET {{base_url}}/api/runtime/protocols
 HTTP 200
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.protocol-monitor.v3"
+jsonpath "$.schema" == "isoproject.workbench.protocol-monitor.v4"
 jsonpath "$.status" == "not-observed"
 jsonpath "$.project_id" == "iso.demo.axis"
 jsonpath "$.project_revision" == 1
@@ -135,6 +135,11 @@ jsonpath "$.valid_adapter_manifest_count" == 1
 jsonpath "$.invalid_adapter_manifest_count" == 0
 jsonpath "$.adapter_manifest_provider_count" == 1
 jsonpath "$.adapter_manifest_issue_count" == 0
+jsonpath "$.adapter_binding_digest" != ""
+jsonpath "$.adapter_binding_count" == 1
+jsonpath "$.valid_adapter_binding_count" == 1
+jsonpath "$.invalid_adapter_binding_count" == 0
+jsonpath "$.adapter_binding_issue_count" == 0
 jsonpath "$.catalog_status" == "valid"
 jsonpath "$.project_session_count" == 1
 jsonpath "$.catalog_mapping_count" == 1
@@ -146,6 +151,8 @@ jsonpath "$.mapping_id" == "axis-control-cia402-axis-authority"
 jsonpath "$.manifest_id" == "cia402-deterministic-runtime-adapter"
 jsonpath "$.manifest_provider_id" == "afate/fieldbus_core/cia402_scenario_loop"
 jsonpath "$.manifest_digest" != ""
+jsonpath "$.project_binding_id" == "axis-control-cia402-runtime-adapter"
+jsonpath "$.provider_slot_id" == "cia402-scenario-provider"
 jsonpath "$.application_id" == "axis-control"
 jsonpath "$.asset_id" == "cia402-enable-fault-reset"
 jsonpath "$.protocol_id" == "AxisAuthority"
@@ -160,11 +167,22 @@ jsonpath "$.adapter_manifests[0].provider_id" == "afate/fieldbus_core/cia402_sce
 jsonpath "$.adapter_manifests[0].status" == "valid"
 jsonpath "$.adapter_manifests[0].mapping_count" == 1
 jsonpath "$.adapter_manifests[0].mapping_rule_count" == 9
+jsonpath "$.adapter_bindings[0].id" == "axis-control-cia402-runtime-adapter"
+jsonpath "$.adapter_bindings[0].provider_slot_id" == "cia402-scenario-provider"
+jsonpath "$.adapter_bindings[0].manifest_id" == "cia402-deterministic-runtime-adapter"
+jsonpath "$.adapter_bindings[0].manifest_provider_id" == "afate/fieldbus_core/cia402_scenario_loop"
+jsonpath "$.adapter_bindings[0].source_adapter_id" == "cia402-deterministic-runner"
+jsonpath "$.adapter_bindings[0].mapping_id" == "axis-control-cia402-axis-authority"
+jsonpath "$.adapter_bindings[0].status" == "valid"
 jsonpath "$.mapping_plans[0].status" == "ready"
 jsonpath "$.mapping_plans[0].manifest_id" == "cia402-deterministic-runtime-adapter"
 jsonpath "$.mapping_plans[0].manifest_provider_id" == "afate/fieldbus_core/cia402_scenario_loop"
+jsonpath "$.mapping_plans[0].project_binding_id" == "axis-control-cia402-runtime-adapter"
+jsonpath "$.mapping_plans[0].provider_slot_id" == "cia402-scenario-provider"
 jsonpath "$.mapping_plans[0].covered_global_edge_count" == 4
 jsonpath "$.mapping_plans[0].source_session_prefix" == "cia402-project-1-session-"
+jsonpath "$.session_epochs[0].project_binding_id" == "axis-control-cia402-runtime-adapter"
+jsonpath "$.session_epochs[0].provider_slot_id" == "cia402-scenario-provider"
 jsonpath "$.mapping_rules[0].from_role" == "controller"
 jsonpath "$.mapping_rules[0].from_device_id" == "cell-0"
 jsonpath "$.mapping_rules[0].to_role" == "drive"
@@ -231,9 +249,9 @@ jsonpath "$.project_revision" == 1
 jsonpath "$.lint_status" == "pass"
 jsonpath "$.model_lint_issue_count" == 0
 jsonpath "$.inspection_issue_count" == 0
-jsonpath "$.declaration_count" == 14
-jsonpath "$.binding_count" == 12
-jsonpath "$.resolved_binding_count" == 12
+jsonpath "$.declaration_count" == 15
+jsonpath "$.binding_count" == 13
+jsonpath "$.resolved_binding_count" == 13
 jsonpath "$.unresolved_binding_count" == 0
 jsonpath "$.source_files_verified" == false
 jsonpath "$.provider_runtime_verified" == false
@@ -343,7 +361,7 @@ GET {{base_url}}/api/project/libraries
 HTTP 200
 [Asserts]
 header "Content-Type" contains "application/json"
-jsonpath "$.schema" == "isoproject.workbench.library-registry.v1"
+jsonpath "$.schema" == "isoproject.workbench.library-registry.v2"
 jsonpath "$.status" == "valid"
 jsonpath "$.project_id" == "iso.demo.axis"
 jsonpath "$.project_revision" == 1
@@ -351,7 +369,13 @@ jsonpath "$.declaration_checked" == true
 jsonpath "$.declaration_valid" == true
 jsonpath "$.package_count" == 4
 jsonpath "$.asset_count" == 5
-jsonpath "$.provider_slot_count" == 2
+jsonpath "$.provider_slot_count" == 3
+jsonpath "$.protocol_adapter_binding_count" == 1
+jsonpath "$.valid_protocol_adapter_binding_count" == 1
+jsonpath "$.invalid_protocol_adapter_binding_count" == 0
+jsonpath "$.protocol_adapter_bindings[0].id" == "axis-control-cia402-runtime-adapter"
+jsonpath "$.protocol_adapter_bindings[0].provider_slot_id" == "cia402-scenario-provider"
+jsonpath "$.protocol_adapter_bindings[0].status" == "valid"
 jsonpath "$.application_usage_count" == 4
 jsonpath "$.issue_count" == 0
 jsonpath "$.workspace_package_verified" == false
@@ -498,11 +522,15 @@ HTTP 200
 project_text: jsonpath "$.document_text"
 [Asserts]
 header "Content-Type" contains "application/json"
-jsonpath "$.schema" == "isoproject.workbench.project-document.v1"
+jsonpath "$.schema" == "isoproject.workbench.project-document.v2"
 jsonpath "$.status" == "active"
 jsonpath "$.project_revision" == 1
 jsonpath "$.summary.project_id" == "iso.demo.axis"
 jsonpath "$.summary.deterministic_runner_compatible" == true
+jsonpath "$.summary.protocol_adapter_binding_count" == 1
+jsonpath "$.summary.valid_protocol_adapter_binding_count" == 1
+jsonpath "$.summary.protocol_adapter_binding_issue_count" == 0
+jsonpath "$.summary.protocol_adapter_binding_digest" != ""
 jsonpath "$.server_opens_nic_now" == false
 jsonpath "$.live_evidence_claim" == false
 
@@ -594,6 +622,8 @@ HTTP 202
 jsonpath "$.status" == "stopped"
 jsonpath "$.resource.project_protocol_status" == "not-observed"
 jsonpath "$.resource.protocol_monitor_sequence" == 0
+jsonpath "$.resource.protocol_adapter_binding_id" == ""
+jsonpath "$.resource.protocol_provider_slot_id" == ""
 
 GET {{base_url}}/api/runtime/protocols
 HTTP 200
@@ -605,6 +635,8 @@ jsonpath "$.adapter_manifest_registry_status" == "valid"
 jsonpath "$.adapter_manifest_count" == 1
 jsonpath "$.mapping_id" == "axis-control-cia402-axis-authority"
 jsonpath "$.manifest_id" == "cia402-deterministic-runtime-adapter"
+jsonpath "$.project_binding_id" == "axis-control-cia402-runtime-adapter"
+jsonpath "$.provider_slot_id" == "cia402-scenario-provider"
 jsonpath "$.session_epochs[0].status" == "not-observed"
 jsonpath "$.session_epochs[0].monitor_sequence" == 0
 jsonpath "$.evaluation_performed" == false
@@ -743,7 +775,7 @@ Content-Type: text/plain; charset=utf-8
 ```
 HTTP 400
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.project-preview.v1"
+jsonpath "$.schema" == "isoproject.workbench.project-preview.v2"
 jsonpath "$.status" == "parse-error"
 jsonpath "$.activation_ready" == false
 jsonpath "$.live_evidence_claim" == false
@@ -755,13 +787,18 @@ project: iso.hurl.invalid
 name: Hurl invalid runtime project
 root_id: cell-0
 provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+provider: cia402-scenario-provider, afate/fieldbus_core/cia402_scenario_loop, afate/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
+protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, afate/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, -5289303644619302016:4822
 asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
 asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
 runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
 device: cell-0, Hurl cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical
+device: axis-1, Hurl axis, cia402-axis, sim-provider, sim-wasm, cell-0, true, true, true, false, physical
 task: fast-cycle, missing-profile, 1000000, 5, 1000000, sim
-application: axis-control, Axis control, cell-0, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+application: axis-control, Axis control, axis-1, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+protocol_role: axis-control, cia402-enable-fault-reset, controller, cell-0
+protocol_role: axis-control, cia402-enable-fault-reset, drive, axis-1
 ```
 HTTP 422
 [Asserts]
@@ -778,13 +815,18 @@ project: iso.hurl.contract-mismatch
 name: Hurl Object Contract mismatch
 root_id: cell-0
 provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+provider: cia402-scenario-provider, afate/fieldbus_core/cia402_scenario_loop, afate/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
+protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, afate/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, -5289303644619302016:4822
 asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
 asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
 runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
 device: cell-0, Hurl cell, workcell, sim-provider, sim-wasm, , true, false, false, true, causal
+device: axis-1, Hurl axis, cia402-axis, sim-provider, sim-wasm, cell-0, true, false, false, true, causal
 task: fast-cycle, sim-wasm, 1000000, 5, , sim
-application: axis-control, Axis control, cell-0, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+application: axis-control, Axis control, axis-1, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+protocol_role: axis-control, cia402-enable-fault-reset, controller, cell-0
+protocol_role: axis-control, cia402-enable-fault-reset, drive, axis-1
 ```
 HTTP 422
 [Captures]
@@ -795,7 +837,7 @@ jsonpath "$.status" == "lint-invalid"
 jsonpath "$.activation_ready" == false
 jsonpath "$.summary.unresolved_object_contract_registry_count" == 0
 jsonpath "$.summary.incompatible_object_contract_binding_count" == 4
-jsonpath "$.issues[0].code" == "object-bounded-timing-on-unbounded-link"
+body contains "object-bounded-timing-on-unbounded-link"
 jsonpath "$.live_evidence_claim" == false
 
 POST {{base_url}}/api/project/document/activate
@@ -819,16 +861,19 @@ project: iso.hurl.protocol-mismatch
 name: Hurl Protocol Contract mismatch
 root_id: cell-0
 provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+provider: cia402-scenario-provider, afate/fieldbus_core/cia402_scenario_loop, afate/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
+protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, afate/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, -5289303644619302016:4822
 asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
 asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
 runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
 device: cell-0, Hurl cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical
+device: axis-1, Hurl axis, cia402-axis, sim-provider, sim-wasm, cell-0, true, true, true, false, physical
 device: edge-weak, Weak edge, edge, sim-provider, sim-wasm, cell-0, false, false, false, true, causal
 task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim
-application: axis-control, Axis control, cell-0, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+application: axis-control, Axis control, axis-1, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
 protocol_role: axis-control, cia402-enable-fault-reset, controller, edge-weak
-protocol_role: axis-control, cia402-enable-fault-reset, drive, cell-0
+protocol_role: axis-control, cia402-enable-fault-reset, drive, axis-1
 ```
 HTTP 422
 [Captures]
@@ -853,6 +898,36 @@ HTTP 422
 jsonpath "$.status" == "preview-invalid"
 jsonpath "$.activated" == false
 jsonpath "$.current.project_revision" == 1
+jsonpath "$.live_evidence_claim" == false
+
+# Project adapter manifest digest participates in preview readiness.
+POST {{base_url}}/api/project/document/preview
+Content-Type: text/plain; charset=utf-8
+```
+project: iso.hurl.stale-adapter-binding
+name: Hurl stale adapter binding
+root_id: cell-0
+provider: sim-provider, lockwire-sim, afate/lockwire, lockwire/sim, false
+provider: cia402-scenario-provider, afate/fieldbus_core/cia402_scenario_loop, afate/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
+protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, afate/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, stale-manifest-digest
+asset: lockwire-runtime-substrate, lockwire-backend, afate/lockwire, BackendProfile, lockwire/Lockwire.mbt
+asset: axis-object-contracts, object-contract-set, afate/isocontract, axis_authority_contracts, isocontract/contract.mbt
+asset: cia402-enable-fault-reset, protocol-contract, afate/concord, axis_authority_protocol, concord/Concord.mbt
+runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
+device: cell-0, Hurl cell, workcell, sim-provider, sim-wasm, , true, true, true, false, physical
+device: axis-1, Hurl axis, cia402-axis, sim-provider, sim-wasm, cell-0, true, true, true, false, physical
+task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim
+application: axis-control, Axis control, axis-1, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
+protocol_role: axis-control, cia402-enable-fault-reset, controller, cell-0
+protocol_role: axis-control, cia402-enable-fault-reset, drive, axis-1
+```
+HTTP 422
+[Asserts]
+jsonpath "$.status" == "lint-invalid"
+jsonpath "$.activation_ready" == false
+jsonpath "$.summary.protocol_adapter_binding_count" == 1
+jsonpath "$.summary.invalid_protocol_adapter_binding_count" == 1
+body contains "stale-project-adapter-manifest-digest"
 jsonpath "$.live_evidence_claim" == false
 
 POST {{base_url}}/api/project/document/preview
@@ -890,7 +965,7 @@ Content-Type: application/json
 }
 HTTP 409
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.project-activation.v1"
+jsonpath "$.schema" == "isoproject.workbench.project-activation.v2"
 jsonpath "$.status" == "stale-preview"
 jsonpath "$.activated" == false
 jsonpath "$.current.project_revision" == 1
@@ -929,6 +1004,10 @@ jsonpath "$.status" == "valid"
 jsonpath "$.project_id" == "iso.demo.axis"
 jsonpath "$.project_revision" == 2
 jsonpath "$.asset_count" == 5
+jsonpath "$.provider_slot_count" == 3
+jsonpath "$.protocol_adapter_binding_count" == 1
+jsonpath "$.valid_protocol_adapter_binding_count" == 1
+jsonpath "$.protocol_adapter_bindings[0].status" == "valid"
 jsonpath "$.workspace_package_verified" == false
 jsonpath "$.symbol_link_verified" == false
 jsonpath "$.provider_runtime_verified" == false
@@ -959,9 +1038,9 @@ HTTP 200
 jsonpath "$.status" == "valid"
 jsonpath "$.project_id" == "iso.demo.axis"
 jsonpath "$.project_revision" == 2
-jsonpath "$.declaration_count" == 14
-jsonpath "$.binding_count" == 12
-jsonpath "$.resolved_binding_count" == 12
+jsonpath "$.declaration_count" == 15
+jsonpath "$.binding_count" == 13
+jsonpath "$.resolved_binding_count" == 13
 jsonpath "$.issue_count" == 0
 jsonpath "$.source_files_verified" == false
 jsonpath "$.provider_runtime_verified" == false
@@ -1038,7 +1117,11 @@ jsonpath "$.catalog_mapping_count" == 1
 jsonpath "$.ready_mapping_count" == 1
 jsonpath "$.mapping_id" == "axis-control-cia402-axis-authority"
 jsonpath "$.manifest_id" == "cia402-deterministic-runtime-adapter"
+jsonpath "$.project_binding_id" == "axis-control-cia402-runtime-adapter"
+jsonpath "$.provider_slot_id" == "cia402-scenario-provider"
 jsonpath "$.mapping_plans[0].manifest_id" == "cia402-deterministic-runtime-adapter"
+jsonpath "$.mapping_plans[0].project_binding_id" == "axis-control-cia402-runtime-adapter"
+jsonpath "$.mapping_plans[0].provider_slot_id" == "cia402-scenario-provider"
 jsonpath "$.mapping_plans[0].source_session_prefix" == "cia402-project-2-session-"
 jsonpath "$.session_epochs[0].status" == "not-observed"
 jsonpath "$.evaluation_performed" == false

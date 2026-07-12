@@ -20,6 +20,7 @@ priv struct WorkbenchProjectPreviewCandidate {
 pub struct WorkbenchProjectDocumentStore {
   priv mut current_project : @project.IsoProject
   priv mut current : WorkbenchProjectDocumentResource
+  priv manifest_registry : @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry
   priv mut preview_sequence : Int
   priv mut preview : WorkbenchProjectPreviewCandidate?
 }
@@ -37,11 +38,14 @@ pub fn workbench_project_document_issue_capacity() -> Int {
 ///|
 pub fn WorkbenchProjectDocumentStore::new(
   project : @project.IsoProject,
+  manifest_registry? : @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry = @protocol_monitor.default_workbench_protocol_adapter_manifest_registry(),
 ) -> WorkbenchProjectDocumentStore {
   let project = copy_project(project)
+  let manifest_registry = copy_manifest_registry(manifest_registry)
   {
     current_project: project,
-    current: active_resource(project, 1),
+    current: active_resource(project, 1, manifest_registry),
+    manifest_registry,
     preview_sequence: 0,
     preview: None,
   }
@@ -102,10 +106,16 @@ pub fn WorkbenchProjectDocumentStore::preview(
   }
   let project = copy_project(project)
   let lint = @ingest.lint_ingested_project(project)
+  let adapter_assessment = @protocol_monitor.compile_workbench_protocol_adapter_manifest_registry(
+    project,
+    project_revision=self.current.project_revision + 1,
+    registry=self.manifest_registry,
+  )
   let canonical = canonical_project_json(project)
   let digest = canonical_document_digest(canonical)
-  let issues = bounded_lint_issues(lint.issues)
-  let ready = lint.passes()
+  let all_issues = project_document_lint_issues(lint, adapter_assessment)
+  let issues = bounded_lint_issues(all_issues)
+  let ready = all_issues.is_empty() && adapter_assessment.status == "valid"
   self.preview = Some({
     sequence,
     base_project_revision: self.current.project_revision,
@@ -132,11 +142,11 @@ pub fn WorkbenchProjectDocumentStore::preview(
     document_digest: digest,
     document_text: canonical,
     activation_ready: ready,
-    lint_issue_count: lint.issue_count,
+    lint_issue_count: all_issues.length(),
     retained_issue_count: issues.length(),
-    dropped_issue_count: lint.issue_count - issues.length(),
+    dropped_issue_count: all_issues.length() - issues.length(),
     issues,
-    summary: Some(project_summary(project, lint.live_profile_count)),
+    summary: Some(project_summary(project, lint, adapter_assessment)),
     server_executes_live_io_now: false,
     server_opens_nic_now: false,
     runtime_observation_verified: false,
@@ -199,7 +209,11 @@ pub fn WorkbenchProjectDocumentStore::activate(
   }
   let project = copy_project(candidate.project)
   self.current_project = project
-  self.current = active_resource(project, self.current.project_revision + 1)
+  self.current = active_resource(
+    project,
+    self.current.project_revision + 1,
+    self.manifest_registry,
+  )
   self.preview = None
   let response = activation_response(self, request, "activated", 202, [], true)
   { response, project: Some(copy_project(project)) }
@@ -223,9 +237,16 @@ pub fn workbench_project_activation_invalid_json_response(
 fn active_resource(
   project : @project.IsoProject,
   project_revision : Int,
+  manifest_registry : @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry,
 ) -> WorkbenchProjectDocumentResource {
   let canonical = canonical_project_json(project)
   let lint = @ingest.lint_ingested_project(project)
+  let adapter_assessment = @protocol_monitor.compile_workbench_protocol_adapter_manifest_registry(
+    project,
+    project_revision~,
+    registry=manifest_registry,
+  )
+  let issues = project_document_lint_issues(lint, adapter_assessment)
   {
     schema: @shared.ProjectDocument.response_schema(),
     status: "active",
@@ -234,13 +255,13 @@ fn active_resource(
     document_digest: canonical_document_digest(canonical),
     document_text: canonical,
     input_byte_count: @utf8.encode(canonical).length(),
-    lint_status: if lint.passes() {
+    lint_status: if issues.is_empty() && adapter_assessment.status == "valid" {
       "pass"
     } else {
       "fail"
     },
-    lint_issue_count: lint.issue_count,
-    summary: project_summary(project, lint.live_profile_count),
+    lint_issue_count: issues.length(),
+    summary: project_summary(project, lint, adapter_assessment),
     server_executes_live_io_now: false,
     server_opens_nic_now: false,
     runtime_observation_verified: false,
@@ -332,27 +353,80 @@ fn activation_response(
 
 ///|
 fn bounded_lint_issues(
-  issues : ArrayView[@project.ProjectLintIssue],
+  issues : ArrayView[WorkbenchProjectDocumentLintIssue],
 ) -> Array[WorkbenchProjectDocumentLintIssue] {
   let out : Array[WorkbenchProjectDocumentLintIssue] = []
   for issue in issues {
     if out.length() < PROJECT_DOCUMENT_ISSUE_CAPACITY {
-      out.push({
-        code: issue.code,
-        target: issue.target,
-        message: issue.message,
-      })
+      out.push(issue)
     }
   }
   out
 }
 
 ///|
+fn project_document_lint_issues(
+  lint : @project.ProjectLintReport,
+  adapter : @protocol_monitor.WorkbenchProtocolAdapterManifestRegistryAssessment,
+) -> Array[WorkbenchProjectDocumentLintIssue] {
+  let issues : Array[WorkbenchProjectDocumentLintIssue] = []
+  for issue in lint.issues {
+    issues.push({
+      code: issue.code,
+      target: issue.target,
+      message: issue.message,
+    })
+  }
+  for issue in adapter.issues {
+    push_project_document_lint_issue(
+      issues,
+      code="protocol-adapter-manifest-" + issue.code,
+      target=issue.target_id,
+      message=issue.message,
+    )
+  }
+  for issue in adapter.binding_issues {
+    push_project_document_lint_issue(
+      issues,
+      code=issue.code,
+      target=issue.binding_id,
+      message=issue.message,
+    )
+  }
+  issues.sort_by((left, right) => {
+    project_document_lint_issue_key(left).compare(
+      project_document_lint_issue_key(right),
+    )
+  })
+  issues
+}
+
+///|
+fn push_project_document_lint_issue(
+  issues : Array[WorkbenchProjectDocumentLintIssue],
+  code~ : String,
+  target~ : String,
+  message~ : String,
+) -> Unit {
+  let issue = { code, target, message }
+  if !issues.contains(issue) {
+    issues.push(issue)
+  }
+}
+
+///|
+fn project_document_lint_issue_key(
+  issue : WorkbenchProjectDocumentLintIssue,
+) -> String {
+  key_part(issue.target) + key_part(issue.code) + key_part(issue.message)
+}
+
+///|
 fn project_summary(
   project : @project.IsoProject,
-  live_profile_count : Int,
+  lint : @project.ProjectLintReport,
+  adapter : @protocol_monitor.WorkbenchProtocolAdapterManifestRegistryAssessment,
 ) -> WorkbenchProjectDocumentSummary {
-  let lint = @ingest.lint_ingested_project(project)
   {
     project_id: project.id,
     project_name: project.name,
@@ -362,8 +436,13 @@ fn project_summary(
     task_count: project.tasks.length(),
     asset_count: project.libraries.assets.length(),
     provider_slot_count: project.libraries.provider_slots.length(),
+    protocol_adapter_binding_count: adapter.binding_count,
+    valid_protocol_adapter_binding_count: adapter.valid_binding_count,
+    invalid_protocol_adapter_binding_count: adapter.invalid_binding_count,
+    protocol_adapter_binding_issue_count: adapter.binding_issue_count,
+    protocol_adapter_binding_digest: adapter.binding_digest,
     runtime_profile_count: project.runtime_profiles.length(),
-    live_profile_count,
+    live_profile_count: lint.live_profile_count,
     capability_vector_count: project.device_tree.devices
     .filter(device => device.capabilities is Some(_))
     .length(),
@@ -376,6 +455,17 @@ fn project_summary(
     deterministic_runner_compatible: project.tasks.length() == 1 &&
     project.tasks[0].id == "fast-cycle",
   }
+}
+
+///|
+fn copy_manifest_registry(
+  registry : @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry,
+) -> @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry {
+  let mut copy = @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry::new()
+  for text in registry.texts() {
+    copy = copy.with_manifest_text(text)
+  }
+  copy
 }
 
 ///|
@@ -560,6 +650,33 @@ fn canonical_project_json(project : @project.IsoProject) -> String {
     buf.write_string(if slot.live_default_allowed { "true" } else { "false" })
     buf.write_char('}')
   }
+  buf.write_string("],\"protocol_adapter_bindings\":[")
+  let adapter_bindings = project.libraries.protocol_adapter_bindings.copy()
+  adapter_bindings.sort_by((left, right) => {
+    protocol_adapter_binding_key(left).compare(
+      protocol_adapter_binding_key(right),
+    )
+  })
+  for index, binding in adapter_bindings {
+    write_separator(buf, index)
+    buf.write_string("{\"id\":")
+    write_json_string(buf, binding.id)
+    buf.write_string(",\"application_id\":")
+    write_json_string(buf, binding.application_id)
+    buf.write_string(",\"protocol_asset_id\":")
+    write_json_string(buf, binding.protocol_asset_id)
+    buf.write_string(",\"provider_slot_id\":")
+    write_json_string(buf, binding.provider_slot_id)
+    buf.write_string(",\"manifest_id\":")
+    write_json_string(buf, binding.manifest_id)
+    buf.write_string(",\"provider_id\":")
+    write_json_string(buf, binding.provider_id)
+    buf.write_string(",\"source_adapter_id\":")
+    write_json_string(buf, binding.source_adapter_id)
+    buf.write_string(",\"manifest_digest\":")
+    write_json_string(buf, binding.manifest_digest)
+    buf.write_char('}')
+  }
   buf.write_string("]},\"runtime_profiles\":[")
   let profiles = project.runtime_profiles.copy()
   profiles.sort_by((left, right) => left.id.compare(right.id))
@@ -662,6 +779,7 @@ fn copy_project(project : @project.IsoProject) -> @project.IsoProject {
     libraries=@project.LibraryRegistry::make(
       assets=project.libraries.assets.copy(),
       provider_slots=project.libraries.provider_slots.copy(),
+      protocol_adapter_bindings=project.libraries.protocol_adapter_bindings.copy(),
     ),
     runtime_profiles=project.runtime_profiles.copy(),
   )
@@ -672,6 +790,20 @@ fn protocol_role_binding_key(binding : @project.ProtocolRoleBinding) -> String {
   key_part(binding.protocol_asset_id) +
   key_part(binding.role) +
   key_part(binding.device_id)
+}
+
+///|
+fn protocol_adapter_binding_key(
+  binding : @project.ProtocolAdapterBinding,
+) -> String {
+  key_part(binding.id) +
+  key_part(binding.application_id) +
+  key_part(binding.protocol_asset_id) +
+  key_part(binding.provider_slot_id) +
+  key_part(binding.manifest_id) +
+  key_part(binding.provider_id) +
+  key_part(binding.source_adapter_id) +
+  key_part(binding.manifest_digest)
 }
 
 ///|

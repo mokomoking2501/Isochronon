@@ -90,6 +90,8 @@ pub struct WorkbenchRunnerStore {
   priv mut protocol_manifest_id : String
   priv mut protocol_manifest_provider_id : String
   priv mut protocol_manifest_digest : String
+  priv mut protocol_adapter_binding_id : String
+  priv mut protocol_provider_slot_id : String
   priv mut protocol_application_id : String
   priv mut protocol_asset_id : String
   priv mut protocol_source_adapter_id : String
@@ -139,6 +141,8 @@ pub fn WorkbenchRunnerStore::new(
     protocol_manifest_id: "",
     protocol_manifest_provider_id: "",
     protocol_manifest_digest: "",
+    protocol_adapter_binding_id: "",
+    protocol_provider_slot_id: "",
     protocol_application_id: "",
     protocol_asset_id: "",
     protocol_source_adapter_id: "",
@@ -196,6 +200,8 @@ pub fn WorkbenchRunnerStore::resource(
     protocol_manifest_id: self.protocol_manifest_id,
     protocol_manifest_provider_id: self.protocol_manifest_provider_id,
     protocol_manifest_digest: self.protocol_manifest_digest,
+    protocol_adapter_binding_id: self.protocol_adapter_binding_id,
+    protocol_provider_slot_id: self.protocol_provider_slot_id,
     protocol_application_id: self.protocol_application_id,
     protocol_asset_id: self.protocol_asset_id,
     protocol_source_adapter_id: self.protocol_source_adapter_id,
@@ -265,6 +271,8 @@ pub fn WorkbenchRunnerStore::start(
   self.protocol_manifest_id = ""
   self.protocol_manifest_provider_id = ""
   self.protocol_manifest_digest = ""
+  self.protocol_adapter_binding_id = ""
+  self.protocol_provider_slot_id = ""
   self.protocol_application_id = ""
   self.protocol_asset_id = ""
   self.protocol_source_adapter_id = ""
@@ -518,6 +526,8 @@ pub fn WorkbenchRunnerStore::complete(
   self.protocol_manifest_id = protocol_resource.manifest_id
   self.protocol_manifest_provider_id = protocol_resource.manifest_provider_id
   self.protocol_manifest_digest = protocol_resource.manifest_digest
+  self.protocol_adapter_binding_id = protocol_resource.project_binding_id
+  self.protocol_provider_slot_id = protocol_resource.provider_slot_id
   self.protocol_application_id = protocol_resource.application_id
   self.protocol_asset_id = protocol_resource.asset_id
   self.protocol_source_adapter_id = protocol_resource.source_adapter_id
@@ -582,6 +592,8 @@ pub fn WorkbenchRunnerStore::stop(
   self.protocol_manifest_id = ""
   self.protocol_manifest_provider_id = ""
   self.protocol_manifest_digest = ""
+  self.protocol_adapter_binding_id = ""
+  self.protocol_provider_slot_id = ""
   self.protocol_application_id = ""
   self.protocol_asset_id = ""
   self.protocol_source_adapter_id = ""
@@ -886,6 +898,8 @@ fn append_runner_event(
     protocol_manifest_id: store.protocol_manifest_id,
     protocol_manifest_provider_id: store.protocol_manifest_provider_id,
     protocol_manifest_digest: store.protocol_manifest_digest,
+    protocol_adapter_binding_id: store.protocol_adapter_binding_id,
+    protocol_provider_slot_id: store.protocol_provider_slot_id,
     protocol_application_id: store.protocol_application_id,
     protocol_asset_id: store.protocol_asset_id,
     protocol_source_adapter_id: store.protocol_source_adapter_id,

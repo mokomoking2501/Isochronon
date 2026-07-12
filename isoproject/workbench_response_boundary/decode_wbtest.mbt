@@ -217,10 +217,30 @@ test "typed response boundary accepts protocol runtime and rejects execution fli
     { ..resource, manifest_id: "wrong-manifest" }.to_json_text(),
   )
   assert_false(selected_manifest_rejected.accepted)
+  let selected_binding_rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    { ..resource, project_binding_id: "wrong-binding" }.to_json_text(),
+  )
+  assert_false(selected_binding_rejected.accepted)
+  let binding_digest_rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    { ..resource, adapter_binding_digest: "tampered-binding-digest" }.to_json_text(),
+  )
+  assert_false(binding_digest_rejected.accepted)
+  let torn_bindings = resource.adapter_bindings.copy()
+  torn_bindings[0] = { ..torn_bindings[0], mapping_id: "wrong-mapping" }
+  let binding_rejected = workbench_decode_state_response(
+    "runtime-protocols",
+    200,
+    { ..resource, adapter_bindings: torn_bindings }.to_json_text(),
+  )
+  assert_false(binding_rejected.accepted)
   let tampered_epochs = resource.session_epochs.copy()
   tampered_epochs[0] = {
     ..tampered_epochs[0],
-    protocol_id: "tampered-protocol",
+    project_binding_id: "tampered-binding",
   }
   let epoch_rejected = workbench_decode_state_response(
     "runtime-protocols",
@@ -307,6 +327,8 @@ test "typed runner stream accepts event and gap but rejects malformed frame" {
     protocol_manifest_id: "",
     protocol_manifest_provider_id: "",
     protocol_manifest_digest: "",
+    protocol_adapter_binding_id: "",
+    protocol_provider_slot_id: "",
     protocol_application_id: "",
     protocol_asset_id: "",
     protocol_source_adapter_id: "",

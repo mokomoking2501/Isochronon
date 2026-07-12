@@ -47,7 +47,22 @@ pub(all) struct WorkbenchProviderSlotResource {
   live_default_allowed : Bool
   device_ids : Array[String]
   asset_ids : Array[String]
+  adapter_binding_ids : Array[String]
   usage_count : Int
+  status : String
+  issue_count : Int
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct WorkbenchProtocolAdapterBindingDeclarationResource {
+  id : String
+  application_id : String
+  protocol_asset_id : String
+  provider_slot_id : String
+  manifest_id : String
+  provider_id : String
+  source_adapter_id : String
+  manifest_digest : String
   status : String
   issue_count : Int
 } derive(Eq, Debug, ToJson, FromJson)
@@ -81,6 +96,9 @@ pub(all) struct WorkbenchLibraryRegistryResource {
   valid_provider_slot_count : Int
   invalid_provider_slot_count : Int
   warning_provider_slot_count : Int
+  protocol_adapter_binding_count : Int
+  valid_protocol_adapter_binding_count : Int
+  invalid_protocol_adapter_binding_count : Int
   application_usage_count : Int
   valid_application_usage_count : Int
   invalid_application_usage_count : Int
@@ -99,6 +117,9 @@ pub(all) struct WorkbenchLibraryRegistryResource {
   packages : Array[WorkbenchLibraryPackageResource]
   assets : Array[WorkbenchLibraryAssetResource]
   provider_slots : Array[WorkbenchProviderSlotResource]
+  protocol_adapter_bindings : Array[
+    WorkbenchProtocolAdapterBindingDeclarationResource,
+  ]
   application_usages : Array[WorkbenchLibraryUsageResource]
   issues : Array[WorkbenchLibraryRegistryIssue]
 } derive(Eq, Debug, ToJson, FromJson)
@@ -130,6 +151,10 @@ pub fn WorkbenchLibraryRegistryResource::passes_no_live_boundary(
   self.valid_provider_slot_count +
   self.invalid_provider_slot_count +
   self.warning_provider_slot_count &&
+  self.protocol_adapter_binding_count == self.protocol_adapter_bindings.length() &&
+  self.protocol_adapter_binding_count ==
+  self.valid_protocol_adapter_binding_count +
+  self.invalid_protocol_adapter_binding_count &&
   self.application_usage_count == self.application_usages.length() &&
   self.application_usage_count ==
   self.valid_application_usage_count + self.invalid_application_usage_count &&
@@ -158,10 +183,35 @@ pub fn WorkbenchLibraryRegistryResource::passes_no_live_boundary(
     asset.status == target_status(self.issues, "asset", asset.id)
   }) &&
   self.provider_slots.all(slot => {
-    slot.usage_count == slot.device_ids.length() + slot.asset_ids.length() &&
+    slot.usage_count ==
+    slot.device_ids.length() +
+    slot.asset_ids.length() +
+    slot.adapter_binding_ids.length() &&
     slot.issue_count ==
     target_issue_count(self.issues, "provider-slot", slot.id) &&
     slot.status == target_status(self.issues, "provider-slot", slot.id)
+  }) &&
+  self.protocol_adapter_bindings.all(binding => {
+    let expected_status = if target_has_error(
+        self.issues,
+        "protocol-adapter-binding",
+        binding.id,
+      ) {
+      "invalid"
+    } else {
+      "valid"
+    }
+    binding.id.length() > 0 &&
+    binding.application_id.length() > 0 &&
+    binding.protocol_asset_id.length() > 0 &&
+    binding.provider_slot_id.length() > 0 &&
+    binding.manifest_id.length() > 0 &&
+    binding.provider_id.length() > 0 &&
+    binding.source_adapter_id.length() > 0 &&
+    binding.manifest_digest.length() > 0 &&
+    binding.issue_count ==
+    target_issue_count(self.issues, "protocol-adapter-binding", binding.id) &&
+    binding.status == expected_status
   }) &&
   self.application_usages.all(usage => {
     let expected_status = if target_has_error(
@@ -226,6 +276,10 @@ pub fn workbench_library_registry_resource(
   let provider_slots = declarations.provider_slots.map(slot => {
     let device_ids = provider_device_ids(project, slot.id)
     let asset_ids = provider_asset_ids(declarations.assets, slot.id)
+    let adapter_binding_ids = provider_adapter_binding_ids(
+      declarations.protocol_adapter_bindings,
+      slot.id,
+    )
     let issue_count = target_issue_count(issues, "provider-slot", slot.id)
     let status = target_status(issues, "provider-slot", slot.id)
     {
@@ -236,10 +290,63 @@ pub fn workbench_library_registry_resource(
       live_default_allowed: slot.live_default_allowed,
       device_ids,
       asset_ids,
-      usage_count: device_ids.length() + asset_ids.length(),
+      adapter_binding_ids,
+      usage_count: device_ids.length() +
+      asset_ids.length() +
+      adapter_binding_ids.length(),
       status,
       issue_count,
     }
+  })
+  let protocol_adapter_bindings = declarations.protocol_adapter_bindings.map(binding => {
+    let id = if binding.id.is_empty() {
+      "<empty-protocol-adapter-binding>"
+    } else {
+      binding.id
+    }
+    let issue_count = target_issue_count(issues, "protocol-adapter-binding", id)
+    {
+      id,
+      application_id: display_declaration_value(
+        binding.application_id,
+        "empty-application",
+      ),
+      protocol_asset_id: display_declaration_value(
+        binding.protocol_asset_id,
+        "empty-protocol-asset",
+      ),
+      provider_slot_id: display_declaration_value(
+        binding.provider_slot_id,
+        "empty-provider-slot",
+      ),
+      manifest_id: display_declaration_value(
+        binding.manifest_id,
+        "empty-manifest",
+      ),
+      provider_id: display_declaration_value(
+        binding.provider_id,
+        "empty-provider",
+      ),
+      source_adapter_id: display_declaration_value(
+        binding.source_adapter_id,
+        "empty-source-adapter",
+      ),
+      manifest_digest: display_declaration_value(
+        binding.manifest_digest,
+        "empty-manifest-digest",
+      ),
+      status: if target_has_error(issues, "protocol-adapter-binding", id) {
+        "invalid"
+      } else {
+        "valid"
+      },
+      issue_count,
+    }
+  })
+  protocol_adapter_bindings.sort_by((left, right) => {
+    protocol_adapter_binding_resource_key(left).compare(
+      protocol_adapter_binding_resource_key(right),
+    )
   })
   let usage_resources = usages.map(usage => {
     let target_id = usage_target_id(usage)
@@ -295,6 +402,13 @@ pub fn workbench_library_registry_resource(
     warning_provider_slot_count: provider_slots
     .filter(slot => slot.status == "warning")
     .length(),
+    protocol_adapter_binding_count: protocol_adapter_bindings.length(),
+    valid_protocol_adapter_binding_count: protocol_adapter_bindings
+    .filter(binding => binding.status == "valid")
+    .length(),
+    invalid_protocol_adapter_binding_count: protocol_adapter_bindings
+    .filter(binding => binding.status == "invalid")
+    .length(),
     application_usage_count: usage_resources.length(),
     valid_application_usage_count: usage_resources
     .filter(usage => usage.status == "valid")
@@ -321,6 +435,7 @@ pub fn workbench_library_registry_resource(
     packages,
     assets,
     provider_slots,
+    protocol_adapter_bindings,
     application_usages: usage_resources,
     issues,
   }
@@ -340,6 +455,7 @@ pub fn workbench_library_registry_fixture_resource(
 priv struct SortedDeclarations {
   assets : Array[@project.ProjectAssetRef]
   provider_slots : Array[@project.ProviderSlot]
+  protocol_adapter_bindings : Array[@project.ProtocolAdapterBinding]
 }
 
 ///|
@@ -358,7 +474,13 @@ fn sorted_declarations(project : @project.IsoProject) -> SortedDeclarations {
   provider_slots.sort_by((left, right) => {
     provider_key(left).compare(provider_key(right))
   })
-  { assets, provider_slots }
+  let protocol_adapter_bindings = project.libraries.protocol_adapter_bindings.copy()
+  protocol_adapter_bindings.sort_by((left, right) => {
+    protocol_adapter_binding_key(left).compare(
+      protocol_adapter_binding_key(right),
+    )
+  })
+  { assets, provider_slots, protocol_adapter_bindings }
 }
 
 ///|
@@ -435,6 +557,20 @@ fn append_registry_issues(
   }
   append_duplicate_asset_issues(declarations.assets, issues)
   append_duplicate_provider_issues(declarations.provider_slots, issues)
+  for issue in project.protocol_adapter_binding_declaration_issues() {
+    push_issue(
+      issues,
+      severity="error",
+      code=issue.code,
+      target_kind="protocol-adapter-binding",
+      target_id=if issue.target.is_empty() {
+        "<empty-protocol-adapter-binding>"
+      } else {
+        issue.target
+      },
+      message=issue.message,
+    )
+  }
   for asset in declarations.assets {
     append_asset_issues(
       project,
@@ -445,7 +581,13 @@ fn append_registry_issues(
     )
   }
   for slot in declarations.provider_slots {
-    append_provider_issues(project, declarations.assets, slot, issues)
+    append_provider_issues(
+      project,
+      declarations.assets,
+      declarations.protocol_adapter_bindings,
+      slot,
+      issues,
+    )
   }
   for index in 0..<usages.length() {
     append_usage_issues(declarations.assets, usages, index, issues)
@@ -596,6 +738,7 @@ fn append_asset_issues(
 fn append_provider_issues(
   project : @project.IsoProject,
   assets : ArrayView[@project.ProjectAssetRef],
+  adapter_bindings : ArrayView[@project.ProtocolAdapterBinding],
   slot : @project.ProviderSlot,
   issues : Array[WorkbenchLibraryRegistryIssue],
 ) -> Unit {
@@ -607,7 +750,7 @@ fn append_provider_issues(
       "provider slot id is not valid",
     )
   }
-  if !valid_identifier(slot.provider_id) {
+  if !valid_provider_id(slot.provider_id) {
     provider_error(
       issues,
       slot.id,
@@ -633,14 +776,20 @@ fn append_provider_issues(
   }
   let device_ids = provider_device_ids(project, slot.id)
   let asset_ids = provider_asset_ids(assets, slot.id)
-  if device_ids.is_empty() && asset_ids.is_empty() {
+  let adapter_binding_ids = provider_adapter_binding_ids(
+    adapter_bindings,
+    slot.id,
+  )
+  if device_ids.is_empty() &&
+    asset_ids.is_empty() &&
+    adapter_binding_ids.is_empty() {
     push_issue(
       issues,
       severity="warning",
       code="unused-provider-slot",
       target_kind="provider-slot",
       target_id=slot.id,
-      message="provider slot is not used by a device or asset",
+      message="provider slot is not used by a device, asset or protocol adapter binding",
     )
   }
   if slot.live_default_allowed {
@@ -811,6 +960,18 @@ fn provider_asset_ids(
 }
 
 ///|
+fn provider_adapter_binding_ids(
+  bindings : ArrayView[@project.ProtocolAdapterBinding],
+  provider_slot : String,
+) -> Array[String] {
+  let ids = bindings
+    .filter(binding => binding.provider_slot_id == provider_slot)
+    .map(binding => binding.id)
+  ids.sort_by((left, right) => left.compare(right))
+  ids
+}
+
+///|
 fn asset_provider_device_ids(
   project : @project.IsoProject,
   asset : @project.ProjectAssetRef,
@@ -924,6 +1085,17 @@ fn valid_package_id(value : String) -> Bool {
 }
 
 ///|
+fn valid_provider_id(value : String) -> Bool {
+  if !value.contains("/") {
+    return valid_identifier(value)
+  }
+  let parts = value.split("/").to_array()
+  parts.length() >= 2 &&
+  parts.length() <= 4 &&
+  parts.all(part => valid_identifier(part.to_owned()))
+}
+
+///|
 fn canonical_relative_path(value : String) -> Bool {
   if value.length() == 0 ||
     value.length() > 512 ||
@@ -946,6 +1118,9 @@ fn arrays_are_sorted(resource : WorkbenchLibraryRegistryResource) -> Bool {
   sorted_by(resource.packages, item => item.package_id) &&
   sorted_by(resource.assets, asset => asset_key_resource(asset)) &&
   sorted_by(resource.provider_slots, slot => provider_key_resource(slot)) &&
+  sorted_by(resource.protocol_adapter_bindings, binding => {
+    protocol_adapter_binding_resource_key(binding)
+  }) &&
   sorted_by(resource.application_usages, usage => usage_key_resource(usage)) &&
   sorted_by(resource.issues, issue => issue_key(issue))
 }
@@ -1040,6 +1215,28 @@ fn provider_key_resource(slot : WorkbenchProviderSlotResource) -> String {
 }
 
 ///|
+fn protocol_adapter_binding_key(
+  binding : @project.ProtocolAdapterBinding,
+) -> String {
+  binding.application_id +
+  "\u{1f}" +
+  binding.protocol_asset_id +
+  "\u{1f}" +
+  binding.id
+}
+
+///|
+fn protocol_adapter_binding_resource_key(
+  binding : WorkbenchProtocolAdapterBindingDeclarationResource,
+) -> String {
+  binding.application_id +
+  "\u{1f}" +
+  binding.protocol_asset_id +
+  "\u{1f}" +
+  binding.id
+}
+
+///|
 fn usage_key(usage : UsageDeclaration) -> String {
   usage.application_id +
   "\u{1f}" +
@@ -1076,6 +1273,15 @@ fn issue_key(issue : WorkbenchLibraryRegistryIssue) -> String {
   issue.target_kind +
   "\u{1f}" +
   issue.target_id
+}
+
+///|
+fn display_declaration_value(value : String, placeholder : String) -> String {
+  if value.is_empty() {
+    "<" + placeholder + ">"
+  } else {
+    value
+  }
 }
 
 ///|

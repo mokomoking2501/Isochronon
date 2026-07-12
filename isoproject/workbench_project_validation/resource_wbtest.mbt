@@ -9,15 +9,15 @@ test "project validation fixture resolves the active binding graph" {
   assert_eq(resource.project_revision, 7)
   assert_eq(resource.model_lint_issue_count, 0)
   assert_eq(resource.inspection_issue_count, 0)
-  assert_eq(resource.declaration_count, 14)
+  assert_eq(resource.declaration_count, 15)
   assert_eq(resource.device_count, 2)
   assert_eq(resource.application_count, 1)
   assert_eq(resource.task_count, 1)
   assert_eq(resource.asset_count, 5)
-  assert_eq(resource.provider_slot_count, 2)
+  assert_eq(resource.provider_slot_count, 3)
   assert_eq(resource.runtime_profile_count, 2)
-  assert_eq(resource.binding_count, 12)
-  assert_eq(resource.resolved_binding_count, 12)
+  assert_eq(resource.binding_count, 13)
+  assert_eq(resource.resolved_binding_count, 13)
   assert_eq(resource.unresolved_binding_count, 0)
   assert_true(resource.declaration_valid)
   assert_true(resource.binding_valid)
@@ -133,6 +133,7 @@ test "project validation output is independent of declaration order" {
     libraries: @project.LibraryRegistry::make(
       assets=base.libraries.assets.rev(),
       provider_slots=base.libraries.provider_slots.rev(),
+      protocol_adapter_bindings=base.libraries.protocol_adapter_bindings.rev(),
     ),
     runtime_profiles: base.runtime_profiles.rev(),
   }
@@ -174,6 +175,7 @@ test "project validation preserves protocol session role and edge ownership" {
     libraries: @project.LibraryRegistry::make(
       assets~,
       provider_slots=base.libraries.provider_slots,
+      protocol_adapter_bindings=base.libraries.protocol_adapter_bindings,
     ),
   }
   let session_resource = workbench_project_validation_resource(

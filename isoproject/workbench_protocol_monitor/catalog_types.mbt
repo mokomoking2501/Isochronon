@@ -63,6 +63,8 @@ pub(all) struct WorkbenchProtocolMappingPlanResource {
   manifest_id : String
   manifest_provider_id : String
   manifest_digest : String
+  project_binding_id : String
+  provider_slot_id : String
   application_id : String
   asset_id : String
   protocol_id : String
@@ -176,12 +178,16 @@ fn protocol_mapping_plan_valid(
     (
       plan.manifest_id.is_empty() &&
       plan.manifest_provider_id.is_empty() &&
-      plan.manifest_digest.is_empty()
+      plan.manifest_digest.is_empty() &&
+      plan.project_binding_id.is_empty() &&
+      plan.provider_slot_id.is_empty()
     ) ||
     (
       plan.manifest_id.length() > 0 &&
       plan.manifest_provider_id.length() > 0 &&
-      plan.manifest_digest.length() > 0
+      plan.manifest_digest.length() > 0 &&
+      plan.project_binding_id.length() > 0 &&
+      plan.provider_slot_id.length() > 0
     )
   ) &&
   (
@@ -257,6 +263,7 @@ fn protocol_mapping_plan_key(
 ) -> String {
   key_part(plan.manifest_provider_id) +
   key_part(plan.manifest_id) +
+  key_part(plan.project_binding_id) +
   key_part(plan.application_id) +
   key_part(plan.asset_id) +
   key_part(plan.source_adapter_id) +

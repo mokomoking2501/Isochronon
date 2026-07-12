@@ -109,7 +109,9 @@ pub fn WorkbenchCommissioningReportStore::generate(
       existing.contract_monitor_sequence == runner.monitor_sequence &&
       existing.protocol_monitor_sequence == runner.protocol_monitor_sequence &&
       existing.protocol_mapping_id == runner.protocol_mapping_id &&
-      existing.protocol_manifest_digest == runner.protocol_manifest_digest {
+      existing.protocol_manifest_digest == runner.protocol_manifest_digest &&
+      existing.protocol_adapter_binding_id == runner.protocol_adapter_binding_id &&
+      existing.protocol_provider_slot_id == runner.protocol_provider_slot_id {
       return report_action(self, "idempotent", 200, false, true, [])
     }
   }
@@ -302,6 +304,8 @@ fn report_resource_context_issues(
     protocol.manifest_id != runner.protocol_manifest_id ||
     protocol.manifest_provider_id != runner.protocol_manifest_provider_id ||
     protocol.manifest_digest != runner.protocol_manifest_digest ||
+    protocol.project_binding_id != runner.protocol_adapter_binding_id ||
+    protocol.provider_slot_id != runner.protocol_provider_slot_id ||
     protocol.application_id != runner.protocol_application_id ||
     protocol.asset_id != runner.protocol_asset_id ||
     protocol.source_adapter_id != runner.protocol_source_adapter_id {
@@ -403,6 +407,8 @@ fn make_report(
     protocol_manifest_id: protocol.manifest_id,
     protocol_manifest_provider_id: protocol.manifest_provider_id,
     protocol_manifest_digest: protocol.manifest_digest,
+    protocol_adapter_binding_id: protocol.project_binding_id,
+    protocol_provider_slot_id: protocol.provider_slot_id,
     protocol_application_id: protocol.application_id,
     protocol_asset_id: protocol.asset_id,
     protocol_source_adapter_id: protocol.source_adapter_id,
@@ -520,6 +526,8 @@ fn report_summary(
     project_protocol_status: report.project_protocol_status,
     protocol_mapping_id: report.protocol_mapping_id,
     protocol_manifest_id: report.protocol_manifest_id,
+    protocol_adapter_binding_id: report.protocol_adapter_binding_id,
+    protocol_provider_slot_id: report.protocol_provider_slot_id,
     runtime_sequence: report.runtime_sequence,
     contract_monitor_sequence: report.contract_monitor_sequence,
     protocol_monitor_sequence: report.protocol_monitor_sequence,

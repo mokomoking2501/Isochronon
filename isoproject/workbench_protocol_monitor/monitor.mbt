@@ -741,6 +741,11 @@ fn evaluated_protocol_monitor_resource(
     invalid_adapter_manifest_count: 0,
     adapter_manifest_provider_count: 0,
     adapter_manifest_issue_count: 0,
+    adapter_binding_digest: "",
+    adapter_binding_count: 0,
+    valid_adapter_binding_count: 0,
+    invalid_adapter_binding_count: 0,
+    adapter_binding_issue_count: 0,
     catalog_status: "",
     project_session_count: 0,
     catalog_mapping_count: 0,
@@ -752,6 +757,8 @@ fn evaluated_protocol_monitor_resource(
     manifest_id: plan.manifest_id,
     manifest_provider_id: plan.manifest_provider_id,
     manifest_digest: plan.manifest_digest,
+    project_binding_id: plan.project_binding_id,
+    provider_slot_id: plan.provider_slot_id,
     application_id: plan.application_id,
     asset_id: plan.asset_id,
     protocol_id: plan.protocol_id,
@@ -806,6 +813,8 @@ fn evaluated_protocol_monitor_resource(
     mapping_rules: plan.rules.copy(),
     adapter_manifests: [],
     adapter_manifest_issues: [],
+    adapter_bindings: [],
+    adapter_binding_issues: [],
     mapping_plans: [],
     catalog_issues: [],
     session_epochs: [],
@@ -843,6 +852,11 @@ fn initial_protocol_monitor_resource(
     invalid_adapter_manifest_count: 0,
     adapter_manifest_provider_count: 0,
     adapter_manifest_issue_count: 0,
+    adapter_binding_digest: "",
+    adapter_binding_count: 0,
+    valid_adapter_binding_count: 0,
+    invalid_adapter_binding_count: 0,
+    adapter_binding_issue_count: 0,
     catalog_status: "",
     project_session_count: 0,
     catalog_mapping_count: 0,
@@ -854,6 +868,8 @@ fn initial_protocol_monitor_resource(
     manifest_id: plan.manifest_id,
     manifest_provider_id: plan.manifest_provider_id,
     manifest_digest: plan.manifest_digest,
+    project_binding_id: plan.project_binding_id,
+    provider_slot_id: plan.provider_slot_id,
     application_id: plan.application_id,
     asset_id: plan.asset_id,
     protocol_id: plan.protocol_id,
@@ -900,6 +916,8 @@ fn initial_protocol_monitor_resource(
     mapping_rules: plan.rules.copy(),
     adapter_manifests: [],
     adapter_manifest_issues: [],
+    adapter_bindings: [],
+    adapter_binding_issues: [],
     mapping_plans: [],
     catalog_issues: [],
     session_epochs: [],
@@ -943,6 +961,11 @@ fn invalid_protocol_monitor_resource(
     invalid_adapter_manifest_count: 0,
     adapter_manifest_provider_count: 0,
     adapter_manifest_issue_count: 0,
+    adapter_binding_digest: "",
+    adapter_binding_count: 0,
+    valid_adapter_binding_count: 0,
+    invalid_adapter_binding_count: 0,
+    adapter_binding_issue_count: 0,
     catalog_status: "invalid",
     project_session_count: 0,
     catalog_mapping_count: 0,
@@ -954,6 +977,8 @@ fn invalid_protocol_monitor_resource(
     manifest_id: "",
     manifest_provider_id: "",
     manifest_digest: "",
+    project_binding_id: "",
+    provider_slot_id: "",
     application_id: "",
     asset_id: "",
     protocol_id: "",
@@ -996,6 +1021,8 @@ fn invalid_protocol_monitor_resource(
     mapping_rules: [],
     adapter_manifests: [],
     adapter_manifest_issues: [],
+    adapter_bindings: [],
+    adapter_binding_issues: [],
     mapping_plans: [],
     catalog_issues: [],
     session_epochs: [],
@@ -1027,6 +1054,18 @@ fn decorate_protocol_monitor_resource(
     Some(value) => value.issues.copy()
     None => []
   }
+  let binding_digest = match store.manifest_assessment {
+    Some(value) => value.binding_digest
+    None => ""
+  }
+  let bindings = match store.manifest_assessment {
+    Some(value) => value.bindings.copy()
+    None => []
+  }
+  let binding_issues = match store.manifest_assessment {
+    Some(value) => value.binding_issues.copy()
+    None => []
+  }
   {
     ..result,
     adapter_manifest_registry_status: manifest_status,
@@ -1040,6 +1079,15 @@ fn decorate_protocol_monitor_resource(
     .length(),
     adapter_manifest_provider_count: manifest_provider_count(manifests),
     adapter_manifest_issue_count: manifest_issues.length(),
+    adapter_binding_digest: binding_digest,
+    adapter_binding_count: bindings.length(),
+    valid_adapter_binding_count: bindings
+    .filter(item => item.status == "valid")
+    .length(),
+    invalid_adapter_binding_count: bindings
+    .filter(item => item.status == "invalid")
+    .length(),
+    adapter_binding_issue_count: binding_issues.length(),
     catalog_status: if store.execution_ready() {
       "valid"
     } else {
@@ -1053,6 +1101,8 @@ fn decorate_protocol_monitor_resource(
     catalog_issue_count: store.catalog_assessment.issue_count,
     adapter_manifests: manifests,
     adapter_manifest_issues: manifest_issues,
+    adapter_bindings: bindings,
+    adapter_binding_issues: binding_issues,
     mapping_plans: store.plans.map(plan => plan.copy()),
     catalog_issues: store.catalog_assessment.issues.copy(),
     session_epochs: store.currents.map(current => {
@@ -1113,6 +1163,8 @@ fn session_epoch_resource(
     manifest_id: resource.manifest_id,
     manifest_provider_id: resource.manifest_provider_id,
     manifest_digest: resource.manifest_digest,
+    project_binding_id: resource.project_binding_id,
+    provider_slot_id: resource.provider_slot_id,
     application_id: resource.application_id,
     asset_id: resource.asset_id,
     protocol_id: resource.protocol_id,
@@ -1172,6 +1224,8 @@ fn copy_protocol_monitor_resource(
     mapping_rules: resource.mapping_rules.copy(),
     adapter_manifests: resource.adapter_manifests.copy(),
     adapter_manifest_issues: resource.adapter_manifest_issues.copy(),
+    adapter_bindings: resource.adapter_bindings.copy(),
+    adapter_binding_issues: resource.adapter_binding_issues.copy(),
     mapping_plans: resource.mapping_plans.map(plan => plan.copy()),
     catalog_issues: resource.catalog_issues.copy(),
     session_epochs: resource.session_epochs.copy(),

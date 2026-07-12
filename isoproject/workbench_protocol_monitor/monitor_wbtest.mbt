@@ -91,13 +91,36 @@ test "protocol monitor starts with a ready explicit mapping plan" {
   assert_eq(resource.valid_adapter_manifest_count, 1)
   assert_eq(resource.adapter_manifest_provider_count, 1)
   assert_eq(resource.adapter_manifest_issue_count, 0)
+  assert_true(resource.adapter_binding_digest.length() > 0)
+  assert_eq(resource.adapter_binding_count, 1)
+  assert_eq(resource.valid_adapter_binding_count, 1)
+  assert_eq(resource.invalid_adapter_binding_count, 0)
+  assert_eq(resource.adapter_binding_issue_count, 0)
+  assert_eq(
+    resource.adapter_bindings[0].id,
+    "axis-control-cia402-runtime-adapter",
+  )
+  assert_eq(
+    resource.adapter_bindings[0].mapping_id,
+    "axis-control-cia402-axis-authority",
+  )
   assert_eq(resource.manifest_id, "cia402-deterministic-runtime-adapter")
   assert_eq(
     resource.manifest_provider_id,
     "afate/fieldbus_core/cia402_scenario_loop",
   )
   assert_true(resource.manifest_digest.length() > 0)
+  assert_eq(resource.project_binding_id, "axis-control-cia402-runtime-adapter")
+  assert_eq(resource.provider_slot_id, "cia402-scenario-provider")
   assert_eq(resource.session_epochs[0].manifest_id, resource.manifest_id)
+  assert_eq(
+    resource.session_epochs[0].project_binding_id,
+    resource.project_binding_id,
+  )
+  assert_eq(
+    resource.session_epochs[0].provider_slot_id,
+    resource.provider_slot_id,
+  )
   assert_eq(resource.mapping_rule_count, 9)
   assert_eq(resource.expected_global_edge_count, 4)
   assert_eq(resource.monitor_count, 2)
@@ -424,21 +447,28 @@ test "resource arrays are defensive across reads" {
   let store = WorkbenchProtocolMonitorStore::new(@project.iso_project_fixture())
   let first = store.resource()
   first.mapping_rules.clear()
+  first.adapter_bindings.clear()
+  first.adapter_binding_issues.clear()
   first.role_monitors.clear()
   let second = store.resource()
   assert_eq(second.mapping_rule_count, 9)
+  assert_eq(second.adapter_bindings.length(), 1)
   assert_eq(second.role_monitors.length(), 2)
   assert_true(second.passes_no_live_boundary())
 }
 
 ///|
 test "multi session monitor epochs execute and reset independently" {
-  let project = protocol_mapping_multi_session_project()
+  let manifest = protocol_multi_session_adapter_manifest()
+  let project = protocol_project_bound_to_manifest(
+    protocol_mapping_multi_session_project(),
+    manifest,
+  )
   let store = WorkbenchProtocolMonitorStore::new(
     project,
     project_revision=2,
     manifest_registry=WorkbenchProtocolAdapterManifestRegistry::new().with_manifest_text(
-      protocol_multi_session_adapter_manifest().to_json_text(),
+      manifest.to_json_text(),
     ),
   )
   let initial = store.resource()
@@ -448,6 +478,9 @@ test "multi session monitor epochs execute and reset independently" {
   assert_eq(initial.adapter_manifest_count, 1)
   assert_eq(initial.adapter_manifest_provider_count, 1)
   assert_eq(initial.adapter_manifest_issue_count, 0)
+  assert_eq(initial.adapter_binding_count, 2)
+  assert_eq(initial.valid_adapter_binding_count, 2)
+  assert_eq(initial.adapter_binding_issue_count, 0)
   assert_eq(initial.project_session_count, 2)
   assert_eq(initial.catalog_mapping_count, 2)
   assert_eq(initial.ready_mapping_count, 2)
@@ -575,6 +608,9 @@ test "invalid provider manifest prevents executable epochs even with valid mappi
   assert_eq(resource.catalog_mapping_count, 1)
   assert_eq(resource.catalog_issue_count, 0)
   assert_true(resource.adapter_manifest_issue_count > 0)
+  assert_eq(resource.adapter_binding_count, 1)
+  assert_eq(resource.invalid_adapter_binding_count, 1)
+  assert_true(resource.adapter_binding_issue_count > 0)
   assert_true(resource.session_epochs.is_empty())
   assert_true(
     resource.adapter_manifest_issues.any(issue => {

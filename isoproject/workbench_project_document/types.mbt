@@ -11,6 +11,11 @@ pub(all) struct WorkbenchProjectDocumentSummary {
   task_count : Int
   asset_count : Int
   provider_slot_count : Int
+  protocol_adapter_binding_count : Int
+  valid_protocol_adapter_binding_count : Int
+  invalid_protocol_adapter_binding_count : Int
+  protocol_adapter_binding_issue_count : Int
+  protocol_adapter_binding_digest : String
   runtime_profile_count : Int
   live_profile_count : Int
   capability_vector_count : Int
@@ -66,6 +71,13 @@ pub fn WorkbenchProjectDocumentResource::passes_no_live_boundary(
   self.document_digest.length() > 0 &&
   self.input_byte_count == @utf8.encode(self.document_text).length() &&
   self.lint_issue_count >= 0 &&
+  self.lint_status == (if self.lint_issue_count == 0 { "pass" } else { "fail" }) &&
+  self.summary.protocol_adapter_binding_count >= 0 &&
+  self.summary.valid_protocol_adapter_binding_count +
+  self.summary.invalid_protocol_adapter_binding_count ==
+  self.summary.protocol_adapter_binding_count &&
+  self.summary.protocol_adapter_binding_issue_count >= 0 &&
+  self.summary.protocol_adapter_binding_digest.length() > 0 &&
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&
   !self.runtime_observation_verified &&
@@ -114,6 +126,16 @@ pub fn WorkbenchProjectDocumentPreviewResponse::passes_no_live_boundary(
   self.retained_issue_count == self.issues.length() &&
   self.lint_issue_count == self.retained_issue_count + self.dropped_issue_count &&
   self.activation_ready == (self.status == "preview-ready") &&
+  (match self.summary {
+    Some(summary) =>
+      summary.protocol_adapter_binding_count >= 0 &&
+      summary.valid_protocol_adapter_binding_count +
+      summary.invalid_protocol_adapter_binding_count ==
+      summary.protocol_adapter_binding_count &&
+      summary.protocol_adapter_binding_issue_count >= 0 &&
+      summary.protocol_adapter_binding_digest.length() > 0
+    None => true
+  }) &&
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&
   !self.runtime_observation_verified &&
