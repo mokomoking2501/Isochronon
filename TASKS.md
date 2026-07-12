@@ -10,13 +10,7 @@
 
 | Status | ID | Scope | Reference / Trigger | Target | Acceptance / Blocker |
 | --- | --- | --- | --- | --- | --- |
-| Blocked | M7-PACKAGING | mooncakes 发布、第三方安装复现、发布文档整理；用户已明确 M7 先搁浅后置，待本地框架包闭环后再发布。 | `docs/lockwire-plan.md` §14.3 `M7 Packaging`；用户要求“先以本地包的形式执行，最后做出一套框架后再发布”。 | `README.mbt.md`、包元数据、发布脚本。 | Blocked：发布用户名已由 N1 统一为 `mokomoking2501`；仍需要发布凭据和本地框架包闭环后的发布裁决。 |
-
-### MoonECAT Release Backlog
-
-| Status | ID | Scope | Reference / Trigger | Target | Acceptance / Blocker |
-| --- | --- | --- | --- | --- | --- |
-| Open | M8-MOONECAT-SEMVER-PUBLISH-EXTERNAL-CONSUMER | 将 `mokomoking2501/MoonECAT` 从开发期 `0.1.0` 升至用户指定的 pre-1.0 breaking release `0.2.0`，同步 workspace dependency，实际尝试 Mooncakes 发布，并在工作区外用 registry dependency 复现导入。 | 用户 2026-07-12 给出 SemVer 规则并最终指定“改成0.2.0”；`MoonECAT/moon.mod`、`MoonECAT.mbt`、`fieldbus_core/moon.mod`。 | MoonECAT metadata/root facade/tests/master OD 版本面；`fieldbus_core` dependency；Mooncakes publish；独立临时 consumer 的 `moon add`、check/run/tree evidence。 | 验收：所有公开版本面和 `fieldbus_core` pin 为 `0.2.0`；`moon publish --dry-run --frozen` 与实际 `moon publish --frozen` 被尝试并记录结果；成功时外部临时目录启用 `MOON_WORK=off`，从 registry 安装 `mokomoking2501/MoonECAT@0.2.0`，`moon check`/`moon run` 证明未使用本地 workspace source。若 registry、认证或网络拒绝，保留 Blocked 并记录精确响应，不以本地 workspace 测试冒充外部依赖证据。 |
+| Blocked | M7-PACKAGING | mooncakes 发布、第三方安装复现、发布文档整理；用户已明确 M7 先搁浅后置，待本地框架包闭环后再发布。 | `docs/lockwire-plan.md` §14.3 `M7 Packaging`；用户要求“先以本地包的形式执行，最后做出一套框架后再发布”。 | `README.mbt.md`、包元数据、发布脚本。 | Blocked：发布用户名已由 N1 统一为 `mokomoking2501`；MoonECAT 0.2.0 已证明该账户可发布，但 M7 仍需要本地框架包闭环后的独立发布裁决。 |
 
 ### Closed-loop Framework Backlog
 
@@ -556,6 +550,12 @@
 | Status | ID | Scope | Reference / Trigger | Target | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | Done | N1-WORKSPACE-PACKAGE-NAMESPACE-MIGRATION | 将 workspace-owned MoonBit module identity 从 `afate/...` 与 `Afate2023/profinet_master` 统一迁移为对应 `mokomoking2501/...`，并同步所有引用；本地目录和 Git remote 保持不变。 | 用户 2026-07-12 要求“将所有库名用户名改成 mokomoking2501，例如 afate/lockwire”，随后确认“不要更改本地目录名字，只改模块发布名”及“引用模块也要对应更改”；`docs/research/n1-workspace-package-namespace-migration.md`。 | 8 个 workspace member `moon.mod`；跨 member `moon.pkg` import、module dependency、`implement`/`overrides`；runtime manifest/provider digest、fixture、Hurl/PowerShell build path、README/设计/研究文档、显式/生成接口。 | Done 2026-07-12：fresh-eyes audit PASS，无阻塞发现。`lockwire`、`isocontract`、`concord`、`fieldbus_core`、`isoproject`、`isoproject_workbench_frontend`、`MoonECAT`、`profinet_master` 均保留原目录名且发布名为 `mokomoking2501/...`；所有 import/dependency/manifest/test/script/build-route 已同步，历史 Git URL 与 `C:\Users\afate` 路径未改。CIA402 provider ID 改为 `mokomoking2501/fieldbus_core/cia402_scenario_loop` 后，canonical manifest digest 重算为 `7748763689788634456:4831`，并由 project document、ingest、Hurl、backend smoke 实际验证。`moon info` 重生成接口；`profinet_master` 已删除无 `moon.pkg`、无法再生的 orphan `ffi/rawnet/pkg.generated.mbti`，其余 tracked generated interface 仅有预期 package/import identity 变化。验证：`moon check --target all` PASS；定向 package-boundary/CIA402/ingest/document/protocol-monitor/trace-bridge 测试 PASS；全 workspace `moon test --target wasm-gc` `3478/3478`、VC x64 `moon test --target native` `3643/3643`、`moon test --target js` `3481/3481`；`moon fmt`、`moon info --target all`、frontend bundle checker、Hurl gate、backend smoke、module identity/residual prefix audit、root 与 nested worktree `git diff --check` 均 PASS。 |
+
+### MoonECAT Release Archive
+
+| Status | ID | Scope | Reference / Trigger | Target | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| Done | M8-MOONECAT-SEMVER-PUBLISH-EXTERNAL-CONSUMER | 将 `mokomoking2501/MoonECAT` 从开发期 `0.1.0` 升至用户指定的 pre-1.0 breaking release `0.2.0`，同步 workspace dependency，实际发布到 Mooncakes，并在工作区外复现 registry 安装。 | 用户 2026-07-12 给出 SemVer 规则并最终指定“改成0.2.0”；`docs/research/m8-moonecat-semver-publish-external-consumer.md`；`MoonECAT/moon.mod`、`MoonECAT.mbt`、`fieldbus_core/moon.mod`。 | MoonECAT metadata/root facade/tests/master OD 版本面；`fieldbus_core` dependency；Mooncakes publish；独立临时 consumer 的 registry add/check/run/tree/cache evidence。 | Done 2026-07-12：fresh-eyes audit PASS，无阻塞发现。`moon fmt --check`、`moon check --target all`、`moon info MoonECAT --target all`、`moon -C MoonECAT package --list --frozen` 均 PASS；VC x64 环境运行的全 workspace `moon test --target native` 为 `3643/3643`（含 MoonECAT suites）。dry-run 服务端返回 `202 Accepted`（`Dry run completed successfully`，未产生变更）；Moon CLI 随后输出 `Error: moon publish failed` 并以 exit 1 退出。实际 `moon -C MoonECAT publish --frozen` 返回 `200 OK`，exit 0。全新 `%TEMP%` consumer 显式 `MOON_WORK=off`，`moon add mokomoking2501/MoonECAT@0.2.0` 下载 registry package，`moon check cmd/main --target all` PASS，wasm-gc 和 VC x64 native `moon run cmd/main` 都输出 `0.2.0`；`moon tree` 精确解析 `mokomoking2501/MoonECAT@0.2.0`。其 `.mooncakes/mokomoking2501/MoonECAT/moon.mod` 声明 name/version 为该值，目录不是链接且不位于 `Isochronon/MoonECAT`。`repository = ""` 仍产生 non-blocking packaging warning，但 registry 已接受发布。 |
 
 ### Contract / Protocol Archive
 

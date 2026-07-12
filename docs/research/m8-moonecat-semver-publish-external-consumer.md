@@ -14,7 +14,7 @@
 | 模块元数据 | `MoonECAT/moon.mod` | module name 为 `mokomoking2501/MoonECAT`，版本仍为 `0.1.0`。 | 采纳 | `moon.mod version` 是发布版本的规范来源。 |
 | 根 facade/version API | `MoonECAT/MoonECAT.mbt`、`MoonECAT_test.mbt`、`MoonECAT_wbtest.mbt` | `pub let version` 和两类测试均固定 `0.1.0`。 | 采纳 | root public API 和 CLI/consumer 观察到的版本必须与 metadata 一致。 |
 | 运行时软件版本 | `MoonECAT/runtime/master_od.mbt` | master object dictionary 的 `moonecat_sw_version` 固定为 `0.1.0`。 | 采纳 | 该软件版本属于库公开运行时 identity，应与发行版本同步。 |
-| workspace 依赖 | `fieldbus_core/moon.mod` | 本地 dependency pin 为 `mokomoking2501/MoonECAT@0.1.0`。 | 采纳 | 发布后的 dependency graph 必须请求新版本。 |
+| workspace 依赖 | `fieldbus_core/moon.mod` | 实施前 dependency pin 为 `mokomoking2501/MoonECAT@0.1.0`；已同步为 `@0.2.0`。 | 采纳 | 发布后的 dependency graph 必须请求新版本。 |
 | 发布能力 | `moon publish --help`、`moon whoami` | CLI 提供 `moon publish --dry-run`/`--frozen`；当前登录用户是 `mokomoking2501`。 | 采纳 | 先 dry-run 再实际 publish，可记录 registry 的真实接受或拒绝结果。 |
 | workspace 解析 | `moon.work` | `./MoonECAT` 是 workspace member，内部 check 会优先解析本地 source。 | 拒绝作为外部证据 | 需要工作区外临时 module，使用 `MOON_WORK=off` 和 `moon add` 证明 registry resolution。 |
 
@@ -40,6 +40,16 @@
 - `MoonECAT/MoonECAT.mbt`、`MoonECAT_test.mbt`、`MoonECAT_wbtest.mbt`、`runtime/master_od.mbt`：同步公开版本字符串与测试。
 - `fieldbus_core/moon.mod`：依赖 pin 改为 `mokomoking2501/MoonECAT@0.2.0`。
 - 临时目录：创建不属于 `moon.work` 的 consumer，registry 安装并使用 `@MoonECAT.version`。
+
+## 执行证据（2026-07-12）
+
+- 版本面已同步：`MoonECAT/moon.mod`、根 facade 及其测试、`runtime/master_od.mbt` 都是 `0.2.0`；`fieldbus_core/moon.mod` 请求 `mokomoking2501/MoonECAT@0.2.0`。
+- `moon -C MoonECAT fmt --check`、`moon -C MoonECAT check --target all` 和 `moon info MoonECAT --target all` 均通过。VC x64 开发环境下的 `moon test --target native` 运行完整 workspace，结果为 `3643/3643`，包含 MoonECAT suite。
+- `moon -C MoonECAT package --list --frozen` 通过并列出实际发布 zip 内容。`repository = ""` 只产生 warning，不阻断包校验。
+- 提升权限后的 `moon -C MoonECAT publish --dry-run --frozen` 获得服务端 `202 Accepted`（`Dry run completed successfully`，未产生变更）；Moon CLI 随后输出 `Error: moon publish failed` 并以 exit 1 退出，故如实记录该 CLI 异常。实际 `moon -C MoonECAT publish --frozen` 返回 `Server status: 200 OK`，exit 0。
+- 新建 `%TEMP%/moonecat-registry-smoke-...` consumer，整个解析过程设定 `MOON_WORK=off`。初次 sandbox registry 索引未更新，因此执行一次 `moon update` 后，以 `moon add mokomoking2501/MoonECAT@0.2.0` 下载该版本。
+- consumer 的 `cmd/main` 同时 import `mokomoking2501/MoonECAT` 和 `mokomoking2501/MoonECAT/protocol`；`moon check cmd/main --target all` 通过，wasm-gc 与 VC x64 native `moon run cmd/main` 都输出 `0.2.0`。`moon tree` 固定解析 `mokomoking2501/MoonECAT@0.2.0`。
+- consumer `.mooncakes/mokomoking2501/MoonECAT/moon.mod` 声明 `name = "mokomoking2501/MoonECAT"`、`version = "0.2.0"`；该目录是普通目录，无 link target，且不指向 `Isochronon/MoonECAT`，因此上述验证是 registry dependency 而非 workspace member。
 
 ## 来源
 
