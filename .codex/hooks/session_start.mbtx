@@ -1,6 +1,0 @@
-///|
-fn main {
-  println(
-    "{\"hookSpecificOutput\":{\"hookEventName\":\"SessionStart\",\"additionalContext\":\"Project workflow guardrails are active. For implementation work, read TASKS.md first, use .codex/skills/dev-loop for research -> implement -> audit -> validate -> backfill, and do not mark work Done without audit and task/checklist evidence.\"}}",
-  )
-}

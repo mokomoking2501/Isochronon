@@ -1,4 +1,0 @@
-interface:
-  display_name: "Task Breakdown"
-  short_description: "Turn design docs into archive-aware Chinese tasks."
-  default_prompt: "Use $task-breakdown to turn project design docs into Chinese TASKS.md backlog items, keeping unfinished rows current and Done rows archived with evidence."

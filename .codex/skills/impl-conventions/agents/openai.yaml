@@ -1,4 +1,0 @@
-interface:
-  display_name: "Implementation Conventions"
-  short_description: "Apply MoonBit and PROFINET code rules."
-  default_prompt: "Use $impl-conventions to implement the selected project task using local package boundaries and validation gates."
