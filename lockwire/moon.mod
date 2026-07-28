@@ -17,4 +17,3 @@ description = "Deterministic run-test substrate for MoonBit"
 import {
   "moonbitlang/x@0.4.38",
 }
-

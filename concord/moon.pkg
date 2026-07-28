@@ -1,3 +1,4 @@
 import {
+  "mokomoking2501/concord/choreo_contract",
   "mokomoking2501/concord/protocol_ast",
 }
