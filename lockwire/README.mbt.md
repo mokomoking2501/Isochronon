@@ -8,6 +8,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | --- | --- | --- |
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
+| `link_session` | Unified run seam prototype | Breaking Frame-first LinkSession contract with typed envelopes/deadlines, opaque leases and epochs, capability negotiation, explicit decorator order, and drain/abort reclaim |
 | `driver` | Driver seam | Protocol-neutral native link-driver capability catalog and readiness trace evidence |
 | `driver/native` | Native driver stubs | Split Lockwire-owned C ABI and MoonBit FFI shim catalog for common state, highres clock, local pcap writer smoke, UDP loopback smoke, local FramePool smoke, Npcap runtime probe, Npcap live adapter ABI surface, and Linux raw socket ABI surface |
 | `os` | OS capability gates | Profile-gated OS descriptors for virtual clocks/timers, native stubs, UDP sockets, raw NIC, pcap writer, and event-loop boundaries |
@@ -275,6 +276,20 @@ protocol-neutral core/clock/scenario/trace/fault/resource/observe interfaces.
 Simulation models, driver/native backends, OS/HAL/reactor descriptors, manual
 smoke runners, and fixtures require explicit child-package imports. Provider
 load fixtures and driver identities are owned by `fieldbus_core` packages.
+
+B5 adds the breaking `mokomoking2501/lockwire/link_session` contract prototype.
+It provides Ethernet/CAN/Serial typed envelopes, absolute typed deadlines,
+opaque generation-checked Frame leases, a single receive pump, one active
+Run Epoch, explicit operation ordering, canonical capability negotiation, and
+drain/abort resource reclamation. Decorator order, typed FaultPlan binding
+(digest plus required mechanisms), and the negotiated capability digest are
+frozen into the epoch configuration for B6 consumption. Envelope extension is
+sealed to the three typed link families, fault mechanisms must be negotiated,
+and receive polling is bound to one consumer task. This
+package does not preserve a Bytes-first compatibility API, does not implement
+Sim/Replay/Recording/Fault adapters, does not replace `live_transport`, does not
+open a NIC, and does not claim complete trace, replay, zero-copy, architecture,
+or live evidence closure.
 
 K1 adds a minimal partitionable fabric runner for architecture-level scenario completeness: delay/drop/reorder plus partition/heal trace vocabulary. It does not implement background traffic, netload, PROFINET ART behavior, real I/O, or a complete switched-fabric queueing model.
 
