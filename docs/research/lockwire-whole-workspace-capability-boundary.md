@@ -8,6 +8,8 @@
 
 > **Lockwire 是协议无关的确定性运行与传输底座。它拥有“怎么运行”的机制，不拥有“数据、设备、协议和工程项目是什么意思”的语义。**
 
+这一能力边界后续已经通过逐项 grilling 固化为 Frame-first Link Session、Run Epoch、命名 truth point、strict Replay、provider composition 和双层 evidence 的 accepted baseline，详见 [`lockwire-link-session-design-decisions.md`](lockwire-link-session-design-decisions.md) 与 [`ADR-0001`](../adr/0001-lockwire-link-session-seam.md)。
+
 这条边界在当前代码的**依赖方向上成立**：Lockwire 的生产包没有反向 import `isocontract`、`concord`、`fieldbus_core`、`isoproject`、`MoonECAT` 或 `profinet_master`；协议和工程层通过 trace、live transport、HAL/IO adapter 等接缝向下使用 Lockwire。`scripts/check-package-boundaries.ps1` 当前输出 `package_boundary_check=PASS`，扫描 107 个 `moon.pkg`，`lockwire_reverse_dependency_count=0`。
 
 但这条边界在**公开词汇和数据所有权上还不完全干净**：

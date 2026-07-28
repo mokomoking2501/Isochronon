@@ -5,6 +5,8 @@
 > **一句话**：基础库即运行底座；测试不是旁路夹具，而是同一运行底座的一种后端构型；复杂测试不是脚本，而是可复现的离散事件仿真场景。
 >
 > **v1.2 修订目标**：在 v1.1 的“测跑一体 + 多后端矩阵”基础上，参考 SimPy 的 process-based discrete-event simulation 经验，新增 `scenario / resource / observe` 三个上层包：用 `SimEnv / Event / Process / AnyOf / AllOf` 表达复杂测试场景，用 `Resource / Container / Store` 表达 CPU、DMA、buffer、queue 等拥塞点，用 `Probe / TraceSink / MetricSink` 表达结构化观测。底层 PDES、typed time、seeded legal linearization、Medium 家族、trace/replay/fault 边界不变。
+>
+> **2026-07-28 accepted follow-up**：Lockwire 的定位不变，但协议侧统一运行接缝已经细化为 Frame-first Link Session；Medium 保留多 endpoint 介质世界职责，Recording/Fault/Replay 进入命名 truth-point pipeline。详细裁决见 [`lockwire-link-session-design-decisions.md`](research/lockwire-link-session-design-decisions.md) 和 [`ADR-0001`](adr/0001-lockwire-link-session-seam.md)。当本计划中的早期接口示例与该 accepted baseline 冲突时，以后两者为准；当前实现状态仍以代码、`.mbti` 和 `TASKS.md` 为准。
 
 ---
 
