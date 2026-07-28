@@ -13,18 +13,81 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+$savedErrorActionPreference = $ErrorActionPreference
+$ErrorActionPreference = 'Continue'
+$moonInfoOutput = @(& moon info 2>&1)
+$moonInfoExitCode = $LASTEXITCODE
+$ErrorActionPreference = $savedErrorActionPreference
+if ($moonInfoExitCode -ne 0) {
+  foreach ($line in $moonInfoOutput) {
+    Write-Output $line
+  }
+  throw 'moon info failed while generating public interface facts'
+}
+
 function NormalizePath($Path) {
   $Path -replace '\\', '/'
 }
 
-function GetTrackedMoonPackages($Root) {
-  $paths = @(& git -C $Root ls-files -- '*moon.pkg')
+function GetWorkspaceMoonPackages($Root) {
+  $paths = @(& git -C $Root ls-files --cached --others --exclude-standard -- '*moon.pkg')
 
   if ($LASTEXITCODE -ne 0) {
-    throw 'git ls-files failed while discovering tracked moon.pkg files'
+    throw 'git ls-files failed while discovering workspace moon.pkg files'
   }
 
   @($paths | ForEach-Object { NormalizePath $_ } | Sort-Object)
+}
+
+function GetLockwireSourcePaths($Root) {
+  $paths = @(& git -C $Root ls-files --cached --others --exclude-standard -- lockwire)
+
+  if ($LASTEXITCODE -ne 0) {
+    throw 'git ls-files failed while discovering workspace Lockwire sources'
+  }
+
+  @($paths |
+    ForEach-Object { NormalizePath $_ } |
+    Where-Object { $_ -match '\.mbt$' })
+}
+
+function GetUniqueSortedPaths($Paths) {
+  @($Paths |
+    Where-Object { $_ -ne '' } |
+    Select-Object -Unique |
+    Sort-Object)
+}
+
+function Test-MoonPackageRequiresGeneratedInterface([string]$Text) {
+  -not ($Text -match 'pkgtype\s*\(\s*kind\s*:\s*"executable"\s*\)') -and
+  -not ($Text -match 'implement\s*:') -and
+  -not ($Text -match '"virtual"\s*:')
+}
+
+function GetLockwireInterfaceFacts($Root, $PackagePaths) {
+  $facts = @()
+  foreach ($packagePath in $PackagePaths) {
+    if (-not $packagePath.StartsWith('lockwire/', [System.StringComparison]::OrdinalIgnoreCase) -and
+        $packagePath -ne 'lockwire/moon.pkg') {
+      continue
+    }
+    $packageFile = Join-Path $Root ($packagePath -replace '/', '\')
+    $packageText = Get-Content -Raw -LiteralPath $packageFile
+    if (-not (Test-MoonPackageRequiresGeneratedInterface $packageText)) {
+      continue
+    }
+    $packageDir = Split-Path -Parent $packagePath
+    $interfacePath = NormalizePath (Join-Path $packageDir 'pkg.generated.mbti')
+    $interfaceFile = Join-Path $Root ($interfacePath -replace '/', '\')
+    $present = Test-Path -LiteralPath $interfaceFile -PathType Leaf
+    $facts += , ([ordered]@{
+      path = $interfacePath
+      content = if ($present) { [System.IO.File]::ReadAllText($interfaceFile) } else { '' }
+      generated_interface_required = $true
+      generated_interface_present = [bool]$present
+    })
+  }
+  @($facts)
 }
 
 function GetMoonPkgImports($Root, $RelativePath) {
@@ -69,7 +132,7 @@ function Test-MoonPkgDeclaresNativeFfiTarget([string]$Text) {
   [bool]($Text -match '"ffi_[^"]+_native\.mbt"\s*:\s*\[\s*"native"\s*\]')
 }
 
-$packagePaths = GetTrackedMoonPackages $RepoRoot
+$packagePaths = GetWorkspaceMoonPackages $RepoRoot
 $descriptors = @()
 foreach ($packagePath in $packagePaths) {
   $fullPath = Join-Path $RepoRoot ($packagePath -replace '/', '\')
@@ -90,20 +153,47 @@ $descriptorsPath = Join-Path $env:TEMP ("package-boundary-descriptors-{0}.json" 
   (ConvertTo-Json -InputObject $descriptors -Depth 8 -Compress),
   [System.Text.UTF8Encoding]::new($false))
 
+$sourcePaths = GetUniqueSortedPaths @(GetLockwireSourcePaths $RepoRoot)
+$sources = @($sourcePaths | ForEach-Object {
+  $fullPath = Join-Path $RepoRoot ($_ -replace '/', '\')
+  [ordered]@{
+    path = $_
+    content = [System.IO.File]::ReadAllText($fullPath)
+    generated_interface_required = $false
+    generated_interface_present = $true
+  }
+})
+$sources += @(GetLockwireInterfaceFacts $RepoRoot $packagePaths)
+$sourceFactPaths = GetUniqueSortedPaths @($sources | ForEach-Object { $_.path })
+$rootInterfaceFact = @($sources | Where-Object { $_.path -eq 'lockwire/pkg.generated.mbti' })
+if ($rootInterfaceFact.Count -ne 1) {
+  throw "expected exactly one root generated interface fact, found $($rootInterfaceFact.Count)"
+}
+$rootInterfaceContentLength = "$($rootInterfaceFact[0].content)".Length
+$sourcesPath = Join-Path $env:TEMP ("lockwire-production-sources-{0}.json" -f [System.Guid]::NewGuid().ToString('N'))
+[System.IO.File]::WriteAllText(
+  $sourcesPath,
+  (ConvertTo-Json -InputObject $sources -Depth 4 -Compress),
+  [System.Text.UTF8Encoding]::new($false))
+
 $oracleArgs = @('run', 'lockwire/test/cmd/main', '--target', 'native', '--',
   'oracle-check', '--oracle', 'package-boundaries',
-  '--descriptors-file', $descriptorsPath)
+  '--descriptors-file', $descriptorsPath,
+  '--sources-file', $sourcesPath)
 try {
   $oracleOutput = & moon @oracleArgs 2>&1
   $oracleExitCode = $LASTEXITCODE
 } finally {
   Remove-Item -LiteralPath $descriptorsPath -Force -ErrorAction SilentlyContinue
+  Remove-Item -LiteralPath $sourcesPath -Force -ErrorAction SilentlyContinue
 }
 foreach ($line in @($oracleOutput)) {
   Write-Output $line
 }
 
-Write-Output "scanned=$($packagePaths.Count) tracked moon.pkg files"
+Write-Output "scanned=$($packagePaths.Count) workspace moon.pkg files"
+Write-Output "scanned_sources=$($sourceFactPaths.Count) workspace MoonBit sources and required generated interfaces"
+Write-Output "root_generated_interface_content_length=$rootInterfaceContentLength"
 
 if ($oracleExitCode -ne 0) {
   Write-Output 'package_boundary_check=FAIL'

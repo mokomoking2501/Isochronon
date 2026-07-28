@@ -6,7 +6,7 @@ test "profinet master harness descriptor is provider owned" {
   assert_true(descriptor.provider_owned_delivery)
   assert_true(!descriptor.lockwire_owns_protocol_semantics)
   assert_true(descriptor.passes_against(@driver.native_link_driver_catalog()))
-  assert_true(descriptor.uses_driver("profinet.udpnet.winsock_udp"))
+  assert_true(descriptor.uses_driver("lockwire.native.udp.windows"))
 }
 
 ///|
@@ -37,7 +37,7 @@ test "profinet lockwire io bindings cover legacy ffi packages" {
   assert_eq(report.udp_binding_count, 2)
   assert_eq(report.pcap_binding_count, 1)
   assert_eq(report.clock_binding_count, 1)
-  assert_eq(report.interface_listing_binding_count, 1)
+  assert_eq(report.interface_listing_binding_count, 2)
   assert_eq(report.direct_profinet_import_count, 0)
   assert_true(report.protocol_import_free)
   assert_true(!report.live_evidence_present)
@@ -46,7 +46,7 @@ test "profinet lockwire io bindings cover legacy ffi packages" {
 ///|
 test "profinet lockwire io bindings reference native sessions" {
   let bindings = profinet_lockwire_io_bindings()
-  assert_eq(bindings.length(), 7)
+  assert_eq(bindings.length(), 8)
   assert_true(
     bindings.any(fn(binding) {
       binding.legacy_symbol == "@rawnet.RawSocket" &&
@@ -72,6 +72,24 @@ test "profinet lockwire io bindings reference native sessions" {
     bindings.any(fn(binding) {
       binding.legacy_symbol == "@pcapdump.PcapWriter" &&
       binding.lockwire_api_symbol == "@native.NativePcapWriter"
+    }),
+  )
+  assert_true(
+    bindings.any(fn(binding) {
+      binding.id ==
+      "profinet.rawnet.windows_npcap_interface_listing.to_lockwire_listing" &&
+      binding.lockwire_driver_id == "lockwire.native.npcap.raw-frame" &&
+      binding.lockwire_api_symbol ==
+      "@native.native_npcap_interface_list_report"
+    }),
+  )
+  assert_true(
+    bindings.any(fn(binding) {
+      binding.id ==
+      "profinet.rawnet.linux_raw_socket_interface_listing.to_lockwire_listing" &&
+      binding.lockwire_driver_id == "lockwire.native.raw-socket.raw-frame" &&
+      binding.lockwire_api_symbol ==
+      "@native.native_raw_socket_interface_list_report"
     }),
   )
 }

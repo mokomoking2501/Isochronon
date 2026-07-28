@@ -2551,20 +2551,16 @@ test "native live capability catalog covers six lockwire live capabilities" {
 }
 
 ///|
-test "native live capability catalog unblocks profinet rawnet and clock bindings" {
+test "native live capability catalog exposes protocol neutral requirements" {
   let catalog = native_live_capability_catalog()
-  let unblocks_npcap = fn(id : String) -> Bool {
+  let has_requirement = fn(id : String) -> Bool {
     catalog.any(fn(entry) {
-      entry.unblocks_binding == id && entry.fallback_returns_not_implemented
+      entry.requirement_id == id && entry.fallback_returns_not_implemented
     })
   }
-  assert_true(
-    unblocks_npcap("profinet.rawnet.windows_npcap.to_lockwire_session"),
-  )
-  assert_true(
-    unblocks_npcap("profinet.rawnet.linux_af_packet.to_lockwire_session"),
-  )
-  assert_true(unblocks_npcap("profinet.rawnet.clock.to_lockwire_highres_clock"))
+  assert_true(has_requirement("native.requirement.npcap.local-mac"))
+  assert_true(has_requirement("native.requirement.raw-socket.local-mac"))
+  assert_true(has_requirement("native.requirement.clock.monotonic-millis"))
 }
 
 ///|

@@ -10,14 +10,9 @@
 
 这一能力边界后续已经通过逐项 grilling 固化为 Frame-first Link Session、Run Epoch、命名 truth point、strict Replay、provider composition 和双层 evidence 的 accepted baseline，详见 [`lockwire-link-session-design-decisions.md`](lockwire-link-session-design-decisions.md) 与 [`ADR-0001`](../adr/0001-lockwire-link-session-seam.md)。
 
-这条边界在当前代码的**依赖方向上成立**：Lockwire 的生产包没有反向 import `isocontract`、`concord`、`fieldbus_core`、`isoproject`、`MoonECAT` 或 `profinet_master`；协议和工程层通过 trace、live transport、HAL/IO adapter 等接缝向下使用 Lockwire。`scripts/check-package-boundaries.ps1` 当前输出 `package_boundary_check=PASS`，扫描 107 个 `moon.pkg`，`lockwire_reverse_dependency_count=0`。
+这条边界在当前实现的**依赖方向、公开词汇和数据所有权上已通过 B4 重构和独立审计闭合**：Lockwire 的生产包没有反向 import `isocontract`、`concord`、`fieldbus_core`、`isoproject`、`MoonECAT` 或 `profinet_master`；协议和工程层通过 trace、live transport、HAL/IO adapter 等接缝向下使用 Lockwire。B4 已将 provider driver identity 留在 `fieldbus_core/*_master_harness`，将 PROFINET/DCP/SNMP load fixture 上移到 `fieldbus_core/profinet_load_profile`，并将根 facade 收缩为稳定、协议无关接口。
 
-但这条边界在**公开词汇和数据所有权上还不完全干净**：
-
-1. `lockwire/driver` 内置了 MoonECAT/PROFINET 来源枚举、driver id、上层源码路径和 provider catalog。
-2. `lockwire/sim` 公开了 `ProfinetRtLoad`、`profinet_rt_load_profile`、DCP/SNMP 标签等协议场景 fixture。
-
-它们尚未让 Lockwire承担 PDO/SDO/WKC、状态机或报文解析，因此不是已经发生的协议实现混层；但底层已经知道了上层协议/供应者名称，属于应收口的**反向知识债务**。
+`scripts/check-package-boundaries.ps1` 先运行 `moon info`，再扫描 workspace 中 tracked + relevant untracked `moon.pkg`、Lockwire source 和 required generated-interface facts；MoonBit oracle 同时守住反向依赖、production vocabulary、required `.mbti` 缺失和根 facade structural allowlist。当前输出 `package_boundary_check=PASS`：109 个 package、207 个 source/interface facts、54 个 required interfaces、root imports 7/7，反向依赖、词汇、结构和 import 违规均为 0。`lockwire/test/**` 与 `*_test.mbt`/`*_wbtest.mbt` 是保留协议 evidence 文本的窄例外，普通 production package 没有例外。
 
 因此，当前应采用下面的能力判定：
 
@@ -302,7 +297,7 @@ Provider 或工程层必须拥有：
 
 ## 7. 发现的边界债务
 
-### 7.1 `lockwire/driver` 知道 provider catalog
+### 7.1 `lockwire/driver` 知道 provider catalog（B4 已关闭）
 
 证据：
 
@@ -315,6 +310,8 @@ Provider 或工程层必须拥有：
 
 > `LinkDriverKind`、neutral runtime/capability descriptor 可以留在 Lockwire；具体 MoonECAT/PROFINET catalog 应移到 `fieldbus_core` provider harness 或各 provider adapter。
 
+B4 resolution：删除 `LinkDriverSource` 与 provider-specific catalog，Lockwire catalog 只使用 `lockwire.native.*` id 和自身 source path；provider harness/binding 显式映射这些 generic driver id。`driver/native` capability 也改为 generic `requirement_id`，不再记录 provider binding id。
+
 风险不是协议解析错误，而是反向知识导致：
 
 - 上层目录改名会迫使底层 API 变化；
@@ -322,7 +319,7 @@ Provider 或工程层必须拥有：
 - root facade 把交付清单误呈现为内核运行能力；
 - descriptor 容易被误读成 live evidence。
 
-### 7.2 `lockwire/sim` 暴露 PROFINET fixture
+### 7.2 `lockwire/sim` 暴露 PROFINET fixture（B4 已关闭）
 
 证据：
 
@@ -337,6 +334,8 @@ Provider 或工程层必须拥有：
 > generic fabric queue、priority、IRT phase window、background flow、load-class mechanism 属于 Lockwire；PROFINET/DCP/SNMP 场景配置和命名属于 `fieldbus_core` 或 `profinet_master` 的 test/profile adapter。
 
 建议将底层保留为 generic `RealtimeCyclicLoad` / `AcyclicLoad` / `BestEffortLoad` 和 builder，把 PROFINET fixture 上移。
+
+B4 resolution：`lockwire/sim` 现在只公开 generic load class、`run_fabric_load_profile` 和离线报告；PROFINET/DCP/SNMP label 及 ART/PI evidence boundary 由 `fieldbus_core/profinet_load_profile` 拥有。
 
 ### 7.3 状态文档漂移
 

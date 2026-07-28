@@ -7,24 +7,6 @@ pub fn package_id() -> String {
 }
 
 ///|
-pub(all) enum LinkDriverSource {
-  MoonEcatHalNative
-  ProfinetRawNet
-  ProfinetUdpNet
-  ProfinetPcapDump
-} derive(Eq, Debug)
-
-///|
-pub fn LinkDriverSource::label(self : LinkDriverSource) -> String {
-  match self {
-    MoonEcatHalNative => "moonecat-hal-native"
-    ProfinetRawNet => "profinet-rawnet"
-    ProfinetUdpNet => "profinet-udpnet"
-    ProfinetPcapDump => "profinet-pcapdump"
-  }
-}
-
-///|
 pub(all) enum LinkDriverKind {
   RawEthernetSocket
   UdpDatagramSocket
@@ -53,7 +35,7 @@ pub(all) enum LinkDriverRuntime {
   WinsockUdp
   BsdUdpSocket
   PcapFileWriter
-  MoonEcatFramePool
+  NativeFramePoolRuntime
   NativeClock
 } derive(Eq, Debug)
 
@@ -65,7 +47,7 @@ pub fn LinkDriverRuntime::label(self : LinkDriverRuntime) -> String {
     WinsockUdp => "winsock-udp"
     BsdUdpSocket => "bsd-udp-socket"
     PcapFileWriter => "pcap-file-writer"
-    MoonEcatFramePool => "moonecat-frame-pool"
+    NativeFramePoolRuntime => "native-frame-pool"
     NativeClock => "native-clock"
   }
 }
@@ -73,7 +55,6 @@ pub fn LinkDriverRuntime::label(self : LinkDriverRuntime) -> String {
 ///|
 pub(all) struct LinkDriverSpec {
   id : String
-  source : LinkDriverSource
   kind : LinkDriverKind
   runtime : LinkDriverRuntime
   reference_path : String
@@ -164,12 +145,7 @@ pub fn LinkDriverSpec::is_native_gate(self : LinkDriverSpec) -> Bool {
 
 ///|
 pub fn LinkDriverSpec::catalog_label(self : LinkDriverSpec) -> String {
-  "driver.catalog." +
-  self.source.label() +
-  "." +
-  self.kind.label() +
-  "." +
-  self.runtime.label()
+  "driver.catalog." + self.kind.label() + "." + self.runtime.label()
 }
 
 ///|
@@ -394,8 +370,8 @@ pub fn link_readiness_targets() -> Array[LinkReadinessTarget] {
       ],
       hal_capability_ids: ["hal.frame_pool.native"],
       driver_ids: [
-        "moonecat.windows_npcap.raw_frame", "profinet.udpnet.winsock_udp", "profinet.pcapdump.capture_writer",
-        "moonecat.native.zero_copy_frame_pool",
+        "lockwire.native.npcap.raw-frame", "lockwire.native.udp.windows", "lockwire.native.pcap.writer",
+        "lockwire.native.frame-pool", "lockwire.native.clock.high-resolution",
       ],
       host_os: "windows",
       board_family: "",
@@ -421,8 +397,8 @@ pub fn link_readiness_targets() -> Array[LinkReadinessTarget] {
       ],
       hal_capability_ids: ["hal.frame_pool.native"],
       driver_ids: [
-        "moonecat.linux_raw_socket.raw_frame", "profinet.rawnet.raw_ethernet", "profinet.rawnet.highres_clock",
-        "profinet.udpnet.bsd_udp", "profinet.pcapdump.capture_writer", "moonecat.native.zero_copy_frame_pool",
+        "lockwire.native.raw-socket.raw-frame", "lockwire.native.udp.posix", "lockwire.native.pcap.writer",
+        "lockwire.native.frame-pool", "lockwire.native.clock.high-resolution",
       ],
       host_os: "linux",
       board_family: "",
@@ -562,14 +538,13 @@ pub fn link_readiness_matrix_report(
 }
 
 ///|
-pub fn moonecat_link_driver_specs() -> Array[LinkDriverSpec] {
+fn lockwire_raw_frame_driver_specs() -> Array[LinkDriverSpec] {
   [
     {
-      id: "moonecat.windows_npcap.raw_frame",
-      source: MoonEcatHalNative,
+      id: "lockwire.native.npcap.raw-frame",
       kind: RawEthernetSocket,
       runtime: WindowsNpcap,
-      reference_path: "MoonECAT/hal/native/windows_npcap_ffi.mbt",
+      reference_path: "lockwire/driver/native/link_session.mbt",
       operations: ["open", "send", "recv", "close", "list_interfaces"],
       requires_native: true,
       requires_runtime: true,
@@ -579,11 +554,10 @@ pub fn moonecat_link_driver_specs() -> Array[LinkDriverSpec] {
       protocol_import_free: true,
     },
     {
-      id: "moonecat.linux_raw_socket.raw_frame",
-      source: MoonEcatHalNative,
+      id: "lockwire.native.raw-socket.raw-frame",
       kind: RawEthernetSocket,
       runtime: LinuxRawSocket,
-      reference_path: "MoonECAT/hal/native/linux_raw_socket_ffi.mbt",
+      reference_path: "lockwire/driver/native/link_session.mbt",
       operations: ["open", "send", "recv", "close", "list_interfaces"],
       requires_native: true,
       requires_runtime: true,
@@ -592,12 +566,72 @@ pub fn moonecat_link_driver_specs() -> Array[LinkDriverSpec] {
       live_validation_locked: true,
       protocol_import_free: true,
     },
+  ]
+}
+
+///|
+fn lockwire_native_support_driver_specs() -> Array[LinkDriverSpec] {
+  [
     {
-      id: "moonecat.native.zero_copy_frame_pool",
-      source: MoonEcatHalNative,
+      id: "lockwire.native.clock.high-resolution",
+      kind: HighResolutionClock,
+      runtime: NativeClock,
+      reference_path: "lockwire/driver/native/live_capability.mbt",
+      operations: [
+        "monotonic_millis", "highres_micros", "sleep_until_micros", "set_realtime_process_priority",
+        "set_process_affinity_mask", "set_thread_affinity_mask",
+      ],
+      requires_native: true,
+      requires_runtime: true,
+      has_non_native_fallback: true,
+      zero_copy: false,
+      live_validation_locked: true,
+      protocol_import_free: true,
+    },
+    {
+      id: "lockwire.native.udp.windows",
+      kind: UdpDatagramSocket,
+      runtime: WinsockUdp,
+      reference_path: "lockwire/driver/native/link_session.mbt",
+      operations: ["open", "send_to", "receive", "close"],
+      requires_native: true,
+      requires_runtime: true,
+      has_non_native_fallback: true,
+      zero_copy: false,
+      live_validation_locked: true,
+      protocol_import_free: true,
+    },
+    {
+      id: "lockwire.native.udp.posix",
+      kind: UdpDatagramSocket,
+      runtime: BsdUdpSocket,
+      reference_path: "lockwire/driver/native/link_session.mbt",
+      operations: ["open", "send_to", "receive", "close"],
+      requires_native: true,
+      requires_runtime: true,
+      has_non_native_fallback: true,
+      zero_copy: false,
+      live_validation_locked: true,
+      protocol_import_free: true,
+    },
+    {
+      id: "lockwire.native.pcap.writer",
+      kind: PacketCaptureWriter,
+      runtime: PcapFileWriter,
+      reference_path: "lockwire/driver/native/native.mbt",
+      operations: ["open", "write_packet", "write_packet_at", "close"],
+      requires_native: true,
+      requires_runtime: true,
+      has_non_native_fallback: true,
+      zero_copy: false,
+      live_validation_locked: true,
+      protocol_import_free: true,
+    },
+    {
+      id: "lockwire.native.frame-pool",
       kind: ZeroCopyFramePool,
-      runtime: MoonEcatFramePool,
-      reference_path: "MoonECAT/hal/native/native_zero_copy_nic.mbt",
+      runtime: NativeFramePoolRuntime,
+      reference_path: "lockwire/driver/native/native.mbt",
       operations: [
         "acquire_tx", "tx_buffer", "submit", "recv", "rx_buffer", "release", "close",
       ],
@@ -612,93 +646,12 @@ pub fn moonecat_link_driver_specs() -> Array[LinkDriverSpec] {
 }
 
 ///|
-pub fn profinet_link_driver_specs() -> Array[LinkDriverSpec] {
-  [
-    {
-      id: "profinet.rawnet.raw_ethernet",
-      source: ProfinetRawNet,
-      kind: RawEthernetSocket,
-      runtime: LinuxRawSocket,
-      reference_path: "profinet_master/ffi/rawnet/rawnet.mbt",
-      operations: [
-        "open", "send", "receive", "local_mac", "set_nonblock", "list_interfaces",
-      ],
-      requires_native: true,
-      requires_runtime: true,
-      has_non_native_fallback: false,
-      zero_copy: false,
-      live_validation_locked: true,
-      protocol_import_free: true,
-    },
-    {
-      id: "profinet.rawnet.highres_clock",
-      source: ProfinetRawNet,
-      kind: HighResolutionClock,
-      runtime: NativeClock,
-      reference_path: "profinet_master/ffi/rawnet/rawnet.mbt",
-      operations: [
-        "monotonic_millis", "highres_micros", "sleep_until_micros", "set_realtime_process_priority",
-        "set_process_affinity_mask", "set_thread_affinity_mask",
-      ],
-      requires_native: true,
-      requires_runtime: true,
-      has_non_native_fallback: false,
-      zero_copy: false,
-      live_validation_locked: true,
-      protocol_import_free: true,
-    },
-    {
-      id: "profinet.udpnet.winsock_udp",
-      source: ProfinetUdpNet,
-      kind: UdpDatagramSocket,
-      runtime: WinsockUdp,
-      reference_path: "profinet_master/ffi/udpnet/udpnet.mbt",
-      operations: ["open", "send_to", "receive", "close"],
-      requires_native: true,
-      requires_runtime: true,
-      has_non_native_fallback: false,
-      zero_copy: false,
-      live_validation_locked: true,
-      protocol_import_free: true,
-    },
-    {
-      id: "profinet.udpnet.bsd_udp",
-      source: ProfinetUdpNet,
-      kind: UdpDatagramSocket,
-      runtime: BsdUdpSocket,
-      reference_path: "profinet_master/ffi/udpnet/udpnet.mbt",
-      operations: ["open", "send_to", "receive", "close"],
-      requires_native: true,
-      requires_runtime: true,
-      has_non_native_fallback: false,
-      zero_copy: false,
-      live_validation_locked: true,
-      protocol_import_free: true,
-    },
-    {
-      id: "profinet.pcapdump.capture_writer",
-      source: ProfinetPcapDump,
-      kind: PacketCaptureWriter,
-      runtime: PcapFileWriter,
-      reference_path: "profinet_master/ffi/pcapdump/pcapdump.mbt",
-      operations: ["open", "write_packet", "write_packet_at", "close"],
-      requires_native: true,
-      requires_runtime: true,
-      has_non_native_fallback: false,
-      zero_copy: false,
-      live_validation_locked: true,
-      protocol_import_free: true,
-    },
-  ]
-}
-
-///|
 pub fn native_link_driver_catalog() -> Array[LinkDriverSpec] {
   let catalog : Array[LinkDriverSpec] = []
-  for spec in moonecat_link_driver_specs() {
+  for spec in lockwire_raw_frame_driver_specs() {
     catalog.push(spec)
   }
-  for spec in profinet_link_driver_specs() {
+  for spec in lockwire_native_support_driver_specs() {
     catalog.push(spec)
   }
   catalog
@@ -936,9 +889,8 @@ fn replay_count(log : @trace.TraceLog) -> Int {
 ///|
 fn LinkDriverSpec::digest_code(self : LinkDriverSpec) -> Int {
   string_digest(self.id) +
-  self.source.code() * 1_000 +
-  self.kind.code() * 10_000 +
-  self.runtime.code() * 100_000
+  self.kind.code() * 1_000 +
+  self.runtime.code() * 10_000
 }
 
 ///|
@@ -978,16 +930,6 @@ fn LinkReadinessTargetKind::code(self : LinkReadinessTargetKind) -> Int {
 }
 
 ///|
-fn LinkDriverSource::code(self : LinkDriverSource) -> Int {
-  match self {
-    MoonEcatHalNative => 1
-    ProfinetRawNet => 2
-    ProfinetUdpNet => 3
-    ProfinetPcapDump => 4
-  }
-}
-
-///|
 fn LinkDriverKind::code(self : LinkDriverKind) -> Int {
   match self {
     RawEthernetSocket => 1
@@ -1007,7 +949,7 @@ fn LinkDriverRuntime::code(self : LinkDriverRuntime) -> Int {
     WinsockUdp => 3
     BsdUdpSocket => 4
     PcapFileWriter => 5
-    MoonEcatFramePool => 6
+    NativeFramePoolRuntime => 6
     NativeClock => 7
   }
 }

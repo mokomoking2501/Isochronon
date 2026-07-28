@@ -137,7 +137,8 @@ fn package_boundary_descriptor_from_json(
 
 ///|
 fn package_boundary_json_string(json : Json) -> String {
-  @json.from_json(json) catch {
+  match json {
+    String(value) => value
     _ => ""
   }
 }
@@ -257,7 +258,8 @@ fn count_fieldbus_protocol_runtime_deps(
     packages,
     fn(pkg) {
       starts_with(pkg.path, "fieldbus_core/") &&
-      !is_fieldbus_harness_package(pkg.path)
+      !is_fieldbus_harness_package(pkg.path) &&
+      !is_fieldbus_provider_evidence_package(pkg.path)
     },
     fieldbus_protocol_forbidden_prefixes(),
   )
@@ -271,7 +273,8 @@ fn count_provider_harness_descriptor_deps(
     packages,
     fn(pkg) { is_fieldbus_harness_package(pkg.path) },
     provider_harness_forbidden_prefixes(),
-  )
+  ) +
+  count_provider_evidence_disallowed_imports(packages)
 }
 
 ///|
@@ -380,6 +383,27 @@ fn provider_harness_forbidden_prefixes() -> Array[String] {
 }
 
 ///|
+fn provider_evidence_allowed_imports() -> Array[String] {
+  [
+    "mokomoking2501/fieldbus_core/moonecat_master_harness", "mokomoking2501/fieldbus_core/profinet_master_harness",
+    "mokomoking2501/lockwire/driver", "mokomoking2501/lockwire/hal", "moonbitlang/core/encoding/utf8",
+    "moonbitlang/core/json",
+  ]
+}
+
+///|
+fn count_provider_evidence_disallowed_imports(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  let allowed = provider_evidence_allowed_imports()
+  count_matching_imports(
+    packages,
+    fn(pkg) { is_fieldbus_provider_evidence_package(pkg.path) },
+    fn(import_id) { !allowed.any(fn(allowed_id) { allowed_id == import_id }) },
+  )
+}
+
+///|
 fn real_only_lockwire_prefixes() -> Array[String] {
   [
     "mokomoking2501/lockwire/driver/native", "mokomoking2501/lockwire/os", "mokomoking2501/lockwire/hal",
@@ -408,6 +432,11 @@ fn is_deterministic_lockwire_package(path : String) -> Bool {
 ///|
 fn is_fieldbus_harness_package(path : String) -> Bool {
   starts_with(path, "fieldbus_core/") && contains(path, "_harness/moon.pkg")
+}
+
+///|
+fn is_fieldbus_provider_evidence_package(path : String) -> Bool {
+  path == "fieldbus_core/provider_handoff_evidence/moon.pkg"
 }
 
 ///|

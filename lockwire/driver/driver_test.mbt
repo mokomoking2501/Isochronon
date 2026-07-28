@@ -1,7 +1,7 @@
 ///|
 test "native link driver catalog covers udp socket npcap raw socket and pcap" {
   let catalog = @driver.native_link_driver_catalog()
-  assert_eq(catalog.length(), 8)
+  assert_eq(catalog.length(), 7)
   assert_true(driver_catalog_has_kind(catalog, @driver.RawEthernetSocket))
   assert_true(driver_catalog_has_kind(catalog, @driver.UdpDatagramSocket))
   assert_true(driver_catalog_has_kind(catalog, @driver.PacketCaptureWriter))
@@ -33,12 +33,12 @@ test "driver catalog trace fixture is replayable and non-live" {
   assert_eq(trace.len(), @driver.native_link_driver_catalog().length())
   assert_true(
     driver_trace_has_label(
-      trace, "driver.catalog.moonecat-hal-native.raw-ethernet-socket.windows-npcap",
+      trace, "driver.catalog.raw-ethernet-socket.windows-npcap",
     ),
   )
   assert_true(
     driver_trace_has_label(
-      trace, "driver.catalog.profinet-udpnet.udp-datagram-socket.winsock-udp",
+      trace, "driver.catalog.udp-datagram-socket.winsock-udp",
     ),
   )
   assert_true(driver_trace_has_no_tx_rx_fault(trace))
@@ -53,7 +53,7 @@ test "master harness descriptor is provider owned and catalog validated" {
   assert_true(harness.supports_scan)
   assert_true(harness.supports_recording)
   assert_true(!harness.lockwire_owns_protocol_semantics)
-  assert_true(harness.uses_driver("moonecat.windows_npcap.raw_frame"))
+  assert_true(harness.uses_driver("lockwire.native.npcap.raw-frame"))
   let report = @driver.validate_master_harness_descriptors([harness], seed=704)
   assert_true(report.passes())
   assert_eq(report.descriptor_count, 1)
@@ -66,7 +66,7 @@ test "master harness descriptor is provider owned and catalog validated" {
     descriptor_path: "provider/fixture/harness.mbt",
     protocol_stack_path: "provider/runtime",
     master_control_path: "provider/runtime/run.mbt",
-    driver_ids: ["moonecat.windows_npcap.raw_frame"],
+    driver_ids: ["lockwire.native.npcap.raw-frame"],
     supports_scan: true,
     supports_cyclic_io: false,
     supports_recording: true,
@@ -100,7 +100,7 @@ test "master harness descriptor is provider owned and catalog validated" {
     descriptor_path: "provider/fixture/harness.mbt",
     protocol_stack_path: "provider/runtime",
     master_control_path: "provider/runtime/run.mbt",
-    driver_ids: ["moonecat.windows_npcap.raw_frame"],
+    driver_ids: ["lockwire.native.npcap.raw-frame"],
     supports_scan: true,
     supports_cyclic_io: true,
     supports_recording: true,
@@ -136,8 +136,8 @@ test "provider master harness trace is metadata not live traffic" {
 test "driver merge report no longer owns built-in protocol stack harnesses" {
   let report = @driver.native_link_driver_merge_report(seed=703)
   assert_true(report.passes())
-  assert_eq(report.catalog_count, 8)
-  assert_eq(report.raw_ethernet_count, 3)
+  assert_eq(report.catalog_count, 7)
+  assert_eq(report.raw_ethernet_count, 2)
   assert_eq(report.udp_datagram_count, 2)
   assert_eq(report.pcap_count, 1)
   assert_eq(report.zero_copy_count, 1)
@@ -221,7 +221,7 @@ fn provider_owned_harness_fixture() -> @driver.LinkMasterHarnessDescriptor {
     protocol_stack_path: "provider/runtime",
     master_control_path: "provider/runtime/run.mbt",
     driver_ids: [
-      "moonecat.windows_npcap.raw_frame", "moonecat.native.zero_copy_frame_pool",
+      "lockwire.native.npcap.raw-frame", "lockwire.native.frame-pool",
     ],
     supports_scan: true,
     supports_cyclic_io: true,

@@ -1,6 +1,8 @@
 import {
-  "mokomoking2501/lockwire" @lib,
+  "mokomoking2501/lockwire",
   "mokomoking2501/lockwire/core",
+  "mokomoking2501/lockwire/driver",
+  "mokomoking2501/lockwire/driver/native",
   "mokomoking2501/lockwire/sim",
   "mokomoking2501/lockwire/trace",
   "mokomoking2501/lockwire/wasm",
@@ -8,6 +10,4 @@ import {
   "moonbitlang/core/env",
 }
 
-options(
-  "is-main": true,
-)
+pkgtype(kind: "executable")

@@ -8,7 +8,7 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | --- | --- | --- |
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
-| `driver` | Driver seam | Native link-driver catalog, provider-owned master harness descriptors, and trace evidence |
+| `driver` | Driver seam | Protocol-neutral native link-driver capability catalog and readiness trace evidence |
 | `driver/native` | Native driver stubs | Split Lockwire-owned C ABI and MoonBit FFI shim catalog for common state, highres clock, local pcap writer smoke, UDP loopback smoke, local FramePool smoke, Npcap runtime probe, Npcap live adapter ABI surface, and Linux raw socket ABI surface |
 | `os` | OS capability gates | Profile-gated OS descriptors for virtual clocks/timers, native stubs, UDP sockets, raw NIC, pcap writer, and event-loop boundaries |
 | `hal` | HAL capability gates | Profile-gated HAL descriptors for virtual link ports, native/embedded FramePool, embedded clock/IRQ/DMA/MAC/CAN-FD/UART boundaries, and ThreadX BSP hook skeletons |
@@ -125,16 +125,16 @@ moon run --target native lockwire/cmd/main -- npcap-capture-frame-pool --iface "
 ///|
 test "readme smoke" {
   inspect(project_name, content="Lockwire")
-  assert_eq(package_ids().length(), 14)
+  assert_eq(package_ids().length(), 7)
 }
 ```
 
-```mbt check
+```mbt nocheck
 ///|
 test "p2p digest smoke" {
-  let run = run_p2p_demo(seed=42)
+  let run = @sim.run_p2p_demo(seed=42)
   assert_eq(run.events.length(), 2)
-  assert_true(same_seed_digest_stable(seed=42))
+  assert_true(@sim.same_seed_digest_stable(seed=42))
 }
 ```
 
@@ -157,21 +157,21 @@ test "clock virtual sequence smoke" {
 }
 ```
 
-```mbt check
+```mbt nocheck
 ///|
 test "native wasm digest smoke" {
-  assert_true(p2p_native_wasm_match(seed=42))
-  assert_true(p2p_native_wasm_benchmark_match(seed=42))
-  let line = p2p_digest_line(seed=42)
+  assert_true(@wasm.p2p_native_wasm_match(seed=42))
+  assert_true(@wasm.p2p_native_wasm_benchmark_match(seed=42))
+  let line = @wasm.p2p_digest_line(seed=42)
   assert_true(line.contains("scenario=p2p|seed=42|trace_digest="))
   assert_true(line.contains("|rng_steps=1|event_count=2"))
 }
 ```
 
-```mbt check
+```mbt nocheck
 ///|
 test "segment toy smoke" {
-  let run = run_segment_toy(seed=42)
+  let run = @sim.run_segment_toy(seed=42)
   assert_eq(run.final_payload, b"ABz")
   assert_eq(run.total_delay.ns(), 10L)
   let timeline = run.timeline_text()
@@ -179,10 +179,10 @@ test "segment toy smoke" {
 }
 ```
 
-```mbt check
+```mbt nocheck
 ///|
 test "fabric partition heal smoke" {
-  let run = run_fabric_partition_heal(seed=42)
+  let run = @sim.run_fabric_partition_heal(seed=42)
   assert_true(run.capabilities.unlocks_partition_faults())
   assert_eq(run.partition_count, 1)
   assert_eq(run.heal_count, 1)
@@ -246,10 +246,10 @@ test "fault resource smoke" {
   let dropped = plan.apply(b"x")
   assert_true(dropped.dropped)
 
-  let campaign = buggify_swarm_seed_pool_fixture()
+  let campaign = @fault.buggify_swarm_seed_pool_fixture()
   assert_true(campaign.passes())
   assert_true(campaign.to_text().contains("lockwire.fault-campaign-report.v1"))
-  let coverage = fault_campaign_coverage_report(campaign)
+  let coverage = @fault.fault_campaign_coverage_report(campaign)
   assert_true(coverage.passes())
   assert_true(
     coverage.to_text().contains("lockwire.fault-campaign-coverage-report.v1"),
@@ -262,13 +262,19 @@ test "fault resource smoke" {
   resource.release(env, lease)
   assert_eq(resource.in_use(), 0)
 
-  let preemptive = preemptive_resource_contention_fixture(seed=744)
+  let preemptive = @resource.preemptive_resource_contention_fixture(seed=744)
   assert_true(preemptive.passes())
   assert_true(preemptive.to_text().contains("interrupt_count=1"))
 }
 ```
 
 ## Current Boundary
+
+The root `mokomoking2501/lockwire` facade now exposes only stable,
+protocol-neutral core/clock/scenario/trace/fault/resource/observe interfaces.
+Simulation models, driver/native backends, OS/HAL/reactor descriptors, manual
+smoke runners, and fixtures require explicit child-package imports. Provider
+load fixtures and driver identities are owned by `fieldbus_core` packages.
 
 K1 adds a minimal partitionable fabric runner for architecture-level scenario completeness: delay/drop/reorder plus partition/heal trace vocabulary. It does not implement background traffic, netload, PROFINET ART behavior, real I/O, or a complete switched-fabric queueing model.
 

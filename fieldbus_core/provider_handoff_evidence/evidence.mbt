@@ -972,9 +972,9 @@ pub fn provider_handoff_manifest_file_fact_policy_error_report() -> ProviderHand
 pub fn multitarget_bottom_layer_evidence_report(
   seed? : Int = 757,
 ) -> MultitargetBottomLayerEvidenceReport {
-  let readiness = @lockwire.link_readiness_matrix_report(seed~)
-  let targets = @lockwire.link_readiness_targets()
-  let threadx = @lockwire.threadx_evidence_plan_report()
+  let readiness = @driver.link_readiness_matrix_report(seed~)
+  let targets = @driver.link_readiness_targets()
+  let threadx = @hal.threadx_evidence_plan_report()
   let canonical = multitarget_bottom_layer_evidence_lines(seed~)
   {
     schema: "lockwire.multitarget-link-evidence-policy.v1",
@@ -1224,13 +1224,13 @@ pub fn multitarget_bottom_layer_evidence_lines(
   seed? : Int = 757,
 ) -> Array[String] {
   let lines : Array[String] = []
-  let readiness = @lockwire.link_readiness_matrix_report(seed~)
-  for target in @lockwire.link_readiness_targets() {
+  let readiness = @driver.link_readiness_matrix_report(seed~)
+  for target in @driver.link_readiness_targets() {
     lines.push(
       "target=\{target.kind.label()} id=\{target.id} host_os=\{target.host_os} raw=\{bool_text(target.supports_raw_frame)} udp=\{bool_text(target.supports_udp)} pcap=\{bool_text(target.supports_pcap_artifact)} frame_pool=\{bool_text(target.supports_frame_pool)} live_locked=\{bool_text(target.live_validation_locked)} no_live_plan_ready=\{bool_text(target.no_live_plan_ready)} live_evidence_present=\{bool_text(target.live_evidence_present)}",
     )
   }
-  let threadx = @lockwire.threadx_evidence_plan_report()
+  let threadx = @hal.threadx_evidence_plan_report()
   lines.push(
     "threadx requirements=\{threadx.requirement_count} blocked=\{threadx.blocked_count} live_evidence_present=\{threadx.live_evidence_present_count} missing_hook_reference=\{threadx.missing_hook_reference_count} readiness_digest=\{readiness.digest.state_digest}",
   )
@@ -1239,22 +1239,22 @@ pub fn multitarget_bottom_layer_evidence_lines(
 
 ///|
 pub fn stable_lines_digest(lines : ArrayView[String]) -> Int {
-  let mut digest = 17
-  let modulus = 2_147_483_647
+  let mut digest = 17L
+  let modulus = 2_147_483_647L
   for line in lines {
     let bytes = @utf8.encode(line)
     for byte in bytes {
-      digest = (digest * 31 + byte.to_int()) % modulus
+      digest = (digest * 31L + Int64::from_int(byte.to_int())) % modulus
     }
-    digest = (digest * 31 + 10) % modulus
+    digest = (digest * 31L + 10L) % modulus
   }
-  digest
+  digest.to_int()
 }
 
 ///|
 fn count_readiness_targets_where(
-  targets : ArrayView[@lockwire.LinkReadinessTarget],
-  predicate : (@lockwire.LinkReadinessTarget) -> Bool,
+  targets : ArrayView[@driver.LinkReadinessTarget],
+  predicate : (@driver.LinkReadinessTarget) -> Bool,
 ) -> Int {
   let mut count = 0
   for target in targets {

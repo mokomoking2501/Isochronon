@@ -1,13 +1,9 @@
 ///|
-/// F1 lockwire live-capability completion surface.
+/// Protocol-neutral native live-capability completion surface.
 ///
-/// Enumerates the six native capabilities that previously blocked the
-/// PROFINET/EtherCAT rawnet → lockwire session bindings: local_mac discovery,
-/// last_rx receive timestamp, non-blocking wrapper, monotonic_millis,
-/// sleep_until_micros, and Windows realtime thread affinity. Each capability
-/// ships a native C ABI (Windows/Linux platform-gated) and a wasm-gc fallback
-/// that returns not-implemented, so `moon test` on wasm-gc proves the catalog
-/// and policy shape while real live I/O stays gated by Blocked hardware tasks.
+/// Enumerates local MAC discovery, last receive timestamp, non-blocking
+/// wrappers, monotonic time, deadline sleep, and realtime thread affinity.
+/// Provider adapters map these requirements to their own bindings.
 
 ///|
 pub(all) struct NativeLiveCapability {
@@ -17,7 +13,7 @@ pub(all) struct NativeLiveCapability {
   fallback_returns_not_implemented : Bool
   implemented_probe_symbol : String
   platform_scope : String
-  unblocks_binding : String
+  requirement_id : String
 } derive(Eq, Debug)
 
 ///|
@@ -46,7 +42,7 @@ pub fn native_live_capability_catalog() -> Array[NativeLiveCapability] {
       fallback_returns_not_implemented: true,
       implemented_probe_symbol: "ffi_monotonic_millis",
       platform_scope: "windows+linux+unsupported-fallback",
-      unblocks_binding: "profinet.rawnet.clock.to_lockwire_highres_clock",
+      requirement_id: "native.requirement.clock.monotonic-millis",
     },
     {
       id: "native.live-capability.sleep-until-micros",
@@ -55,7 +51,7 @@ pub fn native_live_capability_catalog() -> Array[NativeLiveCapability] {
       fallback_returns_not_implemented: true,
       implemented_probe_symbol: "ffi_sleep_until_micros",
       platform_scope: "windows+linux+unsupported-fallback",
-      unblocks_binding: "profinet.rawnet.clock.to_lockwire_highres_clock",
+      requirement_id: "native.requirement.clock.deadline-sleep",
     },
     {
       id: "native.live-capability.win-rt-affinity",
@@ -64,7 +60,7 @@ pub fn native_live_capability_catalog() -> Array[NativeLiveCapability] {
       fallback_returns_not_implemented: true,
       implemented_probe_symbol: "ffi_win_rt_supported",
       platform_scope: "windows+unsupported-fallback",
-      unblocks_binding: "profinet.rawnet.clock.to_lockwire_highres_clock",
+      requirement_id: "native.requirement.thread.realtime-affinity",
     },
     {
       id: "native.live-capability.npcap-local-mac",
@@ -73,7 +69,7 @@ pub fn native_live_capability_catalog() -> Array[NativeLiveCapability] {
       fallback_returns_not_implemented: true,
       implemented_probe_symbol: "ffi_npcap_local_mac",
       platform_scope: "windows+unsupported-fallback",
-      unblocks_binding: "profinet.rawnet.windows_npcap.to_lockwire_session",
+      requirement_id: "native.requirement.npcap.local-mac",
     },
     {
       id: "native.live-capability.npcap-last-capture-micros",
@@ -82,7 +78,7 @@ pub fn native_live_capability_catalog() -> Array[NativeLiveCapability] {
       fallback_returns_not_implemented: true,
       implemented_probe_symbol: "ffi_npcap_last_capture_micros",
       platform_scope: "windows+unsupported-fallback",
-      unblocks_binding: "profinet.rawnet.windows_npcap.to_lockwire_session",
+      requirement_id: "native.requirement.npcap.receive-timestamp",
     },
     {
       id: "native.live-capability.npcap-set-nonblock",
@@ -91,7 +87,7 @@ pub fn native_live_capability_catalog() -> Array[NativeLiveCapability] {
       fallback_returns_not_implemented: true,
       implemented_probe_symbol: "ffi_npcap_set_nonblock",
       platform_scope: "windows+unsupported-fallback",
-      unblocks_binding: "profinet.rawnet.windows_npcap.to_lockwire_session",
+      requirement_id: "native.requirement.npcap.nonblocking",
     },
     {
       id: "native.live-capability.raw-socket-local-mac",
@@ -100,7 +96,7 @@ pub fn native_live_capability_catalog() -> Array[NativeLiveCapability] {
       fallback_returns_not_implemented: true,
       implemented_probe_symbol: "ffi_raw_socket_local_mac",
       platform_scope: "linux+unsupported-fallback",
-      unblocks_binding: "profinet.rawnet.linux_af_packet.to_lockwire_session",
+      requirement_id: "native.requirement.raw-socket.local-mac",
     },
     {
       id: "native.live-capability.raw-socket-last-capture-micros",
@@ -109,7 +105,7 @@ pub fn native_live_capability_catalog() -> Array[NativeLiveCapability] {
       fallback_returns_not_implemented: true,
       implemented_probe_symbol: "ffi_raw_socket_last_capture_micros",
       platform_scope: "linux+unsupported-fallback",
-      unblocks_binding: "profinet.rawnet.linux_af_packet.to_lockwire_session",
+      requirement_id: "native.requirement.raw-socket.receive-timestamp",
     },
     {
       id: "native.live-capability.raw-socket-set-nonblock",
@@ -118,7 +114,7 @@ pub fn native_live_capability_catalog() -> Array[NativeLiveCapability] {
       fallback_returns_not_implemented: true,
       implemented_probe_symbol: "ffi_raw_socket_set_nonblock",
       platform_scope: "linux+unsupported-fallback",
-      unblocks_binding: "profinet.rawnet.linux_af_packet.to_lockwire_session",
+      requirement_id: "native.requirement.raw-socket.nonblocking",
     },
   ]
 }

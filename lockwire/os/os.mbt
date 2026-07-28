@@ -248,7 +248,7 @@ pub fn os_capability_catalog() -> Array[OsCapabilityDescriptor] {
       requires_raw_nic: true,
       deterministic: false,
       live_io: true,
-      reference_path: "MoonECAT/hal/native/linux_raw_socket_ffi.mbt",
+      reference_path: "lockwire/driver/native/stub_raw_socket_linux_adapter.c",
     },
     {
       id: "os.capture.pcap_file",

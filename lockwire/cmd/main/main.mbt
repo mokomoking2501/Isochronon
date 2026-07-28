@@ -41,7 +41,7 @@ fn main {
   }
   if args.length() >= 2 && args[1] == "d57-link-readiness" {
     println(
-      @lib.link_readiness_matrix_report(seed=parse_seed(args, default=757)).to_text(),
+      @driver.link_readiness_matrix_report(seed=parse_seed(args, default=757)).to_text(),
     )
     return
   }
@@ -50,7 +50,7 @@ fn main {
     let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
     let filter = parse_text_option(args, "--filter", default="")
-    let report = @lib.native_npcap_manual_live_smoke(
+    let report = @native.native_npcap_manual_live_smoke(
       iface,
       snaplen~,
       open_timeout_ms=timeout,
@@ -62,22 +62,22 @@ fn main {
   }
   if args.length() >= 2 && args[1] == "npcap-list-ifaces" {
     println(
-      npcap_interface_list_text(@lib.native_npcap_interface_list_report()),
+      npcap_interface_list_text(@native.native_npcap_interface_list_report()),
     )
     return
   }
   if args.length() >= 2 && args[1] == "raw-socket-list-ifaces" {
     println(
       raw_socket_interface_list_text(
-        @lib.native_raw_socket_interface_list_report(),
+        @native.native_raw_socket_interface_list_report(),
       ),
     )
     return
   }
   if args.length() >= 2 && args[1] == "udp-loopback-smoke" {
     let timeout = parse_positive_int_option(args, "--timeout-ms", default=100)
-    let result : Result[@lib.NativeUdpLoopbackSmokeReport, Error] = Result::Ok(
-      @lib.native_udp_loopback_smoke(timeout_ms=timeout),
+    let result : Result[@native.NativeUdpLoopbackSmokeReport, Error] = Result::Ok(
+      @native.native_udp_loopback_smoke(timeout_ms=timeout),
     ) catch {
       err => Result::Err(err)
     }
@@ -95,7 +95,7 @@ fn main {
     let attempts = parse_positive_int_option(args, "--attempts", default=3)
     let ethertype = parse_hex_u16_option(args, "--ethertype", default=0x88b5)
     let frame = parse_ethernet_frame_template(args)
-    let report = @lib.native_raw_socket_manual_smoke(
+    let report = @native.native_raw_socket_manual_smoke(
       iface,
       allow_send~,
       allow_capture~,
@@ -117,7 +117,7 @@ fn main {
     let attempts = parse_positive_int_option(args, "--attempts", default=3)
     let ethertype = parse_hex_u16_option(args, "--ethertype", default=0x88b5)
     let frame = parse_ethernet_frame_template(args)
-    let report = @lib.native_raw_socket_roundtrip_pcap_artifact(
+    let report = @native.native_raw_socket_roundtrip_pcap_artifact(
       iface,
       out,
       allow_send~,
@@ -137,7 +137,7 @@ fn main {
     let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
     let frame = parse_ethernet_frame_template(args)
-    let report = @lib.native_npcap_manual_send_smoke(
+    let report = @native.native_npcap_manual_send_smoke(
       iface,
       allow_send~,
       snaplen~,
@@ -156,7 +156,7 @@ fn main {
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
     let filter = parse_text_option(args, "--filter", default="")
     let frame = parse_ethernet_frame_template(args)
-    let report = @lib.native_npcap_send_capture_roundtrip(
+    let report = @native.native_npcap_send_capture_roundtrip(
       iface,
       allow_send~,
       allow_capture~,
@@ -180,7 +180,7 @@ fn main {
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
     let filter = parse_text_option(args, "--filter", default="")
     let frame = parse_ethernet_frame_template(args)
-    let report = @lib.native_npcap_roundtrip_pcap_artifact(
+    let report = @native.native_npcap_roundtrip_pcap_artifact(
       iface,
       out,
       allow_send~,
@@ -202,7 +202,7 @@ fn main {
     let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
     let filter = parse_text_option(args, "--filter", default="")
-    let report = @lib.native_npcap_capture_pcap_artifact(
+    let report = @native.native_npcap_capture_pcap_artifact(
       iface,
       out,
       allow_capture~,
@@ -220,7 +220,7 @@ fn main {
     let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
     let snaplen = parse_positive_int_option(args, "--snaplen", default=65_535)
     let filter = parse_text_option(args, "--filter", default="")
-    let report = @lib.native_npcap_capture_frame_pool(
+    let report = @native.native_npcap_capture_frame_pool(
       iface,
       allow_capture~,
       snaplen~,
@@ -231,10 +231,10 @@ fn main {
     println(npcap_capture_frame_pool_line(report))
     return
   }
-  println("\{@lib.framework_name} / \{@lib.project_name}")
-  println(@lib.m0_scope())
+  println("\{@lockwire.framework_name} / \{@lockwire.project_name}")
+  println(@lockwire.m0_scope())
   println("packages:")
-  for id in @lib.package_ids() {
+  for id in @lockwire.package_ids() {
     println("  - \{id}")
   }
   println("commands:")
@@ -312,7 +312,7 @@ fn parse_positive_int_option(
 
 ///|
 fn parse_ethernet_frame_template(args : Array[String]) -> Bytes {
-  @lib.native_make_ethernet_smoke_frame(
+  @native.native_make_ethernet_smoke_frame(
     ethertype=parse_hex_u16_option(args, "--ethertype", default=0x88b5),
     dst_mac=parse_hex_bytes_option(args, "--dst-mac", default=b""),
     src_mac=parse_hex_bytes_option(args, "--src-mac", default=b""),
@@ -452,7 +452,7 @@ fn parse_positive_int(text : String, default~ : Int) -> Int {
 
 ///|
 fn npcap_live_smoke_line(
-  report : @lib.NativeNpcapManualLiveSmokeReport,
+  report : @native.NativeNpcapManualLiveSmokeReport,
 ) -> String {
   let iface = if report.interface_name == "" {
     "<missing>"
@@ -464,7 +464,7 @@ fn npcap_live_smoke_line(
 
 ///|
 fn npcap_interface_list_text(
-  report : @lib.NativeNpcapInterfaceListReport,
+  report : @native.NativeNpcapInterfaceListReport,
 ) -> String {
   let buf = StringBuilder::new()
   buf.write_string("npcap-list-ifaces count=")
@@ -490,7 +490,7 @@ fn npcap_interface_list_text(
 
 ///|
 fn raw_socket_interface_list_text(
-  report : @lib.NativeRawSocketInterfaceListReport,
+  report : @native.NativeRawSocketInterfaceListReport,
 ) -> String {
   let buf = StringBuilder::new()
   buf.write_string("raw-socket-list-ifaces count=")
@@ -516,7 +516,7 @@ fn raw_socket_interface_list_text(
 
 ///|
 fn udp_loopback_smoke_line(
-  report : @lib.NativeUdpLoopbackSmokeReport,
+  report : @native.NativeUdpLoopbackSmokeReport,
 ) -> String {
   let local_evidence = report.loopback_smoke_passed && !report.live_nic_evidence
   "udp-loopback-smoke native_backend_present=\{bool_text(report.native_backend_present)} udp_socket_adapter_implemented=\{bool_text(report.udp_socket_adapter_implemented)} loopback_smoke_passed=\{bool_text(report.loopback_smoke_passed)} timeout_is_benign=\{bool_text(report.timeout_is_benign)} local_loopback_evidence=\{bool_text(local_evidence)} live_nic_evidence=\{bool_text(report.live_nic_evidence)} bind_port=\{report.bind_port} sent_len=\{report.sent_len} received_len=\{report.received_len} payload_digest=\{report.payload_digest} label=\{report.evidence_label}"
@@ -525,13 +525,13 @@ fn udp_loopback_smoke_line(
 ///|
 fn udp_loopback_smoke_failure_line(timeout_ms : Int) -> String {
   ignore(timeout_ms)
-  let native_present = @lib.native_stub_version() > 0
-  "udp-loopback-smoke native_backend_present=\{bool_text(native_present)} udp_socket_adapter_implemented=\{bool_text(native_present)} loopback_smoke_passed=false timeout_is_benign=false local_loopback_evidence=false live_nic_evidence=false bind_port=-1 sent_len=0 received_len=0 payload_digest=0 last_error_code=\{@lib.native_last_error_code()} label=native.udp.loopback.local-smoke"
+  let native_present = @native.native_stub_version() > 0
+  "udp-loopback-smoke native_backend_present=\{bool_text(native_present)} udp_socket_adapter_implemented=\{bool_text(native_present)} loopback_smoke_passed=false timeout_is_benign=false local_loopback_evidence=false live_nic_evidence=false bind_port=-1 sent_len=0 received_len=0 payload_digest=0 last_error_code=\{@native.native_last_error_code()} label=native.udp.loopback.local-smoke"
 }
 
 ///|
 fn raw_socket_smoke_line(
-  report : @lib.NativeRawSocketManualSmokeReport,
+  report : @native.NativeRawSocketManualSmokeReport,
 ) -> String {
   let iface = if report.interface_name == "" {
     "<missing>"
@@ -543,7 +543,7 @@ fn raw_socket_smoke_line(
 
 ///|
 fn raw_socket_roundtrip_pcap_line(
-  report : @lib.NativeRawSocketRoundtripPcapArtifactReport,
+  report : @native.NativeRawSocketRoundtripPcapArtifactReport,
 ) -> String {
   let iface = if report.interface_name == "" {
     "<missing>"
@@ -560,7 +560,7 @@ fn raw_socket_roundtrip_pcap_line(
 
 ///|
 fn npcap_send_smoke_line(
-  report : @lib.NativeNpcapManualSendSmokeReport,
+  report : @native.NativeNpcapManualSendSmokeReport,
 ) -> String {
   let iface = if report.interface_name == "" {
     "<missing>"
@@ -572,7 +572,7 @@ fn npcap_send_smoke_line(
 
 ///|
 fn npcap_roundtrip_smoke_line(
-  report : @lib.NativeNpcapSendCaptureRoundtripReport,
+  report : @native.NativeNpcapSendCaptureRoundtripReport,
 ) -> String {
   let iface = if report.interface_name == "" {
     "<missing>"
@@ -584,7 +584,7 @@ fn npcap_roundtrip_smoke_line(
 
 ///|
 fn npcap_roundtrip_pcap_line(
-  report : @lib.NativeNpcapRoundtripPcapArtifactReport,
+  report : @native.NativeNpcapRoundtripPcapArtifactReport,
 ) -> String {
   let iface = if report.interface_name == "" {
     "<missing>"
@@ -601,7 +601,7 @@ fn npcap_roundtrip_pcap_line(
 
 ///|
 fn npcap_capture_pcap_line(
-  report : @lib.NativeNpcapCapturePcapArtifactReport,
+  report : @native.NativeNpcapCapturePcapArtifactReport,
 ) -> String {
   let iface = if report.interface_name == "" {
     "<missing>"
@@ -618,7 +618,7 @@ fn npcap_capture_pcap_line(
 
 ///|
 fn npcap_capture_frame_pool_line(
-  report : @lib.NativeNpcapFramePoolCaptureReport,
+  report : @native.NativeNpcapFramePoolCaptureReport,
 ) -> String {
   let iface = if report.interface_name == "" {
     "<missing>"

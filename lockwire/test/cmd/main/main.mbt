@@ -888,10 +888,9 @@ fn run_multitarget_suite_oracle(args : Array[String]) -> Unit {
 
 ///|
 /// package-boundaries oracle: the ps1 wrapper keeps `git ls-files` discovery
-/// and `moon.pkg` parsing (imports + native-stub / native-ffi-target detection),
-/// writes a JSON array of `{path, imports, declares_native_stub,
-/// declares_native_ffi_target}` descriptors, and passes it here. The oracle
-/// applies the boundary rules owned by `lockwire/test/package_boundary`.
+/// and `moon.pkg` parsing, runs `moon info`, then passes workspace source and
+/// required generated-interface facts here. MoonBit owns dependency,
+/// production-vocabulary, and root-facade structure policy.
 fn run_package_boundary_oracle(args : Array[String]) -> Unit {
   let descriptors_file = parse_text_option(
     args,
@@ -904,14 +903,31 @@ fn run_package_boundary_oracle(args : Array[String]) -> Unit {
     )
     return
   }
+  let sources_file = parse_text_option(args, "--sources-file", default="")
+  if sources_file == "" {
+    println(
+      "oracle_check=FAIL reason=missing-sources-file oracle=package-boundaries",
+    )
+    return
+  }
   let text = @fs.read_file_to_string(descriptors_file) catch {
     _ =>
       return println(
         "oracle_check=FAIL reason=read-failed oracle=package-boundaries file=\{descriptors_file}",
       )
   }
+  let source_text = @fs.read_file_to_string(sources_file) catch {
+    _ =>
+      return println(
+        "oracle_check=FAIL reason=read-failed oracle=package-boundaries file=\{sources_file}",
+      )
+  }
   let report = @package_boundary.package_boundary_policy_report_from_json(text)
-  let status = if report.passes() { "PASS" } else { "FAIL" }
+  let vocabulary = @package_boundary.lockwire_production_vocabulary_report_from_json(
+    source_text,
+  )
+  let passes = report.passes() && vocabulary.passes()
+  let status = if passes { "PASS" } else { "FAIL" }
   println("oracle_check=\{status} oracle=package-boundaries")
   println(
     "package_count=\{report.package_count} lockwire_reverse_dependency_count=\{report.lockwire_reverse_dependency_count} deterministic_runtime_dependency_count=\{report.deterministic_runtime_dependency_count} wasm_live_runtime_dependency_count=\{report.wasm_live_runtime_dependency_count}",
@@ -922,7 +938,19 @@ fn run_package_boundary_oracle(args : Array[String]) -> Unit {
   println(
     "native_stub_placement_count=\{report.native_stub_placement_count} native_ffi_target_placement_count=\{report.native_ffi_target_placement_count} test_import_count=\{report.test_import_count} replaces_git_discovery=\{report.replaces_git_discovery} replaces_moon_pkg_parsing=\{report.replaces_moon_pkg_parsing}",
   )
-  if !report.passes() {
+  println(
+    "lockwire_source_count=\{vocabulary.source_count} lockwire_production_source_count=\{vocabulary.production_source_count} lockwire_vocabulary_exempt_source_count=\{vocabulary.exempt_source_count} lockwire_production_vocabulary_violation_count=\{vocabulary.violation_count}",
+  )
+  println(
+    "lockwire_generated_interface_requirement_count=\{vocabulary.generated_interface_requirement_count} lockwire_generated_interface_present_count=\{vocabulary.generated_interface_present_count} lockwire_missing_generated_interface_count=\{vocabulary.missing_generated_interface_count} lockwire_root_facade_interface_count=\{vocabulary.root_facade_interface_count} lockwire_root_facade_lockwire_import_count=\{vocabulary.root_facade_lockwire_import_count} lockwire_root_facade_allowed_import_count=\{vocabulary.root_facade_allowed_import_count} lockwire_root_facade_import_violation_count=\{vocabulary.root_facade_import_violation_count} lockwire_root_facade_surface_violation_count=\{vocabulary.root_facade_surface_violation_count} lockwire_root_facade_structural_violation_count=\{vocabulary.root_facade_structural_violation_count}",
+  )
+  for path in vocabulary.violation_paths {
+    println("lockwire_production_vocabulary_violation_path=\{path}")
+  }
+  for path in vocabulary.root_facade_structural_violation_paths {
+    println("lockwire_root_facade_structural_violation_path=\{path}")
+  }
+  if !passes {
     @sys.exit(1)
   }
 }

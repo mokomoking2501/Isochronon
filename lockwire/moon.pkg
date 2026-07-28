@@ -1,16 +1,9 @@
 import {
   "mokomoking2501/lockwire/clock",
   "mokomoking2501/lockwire/core",
-  "mokomoking2501/lockwire/driver",
-  "mokomoking2501/lockwire/driver/native",
   "mokomoking2501/lockwire/fault",
-  "mokomoking2501/lockwire/hal",
   "mokomoking2501/lockwire/observe",
-  "mokomoking2501/lockwire/os",
-  "mokomoking2501/lockwire/reactor",
   "mokomoking2501/lockwire/resource",
   "mokomoking2501/lockwire/scenario",
-  "mokomoking2501/lockwire/sim",
   "mokomoking2501/lockwire/trace",
-  "mokomoking2501/lockwire/wasm",
 }

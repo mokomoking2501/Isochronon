@@ -20,8 +20,9 @@ pub fn profinet_minimal_master_harness() -> @driver.LinkMasterHarnessDescriptor 
     protocol_stack_path: "profinet_master",
     master_control_path: "profinet_master/cmd/main/rpc_connect.mbt",
     driver_ids: [
-      "profinet.rawnet.raw_ethernet", "profinet.rawnet.highres_clock", "profinet.udpnet.winsock_udp",
-      "profinet.udpnet.bsd_udp", "profinet.pcapdump.capture_writer",
+      "lockwire.native.npcap.raw-frame", "lockwire.native.raw-socket.raw-frame",
+      "lockwire.native.clock.high-resolution", "lockwire.native.udp.windows", "lockwire.native.udp.posix",
+      "lockwire.native.pcap.writer",
     ],
     supports_scan: true,
     supports_cyclic_io: true,
@@ -263,7 +264,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       protocol_stage: "DCP raw Ethernet and RT raw Ethernet on Windows",
       lockwire_session_id: "native.link-session.npcap",
       lockwire_session_kind: "npcap",
-      lockwire_driver_id: "moonecat.windows_npcap.raw_frame",
+      lockwire_driver_id: "lockwire.native.npcap.raw-frame",
       lockwire_api_symbol: "@native.NativeNpcapLinkSession",
       provider_wrapper_symbol: "ProfinetLockwireRawEthernetAdapter::open_windows_npcap",
       supports_scan: true,
@@ -284,7 +285,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       protocol_stage: "DCP raw Ethernet and RT raw Ethernet on Linux",
       lockwire_session_id: "native.link-session.raw-socket",
       lockwire_session_kind: "raw-socket",
-      lockwire_driver_id: "profinet.rawnet.raw_ethernet",
+      lockwire_driver_id: "lockwire.native.raw-socket.raw-frame",
       lockwire_api_symbol: "@native.NativeRawSocketLinkSession",
       provider_wrapper_symbol: "ProfinetLockwireRawEthernetAdapter::open_linux_raw_socket",
       supports_scan: true,
@@ -305,7 +306,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       protocol_stage: "CL-RPC UDP datagram transport on Windows",
       lockwire_session_id: "native.link-session.udp",
       lockwire_session_kind: "udp",
-      lockwire_driver_id: "profinet.udpnet.winsock_udp",
+      lockwire_driver_id: "lockwire.native.udp.windows",
       lockwire_api_symbol: "@native.NativeUdpLinkSession",
       provider_wrapper_symbol: "ProfinetLockwireUdpAdapter::open_winsock",
       supports_scan: false,
@@ -326,7 +327,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       protocol_stage: "CL-RPC UDP datagram transport on POSIX",
       lockwire_session_id: "native.link-session.udp",
       lockwire_session_kind: "udp",
-      lockwire_driver_id: "profinet.udpnet.bsd_udp",
+      lockwire_driver_id: "lockwire.native.udp.posix",
       lockwire_api_symbol: "@native.NativeUdpLinkSession",
       provider_wrapper_symbol: "ProfinetLockwireUdpAdapter::open_posix",
       supports_scan: false,
@@ -347,7 +348,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       protocol_stage: "recording artifact writer",
       lockwire_session_id: "native.pcap.writer",
       lockwire_session_kind: "",
-      lockwire_driver_id: "profinet.pcapdump.capture_writer",
+      lockwire_driver_id: "lockwire.native.pcap.writer",
       lockwire_api_symbol: "@native.NativePcapWriter",
       provider_wrapper_symbol: "ProfinetLockwirePcapArtifactWriter::open",
       supports_scan: false,
@@ -368,7 +369,7 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       protocol_stage: "RT scheduling clock",
       lockwire_session_id: "native.clock.highres",
       lockwire_session_kind: "",
-      lockwire_driver_id: "profinet.rawnet.highres_clock",
+      lockwire_driver_id: "lockwire.native.clock.high-resolution",
       lockwire_api_symbol: "@native.highres_micros",
       provider_wrapper_symbol: "ProfinetLockwireClockAdapter::new",
       supports_scan: true,
@@ -381,16 +382,37 @@ pub fn profinet_lockwire_io_bindings() -> Array[ProfinetLockwireIoBinding] {
       gap_note: "",
     },
     {
-      id: "profinet.rawnet.interface_listing.to_lockwire_listing",
+      id: "profinet.rawnet.windows_npcap_interface_listing.to_lockwire_listing",
       legacy_package: "deleted:rawnet",
       legacy_symbol: "@rawnet.list_interfaces",
       legacy_reference_path: "deleted legacy rawnet interface listing surface",
-      command_surface: "list-ifaces and scan preflight",
-      protocol_stage: "native interface discovery",
-      lockwire_session_id: "native.interface-listing.npcap-or-raw-socket",
+      command_surface: "list-ifaces and Windows scan preflight",
+      protocol_stage: "Windows native interface discovery",
+      lockwire_session_id: "native.interface-listing.npcap",
       lockwire_session_kind: "",
-      lockwire_driver_id: "profinet.rawnet.raw_ethernet",
-      lockwire_api_symbol: "@native.native_npcap_interface_list_report / @native.native_raw_socket_interface_list_report",
+      lockwire_driver_id: "lockwire.native.npcap.raw-frame",
+      lockwire_api_symbol: "@native.native_npcap_interface_list_report",
+      provider_wrapper_symbol: "ProfinetLockwireInterfaceCatalog::list",
+      supports_scan: true,
+      supports_cyclic_io: false,
+      supports_recording: false,
+      provider_wrapper_required: true,
+      live_open_default_allowed: false,
+      legacy_package_deletion_candidate: true,
+      delete_blocked_by_gap: false,
+      gap_note: "",
+    },
+    {
+      id: "profinet.rawnet.linux_raw_socket_interface_listing.to_lockwire_listing",
+      legacy_package: "deleted:rawnet",
+      legacy_symbol: "@rawnet.list_interfaces",
+      legacy_reference_path: "deleted legacy rawnet interface listing surface",
+      command_surface: "list-ifaces and Linux scan preflight",
+      protocol_stage: "Linux native interface discovery",
+      lockwire_session_id: "native.interface-listing.raw-socket",
+      lockwire_session_kind: "",
+      lockwire_driver_id: "lockwire.native.raw-socket.raw-frame",
+      lockwire_api_symbol: "@native.native_raw_socket_interface_list_report",
       provider_wrapper_symbol: "ProfinetLockwireInterfaceCatalog::list",
       supports_scan: true,
       supports_cyclic_io: false,
@@ -547,12 +569,12 @@ pub fn profinet_lockwire_io_binding_report() -> ProfinetLockwireIoBindingReport 
 pub fn ProfinetLockwireIoBindingReport::passes(
   self : ProfinetLockwireIoBindingReport,
 ) -> Bool {
-  self.binding_count == 7 &&
+  self.binding_count == 8 &&
   self.raw_frame_binding_count == 2 &&
   self.udp_binding_count == 2 &&
   self.pcap_binding_count == 1 &&
   self.clock_binding_count == 1 &&
-  self.interface_listing_binding_count == 1 &&
+  self.interface_listing_binding_count == 2 &&
   self.session_backed_binding_count == 4 &&
   self.provider_wrapper_required_count == self.binding_count &&
   self.legacy_package_deletion_candidate_count == self.binding_count &&

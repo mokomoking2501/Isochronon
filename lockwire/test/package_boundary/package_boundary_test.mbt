@@ -383,3 +383,45 @@ fn valid_packages_with(
   }
   packages
 }
+
+///|
+test "provider evidence accepts its exact descriptor and core-library imports" {
+  let allowed = @package_boundary.package_boundary_policy_report([
+    {
+      path: "fieldbus_core/provider_handoff_evidence/moon.pkg",
+      imports: [
+        "mokomoking2501/fieldbus_core/moonecat_master_harness", "mokomoking2501/fieldbus_core/profinet_master_harness",
+        "mokomoking2501/lockwire/driver", "mokomoking2501/lockwire/hal", "moonbitlang/core/encoding/utf8",
+        "moonbitlang/core/json",
+      ],
+      test_imports: [],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+    },
+    {
+      path: "lockwire/core/moon.pkg",
+      imports: [],
+      test_imports: [],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+    },
+  ])
+  assert_true(allowed.passes())
+}
+
+///|
+test "provider evidence rejects live transport and extra Lockwire imports" {
+  let forbidden = @package_boundary.package_boundary_policy_report([
+    {
+      path: "fieldbus_core/provider_handoff_evidence/moon.pkg",
+      imports: [
+        "mokomoking2501/lockwire/live_transport", "mokomoking2501/lockwire/trace",
+      ],
+      test_imports: [],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+    },
+  ])
+  assert_false(forbidden.passes())
+  assert_eq(forbidden.provider_harness_descriptor_dependency_count, 2)
+}

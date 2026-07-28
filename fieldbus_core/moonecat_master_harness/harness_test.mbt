@@ -6,7 +6,7 @@ test "moonecat master harness descriptor is provider owned" {
   assert_true(descriptor.provider_owned_delivery)
   assert_true(!descriptor.lockwire_owns_protocol_semantics)
   assert_true(descriptor.passes_against(@driver.native_link_driver_catalog()))
-  assert_true(descriptor.uses_driver("moonecat.windows_npcap.raw_frame"))
+  assert_true(descriptor.uses_driver("lockwire.native.npcap.raw-frame"))
 }
 
 ///|
