@@ -13,6 +13,13 @@ fn main {
     println(bytes_to_hex(bytes))
     return
   }
+  match b6_session_pcapng_command(args) {
+    Some(line) => {
+      println(line)
+      return
+    }
+    None => ()
+  }
   if args.length() >= 2 && args[1] == "m6-segment" {
     println(
       @sim.run_segment_toy(seed=parse_seed(args, default=42)).timeline_text(),
@@ -245,6 +252,7 @@ fn main {
   println("  - l3g-switched-fabric-qos-irt --seed N")
   println("  - d57-link-readiness --seed N")
   println("  - cl7-pcapng-hex --seed N")
+  println("  - b6-session-pcapng-hex")
   println("  - npcap-list-ifaces")
   println("  - raw-socket-list-ifaces")
   println("  - udp-loopback-smoke --timeout-ms N")
@@ -269,6 +277,24 @@ fn main {
   )
   println(
     "  - npcap-capture-frame-pool --iface NAME --allow-capture --timeout-ms N [--filter EXPR]",
+  )
+}
+
+///|
+fn b6_session_pcapng_command(args : Array[String]) -> String? {
+  if args.length() < 2 || args[1] != "b6-session-pcapng-hex" {
+    return None
+  }
+  let result : Result[Bytes, Error] = Result::Ok(
+    @trace.session_pcapng_ethernet_fixture(),
+  ) catch {
+    error => Err(error)
+  }
+  Some(
+    match result {
+      Ok(bytes) => bytes_to_hex(bytes)
+      Err(_) => "b6_session_pcapng_fixture_error"
+    },
   )
 }
 

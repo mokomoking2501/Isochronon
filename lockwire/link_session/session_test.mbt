@@ -25,6 +25,7 @@ fn test_epoch_config(
   pipeline? : DecoratorPipeline = DecoratorPipeline::plain(),
   fault_plan? : FaultPlanBinding,
   execution? : RunExecution = OfflineRun,
+  backend_id? : String = "",
   endpoint? : String = "",
 ) -> RunEpochConfig[@clock.SimTruth] raise SessionError {
   let epoch_id = EpochId::new(epoch_value)
@@ -41,6 +42,7 @@ fn test_epoch_config(
         recording_policy=DigestOnly,
         resource_budget~,
         execution~,
+        backend_id~,
         endpoint~,
       )
     None =>
@@ -52,6 +54,7 @@ fn test_epoch_config(
         recording_policy=DigestOnly,
         resource_budget~,
         execution~,
+        backend_id~,
         endpoint~,
       )
   }
@@ -119,12 +122,16 @@ test "tx lease follows consuming lifecycle and drains" {
     error => Result::Err(error)
   }
   assert_true(stale_complete is Err(SessionError::InvalidLifecycle(_)))
-  let report = session.drain(epoch, Deadline::at(test_instant(domain, 200L)))
-  assert_eq(report.disposition, Drained)
-  assert_eq(report.acquired_lease_count, 1)
-  assert_eq(report.reclaimed_lease_count, 1)
-  assert_true(report.all_resources_reclaimed)
-  assert_true(!report.transcript_complete_claim)
+  let completion = session.drain(
+    epoch,
+    Deadline::at(test_instant(domain, 200L)),
+  )
+  let report = completion.report()
+  assert_eq(report.disposition(), Drained)
+  assert_eq(report.acquired_lease_count(), 1)
+  assert_eq(report.reclaimed_lease_count(), 1)
+  assert_true(report.all_resources_reclaimed())
+  assert_true(!report.transcript_complete_claim())
 }
 
 ///|
@@ -142,8 +149,10 @@ test "unsubmitted tx lease can be reclaimed exactly once" {
     error => Result::Err(error)
   }
   assert_true(duplicate is Err(SessionError::InvalidLifecycle(_)))
-  let report = session.drain(epoch, Deadline::at(test_instant(domain, 200L)))
-  assert_true(report.all_resources_reclaimed)
+  let report = session
+    .drain(epoch, Deadline::at(test_instant(domain, 200L)))
+    .report()
+  assert_true(report.all_resources_reclaimed())
 }
 
 ///|
@@ -247,7 +256,10 @@ test "single receive pump orders rx by deadline and releases leases" {
   }
   assert_true(duplicate_release is Err(SessionError::InvalidLifecycle(_)))
   assert_true(
-    session.drain(epoch, Deadline::at(test_instant(domain, 200L))).all_resources_reclaimed,
+    session
+    .drain(epoch, Deadline::at(test_instant(domain, 200L)))
+    .report()
+    .all_resources_reclaimed(),
   )
 }
 
@@ -485,7 +497,7 @@ test "deadline and operation context enforce runtime clock domain" {
   }
   assert_true(wrong_context is Err(SessionError::ClockDomainMismatch(_, _)))
   session.release_tx(epoch, lease)
-  let wrong_deadline : Result[CloseReport, Error] = Result::Ok(
+  let wrong_deadline : Result[DrainCompletion, Error] = Result::Ok(
     session.drain(epoch, Deadline::at(test_instant(other, 200L))),
   ) catch {
     error => Result::Err(error)
@@ -548,7 +560,7 @@ test "drain stops new input and resumes after resources return" {
   )
   let epoch = begin_test_epoch(session, domain)
   let lease = session.acquire_tx(epoch, MaterializedBytes)
-  let pending : Result[CloseReport, Error] = Result::Ok(
+  let pending : Result[DrainCompletion, Error] = Result::Ok(
     session.drain(epoch, Deadline::at(test_instant(domain, 200L))),
   ) catch {
     error => Result::Err(error)
@@ -562,7 +574,10 @@ test "drain stops new input and resumes after resources return" {
   assert_true(rejected is Err(SessionError::InvalidLifecycle(_)))
   session.release_tx(epoch, lease)
   assert_true(
-    session.drain(epoch, Deadline::at(test_instant(domain, 200L))).all_resources_reclaimed,
+    session
+    .drain(epoch, Deadline::at(test_instant(domain, 200L)))
+    .report()
+    .all_resources_reclaimed(),
   )
 }
 
@@ -584,16 +599,16 @@ test "abort reclaims tx and rx resources without transcript claim" {
     test_instant(domain, 120L),
   )
   let report = session.abort(epoch, Requested("test"))
-  assert_eq(report.disposition, Aborted)
-  assert_eq(report.abort_reason, Some(Requested("test")))
-  assert_eq(report.outstanding_before_close, 2)
-  assert_eq(report.outstanding_after_close, 0)
-  assert_eq(report.incomplete_event_ids.length(), 2)
-  assert_eq(report.incomplete_event_ids[0].value(), 1L)
-  assert_eq(report.incomplete_event_ids[1].value(), 2L)
-  assert_eq(report.reclaimed_lease_count, 2)
-  assert_true(report.all_resources_reclaimed)
-  assert_true(!report.transcript_complete_claim)
+  assert_eq(report.disposition(), Aborted)
+  assert_eq(report.abort_reason(), Some(Requested("test")))
+  assert_eq(report.outstanding_before_close(), 2)
+  assert_eq(report.outstanding_after_close(), 0)
+  assert_eq(report.incomplete_event_count(), 2)
+  assert_eq(report.incomplete_event_at(0).unwrap().value(), 1L)
+  assert_eq(report.incomplete_event_at(1).unwrap().value(), 2L)
+  assert_eq(report.reclaimed_lease_count(), 2)
+  assert_true(report.all_resources_reclaimed())
+  assert_true(!report.transcript_complete_claim())
 }
 
 ///|
@@ -762,7 +777,12 @@ test "evidence or authorization cannot substitute missing capability" {
   )
   let attempt : Result[RunEpoch[@clock.SimTruth], Error] = Result::Ok(
     session.begin_epoch(
-      test_epoch_config(domain, execution=LiveRun, endpoint="eth:test"),
+      test_epoch_config(
+        domain,
+        execution=LiveRun,
+        backend_id="test.live",
+        endpoint="eth:test",
+      ),
       live_requirements,
       CapabilityEvidence::new(
         capability_digest=capabilities.digest(),
@@ -784,6 +804,115 @@ test "evidence or authorization cannot substitute missing capability" {
 }
 
 ///|
+test "family fault executor bindings are canonical frozen and config-digested" {
+  let domain = @clock.DomainId::new(name="sim")
+  let first = FamilyFaultExecutorBinding::new(
+    extension_id="family.z",
+    schema_version=1,
+    capability_digest=901L,
+  )
+  let second = FamilyFaultExecutorBinding::new(
+    extension_id="family.a",
+    schema_version=2,
+    capability_digest=902L,
+  )
+  let mutable_bindings = [first, second]
+  let binding = FaultPlanBinding::new(
+    digest=FaultPlanDigest::new(903L),
+    required_mechanisms=[Drop],
+    family_executors=mutable_bindings,
+  )
+  mutable_bindings[0] = FamilyFaultExecutorBinding::new(
+    extension_id="mutated",
+    schema_version=9,
+    capability_digest=999L,
+  )
+  assert_eq(binding.family_executor_count(), 2)
+  assert_eq(binding.family_executor_at(0).unwrap().extension_id(), "family.a")
+  let pipeline = DecoratorPipeline::new([FaultDecorator, SessionBackend])
+  let config = RunEpochConfig::new(
+    epoch_id=EpochId::new(77L),
+    seed=1,
+    started_at=test_instant(domain, 100L),
+    decorator_pipeline=pipeline,
+    fault_plan=binding,
+    recording_policy=DigestOnly,
+    resource_budget=RunResourceBudget::new(max_leases=4, max_in_flight=2),
+    backend_id="lockwire.sim",
+  )
+  let reversed = RunEpochConfig::new(
+    epoch_id=EpochId::new(77L),
+    seed=1,
+    started_at=test_instant(domain, 100L),
+    decorator_pipeline=pipeline,
+    fault_plan=FaultPlanBinding::new(
+      digest=FaultPlanDigest::new(903L),
+      required_mechanisms=[Drop],
+      family_executors=[second, first],
+    ),
+    recording_policy=DigestOnly,
+    resource_budget=RunResourceBudget::new(max_leases=4, max_in_flight=2),
+    backend_id="lockwire.sim",
+  )
+  assert_eq(config.config_digest(), reversed.config_digest())
+  let changed = RunEpochConfig::new(
+    epoch_id=EpochId::new(77L),
+    seed=1,
+    started_at=test_instant(domain, 100L),
+    decorator_pipeline=pipeline,
+    fault_plan=FaultPlanBinding::new(
+      digest=FaultPlanDigest::new(903L),
+      required_mechanisms=[Drop],
+      family_executors=[
+        second,
+        FamilyFaultExecutorBinding::new(
+          extension_id="family.z",
+          schema_version=1,
+          capability_digest=904L,
+        ),
+      ],
+    ),
+    recording_policy=DigestOnly,
+    resource_budget=RunResourceBudget::new(max_leases=4, max_in_flight=2),
+    backend_id="lockwire.sim",
+  )
+  assert_true(config.config_digest() != changed.config_digest())
+  let capabilities = test_capabilities(domain)
+  let session : LinkSession[EthernetEnvelope, @clock.SimTruth] = LinkSession::new(
+    capabilities,
+  )
+  let epoch = session.begin_epoch(
+    config,
+    CapabilityRequirements::new(
+      schema=capability_schema_v1(),
+      family=Ethernet,
+      minimum_frame_octets=1,
+      minimum_leases=1,
+      minimum_in_flight=1,
+      required_truth_points=[ProtocolTx],
+      allowed_recording_policies=[DigestOnly],
+      required_fault_mechanisms=[Drop],
+      required_copy_paths=[MaterializedBytes],
+      require_monotonic=true,
+      require_typed_deadline=true,
+      require_seeded_ordering=true,
+    ),
+    CapabilityEvidence::new(
+      capability_digest=capabilities.digest(),
+      level=Declared,
+      provenance="family executor freeze test",
+    ),
+    RunAuthorization::offline(),
+  )
+  assert_eq(epoch.family_fault_executor_count(), 2)
+  assert_eq(
+    epoch.family_fault_executor_at(0).unwrap().extension_id(),
+    "family.a",
+  )
+  ignore(session.drain(epoch, Deadline::at(test_instant(domain, 200L))))
+}
+
+///|
 test "live epoch requires exact endpoint and time authorization" {
   let domain = @clock.DomainId::new(name="sim")
   let capabilities = test_capabilities(domain, execution_class=LiveCapable)
@@ -792,7 +921,12 @@ test "live epoch requires exact endpoint and time authorization" {
   )
   let wrong : Result[RunEpoch[@clock.SimTruth], Error] = Result::Ok(
     wrong_session.begin_epoch(
-      test_epoch_config(domain, execution=LiveRun, endpoint="eth:test"),
+      test_epoch_config(
+        domain,
+        execution=LiveRun,
+        backend_id="test.live",
+        endpoint="eth:test",
+      ),
       CapabilityRequirements::minimum(Ethernet),
       CapabilityEvidence::new(
         capability_digest=capabilities.digest(),
@@ -815,7 +949,12 @@ test "live epoch requires exact endpoint and time authorization" {
     capabilities,
   )
   let epoch = session.begin_epoch(
-    test_epoch_config(domain, execution=LiveRun, endpoint="eth:test"),
+    test_epoch_config(
+      domain,
+      execution=LiveRun,
+      backend_id="test.live",
+      endpoint="eth:test",
+    ),
     CapabilityRequirements::minimum(Ethernet),
     CapabilityEvidence::new(
       capability_digest=capabilities.digest(),
@@ -831,6 +970,9 @@ test "live epoch requires exact endpoint and time authorization" {
     ),
   )
   assert_true(
-    session.drain(epoch, Deadline::at(test_instant(domain, 200L))).all_resources_reclaimed,
+    session
+    .drain(epoch, Deadline::at(test_instant(domain, 200L)))
+    .report()
+    .all_resources_reclaimed(),
   )
 }

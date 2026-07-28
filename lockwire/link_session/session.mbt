@@ -107,25 +107,71 @@ pub fn FaultPlanDigest::value(self : FaultPlanDigest) -> Int64 {
 }
 
 ///|
+pub struct FamilyFaultExecutorBinding {
+  priv extension_id : String
+  priv schema_version : Int
+  priv capability_digest : Int64
+} derive(Eq, Debug, Compare)
+
+///|
+pub fn FamilyFaultExecutorBinding::new(
+  extension_id~ : String,
+  schema_version~ : Int,
+  capability_digest~ : Int64,
+) -> FamilyFaultExecutorBinding raise SessionError {
+  if extension_id == "" || schema_version <= 0 || capability_digest <= 0L {
+    raise SessionError::InvalidLifecycle(
+      "invalid family fault executor binding",
+    )
+  }
+  { extension_id, schema_version, capability_digest }
+}
+
+///|
+pub fn FamilyFaultExecutorBinding::extension_id(
+  self : FamilyFaultExecutorBinding,
+) -> String {
+  self.extension_id
+}
+
+///|
+pub fn FamilyFaultExecutorBinding::schema_version(
+  self : FamilyFaultExecutorBinding,
+) -> Int {
+  self.schema_version
+}
+
+///|
+pub fn FamilyFaultExecutorBinding::capability_digest(
+  self : FamilyFaultExecutorBinding,
+) -> Int64 {
+  self.capability_digest
+}
+
+///|
 pub struct FaultPlanBinding {
   priv digest : FaultPlanDigest
   priv required_mechanisms : Array[FaultMechanism]
+  priv family_executors : Array[FamilyFaultExecutorBinding]
 }
 
 ///|
 pub fn FaultPlanBinding::new(
   digest~ : FaultPlanDigest,
   required_mechanisms~ : Array[FaultMechanism],
+  family_executors? : Array[FamilyFaultExecutorBinding] = [],
 ) -> FaultPlanBinding raise SessionError {
-  if required_mechanisms.is_empty() ||
-    has_duplicate_fault_mechanisms(required_mechanisms) {
+  if (required_mechanisms.is_empty() && family_executors.is_empty()) ||
+    has_duplicate_fault_mechanisms(required_mechanisms) ||
+    has_duplicate_family_fault_executor_bindings(family_executors) {
     raise SessionError::InvalidLifecycle(
-      "fault plan binding requires a non-empty unique mechanism set",
+      "fault plan binding requires unique core or family mechanisms",
     )
   }
   {
     digest,
     required_mechanisms: canonical_fault_mechanisms(required_mechanisms),
+    family_executors: canonical_family_fault_executor_bindings(family_executors),
   }
 }
 
@@ -154,6 +200,23 @@ pub fn FaultPlanBinding::required_mechanism_at(
 }
 
 ///|
+pub fn FaultPlanBinding::family_executor_count(self : FaultPlanBinding) -> Int {
+  self.family_executors.length()
+}
+
+///|
+pub fn FaultPlanBinding::family_executor_at(
+  self : FaultPlanBinding,
+  index : Int,
+) -> FamilyFaultExecutorBinding? {
+  if index < 0 || index >= self.family_executors.length() {
+    None
+  } else {
+    Some(self.family_executors[index])
+  }
+}
+
+///|
 pub struct RunEpochConfig[D] {
   priv epoch_id : EpochId
   priv seed : Int
@@ -163,6 +226,7 @@ pub struct RunEpochConfig[D] {
   priv recording_policy : RecordingPolicy
   priv resource_budget : RunResourceBudget
   priv execution : RunExecution
+  priv backend_id : String
   priv endpoint : String
   priv config_digest : Int64
 }
@@ -177,11 +241,12 @@ pub fn[D] RunEpochConfig::new(
   recording_policy~ : RecordingPolicy,
   resource_budget~ : RunResourceBudget,
   execution? : RunExecution = OfflineRun,
+  backend_id? : String = "",
   endpoint? : String = "",
 ) -> RunEpochConfig[D] raise SessionError {
-  if execution is LiveRun && endpoint == "" {
+  if execution is LiveRun && (backend_id == "" || endpoint == "") {
     raise SessionError::PermissionDenied(
-      "live Run Epoch requires an exact endpoint",
+      "live Run Epoch requires an exact backend and endpoint",
     )
   }
   let has_fault_decorator = decorator_pipeline_contains(
@@ -201,7 +266,7 @@ pub fn[D] RunEpochConfig::new(
   }
   let config_digest = run_epoch_config_digest(
     epoch_id, seed, started_at, decorator_pipeline, fault_plan, recording_policy,
-    resource_budget, execution, endpoint,
+    resource_budget, execution, backend_id, endpoint,
   )
   {
     epoch_id,
@@ -212,6 +277,7 @@ pub fn[D] RunEpochConfig::new(
     recording_policy,
     resource_budget,
     execution,
+    backend_id,
     endpoint,
     config_digest,
   }
@@ -257,12 +323,46 @@ pub fn[D] RunEpochConfig::endpoint(self : RunEpochConfig[D]) -> String {
 }
 
 ///|
+pub fn[D] RunEpochConfig::backend_id(self : RunEpochConfig[D]) -> String {
+  self.backend_id
+}
+
+///|
+pub fn[D] RunEpochConfig::recording_policy(
+  self : RunEpochConfig[D],
+) -> RecordingPolicy {
+  self.recording_policy
+}
+
+///|
+pub fn[D] RunEpochConfig::execution(self : RunEpochConfig[D]) -> RunExecution {
+  self.execution
+}
+
+///|
+pub fn[D] RunEpochConfig::started_at(
+  self : RunEpochConfig[D],
+) -> @clock.Instant[D] {
+  self.started_at
+}
+
+///|
 pub struct RunEpoch[D] {
   priv epoch_id : EpochId
   priv generation : Int64
   priv clock_domain : @clock.DomainId
   priv config_digest : Int64
   priv negotiated_capabilities_digest : Int64
+  priv family : LinkFamily
+  priv decorator_pipeline_digest : Int64
+  priv recording_policy : RecordingPolicy
+  priv fault_plan_digest : FaultPlanDigest?
+  priv family_fault_executors : Array[FamilyFaultExecutorBinding]
+  priv execution : RunExecution
+  priv backend_id : String
+  priv endpoint : String
+  priv started_at : @clock.Instant[D]
+  priv recording_commit_seal : RecordingCommitSeal
   priv phantom : D?
 }
 
@@ -285,6 +385,76 @@ pub fn[D] RunEpoch::config_digest(self : RunEpoch[D]) -> Int64 {
 ///|
 pub fn[D] RunEpoch::negotiated_capabilities_digest(self : RunEpoch[D]) -> Int64 {
   self.negotiated_capabilities_digest
+}
+
+///|
+pub fn[D] RunEpoch::family(self : RunEpoch[D]) -> LinkFamily {
+  self.family
+}
+
+///|
+pub fn[D] RunEpoch::decorator_pipeline_digest(self : RunEpoch[D]) -> Int64 {
+  self.decorator_pipeline_digest
+}
+
+///|
+pub fn[D] RunEpoch::recording_policy(self : RunEpoch[D]) -> RecordingPolicy {
+  self.recording_policy
+}
+
+///|
+pub fn[D] RunEpoch::fault_plan_digest(self : RunEpoch[D]) -> FaultPlanDigest? {
+  self.fault_plan_digest
+}
+
+///|
+pub fn[D] RunEpoch::family_fault_executor_count(self : RunEpoch[D]) -> Int {
+  self.family_fault_executors.length()
+}
+
+///|
+pub fn[D] RunEpoch::family_fault_executor_at(
+  self : RunEpoch[D],
+  index : Int,
+) -> FamilyFaultExecutorBinding? {
+  if index < 0 || index >= self.family_fault_executors.length() {
+    None
+  } else {
+    Some(self.family_fault_executors[index])
+  }
+}
+
+///|
+pub fn[D] RunEpoch::execution(self : RunEpoch[D]) -> RunExecution {
+  self.execution
+}
+
+///|
+pub fn[D] RunEpoch::backend_id(self : RunEpoch[D]) -> String {
+  self.backend_id
+}
+
+///|
+pub fn[D] RunEpoch::endpoint(self : RunEpoch[D]) -> String {
+  self.endpoint
+}
+
+///|
+pub fn[D] RunEpoch::started_at(self : RunEpoch[D]) -> @clock.Instant[D] {
+  self.started_at
+}
+
+///|
+pub struct RecordingCommitAuthority {
+  priv epoch_id : EpochId
+  priv seal : RecordingCommitSeal
+}
+
+///|
+pub fn[D] RunEpoch::recording_commit_authority(
+  self : RunEpoch[D],
+) -> RecordingCommitAuthority {
+  { epoch_id: self.epoch_id, seal: self.recording_commit_seal }
 }
 
 ///|
@@ -343,20 +513,166 @@ pub(all) enum AbortReason {
 } derive(Eq, Debug)
 
 ///|
-pub(all) struct CloseReport {
-  epoch_id : EpochId
-  disposition : CloseDisposition
-  abort_reason : AbortReason?
-  acquired_lease_count : Int
-  reclaimed_lease_count : Int
-  outstanding_before_close : Int
-  outstanding_after_close : Int
-  incomplete_event_ids : Array[EventId]
-  in_flight_count : Int
-  pending_rx_count : Int
-  all_resources_reclaimed : Bool
-  transcript_complete_claim : Bool
+pub struct CloseReport {
+  priv epoch_id : EpochId
+  priv disposition : CloseDisposition
+  priv abort_reason : AbortReason?
+  priv acquired_lease_count : Int
+  priv reclaimed_lease_count : Int
+  priv outstanding_before_close : Int
+  priv outstanding_after_close : Int
+  priv incomplete_event_ids : Array[EventId]
+  priv in_flight_count : Int
+  priv pending_rx_count : Int
+  priv all_resources_reclaimed : Bool
+  priv transcript_complete_claim : Bool
 } derive(Eq, Debug)
+
+///|
+pub fn CloseReport::epoch_id(self : CloseReport) -> EpochId {
+  self.epoch_id
+}
+
+///|
+pub fn CloseReport::disposition(self : CloseReport) -> CloseDisposition {
+  self.disposition
+}
+
+///|
+pub fn CloseReport::abort_reason(self : CloseReport) -> AbortReason? {
+  self.abort_reason
+}
+
+///|
+pub fn CloseReport::acquired_lease_count(self : CloseReport) -> Int {
+  self.acquired_lease_count
+}
+
+///|
+pub fn CloseReport::reclaimed_lease_count(self : CloseReport) -> Int {
+  self.reclaimed_lease_count
+}
+
+///|
+pub fn CloseReport::outstanding_before_close(self : CloseReport) -> Int {
+  self.outstanding_before_close
+}
+
+///|
+pub fn CloseReport::outstanding_after_close(self : CloseReport) -> Int {
+  self.outstanding_after_close
+}
+
+///|
+pub fn CloseReport::incomplete_event_count(self : CloseReport) -> Int {
+  self.incomplete_event_ids.length()
+}
+
+///|
+pub fn CloseReport::incomplete_event_at(
+  self : CloseReport,
+  index : Int,
+) -> EventId? {
+  if index < 0 || index >= self.incomplete_event_ids.length() {
+    None
+  } else {
+    Some(self.incomplete_event_ids[index])
+  }
+}
+
+///|
+pub fn CloseReport::in_flight_count(self : CloseReport) -> Int {
+  self.in_flight_count
+}
+
+///|
+pub fn CloseReport::pending_rx_count(self : CloseReport) -> Int {
+  self.pending_rx_count
+}
+
+///|
+pub fn CloseReport::all_resources_reclaimed(self : CloseReport) -> Bool {
+  self.all_resources_reclaimed
+}
+
+///|
+pub fn CloseReport::transcript_complete_claim(self : CloseReport) -> Bool {
+  self.transcript_complete_claim
+}
+
+///|
+/// An opaque one-shot proof that an exact Run Epoch completed orderly drain.
+pub struct DrainCompletion {
+  priv report : CloseReport
+  priv run_config_digest : Int64
+  priv negotiated_capabilities_digest : Int64
+  priv decorator_pipeline_digest : Int64
+  priv recording_policy : RecordingPolicy
+  priv recording_commit_seal : RecordingCommitSeal
+}
+
+///|
+pub fn DrainCompletion::report(self : DrainCompletion) -> CloseReport {
+  self.report
+}
+
+///|
+pub fn DrainCompletion::run_config_digest(self : DrainCompletion) -> Int64 {
+  self.run_config_digest
+}
+
+///|
+pub fn DrainCompletion::negotiated_capabilities_digest(
+  self : DrainCompletion,
+) -> Int64 {
+  self.negotiated_capabilities_digest
+}
+
+///|
+pub fn DrainCompletion::decorator_pipeline_digest(
+  self : DrainCompletion,
+) -> Int64 {
+  self.decorator_pipeline_digest
+}
+
+///|
+pub fn DrainCompletion::recording_policy(
+  self : DrainCompletion,
+) -> RecordingPolicy {
+  self.recording_policy
+}
+
+///|
+pub fn DrainCompletion::claim_recording_commit(
+  self : DrainCompletion,
+  authority : RecordingCommitAuthority,
+) -> Unit raise SessionError {
+  if authority.epoch_id != self.report.epoch_id ||
+    !(self.recording_commit_seal.state is RecordingCommitDrained) ||
+    !(authority.seal.state is RecordingCommitDrained) {
+    raise SessionError::InvalidLifecycle(
+      "recording Commit authority is stale or already consumed",
+    )
+  }
+  self.recording_commit_seal.state = RecordingCommitClaimed
+  if !(authority.seal.state is RecordingCommitClaimed) {
+    raise SessionError::InvalidLifecycle(
+      "recording Commit authority belongs to another Session epoch",
+    )
+  }
+}
+
+///|
+priv struct RecordingCommitSeal {
+  mut state : RecordingCommitState
+}
+
+///|
+priv enum RecordingCommitState {
+  RecordingCommitActive
+  RecordingCommitDrained
+  RecordingCommitClaimed
+}
 
 ///|
 priv enum LeaseState {
@@ -402,6 +718,8 @@ priv struct ActiveEpoch[E, D] {
   mut next_event_id : Int64
   mut acquired_lease_count : Int
   mut reclaimed_lease_count : Int
+  mut live_fault_grant : LiveFaultGrantState?
+  recording_commit_seal : RecordingCommitSeal
 }
 
 ///|
@@ -410,13 +728,20 @@ pub struct LinkSession[E, D] {
   priv mut closed : Bool
   priv mut next_epoch_generation : Int64
   priv mut active : ActiveEpoch[E, D]?
+  priv consumed_live_fault_nonces : Array[String]
 }
 
 ///|
 pub fn[E, D] LinkSession::new(
   capabilities : SessionCapabilities,
 ) -> LinkSession[E, D] {
-  { capabilities, closed: false, next_epoch_generation: 1L, active: None }
+  {
+    capabilities,
+    closed: false,
+    next_epoch_generation: 1L,
+    active: None,
+    consumed_live_fault_nonces: [],
+  }
 }
 
 ///|
@@ -492,6 +817,9 @@ pub fn[E, D] LinkSession::begin_epoch(
   validate_run_authorization(config, self.capabilities, authorization)
   let generation = self.next_epoch_generation
   self.next_epoch_generation += 1L
+  let recording_commit_seal : RecordingCommitSeal = {
+    state: RecordingCommitActive,
+  }
   self.active = Some({
     config,
     negotiated,
@@ -506,6 +834,8 @@ pub fn[E, D] LinkSession::begin_epoch(
     next_event_id: 1L,
     acquired_lease_count: 0,
     reclaimed_lease_count: 0,
+    live_fault_grant: None,
+    recording_commit_seal,
   })
   {
     epoch_id: config.epoch_id,
@@ -513,6 +843,19 @@ pub fn[E, D] LinkSession::begin_epoch(
     clock_domain: config.started_at.domain(),
     config_digest: config.config_digest,
     negotiated_capabilities_digest: negotiated.digest(),
+    family: negotiated.family(),
+    decorator_pipeline_digest: config.decorator_pipeline.digest(),
+    recording_policy: config.recording_policy,
+    fault_plan_digest: config.fault_plan_digest(),
+    family_fault_executors: match config.fault_plan {
+      Some(binding) => binding.family_executors.copy()
+      None => []
+    },
+    execution: config.execution,
+    backend_id: config.backend_id,
+    endpoint: config.endpoint,
+    started_at: config.started_at,
+    recording_commit_seal,
     phantom: None,
   }
 }
@@ -854,7 +1197,7 @@ pub fn[E, D] LinkSession::drain(
   self : LinkSession[E, D],
   epoch : RunEpoch[D],
   deadline : Deadline[D],
-) -> CloseReport raise SessionError {
+) -> DrainCompletion raise SessionError {
   let active = self.require_active_epoch(epoch)
   validate_deadline(active, deadline)
   active.accepting_inputs = false
@@ -863,8 +1206,17 @@ pub fn[E, D] LinkSession::drain(
     raise SessionError::DeadlineExceeded
   }
   let report = close_report(active, Drained)
+  active.recording_commit_seal.state = RecordingCommitDrained
+  let completion : DrainCompletion = {
+    report,
+    run_config_digest: active.config.config_digest,
+    negotiated_capabilities_digest: active.negotiated.digest(),
+    decorator_pipeline_digest: active.config.decorator_pipeline.digest(),
+    recording_policy: active.config.recording_policy,
+    recording_commit_seal: active.recording_commit_seal,
+  }
   self.active = None
-  report
+  completion
 }
 
 ///|
@@ -1274,6 +1626,7 @@ fn[D] run_epoch_config_digest(
   recording_policy : RecordingPolicy,
   budget : RunResourceBudget,
   execution : RunExecution,
+  backend_id : String,
   endpoint : String,
 ) -> Int64 {
   let mut digest = epoch_digest_mix(59L, epoch_id.value())
@@ -1297,6 +1650,19 @@ fn[D] run_epoch_config_digest(
           None => ()
         }
       }
+      for index in 0..<binding.family_executor_count() {
+        match binding.family_executor_at(index) {
+          Some(executor) => {
+            value = epoch_digest_string(value, executor.extension_id)
+            value = epoch_digest_mix(
+              value,
+              Int64::from_int(executor.schema_version),
+            )
+            value = epoch_digest_mix(value, executor.capability_digest)
+          }
+          None => ()
+        }
+      }
       value
     }
     None => epoch_digest_mix(digest, 0L)
@@ -1308,7 +1674,31 @@ fn[D] run_epoch_config_digest(
   digest = epoch_digest_mix(digest, Int64::from_int(budget.max_leases))
   digest = epoch_digest_mix(digest, Int64::from_int(budget.max_in_flight))
   digest = epoch_digest_mix(digest, if execution is LiveRun { 2L } else { 1L })
+  digest = epoch_digest_string(digest, backend_id)
   epoch_digest_string(digest, endpoint)
+}
+
+///|
+fn canonical_family_fault_executor_bindings(
+  values : Array[FamilyFaultExecutorBinding],
+) -> Array[FamilyFaultExecutorBinding] {
+  let out = values.copy()
+  out.sort()
+  out
+}
+
+///|
+fn has_duplicate_family_fault_executor_bindings(
+  values : Array[FamilyFaultExecutorBinding],
+) -> Bool {
+  let canonical = canonical_family_fault_executor_bindings(values)
+  for index in 1..<canonical.length() {
+    if canonical[index - 1].extension_id == canonical[index].extension_id &&
+      canonical[index - 1].schema_version == canonical[index].schema_version {
+      return true
+    }
+  }
+  false
 }
 
 ///|

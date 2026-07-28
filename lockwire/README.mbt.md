@@ -8,7 +8,8 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | --- | --- | --- |
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
-| `link_session` | Unified run seam prototype | Breaking Frame-first LinkSession contract with typed envelopes/deadlines, opaque leases and epochs, capability negotiation, explicit decorator order, and drain/abort reclaim |
+| `link_session` | Unified run seam | Breaking Frame-first LinkSession contract with typed envelopes/deadlines, opaque leases and epochs, capability negotiation, explicit decorator order, drain/abort reclaim, and separately authorized live-fault state |
+| `link_session/adapters` | Session composition | Explicit Sim/Replay/Recording/Fault adapters over one frozen Run Epoch; no concrete live transport adapter |
 | `driver` | Driver seam | Protocol-neutral native link-driver capability catalog and readiness trace evidence |
 | `driver/native` | Native driver stubs | Split Lockwire-owned C ABI and MoonBit FFI shim catalog for common state, highres clock, local pcap writer smoke, UDP loopback smoke, local FramePool smoke, Npcap runtime probe, Npcap live adapter ABI surface, and Linux raw socket ABI surface |
 | `os` | OS capability gates | Profile-gated OS descriptors for virtual clocks/timers, native stubs, UDP sockets, raw NIC, pcap writer, and event-loop boundaries |
@@ -17,8 +18,8 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `reactor` | Reactor backend gates | Descriptor-only backend profiles for `reactor_sim`, `reactor_epoll`, `reactor_iocp`, and `reactor_threadx` |
 | `sim` | Simulation | Deterministic P2P, segment toy, minimal fabric partition/heal runners, offline switched-fabric queue/load/QoS/IRT reports, offline arbitrated-bus medium reports, and local benchmark reports |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
-| `trace` | Trace/replay | Recording/Replay/TraceLog digest, benchmark reports, golden text, and pcapng artifact bridge |
-| `fault` | Fault injection | FaultPlan/FaultHit for delay/drop/corrupt/dup/reorder, topology-level partition/heal labels, offline buggify/swarm seed-pool reports, and explicit campaign coverage reports |
+| `trace` | Trace/replay | Legacy TraceLog fixtures plus bounded Link Session transcript, strict duplex replay, Commit/Abort, and real-packet pcapng joint authority |
+| `fault` | Fault injection | Bounded generic delay/drop/corrupt/dup/reorder engine, copy-on-write lineage, open `FaultKind`, family capability/executor seam, and legacy offline campaign reports |
 | `resource` | Resource modeling | Resource/Container/Store capacity model plus offline priority/preemptive resource contention reports |
 | `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
 | `wasm` | Wasm/diff runner | Portable trace digest and benchmark comparison for native/wasm |
@@ -277,19 +278,52 @@ Simulation models, driver/native backends, OS/HAL/reactor descriptors, manual
 smoke runners, and fixtures require explicit child-package imports. Provider
 load fixtures and driver identities are owned by `fieldbus_core` packages.
 
-B5 adds the breaking `mokomoking2501/lockwire/link_session` contract prototype.
+B5 adds the breaking `mokomoking2501/lockwire/link_session` contract.
 It provides Ethernet/CAN/Serial typed envelopes, absolute typed deadlines,
 opaque generation-checked Frame leases, a single receive pump, one active
 Run Epoch, explicit operation ordering, canonical capability negotiation, and
 drain/abort resource reclamation. Decorator order, typed FaultPlan binding
-(digest plus required mechanisms), and the negotiated capability digest are
-frozen into the epoch configuration for B6 consumption. Envelope extension is
-sealed to the three typed link families, fault mechanisms must be negotiated,
-and receive polling is bound to one consumer task. This
-package does not preserve a Bytes-first compatibility API, does not implement
-Sim/Replay/Recording/Fault adapters, does not replace `live_transport`, does not
-open a NIC, and does not claim complete trace, replay, zero-copy, architecture,
-or live evidence closure.
+(digest plus required mechanisms and family executor bindings), backend,
+endpoint, recording policy, and negotiated capability digest are frozen into
+the epoch configuration. Envelope extension is sealed to the three typed link
+families, fault mechanisms must be negotiated, and receive polling is bound to
+one consumer task.
+
+B6 adds `mokomoking2501/lockwire/link_session/adapters`, the bounded Session
+transcript in `trace`, and the Session fault engine in `fault`. Sim, Fault,
+Recording, and strict Replay now compose in the exact order frozen in the Run
+Epoch. Replayable/Forensic packet bytes and versioned Session Custom Blocks form
+one pcapng authority; missing, duplicate, tampered, incomplete, digest-mismatched,
+or unexhausted transcripts fail closed. Recording has explicit Trace Budget,
+sink failure policy, ContinueIncomplete downgrade, and only commits after an
+opaque orderly-drain completion from the exact Session epoch; the raw recorder
+cannot publish a Commit. Generic faults are bounded and copy-on-write, and
+out-of-range or unchanged corruption is rejected as no hit. `FaultKind` is an
+`extenum`; a family executor can only be constructed from a negotiated
+capability token, and its identity can be frozen into the epoch digest. B6
+deliberately refuses family-bound epochs at `FaultAdapter` construction because
+typed decorator delegation remains B9 work. The repository includes only a
+test vocabulary extension, not a concrete CAN/Serial/Fabric family executor.
+
+Live fault injection uses a separate, one-time grant bound to exact epoch,
+config, backend, endpoint, FaultPlan digest, scope, limits, operator/source,
+time window, and nonce. A live-I/O authorization is not a live-fault grant, and
+the Session fail-closes exact-scope and single-use nonce validation. B6 exposes
+authorization preflight only: it does not consume quota, inject a live fault, or
+publish a `LiveFaultFact`, because those operations must be bound to an actual
+provider outcome rather than caller-supplied bytes or flags. The pcapng schema
+reserves `LiveFaultFact` and fault-lineage fields for B7, but B6 has no public
+producer and rejects artifacts that set them. B6 Forensic events close the four
+named truth points and packet payload references. Actual
+provider fault lineage, authorization-budget facts, provider backend detail,
+structured copy-path, and requested-deadline/observed-wake facts remain open for
+B7's first concrete provider adapter, so B6 does not claim the complete D16
+Forensic surface. B6 automatic
+evidence is memory Sim/Replay plus offline pcapng/TShark decoding only: it does
+not replace `live_transport`, does not contain a concrete live Adapter, does not
+open a NIC, and does not claim live, device, zero-copy, Architecture Closed, or
+Evidence Closed status. The older `TraceLog`/`TraceArtifact` APIs remain legacy
+fixtures and are not strict Link Session replay authority.
 
 K1 adds a minimal partitionable fabric runner for architecture-level scenario completeness: delay/drop/reorder plus partition/heal trace vocabulary. It does not implement background traffic, netload, PROFINET ART behavior, real I/O, or a complete switched-fabric queueing model.
 

@@ -7,13 +7,13 @@ pub fn package_id() -> String {
 }
 
 ///|
-pub(all) enum FaultKind {
+pub(all) extenum FaultKind {
   Delay(@core.Duration)
   Drop
   Corrupt(offset~ : Int, value~ : Byte)
   Duplicate
   Reorder
-} derive(Eq, Debug)
+}
 
 ///|
 pub fn FaultKind::label(self : FaultKind) -> String {
@@ -23,6 +23,7 @@ pub fn FaultKind::label(self : FaultKind) -> String {
     Corrupt(..) => "corrupt"
     Duplicate => "dup"
     Reorder => "reorder"
+    _ => "family"
   }
 }
 
@@ -34,7 +35,13 @@ pub fn FaultKind::code(self : FaultKind) -> Int {
     Corrupt(..) => 3
     Duplicate => 4
     Reorder => 5
+    _ => 1000
   }
+}
+
+///|
+pub impl @debug.Debug for FaultKind with fn to_repr(self) {
+  @debug.Repr::ctor("FaultKind", [(None, @debug.Repr::string(self.label()))])
 }
 
 ///|
@@ -51,7 +58,7 @@ pub(all) struct FaultRule {
   kind : FaultKind
   schedule : FaultSchedule
   mut fired_count : Int
-} derive(Eq, Debug)
+} derive(Debug)
 
 ///|
 pub fn FaultRule::new(kind : FaultKind, schedule : FaultSchedule) -> FaultRule {
@@ -79,7 +86,7 @@ pub(all) struct FaultHit {
   step : Int
   kind : FaultKind
   label : String
-} derive(Eq, Debug)
+} derive(Debug)
 
 ///|
 pub fn FaultHit::to_trace_event(
@@ -190,7 +197,7 @@ pub(all) struct FaultOutcome {
   frames : Array[Bytes]
   delayed_by : @core.Duration?
   dropped : Bool
-} derive(Eq, Debug)
+} derive(Debug)
 
 ///|
 pub fn FaultOutcome::is_faulted(self : FaultOutcome) -> Bool {
@@ -202,14 +209,14 @@ pub(all) struct FaultReport {
   seed : Int
   total_steps : Int
   hits : Array[FaultHit]
-} derive(Eq, Debug)
+} derive(Debug)
 
 ///|
 pub(all) struct BuggifyGate {
   point_id : String
   threshold_per_mille : Int
   fault_kind : FaultKind
-} derive(Eq, Debug)
+} derive(Debug)
 
 ///|
 pub fn BuggifyGate::make(
@@ -694,6 +701,7 @@ pub fn FaultPlan::apply(self : FaultPlan, payload : Bytes) -> FaultOutcome {
     Some(Duplicate) =>
       faulted(self.record_hit(Duplicate), [payload, payload], None, false)
     Some(Reorder) => faulted(self.record_hit(Reorder), [payload], None, false)
+    Some(_) => forward([payload])
   }
   self.step += 1
   outcome
@@ -724,6 +732,7 @@ pub fn FaultPlan::apply_pair(
     Some(Duplicate) =>
       faulted(self.record_hit(Duplicate), [first, first, second], None, false)
     None => forward([first, second])
+    Some(_) => forward([first, second])
   }
   self.step += 1
   outcome
