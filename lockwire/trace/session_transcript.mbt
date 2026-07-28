@@ -28,6 +28,7 @@ pub(all) enum TranscriptDirection {
 ///|
 pub(all) enum SessionTraceEventKind {
   PacketEvent
+  FaultOutcomeFact
   LiveFaultFact
 } derive(Eq, Debug, Compare)
 
@@ -112,6 +113,7 @@ pub struct SessionTraceHeader {
   priv schema_id : String
   priv schema_version : Int
   priv epoch_id : Int64
+  priv epoch_generation : Int64
   priv run_config_digest : Int64
   priv negotiated_capabilities_digest : Int64
   priv decorator_pipeline_digest : Int64
@@ -123,6 +125,7 @@ pub struct SessionTraceHeader {
 ///|
 pub fn SessionTraceHeader::new(
   epoch_id~ : Int64,
+  epoch_generation~ : Int64,
   run_config_digest~ : Int64,
   negotiated_capabilities_digest~ : Int64,
   decorator_pipeline_digest~ : Int64,
@@ -131,6 +134,7 @@ pub fn SessionTraceHeader::new(
   link_family~ : @session.LinkFamily,
 ) -> SessionTraceHeader raise SessionTraceError {
   if epoch_id <= 0L ||
+    epoch_generation <= 0L ||
     run_config_digest <= 0L ||
     negotiated_capabilities_digest <= 0L ||
     decorator_pipeline_digest <= 0L {
@@ -140,8 +144,9 @@ pub fn SessionTraceHeader::new(
   }
   {
     schema_id: "lockwire.link-session-transcript",
-    schema_version: 1,
+    schema_version: 2,
     epoch_id,
+    epoch_generation,
     run_config_digest,
     negotiated_capabilities_digest,
     decorator_pipeline_digest,
@@ -164,6 +169,11 @@ pub fn SessionTraceHeader::schema_version(self : SessionTraceHeader) -> Int {
 ///|
 pub fn SessionTraceHeader::epoch_id(self : SessionTraceHeader) -> Int64 {
   self.epoch_id
+}
+
+///|
+pub fn SessionTraceHeader::epoch_generation(self : SessionTraceHeader) -> Int64 {
+  self.epoch_generation
 }
 
 ///|
@@ -223,6 +233,14 @@ pub struct SessionTraceEventInput {
   priv label : String
   priv fault_input_digest : Int64?
   priv fault_output_digest : Int64?
+  priv fault_epoch_generation : Int64?
+  priv fault_target : String?
+  priv fault_plan_digest : Int64?
+  priv fault_applied_at_ns : Int64?
+  priv fault_completed_at_ns : Int64?
+  priv fault_copied : Bool?
+  priv fault_held : Bool?
+  priv fault_dropped : Bool?
   priv live_fault_authorization_digest : Int64?
   priv live_fault_scope_digest : Int64?
   priv live_fault_mechanism : @session.FaultMechanism?
@@ -271,6 +289,14 @@ pub fn SessionTraceEventInput::new(
     label,
     fault_input_digest: None,
     fault_output_digest: None,
+    fault_epoch_generation: None,
+    fault_target: None,
+    fault_plan_digest: None,
+    fault_applied_at_ns: None,
+    fault_completed_at_ns: None,
+    fault_copied: None,
+    fault_held: None,
+    fault_dropped: None,
     live_fault_authorization_digest: None,
     live_fault_scope_digest: None,
     live_fault_mechanism: None,
@@ -278,6 +304,58 @@ pub fn SessionTraceEventInput::new(
     live_fault_remaining_hits: None,
     live_fault_used_octets: None,
     live_fault_remaining_octets: None,
+  }
+}
+
+///|
+fn provider_fault_event_input(
+  fact : ProviderFaultFact,
+  task_id : Int,
+  channel_id : Int,
+  local_sequence : Int64,
+  parent_event_id : Int64?,
+) -> SessionTraceEventInput {
+  let is_live = fact.is_live()
+  let direction = match fact.direction() {
+    @session.FaultTx => TranscriptTx
+    @session.FaultRx => TranscriptRx
+  }
+  let output_digest = provider_fault_output_digest(fact)
+  {
+    consumed: false,
+    event_kind: if is_live {
+      LiveFaultFact
+    } else {
+      FaultOutcomeFact
+    },
+    truth_point: fact.truth_point(),
+    direction,
+    logical_ns: fact.completed_at_ns(),
+    task_id,
+    channel_id,
+    local_sequence,
+    parent_event_id,
+    payload: b"",
+    label: "provider-fault.v2",
+    fault_input_digest: Some(fact.input_digest()),
+    fault_output_digest: Some(output_digest),
+    fault_epoch_generation: Some(fact.epoch_generation()),
+    fault_target: Some(fact.target()),
+    fault_plan_digest: Some(fact.plan_digest()),
+    fault_applied_at_ns: Some(fact.applied_at_ns()),
+    fault_completed_at_ns: Some(fact.completed_at_ns()),
+    fault_copied: Some(fact.copied()),
+    fault_held: Some(fact.is_held()),
+    fault_dropped: Some(fact.is_dropped()),
+    live_fault_authorization_digest: fact.live_authorization_digest(),
+    live_fault_scope_digest: fact.live_scope_digest(),
+    live_fault_mechanism: Some(fact.mechanism()),
+    live_fault_used_hits: fact.live_used_hits().map(Int64::from_int),
+    live_fault_remaining_hits: fact.live_remaining_hits().map(Int64::from_int),
+    live_fault_used_octets: fact.live_used_octets().map(Int64::from_int),
+    live_fault_remaining_octets: fact
+    .live_remaining_octets()
+    .map(Int64::from_int),
   }
 }
 
@@ -298,6 +376,14 @@ pub(all) struct SessionTraceEvent {
   label : String
   fault_input_digest : Int64?
   fault_output_digest : Int64?
+  fault_epoch_generation : Int64?
+  fault_target : String?
+  fault_plan_digest : Int64?
+  fault_applied_at_ns : Int64?
+  fault_completed_at_ns : Int64?
+  fault_copied : Bool?
+  fault_held : Bool?
+  fault_dropped : Bool?
   live_fault_authorization_digest : Int64?
   live_fault_scope_digest : Int64?
   live_fault_mechanism : @session.FaultMechanism?
@@ -457,6 +543,7 @@ pub struct SessionRecorder {
   priv budget : TraceBudget
   priv failure_policy : RecordingFailurePolicy
   priv sink : MemoryTraceSink
+  priv recording_instance_authority : @session.RecordingInstanceAuthority?
   priv events : Array[SessionTraceEvent]
   priv packets : Array[SessionPacketRecord]
   priv mut pending_chunks : Int
@@ -484,6 +571,7 @@ pub fn SessionRecorder::new(
   budget~ : TraceBudget,
   failure_policy~ : RecordingFailurePolicy,
   sink~ : MemoryTraceSink,
+  recording_instance_authority? : @session.RecordingInstanceAuthority,
 ) -> SessionRecorder raise SessionTraceError {
   if header.recording_policy is @session.DigestOnly &&
     header.replay_view is WireView {
@@ -491,11 +579,28 @@ pub fn SessionRecorder::new(
       "DigestOnly recording cannot declare a strict replay view",
     )
   }
+  match recording_instance_authority {
+    Some(authority) =>
+      authority.bind_recorder(
+        header.epoch_id,
+        header.epoch_generation,
+        header.run_config_digest,
+      ) catch {
+        @session.SessionError::InvalidLifecycle(reason) =>
+          raise SessionTraceError::InvalidConfig(reason)
+        _ =>
+          raise SessionTraceError::InvalidConfig(
+            "recording instance authority was rejected",
+          )
+      }
+    None => ()
+  }
   {
     header,
     budget,
     failure_policy,
     sink,
+    recording_instance_authority,
     events: [],
     packets: [],
     pending_chunks: 0,
@@ -571,6 +676,14 @@ pub fn SessionRecorder::record(
     label: input.label,
     fault_input_digest: input.fault_input_digest,
     fault_output_digest: input.fault_output_digest,
+    fault_epoch_generation: input.fault_epoch_generation,
+    fault_target: input.fault_target,
+    fault_plan_digest: input.fault_plan_digest,
+    fault_applied_at_ns: input.fault_applied_at_ns,
+    fault_completed_at_ns: input.fault_completed_at_ns,
+    fault_copied: input.fault_copied,
+    fault_held: input.fault_held,
+    fault_dropped: input.fault_dropped,
     live_fault_authorization_digest: input.live_fault_authorization_digest,
     live_fault_scope_digest: input.live_fault_scope_digest,
     live_fault_mechanism: input.live_fault_mechanism,
@@ -602,6 +715,35 @@ pub fn SessionRecorder::record(
 }
 
 ///|
+pub fn SessionRecorder::record_provider_fault_fact(
+  self : SessionRecorder,
+  fact : ProviderFaultFact,
+  task_id~ : Int,
+  channel_id~ : Int,
+  local_sequence~ : Int64,
+  parent_event_id~ : Int64?,
+) -> RecordOutcome raise Error {
+  if fact.epoch_id() != self.header.epoch_id ||
+    fact.epoch_generation() != self.header.epoch_generation ||
+    fact.run_config_digest() != self.header.run_config_digest {
+    raise SessionTraceError::InvalidConfig(
+      "provider fault fact belongs to another Run Epoch",
+    )
+  }
+  if fact.is_live() && !(self.header.recording_policy is @session.Forensic) {
+    raise SessionTraceError::InvalidConfig(
+      "live provider fault fact requires Forensic Recording",
+    )
+  }
+  fact.claim_trace()
+  self.record(
+    provider_fault_event_input(
+      fact, task_id, channel_id, local_sequence, parent_event_id,
+    ),
+  )
+}
+
+///|
 pub fn SessionRecorder::flush_next(
   self : SessionRecorder,
 ) -> Unit raise SessionTraceError {
@@ -611,6 +753,7 @@ pub fn SessionRecorder::flush_next(
   self.sink.flush_one() catch {
     SessionTraceError::SinkFailed(reason) => {
       ignore(self.handle_loss(self.next_event_sequence, reason))
+      self.pending_chunks -= 1
       if self.failure_policy is AbortOnLoss {
         raise SessionTraceError::AbortRequired(reason)
       }
@@ -619,6 +762,35 @@ pub fn SessionRecorder::flush_next(
     error => raise error
   }
   self.pending_chunks -= 1
+}
+
+///|
+/// Seal and durably flush every event accepted so far without terminating the
+/// transcript. Used before releasing a live fault output.
+pub fn SessionRecorder::flush_recorded(
+  self : SessionRecorder,
+) -> Unit raise SessionTraceError {
+  match self.seal_current_chunk(self.next_event_sequence) {
+    Some(DroppedIncomplete(..)) =>
+      raise SessionTraceError::TranscriptIncomplete(
+        "recording loss prevents fault output release",
+      )
+    Some(Recorded(_)) => ()
+    None => ()
+  }
+  while self.pending_chunks > 0 {
+    self.flush_next()
+    if self.loss is Some(_) {
+      raise SessionTraceError::TranscriptIncomplete(
+        "sink failure prevents fault output release",
+      )
+    }
+  }
+  if self.loss is Some(_) {
+    raise SessionTraceError::TranscriptIncomplete(
+      "incomplete recording prevents fault output release",
+    )
+  }
 }
 
 ///|
@@ -972,7 +1144,7 @@ pub fn validate_session_trace_artifact(
   artifact : SessionTraceArtifact,
 ) -> Unit raise SessionTraceError {
   if artifact.header.schema_id != "lockwire.link-session-transcript" ||
-    artifact.header.schema_version != 1 {
+    artifact.header.schema_version != 2 {
     raise SessionTraceError::InvalidArtifact(
       "unknown Session transcript schema",
     )
@@ -1004,16 +1176,66 @@ pub fn validate_session_trace_artifact(
         )
       _ => ()
     }
-    if event.event_kind is LiveFaultFact {
+    let is_fault_fact = !(event.event_kind is PacketEvent)
+    let has_complete_fault_binding = event.fault_epoch_generation is Some(_) &&
+      event.fault_target is Some(_) &&
+      event.fault_plan_digest is Some(_) &&
+      event.fault_applied_at_ns is Some(_) &&
+      event.fault_completed_at_ns is Some(_) &&
+      event.fault_copied is Some(_) &&
+      event.fault_held is Some(_) &&
+      event.fault_dropped is Some(_)
+    let has_any_fault_binding = event.fault_epoch_generation is Some(_) ||
+      event.fault_target is Some(_) ||
+      event.fault_plan_digest is Some(_) ||
+      event.fault_applied_at_ns is Some(_) ||
+      event.fault_completed_at_ns is Some(_) ||
+      event.fault_copied is Some(_) ||
+      event.fault_held is Some(_) ||
+      event.fault_dropped is Some(_)
+    if (
+        is_fault_fact &&
+        (
+          event.fault_input_digest is None ||
+          event.fault_output_digest is None ||
+          !has_complete_fault_binding
+        )
+      ) ||
+      (
+        !is_fault_fact &&
+        (
+          event.fault_input_digest is Some(_) ||
+          event.fault_output_digest is Some(_) ||
+          has_any_fault_binding
+        )
+      ) {
       raise SessionTraceError::InvalidArtifact(
-        "LiveFaultFact requires a provider-bound producer and is unavailable in B6",
+        "provider fault fact requires complete structured binding and lineage",
       )
     }
-    if event.fault_input_digest is Some(_) ||
-      event.fault_output_digest is Some(_) {
-      raise SessionTraceError::InvalidArtifact(
-        "fault lineage requires a provider-bound producer and is unavailable in B6",
-      )
+    if is_fault_fact {
+      guard event.fault_epoch_generation is Some(generation) &&
+        event.fault_target is Some(target) &&
+        event.fault_plan_digest is Some(plan_digest) &&
+        event.fault_applied_at_ns is Some(applied_at_ns) &&
+        event.fault_completed_at_ns is Some(completed_at_ns) &&
+        event.fault_held is Some(held) &&
+        event.fault_dropped is Some(dropped) else {
+        raise SessionTraceError::InvalidArtifact(
+          "provider fault binding is incomplete",
+        )
+      }
+      if generation != artifact.header.epoch_generation ||
+        target == "" ||
+        plan_digest <= 0L ||
+        applied_at_ns < 0L ||
+        completed_at_ns < applied_at_ns ||
+        event.logical_ns != completed_at_ns ||
+        (held && dropped) {
+        raise SessionTraceError::InvalidArtifact(
+          "provider fault binding is invalid",
+        )
+      }
     }
     validate_live_fault_event_fields(
       event.event_kind,
@@ -1042,18 +1264,13 @@ pub fn validate_session_trace_artifact(
       event.logical_ns,
       artifact=true,
     )
-    if event.event_kind is LiveFaultFact && event.fault_input_digest is None {
-      raise SessionTraceError::InvalidArtifact(
-        "live fault fact requires an input payload digest",
-      )
-    }
-    if event.event_kind is LiveFaultFact &&
+    if is_fault_fact &&
       (
         event.payload_length != 0 ||
         event.payload_digest != session_payload_digest(b"")
       ) {
       raise SessionTraceError::InvalidArtifact(
-        "live fault fact must not contain a packet payload",
+        "provider fault fact must not contain a packet payload",
       )
     }
     if event.event_kind is LiveFaultFact &&
@@ -1065,7 +1282,7 @@ pub fn validate_session_trace_artifact(
     expected_sequence += 1L
     match event.packet_ref {
       Some(reference) => {
-        if event.event_kind is LiveFaultFact {
+        if is_fault_fact {
           raise SessionTraceError::InvalidArtifact(
             "live fault authority fact cannot masquerade as a packet",
           )
@@ -1160,11 +1377,7 @@ pub fn validate_session_trace_artifact(
 
 ///|
 pub fn session_payload_digest(payload : Bytes) -> Int64 {
-  let mut digest = 97L
-  for index in 0..<payload.length() {
-    digest = session_trace_mix(digest, Int64::from_int(payload[index].to_int()))
-  }
-  session_trace_mix(digest, Int64::from_int(payload.length()))
+  @core.stable_bytes_digest(payload)
 }
 
 ///|
@@ -1176,6 +1389,7 @@ fn session_transcript_digest(
   let mut digest = session_trace_string(131L, header.schema_id)
   digest = session_trace_mix(digest, Int64::from_int(header.schema_version))
   digest = session_trace_mix(digest, header.epoch_id)
+  digest = session_trace_mix(digest, header.epoch_generation)
   digest = session_trace_mix(digest, header.run_config_digest)
   digest = session_trace_mix(digest, header.negotiated_capabilities_digest)
   digest = session_trace_mix(digest, header.decorator_pipeline_digest)
@@ -1194,10 +1408,10 @@ fn session_transcript_digest(
   for event in events {
     digest = session_trace_mix(
       digest,
-      if event.event_kind is PacketEvent {
-        1L
-      } else {
-        2L
+      match event.event_kind {
+        PacketEvent => 1L
+        LiveFaultFact => 2L
+        FaultOutcomeFact => 3L
       },
     )
     digest = session_trace_mix(digest, event.sequence)
@@ -1220,6 +1434,29 @@ fn session_transcript_digest(
     digest = session_trace_string(digest, event.label)
     digest = session_trace_mix(digest, event.fault_input_digest.unwrap_or(-1L))
     digest = session_trace_mix(digest, event.fault_output_digest.unwrap_or(-1L))
+    digest = session_trace_mix(
+      digest,
+      event.fault_epoch_generation.unwrap_or(-1L),
+    )
+    digest = session_trace_string(digest, event.fault_target.unwrap_or(""))
+    digest = session_trace_mix(digest, event.fault_plan_digest.unwrap_or(-1L))
+    digest = session_trace_mix(digest, event.fault_applied_at_ns.unwrap_or(-1L))
+    digest = session_trace_mix(
+      digest,
+      event.fault_completed_at_ns.unwrap_or(-1L),
+    )
+    digest = session_trace_mix(
+      digest,
+      session_bool_option_digest(event.fault_copied),
+    )
+    digest = session_trace_mix(
+      digest,
+      session_bool_option_digest(event.fault_held),
+    )
+    digest = session_trace_mix(
+      digest,
+      session_bool_option_digest(event.fault_dropped),
+    )
     digest = session_trace_mix(
       digest,
       event.live_fault_authorization_digest.unwrap_or(-1L),
@@ -1434,7 +1671,19 @@ fn validate_live_fault_event_fields(
         used_octets is Some(_) ||
         remaining_octets is Some(_) {
         raise SessionTraceError::InvalidConfig(
-          "packet event cannot carry live fault authorization fields",
+          "non-live event cannot carry live fault authorization fields",
+        )
+      }
+    FaultOutcomeFact =>
+      if authorization_digest is Some(_) ||
+        scope_digest is Some(_) ||
+        used_hits is Some(_) ||
+        remaining_hits is Some(_) ||
+        used_octets is Some(_) ||
+        remaining_octets is Some(_) ||
+        mechanism is None {
+        raise SessionTraceError::InvalidConfig(
+          "offline provider fault fact requires only an actual mechanism",
         )
       }
     LiveFaultFact => {
@@ -1460,5 +1709,26 @@ fn validate_live_fault_event_fields(
         )
       }
     }
+  }
+}
+
+///|
+fn provider_fault_output_digest(fact : ProviderFaultFact) -> Int64 {
+  let bytes : Array[Byte] = []
+  for index in 0..<fact.output_digest_count() {
+    guard fact.output_digest_at(index) is Some(value) else { continue }
+    for shift in [0, 8, 16, 24, 32, 40, 48, 56] {
+      bytes.push(((value >> shift) & 0xffL).to_int().to_byte())
+    }
+  }
+  @core.stable_bytes_digest(Bytes::from_array(bytes))
+}
+
+///|
+fn session_bool_option_digest(value : Bool?) -> Int64 {
+  match value {
+    Some(true) => 1L
+    Some(false) => 0L
+    None => -1L
   }
 }

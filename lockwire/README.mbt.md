@@ -9,17 +9,19 @@ Lockwire is the first MoonBit workspace member in the Isochronon framework. It i
 | `core` | Core contracts | Frame/Endpoint/Medium/Reactor contracts, event ordering helpers |
 | `clock` | Clock layer | Typed `Instant[D]`, `ClockRelation`, and deterministic `VirtualClock` |
 | `link_session` | Unified run seam | Breaking Frame-first LinkSession contract with typed envelopes/deadlines, opaque leases and epochs, capability negotiation, explicit decorator order, drain/abort reclaim, and separately authorized live-fault state |
-| `link_session/adapters` | Session composition | Explicit Sim/Replay/Recording/Fault adapters over one frozen Run Epoch; no concrete live transport adapter |
+| `link_session/adapters` | Session composition | Explicit Sim/Replay/Recording/Fault adapters over one frozen Run Epoch, including provider-bound fault outcomes and trace facts |
 | `driver` | Driver seam | Protocol-neutral native link-driver capability catalog and readiness trace evidence |
-| `driver/native` | Native driver stubs | Split Lockwire-owned C ABI and MoonBit FFI shim catalog for common state, highres clock, local pcap writer smoke, UDP loopback smoke, local FramePool smoke, Npcap runtime probe, Npcap live adapter ABI surface, and Linux raw socket ABI surface |
+| `driver/native` | Native driver stubs | Split Lockwire-owned C ABI/FFI catalog plus the concrete typed `NativeNpcapLinkSessionAdapter`; all raw-NIC open paths remain explicitly gated |
 | `os` | OS capability gates | Profile-gated OS descriptors for virtual clocks/timers, native stubs, UDP sockets, raw NIC, pcap writer, and event-loop boundaries |
 | `hal` | HAL capability gates | Profile-gated HAL descriptors for virtual link ports, native/embedded FramePool, embedded clock/IRQ/DMA/MAC/CAN-FD/UART boundaries, and ThreadX BSP hook skeletons |
 | `hal/embedded` | STM32/ThreadX backend | `LiveTransportKind::Stm32EthKind` extenum backend (open/send/receive/close via `@live` dispatch), embedded C stub catalog (7 BSP hooks), and cross-compile-plan reference stubs; host mock + board-level deferred |
 | `reactor` | Reactor backend gates | Descriptor-only backend profiles for `reactor_sim`, `reactor_epoll`, `reactor_iocp`, and `reactor_threadx` |
 | `sim` | Simulation | Deterministic P2P, segment toy, minimal fabric partition/heal runners, offline switched-fabric queue/load/QoS/IRT reports, offline arbitrated-bus medium reports, and local benchmark reports |
 | `scenario` | Scenario layer | Deterministic SimEnv/Event/ProcessHandle combinators |
-| `trace` | Trace/replay | Legacy TraceLog fixtures plus bounded Link Session transcript, strict duplex replay, Commit/Abort, and real-packet pcapng joint authority |
+| `trace` | Trace/replay | Legacy TraceLog fixtures plus bounded Link Session transcript, strict duplex replay, co-located provider-bound fault execution/facts, Commit/Abort, and real-packet pcapng joint authority |
 | `fault` | Fault injection | Bounded generic delay/drop/corrupt/dup/reorder engine, copy-on-write lineage, open `FaultKind`, family capability/executor seam, and legacy offline campaign reports |
+| `fault/provider` | Provider fault facade | Public facade for the trace-co-located one-shot actual outcome/fact authority; co-location keeps live output inseparable from its unique Run Epoch recorder |
+| `fault/trace_adapter` | Legacy fault trace projection | Keeps legacy `TraceLog` projection out of the core fault engine; Session transcript stays provider-neutral while the provider binds actual fault facts to recording |
 | `resource` | Resource modeling | Resource/Container/Store capacity model plus offline priority/preemptive resource contention reports |
 | `observe` | Observation | TraceSink/MetricSink/TimelineProbe hook |
 | `wasm` | Wasm/diff runner | Portable trace digest and benchmark comparison for native/wasm |
@@ -308,22 +310,57 @@ test vocabulary extension, not a concrete CAN/Serial/Fabric family executor.
 Live fault injection uses a separate, one-time grant bound to exact epoch,
 config, backend, endpoint, FaultPlan digest, scope, limits, operator/source,
 time window, and nonce. A live-I/O authorization is not a live-fault grant, and
-the Session fail-closes exact-scope and single-use nonce validation. B6 exposes
-authorization preflight only: it does not consume quota, inject a live fault, or
-publish a `LiveFaultFact`, because those operations must be bound to an actual
-provider outcome rather than caller-supplied bytes or flags. The pcapng schema
-reserves `LiveFaultFact` and fault-lineage fields for B7, but B6 has no public
-producer and rejects artifacts that set them. B6 Forensic events close the four
-named truth points and packet payload references. Actual
-provider fault lineage, authorization-budget facts, provider backend detail,
-structured copy-path, and requested-deadline/observed-wake facts remain open for
-B7's first concrete provider adapter, so B6 does not claim the complete D16
-Forensic surface. B6 automatic
+the Session fail-closes exact-scope and single-use nonce validation. B6 stopped
+at authorization preflight and deliberately exposed no caller-supplied outcome
+or `LiveFaultFact` producer. B6 automatic
 evidence is memory Sim/Replay plus offline pcapng/TShark decoding only: it does
 not replace `live_transport`, does not contain a concrete live Adapter, does not
 open a NIC, and does not claim live, device, zero-copy, Architecture Closed, or
 Evidence Closed status. The older `TraceLog`/`TraceArtifact` APIs remain legacy
 fixtures and are not strict Link Session replay authority.
+
+B7 adds the first provider composition slice without moving EtherCAT semantics
+into Lockwire. `fieldbus_core/moonecat_link_session_adapter::LinkSessionNic`
+implements MoonECAT `@hal.Nic`; the single runner directly calls only the
+existing `MoonECAT/protocol.count_slaves`. One provider-owned `VirtualSlave`
+returns WKC `1` through Sim, the same protocol exchange strictly replays, and a
+provider-bound `WireRx/FaultRx` drop produces `RecvTimeout`. HAL relative
+timeout is converted once per send generation into a typed absolute deadline;
+ignored receive frames reuse it, and a larger retry timeout cannot renew or
+expand the budget. Structured provider I/O facts record epoch generation,
+backend, endpoint, truth point, copy path, requested deadline, observed wake
+and remaining budget.
+
+`fault/provider` now receives an exact epoch generation and frozen plan, calls
+the actual bounded fault engine, and is the only producer of one-shot
+`ProviderFaultOutcome`/`ProviderFaultFact`. A live authorization can be
+transferred to only one provider executor, and that executor can be claimed
+only once; revocation reaches the transferred grant, actual hits consume
+hit/octet quota, and only a provider fact can create
+the versioned `FaultOutcomeFact`/`LiveFaultFact` Session Custom Block. Raw event
+construction and duplicate trace claims still fail closed. Session transcript
+schema v2 records structured generation/target/plan/timing/outcome fields and
+gives offline/live fault facts distinct digest tags. Each Run Epoch can bind
+exactly one opaque recording instance, and live provider transfer requires that
+instance first; unbound, duplicate, or same-looking foreign recorders fail
+closed. Offline provider/FaultAdapter construction also rejects a `LiveRun`
+epoch. A live executor's ordinary
+`apply` and `release_ready` paths fail closed; the standard live `FaultAdapter`
+uses provider-owned `apply_recorded`, which flushes the exact provider fact
+before returning any outcome. Incomplete or failed recording releases nothing.
+Truth point and fault direction are validated together at scope construction,
+executor binding, and apply. The live fact path has no-NIC structural tests
+only; it is not live evidence.
+
+`driver/native::NativeNpcapLinkSessionAdapter` is the first concrete typed live
+Adapter over `NativeNpcapLinkSession`. It encodes/decodes
+`EthernetEnvelope`, accepts typed absolute deadlines, records structured
+backend/copy/wake facts, and rejects before native open unless the Run Epoch,
+interface, explicit live permission, and opaque native high-resolution clock
+origin all match. B7 validates that gate with
+`live_evidence_present=false`; no NIC was enumerated or opened. The old
+`live_transport` callers remain for B8 migration, and a real slave/WKC/live
+pcap comparison remains the Evidence Closed blocker.
 
 K1 adds a minimal partitionable fabric runner for architecture-level scenario completeness: delay/drop/reorder plus partition/heal trace vocabulary. It does not implement background traffic, netload, PROFINET ART behavior, real I/O, or a complete switched-fabric queueing model.
 

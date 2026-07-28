@@ -2,7 +2,9 @@ import {
   "mokomoking2501/lockwire/clock",
   "mokomoking2501/lockwire/core",
   "mokomoking2501/lockwire/fault",
+  "mokomoking2501/lockwire/fault/provider" @fault_provider,
   "mokomoking2501/lockwire/link_session" @session,
   "mokomoking2501/lockwire/trace",
+  "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
 }

@@ -87,61 +87,6 @@ test "countdown and at step schedules are deterministic" {
 }
 
 ///|
-test "fault hit can be written as trace event" {
-  let plan = @fault.FaultPlan::from_seed(seed=4)
-  for _ in 0..<4 {
-    assert_true(plan.apply(b"payload").hit is None)
-  }
-  let out = plan.apply(b"payload")
-  let hit = expect_hit(out)
-  let event = hit.to_trace_event(
-    event_id=99,
-    vtime=@core.VTime::from_ns(4L),
-    clock_domain="sim",
-    node_id="node",
-    medium_id="p2p",
-    backend=@core.SimNative,
-  )
-  assert_true(event.direction is @trace.Fault)
-  assert_eq(event.seed, 4)
-  assert_eq(event.rng_step, hit.step)
-  assert_eq(event.label, hit.label)
-}
-
-///|
-test "topology fault hit records partition and heal trace labels" {
-  let partition = @fault.TopologyFaultHit::make(
-    seed=91,
-    step=2,
-    kind=@fault.Partition,
-  )
-  let partition_event = partition.to_trace_event(
-    event_id=10,
-    vtime=@core.VTime::from_ns(20L),
-    clock_domain="sim",
-    node_id="fabric",
-    medium_id="fabric-min",
-    backend=@core.SimNative,
-  )
-  assert_true(partition_event.direction is @trace.Fault)
-  assert_eq(partition_event.label, "fabric.partition")
-  assert_true(partition_event.payload_digest == Some(101))
-
-  let heal = @fault.TopologyFaultHit::make(seed=91, step=3, kind=@fault.Heal)
-  let heal_event = heal.to_trace_event(
-    event_id=11,
-    vtime=@core.VTime::from_ns(80L),
-    clock_domain="sim",
-    node_id="fabric",
-    medium_id="fabric-min",
-    backend=@core.SimNative,
-  )
-  assert_true(heal_event.direction is @trace.Meta)
-  assert_eq(heal_event.label, "fabric.heal")
-  assert_true(heal_event.payload_digest == Some(102))
-}
-
-///|
 test "buggify swarm seed pool reports stable failures" {
   let first = @fault.buggify_swarm_seed_pool_fixture()
   let second = @fault.buggify_swarm_seed_pool_fixture()
@@ -187,18 +132,6 @@ test "buggify gate decision is deterministic and clamped" {
   assert_false(never.should_trigger(42))
   assert_true(always.should_trigger(42))
   assert_eq(always.should_trigger(42), always.should_trigger(42))
-}
-
-///|
-test "buggify swarm trace fixture records triggered fault events" {
-  let report = @fault.buggify_swarm_seed_pool_fixture()
-  let trace = @fault.buggify_swarm_trace_fixture(report)
-  assert_eq(trace.len(), report.triggered_case_count)
-  let digest = trace.digest(seed=99)
-  assert_eq(digest.event_count, report.triggered_case_count)
-  let text = trace.to_golden_text()
-  assert_true(text.contains("buggify."))
-  assert_true(text.contains("fault"))
 }
 
 ///|

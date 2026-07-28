@@ -158,7 +158,8 @@ pub fn run_cia402_scenario(
     match outcome.hit {
       Some(hit) =>
         recording.record(
-          hit.to_trace_event(
+          @fault_trace.fault_hit_to_trace_event(
+            hit,
             event_id=7,
             vtime=env.now(),
             clock_domain="sim",

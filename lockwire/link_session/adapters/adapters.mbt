@@ -43,6 +43,17 @@ pub fn AdapterComposition::replay(
 }
 
 ///|
+pub fn AdapterComposition::native_npcap(
+  recording? : Bool = false,
+  fault? : Bool = false,
+) -> AdapterComposition raise @session.SessionError {
+  AdapterComposition::new(
+    backend_id="lockwire.native.npcap",
+    stages=adapter_stage_order(recording, fault),
+  )
+}
+
+///|
 pub fn AdapterComposition::backend_id(self : AdapterComposition) -> String {
   self.backend_id
 }
@@ -274,6 +285,7 @@ pub fn[E, D] RecordingAdapter::new(
   }
   let header = @trace.SessionTraceHeader::new(
     epoch_id=epoch.epoch_id().value(),
+    epoch_generation=epoch.generation(),
     run_config_digest=epoch.config_digest(),
     negotiated_capabilities_digest=epoch.negotiated_capabilities_digest(),
     decorator_pipeline_digest=epoch.decorator_pipeline_digest(),
@@ -281,6 +293,7 @@ pub fn[E, D] RecordingAdapter::new(
     replay_view=view,
     link_family=codec.family(),
   )
+  let recording_instance_authority = epoch.claim_recording_instance()
   {
     codec,
     recorder: @trace.SessionRecorder::new(
@@ -288,6 +301,7 @@ pub fn[E, D] RecordingAdapter::new(
       budget~,
       failure_policy~,
       sink~,
+      recording_instance_authority~,
     ),
     policy: epoch.recording_policy(),
     view,
@@ -339,10 +353,63 @@ pub fn[E, D] RecordingAdapter::observe(
 }
 
 ///|
+pub fn[E, D] RecordingAdapter::observe_fault_fact(
+  self : RecordingAdapter[E],
+  context : @session.OperationContext[D],
+  fact : @fault_provider.ProviderFaultFact,
+) -> @trace.RecordOutcome raise Error {
+  if context.epoch_id() != self.epoch_id ||
+    fact.epoch_id() != self.epoch_id.value() {
+    raise @session.SessionError::InvalidLifecycle(
+      "provider fault fact belongs to another Run Epoch",
+    )
+  }
+  if context.logical_time().domain() != self.clock_domain {
+    raise @session.SessionError::ClockDomainMismatch(
+      self.clock_domain,
+      context.logical_time().domain(),
+    )
+  }
+  record_provider_fault(
+    self.recorder,
+    fact,
+    task_id=context.task_id().value(),
+    channel_id=adapter_channel_id_value(context.channel_id()),
+    local_sequence=context.local_sequence(),
+    parent_event_id=context.parent_event_id().map(fn(id) { id.value() }),
+  )
+}
+
+///|
+fn record_provider_fault(
+  recorder : @trace.SessionRecorder,
+  fact : @fault_provider.ProviderFaultFact,
+  task_id~ : Int,
+  channel_id~ : Int,
+  local_sequence~ : Int64,
+  parent_event_id~ : Int64?,
+) -> @trace.RecordOutcome raise Error {
+  recorder.record_provider_fault_fact(
+    fact,
+    task_id~,
+    channel_id~,
+    local_sequence~,
+    parent_event_id~,
+  )
+}
+
+///|
 pub fn[E] RecordingAdapter::flush_next(
   self : RecordingAdapter[E],
 ) -> Unit raise @trace.SessionTraceError {
   self.recorder.flush_next()
+}
+
+///|
+pub fn[E] RecordingAdapter::flush_recorded(
+  self : RecordingAdapter[E],
+) -> Unit raise @trace.SessionTraceError {
+  self.recorder.flush_recorded()
 }
 
 ///|
@@ -390,6 +457,8 @@ fn[E] RecordingAdapter::should_record(
 pub struct FaultedFrames[E] {
   priv frames : Array[E]
   priv lineage : @fault.FaultLineage?
+  priv provider_outcome : @fault_provider.ProviderFaultOutcome
+  priv mut provider_fact : @fault_provider.ProviderFaultFact?
   priv held : Bool
   priv dropped : Bool
 }
@@ -426,11 +495,25 @@ pub fn[E] FaultedFrames::is_dropped(self : FaultedFrames[E]) -> Bool {
 }
 
 ///|
+pub fn[E] FaultedFrames::provider_outcome(
+  self : FaultedFrames[E],
+) -> @fault_provider.ProviderFaultOutcome {
+  self.provider_outcome
+}
+
+///|
+pub fn[E] FaultedFrames::provider_fact(
+  self : FaultedFrames[E],
+) -> @fault_provider.ProviderFaultFact? {
+  self.provider_fact
+}
+
+///|
 pub struct FaultAdapter[E] {
-  priv truth_point : @session.TruthPoint
-  priv direction : @session.FaultDirection
   priv codec : EnvelopeCodec[E]
-  priv plan : @fault.BoundedFaultPlan
+  priv executor : @fault_provider.ProviderFaultExecutor
+  priv target : String
+  priv live_requires_recording : Bool
 }
 
 ///|
@@ -439,10 +522,16 @@ pub fn[E, D] FaultAdapter::new(
   composition : AdapterComposition,
   truth_point~ : @session.TruthPoint,
   direction~ : @session.FaultDirection,
+  target? : String = "link-session",
   codec~ : EnvelopeCodec[E],
   plan~ : @fault.BoundedFaultPlan,
 ) -> FaultAdapter[E] raise @session.SessionError {
   composition.validate_epoch(epoch)
+  if epoch.execution() is @session.LiveRun {
+    raise @session.SessionError::PermissionDenied(
+      "live Run Epoch requires FaultAdapter::new_live",
+    )
+  }
   if !adapter_composition_has_stage(composition, @session.FaultDecorator) {
     raise @session.SessionError::InvalidLifecycle(
       "FaultAdapter requires a frozen Fault decorator",
@@ -465,10 +554,50 @@ pub fn[E, D] FaultAdapter::new(
   }
   if epoch.family_fault_executor_count() != 0 {
     raise @session.SessionError::Unsupported(
-      "B6 FaultAdapter supports the generic fault engine only; family executor delegation is deferred",
+      "B7 FaultAdapter supports the generic fault engine only; family executor delegation is deferred",
     )
   }
-  { truth_point, direction, codec, plan }
+  {
+    codec,
+    executor: @fault_provider.ProviderFaultExecutor::offline(
+      epoch, truth_point, direction, target, plan,
+    ) catch {
+      error =>
+        raise @session.SessionError::InvalidLifecycle(
+          "provider fault binding failed: " + @debug.to_string(error),
+        )
+    },
+    target,
+    live_requires_recording: false,
+  }
+}
+
+///|
+pub fn[E, D] FaultAdapter::new_live(
+  epoch : @session.RunEpoch[D],
+  composition : AdapterComposition,
+  codec~ : EnvelopeCodec[E],
+  plan~ : @fault.BoundedFaultPlan,
+  grant~ : @session.LiveFaultProviderGrant,
+) -> FaultAdapter[E] raise @session.SessionError {
+  composition.validate_epoch(epoch)
+  if !adapter_composition_has_stage(composition, @session.FaultDecorator) ||
+    codec.family() != epoch.family() {
+    raise @session.SessionError::InvalidLifecycle(
+      "live FaultAdapter requires matching family and frozen Fault decorator",
+    )
+  }
+  {
+    codec,
+    executor: @fault_provider.ProviderFaultExecutor::live(epoch, grant, plan) catch {
+      error =>
+        raise @session.SessionError::InvalidLifecycle(
+          "live provider fault binding failed: " + @debug.to_string(error),
+        )
+    },
+    target: grant.target(),
+    live_requires_recording: true,
+  }
 }
 
 ///|
@@ -479,12 +608,80 @@ pub fn[E] FaultAdapter::apply(
   envelope : E,
   now_ns : Int64,
 ) -> FaultedFrames[E] raise Error {
-  if truth_point != self.truth_point || direction != self.direction {
-    raise @session.SessionError::InvalidLifecycle(
-      "FaultAdapter invoked at a truth point outside its frozen scope",
+  if self.live_requires_recording {
+    raise @session.SessionError::PermissionDenied(
+      "live FaultAdapter output requires apply_recorded",
     )
   }
-  let outcome = self.plan.apply(self.codec.encode(envelope), now_ns)
+  self.apply_bound(truth_point, direction, envelope, now_ns)
+}
+
+///|
+pub fn[E, D] FaultAdapter::apply_recorded(
+  self : FaultAdapter[E],
+  recording : RecordingAdapter[E],
+  context : @session.OperationContext[D],
+  truth_point : @session.TruthPoint,
+  direction : @session.FaultDirection,
+  envelope : E,
+  now_ns : Int64,
+) -> FaultedFrames[E] raise Error {
+  if context.epoch_id() != recording.epoch_id {
+    raise @session.SessionError::InvalidLifecycle(
+      "provider fault recording context belongs to another Run Epoch",
+    )
+  }
+  if context.logical_time().domain() != recording.clock_domain {
+    raise @session.SessionError::ClockDomainMismatch(
+      recording.clock_domain,
+      context.logical_time().domain(),
+    )
+  }
+  if self.live_requires_recording {
+    let outcome = self.executor.apply_recorded(
+      recording.recorder,
+      truth_point,
+      direction,
+      self.target,
+      self.codec.encode(envelope),
+      now_ns,
+      task_id=context.task_id().value(),
+      channel_id=adapter_channel_id_value(context.channel_id()),
+      local_sequence=context.local_sequence(),
+      parent_event_id=context.parent_event_id().map(fn(id) { id.value() }),
+    )
+    let result = self.decode_outcome(outcome)
+    guard outcome.recorded_fact() is Some(fact) else {
+      raise @session.SessionError::InvalidLifecycle(
+        "live provider output lacks a flushed recording fact",
+      )
+    }
+    result.provider_fact = Some(fact)
+    return result
+  }
+  let result = self.apply_bound(truth_point, direction, envelope, now_ns)
+  if result.lineage is None {
+    return result
+  }
+  let fact = result.provider_outcome.claim_fact()
+  match recording.observe_fault_fact(context, fact) {
+    @trace.Recorded(_) => {
+      recording.flush_recorded()
+      result.provider_fact = Some(fact)
+      result
+    }
+    @trace.DroppedIncomplete(..) =>
+      raise @session.SessionError::InvalidLifecycle(
+        "fault output cannot be released after incomplete recording",
+      )
+  }
+}
+
+///|
+fn[E] FaultAdapter::decode_outcome(
+  self : FaultAdapter[E],
+  outcome : @fault_provider.ProviderFaultOutcome,
+) -> FaultedFrames[E] raise Error {
   let frames : Array[E] = []
   for index in 0..<outcome.frame_count() {
     guard outcome.frame_at(index) is Some(bytes) else {
@@ -497,9 +694,29 @@ pub fn[E] FaultAdapter::apply(
   {
     frames,
     lineage: outcome.lineage(),
+    provider_outcome: outcome,
+    provider_fact: None,
     held: outcome.is_held(),
     dropped: outcome.is_dropped(),
   }
+}
+
+///|
+fn[E] FaultAdapter::apply_bound(
+  self : FaultAdapter[E],
+  truth_point : @session.TruthPoint,
+  direction : @session.FaultDirection,
+  envelope : E,
+  now_ns : Int64,
+) -> FaultedFrames[E] raise Error {
+  let outcome = self.executor.apply(
+    truth_point,
+    direction,
+    self.target,
+    self.codec.encode(envelope),
+    now_ns,
+  )
+  self.decode_outcome(outcome)
 }
 
 ///|
@@ -508,7 +725,7 @@ pub fn[E] FaultAdapter::release_ready(
   now_ns : Int64,
 ) -> Array[E] raise Error {
   let frames : Array[E] = []
-  for bytes in self.plan.release_ready(now_ns) {
+  for bytes in self.executor.release_ready(now_ns) {
     frames.push(self.codec.decode(bytes))
   }
   frames
@@ -518,7 +735,7 @@ pub fn[E] FaultAdapter::release_ready(
 pub fn[E] FaultAdapter::finish(
   self : FaultAdapter[E],
 ) -> Unit raise @fault.SessionFaultError {
-  self.plan.finish()
+  self.executor.finish()
 }
 
 ///|

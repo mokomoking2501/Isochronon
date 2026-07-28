@@ -1,0 +1,6 @@
+import {
+  "mokomoking2501/fieldbus_core/moonecat_link_session_adapter" @adapter,
+  "moonbitlang/core/debug",
+}
+
+pkgtype(kind: "executable")

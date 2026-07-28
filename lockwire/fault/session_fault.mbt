@@ -786,8 +786,8 @@ fn fault_lineage(
   copied~ : Bool,
 ) -> FaultLineage {
   {
-    input_frame_digest: @trace.session_payload_digest(input),
-    output_frame_digests: outputs.map(@trace.session_payload_digest),
+    input_frame_digest: @core.stable_bytes_digest(input),
+    output_frame_digests: outputs.map(@core.stable_bytes_digest),
     mechanism,
     step,
     copied,

@@ -274,6 +274,24 @@ test "live fault authorization rejects scope backend plan and time mismatch" {
 }
 
 ///|
+test "live fault scope rejects direction that contradicts its truth point" {
+  let result : Result[LiveFaultScope, Error] = Result::Ok(
+    LiveFaultScope::new(
+      truth_point=WireRx,
+      direction=FaultTx,
+      target="station:direction-mismatch",
+      mechanisms=[Drop],
+      max_hits=1,
+      max_octets=128,
+      max_hold_ns=0L,
+    ),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(result is Err(SessionError::PermissionDenied(_)))
+}
+
+///|
 test "live fault grant requires Forensic Recording and nonce is one-shot" {
   let domain = @clock.DomainId::new(name="live-test")
   let capabilities = test_capabilities(domain, execution_class=LiveCapable)

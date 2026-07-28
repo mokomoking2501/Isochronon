@@ -35,7 +35,7 @@ test "bounded fault corruption is copy-on-write with explicit lineage" {
   }
   assert_eq(lineage.mechanism(), @session.Corrupt)
   assert_true(lineage.copied())
-  assert_eq(lineage.input_frame_digest(), @trace.session_payload_digest(input))
+  assert_eq(lineage.input_frame_digest(), @core.stable_bytes_digest(input))
   assert_eq(lineage.output_frame_digest_count(), 1)
   plan.finish()
 }

@@ -8,6 +8,17 @@ pub(all) enum FaultDirection {
 } derive(Eq, Debug, Compare)
 
 ///|
+pub fn FaultDirection::matches_truth_point(
+  self : FaultDirection,
+  truth_point : TruthPoint,
+) -> Bool {
+  match self {
+    FaultTx => truth_point is ProtocolTx || truth_point is WireTx
+    FaultRx => truth_point is WireRx || truth_point is ProtocolRx
+  }
+}
+
+///|
 pub struct LiveFaultScope {
   priv truth_point : TruthPoint
   priv direction : FaultDirection
@@ -30,6 +41,7 @@ pub fn LiveFaultScope::new(
   max_hold_ns~ : Int64,
 ) -> LiveFaultScope raise SessionError {
   if target == "" ||
+    !direction.matches_truth_point(truth_point) ||
     mechanisms.is_empty() ||
     has_duplicate_fault_mechanisms(mechanisms) ||
     max_hits <= 0 ||
@@ -65,6 +77,21 @@ pub fn LiveFaultScope::direction(self : LiveFaultScope) -> FaultDirection {
 ///|
 pub fn LiveFaultScope::target(self : LiveFaultScope) -> String {
   self.target
+}
+
+///|
+pub fn LiveFaultScope::max_hits(self : LiveFaultScope) -> Int {
+  self.max_hits
+}
+
+///|
+pub fn LiveFaultScope::max_octets(self : LiveFaultScope) -> Int {
+  self.max_octets
+}
+
+///|
+pub fn LiveFaultScope::max_hold_ns(self : LiveFaultScope) -> Int64 {
+  self.max_hold_ns
 }
 
 ///|
@@ -212,6 +239,8 @@ priv struct LiveFaultGrantState {
   grant : LiveFaultGrant
   scope : LiveFaultScope
   mut revoked : Bool
+  mut provider_claimed : Bool
+  provider_seal : LiveFaultProviderSeal
 }
 
 ///|
@@ -295,16 +324,228 @@ pub fn[E, D] LinkSession::authorize_live_fault(
     grant,
     scope: requested_scope,
     revoked: false,
+    provider_claimed: false,
+    provider_seal: { revoked: false, executor_claimed: false },
   })
   grant
 }
 
 ///|
+/// One-shot transfer of a live fault grant to the provider executor.
+pub struct LiveFaultProviderGrant {
+  priv epoch_id : EpochId
+  priv epoch_generation : Int64
+  priv run_config_digest : Int64
+  priv fault_plan_digest : FaultPlanDigest
+  priv authorization_digest : Int64
+  priv scope_digest : Int64
+  priv truth_point : TruthPoint
+  priv direction : FaultDirection
+  priv target : String
+  priv mechanisms : Array[FaultMechanism]
+  priv max_hits : Int
+  priv max_octets : Int
+  priv max_hold_ns : Int64
+  priv seal : LiveFaultProviderSeal
+  priv recording_instance_seal : RecordingInstanceSeal
+}
+
+///|
+priv struct LiveFaultProviderSeal {
+  mut revoked : Bool
+  mut executor_claimed : Bool
+}
+
+///|
+pub fn LiveFaultProviderGrant::epoch_id(
+  self : LiveFaultProviderGrant,
+) -> EpochId {
+  self.epoch_id
+}
+
+///|
+pub fn LiveFaultProviderGrant::epoch_generation(
+  self : LiveFaultProviderGrant,
+) -> Int64 {
+  self.epoch_generation
+}
+
+///|
+pub fn LiveFaultProviderGrant::run_config_digest(
+  self : LiveFaultProviderGrant,
+) -> Int64 {
+  self.run_config_digest
+}
+
+///|
+pub fn LiveFaultProviderGrant::fault_plan_digest(
+  self : LiveFaultProviderGrant,
+) -> FaultPlanDigest {
+  self.fault_plan_digest
+}
+
+///|
+pub fn LiveFaultProviderGrant::authorization_digest(
+  self : LiveFaultProviderGrant,
+) -> Int64 {
+  self.authorization_digest
+}
+
+///|
+pub fn LiveFaultProviderGrant::scope_digest(
+  self : LiveFaultProviderGrant,
+) -> Int64 {
+  self.scope_digest
+}
+
+///|
+pub fn LiveFaultProviderGrant::truth_point(
+  self : LiveFaultProviderGrant,
+) -> TruthPoint {
+  self.truth_point
+}
+
+///|
+pub fn LiveFaultProviderGrant::direction(
+  self : LiveFaultProviderGrant,
+) -> FaultDirection {
+  self.direction
+}
+
+///|
+pub fn LiveFaultProviderGrant::target(self : LiveFaultProviderGrant) -> String {
+  self.target
+}
+
+///|
+pub fn LiveFaultProviderGrant::mechanism_count(
+  self : LiveFaultProviderGrant,
+) -> Int {
+  self.mechanisms.length()
+}
+
+///|
+pub fn LiveFaultProviderGrant::mechanism_at(
+  self : LiveFaultProviderGrant,
+  index : Int,
+) -> FaultMechanism? {
+  if index < 0 || index >= self.mechanisms.length() {
+    None
+  } else {
+    Some(self.mechanisms[index])
+  }
+}
+
+///|
+pub fn LiveFaultProviderGrant::max_hits(self : LiveFaultProviderGrant) -> Int {
+  self.max_hits
+}
+
+///|
+pub fn LiveFaultProviderGrant::max_octets(self : LiveFaultProviderGrant) -> Int {
+  self.max_octets
+}
+
+///|
+pub fn LiveFaultProviderGrant::max_hold_ns(
+  self : LiveFaultProviderGrant,
+) -> Int64 {
+  self.max_hold_ns
+}
+
+///|
+pub fn LiveFaultProviderGrant::is_revoked(
+  self : LiveFaultProviderGrant,
+) -> Bool {
+  self.seal.revoked
+}
+
+///|
+pub fn RecordingInstanceAuthority::matches_live_fault_provider(
+  self : RecordingInstanceAuthority,
+  grant : LiveFaultProviderGrant,
+) -> Bool {
+  if self.epoch_id != grant.epoch_id ||
+    self.epoch_generation != grant.epoch_generation ||
+    self.run_config_digest != grant.run_config_digest ||
+    !(self.seal.state is RecordingInstanceBound) ||
+    !(grant.recording_instance_seal.state is RecordingInstanceBound) {
+    return false
+  }
+  self.seal.identity_probe = !self.seal.identity_probe
+  if grant.recording_instance_seal.identity_probe != self.seal.identity_probe {
+    return false
+  }
+  grant.recording_instance_seal.identity_probe = !grant.recording_instance_seal.identity_probe
+  self.seal.identity_probe == grant.recording_instance_seal.identity_probe
+}
+
+///|
+/// Consume this transferred grant for exactly one provider executor.
+pub fn LiveFaultProviderGrant::claim_executor(
+  self : LiveFaultProviderGrant,
+) -> Unit raise SessionError {
+  if self.seal.revoked {
+    raise SessionError::PermissionDenied(
+      "live fault provider grant was revoked",
+    )
+  }
+  if self.seal.executor_claimed {
+    raise SessionError::PermissionDenied(
+      "live fault provider grant already owns an executor",
+    )
+  }
+  self.seal.executor_claimed = true
+}
+
+///|
+pub fn[E, D] LinkSession::claim_live_fault_provider(
+  self : LinkSession[E, D],
+  epoch : RunEpoch[D],
+  grant : LiveFaultGrant,
+) -> LiveFaultProviderGrant raise SessionError {
+  let state = self.require_live_fault_grant(epoch, grant)
+  if state.provider_claimed {
+    raise SessionError::PermissionDenied(
+      "live fault grant was already transferred to a provider executor",
+    )
+  }
+  guard epoch.fault_plan_digest() is Some(plan_digest) else {
+    raise SessionError::PermissionDenied(
+      "live fault provider requires a frozen FaultPlanDigest",
+    )
+  }
+  if !(epoch.recording_instance_seal.state is RecordingInstanceBound) {
+    raise SessionError::PermissionDenied(
+      "live fault provider requires the unique Run Epoch recorder",
+    )
+  }
+  state.provider_claimed = true
+  {
+    epoch_id: epoch.epoch_id(),
+    epoch_generation: epoch.generation(),
+    run_config_digest: epoch.config_digest(),
+    fault_plan_digest: plan_digest,
+    authorization_digest: state.grant.authorization_digest,
+    scope_digest: state.grant.scope_digest,
+    truth_point: state.scope.truth_point,
+    direction: state.scope.direction,
+    target: state.scope.target,
+    mechanisms: state.scope.mechanisms.copy(),
+    max_hits: state.scope.max_hits,
+    max_octets: state.scope.max_octets,
+    max_hold_ns: state.scope.max_hold_ns,
+    seal: state.provider_seal,
+    recording_instance_seal: epoch.recording_instance_seal,
+  }
+}
+
+///|
 /// Validate one proposed use against the frozen live-fault grant.
 ///
-/// B6 intentionally stops at this fail-closed preflight. A concrete provider
-/// adapter must bind the grant to an actual backend outcome before quota
-/// consumption or `LiveFaultFact` production is exposed.
+/// This remains a non-consuming preflight. B7 provider execution uses
+/// `claim_live_fault_provider` so quota is consumed only by an actual bound
+/// outcome; this method alone cannot produce a `LiveFaultFact`.
 pub fn[E, D] LinkSession::validate_live_fault_use(
   self : LinkSession[E, D],
   epoch : RunEpoch[D],
@@ -335,22 +576,7 @@ fn[E, D] LinkSession::require_live_fault_use(
   frame_octets : Int,
   hold_ns : Int64,
 ) -> LiveFaultGrantState raise SessionError {
-  let active = self.require_active_epoch(epoch)
-  guard active.live_fault_grant is Some(state) else {
-    raise SessionError::PermissionDenied(
-      "live I/O grant cannot substitute live fault authorization",
-    )
-  }
-  if grant.epoch_id != active.config.epoch_id ||
-    grant.epoch_generation != active.generation ||
-    grant.authorization_digest != state.grant.authorization_digest ||
-    grant.scope_digest != state.grant.scope_digest ||
-    grant.nonce != state.grant.nonce ||
-    state.revoked {
-    raise SessionError::PermissionDenied(
-      "stale, foreign, or revoked live fault grant",
-    )
-  }
+  let state = self.require_live_fault_grant(epoch, grant)
   if truth_point != state.scope.truth_point ||
     direction != state.scope.direction ||
     target != state.scope.target ||
@@ -366,6 +592,31 @@ fn[E, D] LinkSession::require_live_fault_use(
     hold_ns > state.scope.max_hold_ns {
     raise SessionError::ResourceExhausted(
       "live fault authorization limit exhausted",
+    )
+  }
+  state
+}
+
+///|
+fn[E, D] LinkSession::require_live_fault_grant(
+  self : LinkSession[E, D],
+  epoch : RunEpoch[D],
+  grant : LiveFaultGrant,
+) -> LiveFaultGrantState raise SessionError {
+  let active = self.require_active_epoch(epoch)
+  guard active.live_fault_grant is Some(state) else {
+    raise SessionError::PermissionDenied(
+      "live I/O grant cannot substitute live fault authorization",
+    )
+  }
+  if grant.epoch_id != active.config.epoch_id ||
+    grant.epoch_generation != active.generation ||
+    grant.authorization_digest != state.grant.authorization_digest ||
+    grant.scope_digest != state.grant.scope_digest ||
+    grant.nonce != state.grant.nonce ||
+    state.revoked {
+    raise SessionError::PermissionDenied(
+      "stale, foreign, or revoked live fault grant",
     )
   }
   state
@@ -391,6 +642,7 @@ pub fn[E, D] LinkSession::revoke_live_fault_grant(
     )
   }
   state.revoked = true
+  state.provider_seal.revoked = true
 }
 
 ///|

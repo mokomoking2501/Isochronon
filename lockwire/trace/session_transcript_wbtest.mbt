@@ -5,6 +5,7 @@ fn session_test_header(
 ) -> SessionTraceHeader raise SessionTraceError {
   SessionTraceHeader::new(
     epoch_id=7L,
+    epoch_generation=1L,
     run_config_digest=101L,
     negotiated_capabilities_digest=202L,
     decorator_pipeline_digest=303L,
@@ -323,6 +324,26 @@ test "Trace Budget aborts by default and ContinueIncomplete cannot Commit" {
 }
 
 ///|
+test "flush_recorded refuses a ContinueIncomplete sink loss" {
+  let recorder = SessionRecorder::new(
+    header=session_test_header(),
+    budget=session_test_budget(chunk_event_count=8),
+    failure_policy=ContinueIncomplete,
+    sink=MemoryTraceSink::new(fail_at_flush=0),
+  )
+  ignore(
+    recorder.record(
+      session_test_event(@session.ProtocolTx, TranscriptTx, 1L, 1L, b"\x01"),
+    ),
+  )
+  let result : Result[Unit, Error] = Result::Ok(recorder.flush_recorded()) catch {
+    error => Err(error)
+  }
+  assert_true(result is Err(SessionTraceError::TranscriptIncomplete(_)))
+  assert_true(recorder.loss() is Some(_))
+}
+
+///|
 test "bounded pending chunks and sink failure never silently lose trace" {
   let saturated = SessionRecorder::new(
     header=session_test_header(),
@@ -460,7 +481,7 @@ test "joint authority rejects duplicate packet reference and legacy artifact" {
 }
 
 ///|
-test "B6 rejects unbound LiveFaultFact and fault lineage authority" {
+test "B7 rejects raw LiveFaultFact and caller fault lineage fields" {
   let artifact = session_test_committed_artifact()
   let live_fact : SessionTraceArtifact = {
     header: artifact.header,
@@ -481,8 +502,8 @@ test "B6 rejects unbound LiveFaultFact and fault lineage authority" {
     error => Err(error)
   }
   guard live_fact_result is Err(SessionTraceError::InvalidArtifact(reason)) &&
-    reason.contains("unavailable in B6") else {
-    fail("unbound LiveFaultFact must fail before terminal validation")
+    reason.contains("provider fault fact") else {
+    fail("raw LiveFaultFact must fail before terminal validation")
   }
   let fault_lineage : SessionTraceArtifact = {
     header: artifact.header,
@@ -503,7 +524,7 @@ test "B6 rejects unbound LiveFaultFact and fault lineage authority" {
     error => Err(error)
   }
   guard fault_lineage_result is Err(SessionTraceError::InvalidArtifact(reason)) &&
-    reason.contains("unavailable in B6") else {
+    reason.contains("provider fault fact") else {
     fail("caller-supplied fault lineage must fail before terminal validation")
   }
 }
@@ -530,6 +551,14 @@ fn session_test_event_with_authority_fields(
     label: event.label,
     fault_input_digest,
     fault_output_digest: event.fault_output_digest,
+    fault_epoch_generation: event.fault_epoch_generation,
+    fault_target: event.fault_target,
+    fault_plan_digest: event.fault_plan_digest,
+    fault_applied_at_ns: event.fault_applied_at_ns,
+    fault_completed_at_ns: event.fault_completed_at_ns,
+    fault_copied: event.fault_copied,
+    fault_held: event.fault_held,
+    fault_dropped: event.fault_dropped,
     live_fault_authorization_digest: event.live_fault_authorization_digest,
     live_fault_scope_digest: event.live_fault_scope_digest,
     live_fault_mechanism: event.live_fault_mechanism,

@@ -363,6 +363,7 @@ pub struct RunEpoch[D] {
   priv endpoint : String
   priv started_at : @clock.Instant[D]
   priv recording_commit_seal : RecordingCommitSeal
+  priv recording_instance_seal : RecordingInstanceSeal
   priv phantom : D?
 }
 
@@ -370,6 +371,11 @@ pub struct RunEpoch[D] {
 pub fn[D] RunEpoch::epoch_id(self : RunEpoch[D]) -> EpochId {
   ignore(self.phantom)
   self.epoch_id
+}
+
+///|
+pub fn[D] RunEpoch::generation(self : RunEpoch[D]) -> Int64 {
+  self.generation
 }
 
 ///|
@@ -455,6 +461,52 @@ pub fn[D] RunEpoch::recording_commit_authority(
   self : RunEpoch[D],
 ) -> RecordingCommitAuthority {
   { epoch_id: self.epoch_id, seal: self.recording_commit_seal }
+}
+
+///|
+/// One-shot authority for the unique recorder bound to this Run Epoch.
+pub struct RecordingInstanceAuthority {
+  priv epoch_id : EpochId
+  priv epoch_generation : Int64
+  priv run_config_digest : Int64
+  priv seal : RecordingInstanceSeal
+}
+
+///|
+pub fn[D] RunEpoch::claim_recording_instance(
+  self : RunEpoch[D],
+) -> RecordingInstanceAuthority raise SessionError {
+  if !(self.recording_instance_seal.state is RecordingInstanceUnclaimed) {
+    raise SessionError::InvalidLifecycle(
+      "Run Epoch already owns a recording instance",
+    )
+  }
+  self.recording_instance_seal.state = RecordingInstanceIssued
+  {
+    epoch_id: self.epoch_id,
+    epoch_generation: self.generation,
+    run_config_digest: self.config_digest,
+    seal: self.recording_instance_seal,
+  }
+}
+
+///|
+/// Bind the issued authority to exactly one recorder.
+pub fn RecordingInstanceAuthority::bind_recorder(
+  self : RecordingInstanceAuthority,
+  epoch_id : Int64,
+  epoch_generation : Int64,
+  run_config_digest : Int64,
+) -> Unit raise SessionError {
+  if self.epoch_id.value() != epoch_id ||
+    self.epoch_generation != epoch_generation ||
+    self.run_config_digest != run_config_digest ||
+    !(self.seal.state is RecordingInstanceIssued) {
+    raise SessionError::InvalidLifecycle(
+      "recording instance authority is stale, foreign, or already bound",
+    )
+  }
+  self.seal.state = RecordingInstanceBound
 }
 
 ///|
@@ -668,6 +720,19 @@ priv struct RecordingCommitSeal {
 }
 
 ///|
+priv struct RecordingInstanceSeal {
+  mut state : RecordingInstanceState
+  mut identity_probe : Bool
+}
+
+///|
+priv enum RecordingInstanceState {
+  RecordingInstanceUnclaimed
+  RecordingInstanceIssued
+  RecordingInstanceBound
+}
+
+///|
 priv enum RecordingCommitState {
   RecordingCommitActive
   RecordingCommitDrained
@@ -820,6 +885,10 @@ pub fn[E, D] LinkSession::begin_epoch(
   let recording_commit_seal : RecordingCommitSeal = {
     state: RecordingCommitActive,
   }
+  let recording_instance_seal : RecordingInstanceSeal = {
+    state: RecordingInstanceUnclaimed,
+    identity_probe: false,
+  }
   self.active = Some({
     config,
     negotiated,
@@ -856,6 +925,7 @@ pub fn[E, D] LinkSession::begin_epoch(
     endpoint: config.endpoint,
     started_at: config.started_at,
     recording_commit_seal,
+    recording_instance_seal,
     phantom: None,
   }
 }

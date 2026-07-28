@@ -702,3 +702,227 @@ test "Recording Commit requires an opaque matching drain completion" {
   ignore(first_recording.abort("foreign completion rejected"))
   ignore(second_recording.abort("foreign completion rejected"))
 }
+
+///|
+test "provider-bound live fault fact records once and survives pcapng roundtrip" {
+  let capabilities = adapter_test_capabilities(
+    execution_class=@session.LiveCapable,
+  )
+  let composition = @adapters.AdapterComposition::sim(
+    recording=true,
+    fault=true,
+  )
+  let plan = @fault.BoundedFaultPlan::new(
+    seed=88,
+    rules=[
+      @fault.SessionFaultRule::new(
+        kind=@fault.Corrupt(offset=14, value=b'\x09'),
+        schedule=@fault.Once,
+      ),
+    ],
+    budget=@fault.FaultBufferBudget::new(
+      max_frames=2,
+      max_octets=256,
+      max_hold_ns=0L,
+    ),
+  )
+  let plan_digest = @session.FaultPlanDigest::new(plan.digest())
+  let endpoint = "provider://adapter/live-structure-test"
+  let config = @session.RunEpochConfig::new(
+    epoch_id=@session.EpochId::new(88L),
+    seed=88,
+    started_at=adapter_test_instant(100L),
+    decorator_pipeline=composition.pipeline(),
+    fault_plan=@session.FaultPlanBinding::new(digest=plan_digest, required_mechanisms=[
+      @session.Corrupt,
+    ]),
+    recording_policy=@session.Forensic,
+    resource_budget=@session.RunResourceBudget::new(
+      max_leases=4,
+      max_in_flight=2,
+    ),
+    execution=@session.LiveRun,
+    backend_id=composition.backend_id(),
+    endpoint~,
+  )
+  let session : @session.LinkSession[@session.EthernetEnvelope, @clock.SimTruth] = @session.LinkSession::new(
+    capabilities,
+  )
+  let epoch = session.begin_epoch(
+    config,
+    @session.CapabilityRequirements::new(
+      schema=@session.capability_schema_v1(),
+      family=@session.Ethernet,
+      minimum_frame_octets=64,
+      minimum_leases=2,
+      minimum_in_flight=1,
+      required_truth_points=[@session.WireRx],
+      allowed_recording_policies=[@session.Forensic],
+      required_fault_mechanisms=[@session.Corrupt],
+      required_copy_paths=[@session.MaterializedBytes],
+      require_monotonic=true,
+      require_typed_deadline=true,
+      require_seeded_ordering=true,
+      require_strict_replay=true,
+      required_execution_class=@session.LiveCapable,
+    ),
+    @session.CapabilityEvidence::new(
+      capability_digest=capabilities.digest(),
+      level=@session.Observed,
+      provenance="live provider structure test; no NIC",
+    ),
+    @session.RunAuthorization::live_io(
+      authorization_id="adapter-live-run",
+      endpoint~,
+      issued_at_ns=0L,
+      expires_at_ns=1_000L,
+      nonce="adapter-live-run-nonce",
+    ),
+  )
+  let scope = @session.LiveFaultScope::new(
+    truth_point=@session.WireRx,
+    direction=@session.FaultRx,
+    target="provider://adapter/live-structure-test/wire-rx",
+    mechanisms=[@session.Corrupt],
+    max_hits=1,
+    max_octets=256,
+    max_hold_ns=0L,
+  )
+  let authorization = @session.LiveFaultAuthorization::new(
+    authorization_id="adapter-live-fault",
+    epoch_id=epoch.epoch_id(),
+    run_config_digest=epoch.config_digest(),
+    backend_id=epoch.backend_id(),
+    endpoint=epoch.endpoint(),
+    fault_plan_digest=plan_digest,
+    scope~,
+    operator_identity="test-operator",
+    authorization_source="adapter structure test",
+    issued_at_ns=0L,
+    expires_at_ns=900L,
+    nonce="adapter-live-fault-nonce",
+  )
+  let grant = session.authorize_live_fault(
+    epoch,
+    authorization,
+    scope,
+    now_ns=100L,
+  )
+  let codec = @adapters.ethernet_envelope_codec()
+  let offline_bypass : Result[
+    @adapters.FaultAdapter[@session.EthernetEnvelope],
+    Error,
+  ] = Result::Ok(
+    @adapters.FaultAdapter::new(
+      epoch,
+      composition,
+      truth_point=@session.WireRx,
+      direction=@session.FaultRx,
+      target="provider://adapter/live-structure-test/wire-rx",
+      codec~,
+      plan~,
+    ),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(offline_bypass is Err(@session.SessionError::PermissionDenied(_)))
+  let recording = @adapters.RecordingAdapter::new(
+    epoch,
+    composition,
+    codec~,
+    view=@trace.WireView,
+    budget=@trace.TraceBudget::new(
+      max_events=8,
+      max_payload_octets=1024,
+      chunk_event_count=4,
+      chunk_octets=512,
+      max_pending_chunks=4,
+    ),
+    failure_policy=@trace.AbortOnLoss,
+    sink=@trace.MemoryTraceSink::new(),
+  )
+  let provider_grant = session.claim_live_fault_provider(epoch, grant)
+  let fault = @adapters.FaultAdapter::new_live(
+    epoch,
+    composition,
+    codec~,
+    plan~,
+    grant=provider_grant,
+  )
+  let context = @session.OperationContext::new(
+    epoch_id=epoch.epoch_id(),
+    task_id=@session.TaskId::new(1),
+    channel_id=@core.ChannelId(9),
+    logical_time=adapter_test_instant(110L),
+    local_sequence=1L,
+  )
+  let unrecorded : Result[
+    @adapters.FaultedFrames[@session.EthernetEnvelope],
+    Error,
+  ] = Result::Ok(
+    fault.apply(
+      @session.WireRx,
+      @session.FaultRx,
+      adapter_test_envelope(b"\x01"),
+      110L,
+    ),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(unrecorded is Err(@session.SessionError::PermissionDenied(_)))
+  let outcome = fault.apply_recorded(
+    recording,
+    context,
+    @session.WireRx,
+    @session.FaultRx,
+    adapter_test_envelope(b"\x01"),
+    110L,
+  )
+  guard outcome.provider_fact() is Some(fact) else {
+    fail("recorded live fault output must carry its provider fact")
+  }
+  assert_true(fact.is_live())
+  assert_eq(outcome.frame_count(), 1)
+  let duplicate : Result[@trace.RecordOutcome, Error] = Result::Ok(
+    recording.observe_fault_fact(context, fact),
+  ) catch {
+    error => Err(error)
+  }
+  assert_true(
+    duplicate
+    is Err(@fault_provider.ProviderFaultError::FaultFactAlreadyClaimed),
+  )
+  fault.finish()
+  let completion = session.drain(
+    epoch,
+    @session.Deadline::at(adapter_test_instant(200L)),
+  )
+  let artifact = recording.commit_after_drain(completion)
+  assert_true(artifact.is_complete())
+  assert_eq(artifact.event_count(), 1)
+  guard artifact.event_at(0) is Some(event) else {
+    fail("missing provider live fault trace event")
+  }
+  assert_true(event.event_kind is @trace.LiveFaultFact)
+  assert_true(event.fault_input_digest is Some(_))
+  assert_true(event.fault_output_digest is Some(_))
+  assert_eq(event.live_fault_used_hits, Some(1L))
+  assert_eq(event.live_fault_remaining_hits, Some(0L))
+  assert_eq(event.label, "provider-fault.v2")
+  assert_eq(event.fault_epoch_generation, Some(epoch.generation()))
+  assert_eq(
+    event.fault_target,
+    Some("provider://adapter/live-structure-test/wire-rx"),
+  )
+  assert_eq(event.fault_plan_digest, Some(plan.digest()))
+  assert_eq(event.fault_copied, Some(true))
+  assert_eq(event.fault_held, Some(false))
+  assert_eq(event.fault_dropped, Some(false))
+  let parsed = @trace.parse_session_trace_pcapng(artifact.to_session_pcapng())
+  assert_true(parsed.is_complete())
+  assert_eq(parsed.event_count(), 1)
+  assert_true(
+    parsed.event_at(0).map(fn(item) { item.event_kind is @trace.LiveFaultFact }) ==
+    Some(true),
+  )
+}

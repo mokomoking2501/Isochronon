@@ -273,7 +273,8 @@ pub fn run_fabric_partition_heal(seed~ : Int) -> FabricRun {
     kind=@fault.Partition,
   )
   log.append(
-    partition_hit.to_trace_event(
+    @fault_trace.topology_fault_hit_to_trace_event(
+      partition_hit,
       event_id~,
       vtime=env.now(),
       clock_domain="sim",
@@ -322,7 +323,8 @@ pub fn run_fabric_partition_heal(seed~ : Int) -> FabricRun {
     kind=@fault.Heal,
   )
   log.append(
-    heal_hit.to_trace_event(
+    @fault_trace.topology_fault_hit_to_trace_event(
+      heal_hit,
       event_id~,
       vtime=env.now(),
       clock_domain="sim",

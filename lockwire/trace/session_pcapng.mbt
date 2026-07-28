@@ -22,6 +22,7 @@ pub fn session_pcapng_ethernet_fixture() -> Bytes raise SessionTraceError {
   let recorder = SessionRecorder::new(
     header=SessionTraceHeader::new(
       epoch_id=6L,
+      epoch_generation=1L,
       run_config_digest=601L,
       negotiated_capabilities_digest=602L,
       decorator_pipeline_digest=603L,
@@ -442,8 +443,10 @@ fn session_parse_custom_text(
 
 ///|
 fn session_header_line(header : SessionTraceHeader) -> String {
-  "LWSH|1|" +
+  "LWSH|2|" +
   header.epoch_id.to_string() +
+  "|" +
+  header.epoch_generation.to_string() +
   "|" +
   header.run_config_digest.to_string() +
   "|" +
@@ -461,7 +464,11 @@ fn session_header_line(header : SessionTraceHeader) -> String {
 ///|
 fn session_event_line(event : SessionTraceEvent) -> String {
   "LWSE|" +
-  (if event.event_kind is PacketEvent { "1" } else { "2" }) +
+  (match event.event_kind {
+    PacketEvent => "1"
+    LiveFaultFact => "2"
+    FaultOutcomeFact => "3"
+  }) +
   "|" +
   event.sequence.to_string() +
   "|" +
@@ -490,6 +497,22 @@ fn session_event_line(event : SessionTraceEvent) -> String {
   session_int64_option_text(event.fault_input_digest) +
   "|" +
   session_int64_option_text(event.fault_output_digest) +
+  "|" +
+  session_int64_option_text(event.fault_epoch_generation) +
+  "|" +
+  session_string_option_text(event.fault_target) +
+  "|" +
+  session_int64_option_text(event.fault_plan_digest) +
+  "|" +
+  session_int64_option_text(event.fault_applied_at_ns) +
+  "|" +
+  session_int64_option_text(event.fault_completed_at_ns) +
+  "|" +
+  session_bool_option_text(event.fault_copied) +
+  "|" +
+  session_bool_option_text(event.fault_held) +
+  "|" +
+  session_bool_option_text(event.fault_dropped) +
   "|" +
   session_int64_option_text(event.live_fault_authorization_digest) +
   "|" +
@@ -547,22 +570,23 @@ fn session_terminal_line(terminal : SessionTraceTerminal) -> String {
 fn session_parse_header(
   parts : Array[String],
 ) -> SessionTraceHeader raise SessionTraceError {
-  if parts.length() != 9 || parts[1] != "1" {
+  if parts.length() != 10 || parts[1] != "2" {
     raise SessionTraceError::InvalidArtifact(
       "unknown Session transcript header schema",
     )
   }
   SessionTraceHeader::new(
     epoch_id=session_parse_int64(parts[2], "epoch_id"),
-    run_config_digest=session_parse_int64(parts[3], "config_digest"),
+    epoch_generation=session_parse_int64(parts[3], "epoch_generation"),
+    run_config_digest=session_parse_int64(parts[4], "config_digest"),
     negotiated_capabilities_digest=session_parse_int64(
-      parts[4],
+      parts[5],
       "capability_digest",
     ),
-    decorator_pipeline_digest=session_parse_int64(parts[5], "pipeline_digest"),
-    recording_policy=session_parse_recording_policy(parts[6]),
-    replay_view=session_parse_view(parts[7]),
-    link_family=session_parse_family(parts[8]),
+    decorator_pipeline_digest=session_parse_int64(parts[6], "pipeline_digest"),
+    recording_policy=session_parse_recording_policy(parts[7]),
+    replay_view=session_parse_view(parts[8]),
+    link_family=session_parse_family(parts[9]),
   ) catch {
     SessionTraceError::InvalidConfig(reason) =>
       raise SessionTraceError::InvalidArtifact(reason)
@@ -574,7 +598,7 @@ fn session_parse_header(
 fn session_parse_event(
   parts : Array[String],
 ) -> SessionTraceEvent raise SessionTraceError {
-  if parts.length() != 23 {
+  if parts.length() != 31 {
     raise SessionTraceError::InvalidArtifact(
       "invalid Session transcript event block",
     )
@@ -583,6 +607,7 @@ fn session_parse_event(
     event_kind: match parts[1] {
       "1" => PacketEvent
       "2" => LiveFaultFact
+      "3" => FaultOutcomeFact
       _ =>
         raise SessionTraceError::InvalidArtifact(
           "unknown Session trace event kind",
@@ -608,29 +633,49 @@ fn session_parse_event(
       parts[15],
       "fault_output_digest",
     ),
-    live_fault_authorization_digest: session_parse_int64_option(
+    fault_epoch_generation: session_parse_int64_option(
       parts[16],
+      "fault_epoch_generation",
+    ),
+    fault_target: session_parse_string_option(parts[17]),
+    fault_plan_digest: session_parse_int64_option(
+      parts[18],
+      "fault_plan_digest",
+    ),
+    fault_applied_at_ns: session_parse_int64_option(
+      parts[19],
+      "fault_applied_at_ns",
+    ),
+    fault_completed_at_ns: session_parse_int64_option(
+      parts[20],
+      "fault_completed_at_ns",
+    ),
+    fault_copied: session_parse_bool_option(parts[21], "fault_copied"),
+    fault_held: session_parse_bool_option(parts[22], "fault_held"),
+    fault_dropped: session_parse_bool_option(parts[23], "fault_dropped"),
+    live_fault_authorization_digest: session_parse_int64_option(
+      parts[24],
       "live_fault_authorization_digest",
     ),
     live_fault_scope_digest: session_parse_int64_option(
-      parts[17],
+      parts[25],
       "live_fault_scope_digest",
     ),
-    live_fault_mechanism: session_parse_fault_mechanism_option(parts[18]),
+    live_fault_mechanism: session_parse_fault_mechanism_option(parts[26]),
     live_fault_used_hits: session_parse_int64_option(
-      parts[19],
+      parts[27],
       "live_fault_used_hits",
     ),
     live_fault_remaining_hits: session_parse_int64_option(
-      parts[20],
+      parts[28],
       "live_fault_remaining_hits",
     ),
     live_fault_used_octets: session_parse_int64_option(
-      parts[21],
+      parts[29],
       "live_fault_used_octets",
     ),
     live_fault_remaining_octets: session_parse_int64_option(
-      parts[22],
+      parts[30],
       "live_fault_remaining_octets",
     ),
   }
@@ -776,6 +821,48 @@ fn session_int64_option_text(value : Int64?) -> String {
   match value {
     Some(item) => item.to_string()
     None => "none"
+  }
+}
+
+///|
+fn session_string_option_text(value : String?) -> String {
+  match value {
+    Some(item) => escape_text(item)
+    None => ""
+  }
+}
+
+///|
+fn session_parse_string_option(value : String) -> String? {
+  if value == "" {
+    None
+  } else {
+    Some(unescape_artifact_text(value))
+  }
+}
+
+///|
+fn session_bool_option_text(value : Bool?) -> String {
+  match value {
+    Some(true) => "1"
+    Some(false) => "0"
+    None => "none"
+  }
+}
+
+///|
+fn session_parse_bool_option(
+  value : String,
+  name : String,
+) -> Bool? raise SessionTraceError {
+  match value {
+    "none" => None
+    "1" => Some(true)
+    "0" => Some(false)
+    _ =>
+      raise SessionTraceError::InvalidArtifact(
+        "invalid optional boolean " + name,
+      )
   }
 }
 
