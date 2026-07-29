@@ -30,9 +30,8 @@ fn protocol_mapping_multi_session_project() -> @project.IsoProject {
           protocol_asset_id="cia402-shadow-session",
           provider_slot_id="cia402-scenario-provider",
           manifest_id="cia402-deterministic-runtime-adapter",
-          provider_id="mokomoking2501/fieldbus_core/cia402_scenario_loop",
-          source_adapter_id="cia402-shadow-deterministic-runner",
-          manifest_digest="7748763689788634456:4831",
+          trace_source_id="cia402-shadow-deterministic-runner",
+          manifest_digest="1916893670832332974:4829",
         ),
       ],
     },
@@ -47,7 +46,7 @@ fn protocol_mapping_shadow_definition() -> WorkbenchProtocolMappingDefinition {
     id: "axis-shadow-cia402-axis-authority",
     application_id: "axis-shadow-control",
     asset_id: "cia402-shadow-session",
-    source_adapter_id: "cia402-shadow-deterministic-runner",
+    trace_source_id: "cia402-shadow-deterministic-runner",
     source_session_namespace: "cia402-shadow",
     rules: source.rules.map(rule => { ..rule, id: "shadow-" + rule.id }),
   }
@@ -111,7 +110,7 @@ test "two project protocol sessions compile to independent explicit mappings" {
       plan.id == "axis-shadow-cia402-axis-authority" &&
       plan.application_id == "axis-shadow-control" &&
       plan.asset_id == "cia402-shadow-session" &&
-      plan.source_adapter_id == "cia402-shadow-deterministic-runner" &&
+      plan.trace_source_id == "cia402-shadow-deterministic-runner" &&
       plan.source_session_prefix == "cia402-shadow-project-2-session-"
     }),
   )
@@ -259,7 +258,7 @@ test "catalog rejects terminal cardinality ambiguous target and cross session le
       .with_mapping({
         ..source,
         id: "duplicate-target",
-        source_adapter_id: "other-adapter",
+        trace_source_id: "other-adapter",
         source_session_namespace: "other",
       }),
   )
@@ -273,7 +272,7 @@ test "catalog rejects terminal cardinality ambiguous target and cross session le
     protocol_mapping_multi_session_project(),
     catalog=WorkbenchProtocolMappingCatalog::new()
       .with_mapping(source)
-      .with_mapping({ ..shadow, source_adapter_id: source.source_adapter_id }),
+      .with_mapping({ ..shadow, trace_source_id: source.trace_source_id }),
   )
   assert_true(catalog_has_issue(leakage, "ambiguous-source-adapter"))
   assert_true(catalog_has_issue(leakage, "cross-session-selector-leakage"))

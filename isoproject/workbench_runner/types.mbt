@@ -23,11 +23,17 @@ pub(all) struct WorkbenchRunnerEvent {
   protocol_manifest_id : String
   protocol_manifest_provider_id : String
   protocol_manifest_digest : String
+  protocol_manifest_bundle_asset_id : String
+  protocol_manifest_source_package_id : String
+  protocol_manifest_source_symbol : String
+  workbench_composition_generation : Int
+  manifest_bundle_catalog_digest : String
+  manifest_bundle_resolution_digest : String
   protocol_adapter_binding_id : String
   protocol_provider_slot_id : String
   protocol_application_id : String
   protocol_asset_id : String
-  protocol_source_adapter_id : String
+  protocol_trace_source_id : String
   runtime_sequence : Int
   monitor_sequence : Int
   protocol_monitor_sequence : Int
@@ -51,6 +57,9 @@ pub fn WorkbenchRunnerEvent::passes_no_live_boundary(
 ) -> Bool {
   self.stream_sequence > 0 &&
   self.project_revision > 0 &&
+  self.workbench_composition_generation > 0 &&
+  self.manifest_bundle_catalog_digest.length() > 0 &&
+  self.manifest_bundle_resolution_digest.length() > 0 &&
   self.session_id.length() > 0 &&
   self.protocol_monitor_sequence >= 0 &&
   self.project_protocol_violation_count >= 0 &&
@@ -64,11 +73,14 @@ pub fn WorkbenchRunnerEvent::passes_no_live_boundary(
     self.protocol_manifest_id.length() > 0 &&
     self.protocol_manifest_provider_id.length() > 0 &&
     self.protocol_manifest_digest.length() > 0 &&
+    self.protocol_manifest_bundle_asset_id.length() > 0 &&
+    self.protocol_manifest_source_package_id.length() > 0 &&
+    self.protocol_manifest_source_symbol.length() > 0 &&
     self.protocol_adapter_binding_id.length() > 0 &&
     self.protocol_provider_slot_id.length() > 0 &&
     self.protocol_application_id.length() > 0 &&
     self.protocol_asset_id.length() > 0 &&
-    self.protocol_source_adapter_id.length() > 0
+    self.protocol_trace_source_id.length() > 0
   } else {
     self.project_protocol_status == "not-observed" &&
     self.project_protocol_violation_count == 0 &&
@@ -77,11 +89,14 @@ pub fn WorkbenchRunnerEvent::passes_no_live_boundary(
     self.protocol_manifest_id.is_empty() &&
     self.protocol_manifest_provider_id.is_empty() &&
     self.protocol_manifest_digest.is_empty() &&
+    self.protocol_manifest_bundle_asset_id.is_empty() &&
+    self.protocol_manifest_source_package_id.is_empty() &&
+    self.protocol_manifest_source_symbol.is_empty() &&
     self.protocol_adapter_binding_id.is_empty() &&
     self.protocol_provider_slot_id.is_empty() &&
     self.protocol_application_id.is_empty() &&
     self.protocol_asset_id.is_empty() &&
-    self.protocol_source_adapter_id.is_empty()
+    self.protocol_trace_source_id.is_empty()
   })
 }
 
@@ -113,11 +128,17 @@ pub(all) struct WorkbenchRunnerResource {
   protocol_manifest_id : String
   protocol_manifest_provider_id : String
   protocol_manifest_digest : String
+  protocol_manifest_bundle_asset_id : String
+  protocol_manifest_source_package_id : String
+  protocol_manifest_source_symbol : String
+  workbench_composition_generation : Int
+  manifest_bundle_catalog_digest : String
+  manifest_bundle_resolution_digest : String
   protocol_adapter_binding_id : String
   protocol_provider_slot_id : String
   protocol_application_id : String
   protocol_asset_id : String
-  protocol_source_adapter_id : String
+  protocol_trace_source_id : String
   project_protocol_violation_count : Int
   protocol_mapping_gap_count : Int
   runtime_sequence : Int
@@ -157,6 +178,9 @@ pub fn WorkbenchRunnerResource::passes_no_live_boundary(
 ) -> Bool {
   self.journal_capacity == runner_journal_capacity() &&
   self.project_revision > 0 &&
+  self.workbench_composition_generation > 0 &&
+  self.manifest_bundle_catalog_digest.length() > 0 &&
+  self.manifest_bundle_resolution_digest.length() > 0 &&
   self.retained_event_count >= 0 &&
   self.retained_event_count <= self.journal_capacity &&
   self.dropped_event_count >= 0 &&
@@ -190,16 +214,19 @@ pub fn WorkbenchRunnerResource::passes_no_live_boundary(
       self.protocol_monitor_ready &&
       self.actual_runner_executed &&
       valid_runner_protocol_status(self.project_protocol_status) &&
-      self.source_id == self.protocol_source_adapter_id &&
+      self.source_id == self.protocol_trace_source_id &&
       self.protocol_mapping_id.length() > 0 &&
       self.protocol_manifest_id.length() > 0 &&
       self.protocol_manifest_provider_id.length() > 0 &&
       self.protocol_manifest_digest.length() > 0 &&
+      self.protocol_manifest_bundle_asset_id.length() > 0 &&
+      self.protocol_manifest_source_package_id.length() > 0 &&
+      self.protocol_manifest_source_symbol.length() > 0 &&
       self.protocol_adapter_binding_id.length() > 0 &&
       self.protocol_provider_slot_id.length() > 0 &&
       self.protocol_application_id.length() > 0 &&
       self.protocol_asset_id.length() > 0 &&
-      self.protocol_source_adapter_id.length() > 0
+      self.protocol_trace_source_id.length() > 0
     )
   ) &&
   (if self.protocol_monitor_sequence == 0 {
@@ -210,11 +237,14 @@ pub fn WorkbenchRunnerResource::passes_no_live_boundary(
     self.protocol_manifest_id.is_empty() &&
     self.protocol_manifest_provider_id.is_empty() &&
     self.protocol_manifest_digest.is_empty() &&
+    self.protocol_manifest_bundle_asset_id.is_empty() &&
+    self.protocol_manifest_source_package_id.is_empty() &&
+    self.protocol_manifest_source_symbol.is_empty() &&
     self.protocol_adapter_binding_id.is_empty() &&
     self.protocol_provider_slot_id.is_empty() &&
     self.protocol_application_id.is_empty() &&
     self.protocol_asset_id.is_empty() &&
-    self.protocol_source_adapter_id.is_empty()
+    self.protocol_trace_source_id.is_empty()
   } else {
     true
   })

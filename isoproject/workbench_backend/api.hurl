@@ -82,7 +82,8 @@ jsonpath "$.endpoints[5].request_media_type" == "text/plain; charset=utf-8"
 jsonpath "$.endpoints[5].status_codes[2]" == 413
 jsonpath "$.endpoints[6].id" == "project-artifact-import"
 jsonpath "$.endpoints[6].http_method" == "POST"
-jsonpath "$.endpoints[6].status_codes[2]" == 413
+jsonpath "$.endpoints[6].status_codes[2]" == 409
+jsonpath "$.endpoints[6].status_codes[3]" == 413
 jsonpath "$.endpoints[15].id" == "runtime-protocols"
 jsonpath "$.endpoints[15].path" == "/api/runtime/protocols"
 jsonpath "$.endpoints[22].id" == "commissioning-reports"
@@ -123,13 +124,17 @@ jsonpath "$.live_evidence_claim" == false
 GET {{base_url}}/api/runtime/protocols
 HTTP 200
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.protocol-monitor.v4"
+jsonpath "$.schema" == "isoproject.workbench.protocol-monitor.v5"
 jsonpath "$.status" == "not-observed"
 jsonpath "$.project_id" == "iso.demo.axis"
 jsonpath "$.project_revision" == 1
 jsonpath "$.static_plan_ready" == true
 jsonpath "$.adapter_manifest_registry_status" == "valid"
 jsonpath "$.adapter_manifest_registry_digest" != ""
+jsonpath "$.manifest_bundle_status" == "valid"
+jsonpath "$.workbench_composition_generation" == 1
+jsonpath "$.manifest_bundle_catalog_digest" != ""
+jsonpath "$.manifest_bundle_resolution_digest" != ""
 jsonpath "$.adapter_manifest_count" == 1
 jsonpath "$.valid_adapter_manifest_count" == 1
 jsonpath "$.invalid_adapter_manifest_count" == 0
@@ -151,17 +156,20 @@ jsonpath "$.mapping_id" == "axis-control-cia402-axis-authority"
 jsonpath "$.manifest_id" == "cia402-deterministic-runtime-adapter"
 jsonpath "$.manifest_provider_id" == "mokomoking2501/fieldbus_core/cia402_scenario_loop"
 jsonpath "$.manifest_digest" != ""
+jsonpath "$.manifest_bundle_asset_id" == "cia402-deterministic-runtime-adapter-manifest"
+jsonpath "$.manifest_source_package_id" == "mokomoking2501/fieldbus_core/cia402_scenario_loop"
+jsonpath "$.manifest_source_symbol" == "cia402_protocol_runtime_adapter_manifest_asset"
 jsonpath "$.project_binding_id" == "axis-control-cia402-runtime-adapter"
 jsonpath "$.provider_slot_id" == "cia402-scenario-provider"
 jsonpath "$.application_id" == "axis-control"
 jsonpath "$.asset_id" == "cia402-enable-fault-reset"
 jsonpath "$.protocol_id" == "AxisAuthority"
-jsonpath "$.source_adapter_id" == "cia402-deterministic-runner"
+jsonpath "$.trace_source_id" == "cia402-deterministic-runner"
 jsonpath "$.mapping_rule_count" == 9
 jsonpath "$.expected_global_edge_count" == 4
 jsonpath "$.monitor_count" == 2
-jsonpath "$.adapter_manifests[0].schema" == "isoproject.protocol-runtime-adapter-manifest.v1"
-jsonpath "$.adapter_manifests[0].version" == 1
+jsonpath "$.adapter_manifests[0].schema" == "isoproject.protocol-runtime-adapter-manifest.v2"
+jsonpath "$.adapter_manifests[0].version" == 2
 jsonpath "$.adapter_manifests[0].manifest_id" == "cia402-deterministic-runtime-adapter"
 jsonpath "$.adapter_manifests[0].provider_id" == "mokomoking2501/fieldbus_core/cia402_scenario_loop"
 jsonpath "$.adapter_manifests[0].status" == "valid"
@@ -171,7 +179,7 @@ jsonpath "$.adapter_bindings[0].id" == "axis-control-cia402-runtime-adapter"
 jsonpath "$.adapter_bindings[0].provider_slot_id" == "cia402-scenario-provider"
 jsonpath "$.adapter_bindings[0].manifest_id" == "cia402-deterministic-runtime-adapter"
 jsonpath "$.adapter_bindings[0].manifest_provider_id" == "mokomoking2501/fieldbus_core/cia402_scenario_loop"
-jsonpath "$.adapter_bindings[0].source_adapter_id" == "cia402-deterministic-runner"
+jsonpath "$.adapter_bindings[0].trace_source_id" == "cia402-deterministic-runner"
 jsonpath "$.adapter_bindings[0].mapping_id" == "axis-control-cia402-axis-authority"
 jsonpath "$.adapter_bindings[0].status" == "valid"
 jsonpath "$.mapping_plans[0].status" == "ready"
@@ -179,6 +187,9 @@ jsonpath "$.mapping_plans[0].manifest_id" == "cia402-deterministic-runtime-adapt
 jsonpath "$.mapping_plans[0].manifest_provider_id" == "mokomoking2501/fieldbus_core/cia402_scenario_loop"
 jsonpath "$.mapping_plans[0].project_binding_id" == "axis-control-cia402-runtime-adapter"
 jsonpath "$.mapping_plans[0].provider_slot_id" == "cia402-scenario-provider"
+jsonpath "$.mapping_plans[0].manifest_bundle_asset_id" == "cia402-deterministic-runtime-adapter-manifest"
+jsonpath "$.mapping_plans[0].manifest_source_symbol" == "cia402_protocol_runtime_adapter_manifest_asset"
+jsonpath "$.mapping_plans[0].workbench_composition_generation" == 1
 jsonpath "$.mapping_plans[0].covered_global_edge_count" == 4
 jsonpath "$.mapping_plans[0].source_session_prefix" == "cia402-project-1-session-"
 jsonpath "$.session_epochs[0].project_binding_id" == "axis-control-cia402-runtime-adapter"
@@ -361,7 +372,12 @@ GET {{base_url}}/api/project/libraries
 HTTP 200
 [Asserts]
 header "Content-Type" contains "application/json"
-jsonpath "$.schema" == "isoproject.workbench.library-registry.v2"
+jsonpath "$.schema" == "isoproject.workbench.library-registry.v3"
+jsonpath "$.manifest_bundle_status" == "valid"
+jsonpath "$.workbench_composition_generation" == 1
+jsonpath "$.manifest_bundle_asset_count" == 1
+jsonpath "$.selected_manifest_bundle_asset_count" == 1
+jsonpath "$.manifest_bundle_selections[0].manifest_source_symbol" == "cia402_protocol_runtime_adapter_manifest_asset"
 jsonpath "$.status" == "valid"
 jsonpath "$.project_id" == "iso.demo.axis"
 jsonpath "$.project_revision" == 1
@@ -388,7 +404,7 @@ jsonpath "$.live_evidence_claim" == false
 GET {{base_url}}/api/commissioning/artifacts
 HTTP 200
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.offline-artifacts.v1"
+jsonpath "$.schema" == "isoproject.workbench.offline-artifacts.v2"
 jsonpath "$.status" == "empty"
 jsonpath "$.project_revision" == 1
 jsonpath "$.bundle_sequence" == 0
@@ -402,7 +418,7 @@ Content-Type: application/json
 ```
 HTTP 400
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.offline-artifact-action.v1"
+jsonpath "$.schema" == "isoproject.workbench.offline-artifact-action.v2"
 jsonpath "$.status" == "invalid-json"
 jsonpath "$.resource.status" == "empty"
 
@@ -454,7 +470,7 @@ Content-Type: application/json
 ```
 HTTP 400
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.offline-artifact-import.v1"
+jsonpath "$.schema" == "isoproject.workbench.offline-artifact-import.v2"
 jsonpath "$.status" == "invalid-json"
 jsonpath "$.detached_integrity_verified" == false
 jsonpath "$.preview" not exists
@@ -522,7 +538,10 @@ HTTP 200
 project_text: jsonpath "$.document_text"
 [Asserts]
 header "Content-Type" contains "application/json"
-jsonpath "$.schema" == "isoproject.workbench.project-document.v2"
+jsonpath "$.schema" == "isoproject.workbench.project-document.v3"
+jsonpath "$.workbench_composition_generation" == 1
+jsonpath "$.manifest_bundle_catalog_digest" != ""
+jsonpath "$.manifest_bundle_resolution_digest" != ""
 jsonpath "$.status" == "active"
 jsonpath "$.project_revision" == 1
 jsonpath "$.summary.project_id" == "iso.demo.axis"
@@ -554,7 +573,7 @@ jsonpath "$.live_evidence_claim" == false
 GET {{base_url}}/api/commissioning/reports
 HTTP 200
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.commissioning-reports.v1"
+jsonpath "$.schema" == "isoproject.workbench.commissioning-reports.v2"
 jsonpath "$.status" == "empty"
 jsonpath "$.project_revision" == 1
 jsonpath "$.report_count" == 0
@@ -568,7 +587,7 @@ Content-Type: application/json
 ```
 HTTP 400
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.commissioning-report-action.v1"
+jsonpath "$.schema" == "isoproject.workbench.commissioning-report-action.v2"
 jsonpath "$.status" == "invalid-json"
 jsonpath "$.resource.report_count" == 0
 jsonpath "$.live_evidence_claim" == false
@@ -775,7 +794,10 @@ Content-Type: text/plain; charset=utf-8
 ```
 HTTP 400
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.project-preview.v2"
+jsonpath "$.schema" == "isoproject.workbench.project-preview.v3"
+jsonpath "$.workbench_composition_generation" == 1
+jsonpath "$.manifest_bundle_catalog_digest" != ""
+jsonpath "$.manifest_bundle_resolution_digest" != ""
 jsonpath "$.status" == "parse-error"
 jsonpath "$.activation_ready" == false
 jsonpath "$.live_evidence_claim" == false
@@ -786,9 +808,9 @@ Content-Type: text/plain; charset=utf-8
 project: iso.hurl.invalid
 name: Hurl invalid runtime project
 root_id: cell-0
-provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
-provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop, mokomoking2501/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
-protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, mokomoking2501/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, 7748763689788634456:4831
+provider: sim-provider, lockwire-sim
+provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop
+protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, 1916893670832332974:4829
 asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
 asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
@@ -814,9 +836,9 @@ Content-Type: text/plain; charset=utf-8
 project: iso.hurl.contract-mismatch
 name: Hurl Object Contract mismatch
 root_id: cell-0
-provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
-provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop, mokomoking2501/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
-protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, mokomoking2501/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, 7748763689788634456:4831
+provider: sim-provider, lockwire-sim
+provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop
+protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, 1916893670832332974:4829
 asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
 asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
@@ -860,9 +882,9 @@ Content-Type: text/plain; charset=utf-8
 project: iso.hurl.protocol-mismatch
 name: Hurl Protocol Contract mismatch
 root_id: cell-0
-provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
-provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop, mokomoking2501/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
-protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, mokomoking2501/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, 7748763689788634456:4831
+provider: sim-provider, lockwire-sim
+provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop
+protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, 1916893670832332974:4829
 asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
 asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
@@ -907,9 +929,9 @@ Content-Type: text/plain; charset=utf-8
 project: iso.hurl.stale-adapter-binding
 name: Hurl stale adapter binding
 root_id: cell-0
-provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
-provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop, mokomoking2501/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
-protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, mokomoking2501/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, stale-manifest-digest
+provider: sim-provider, lockwire-sim
+provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop
+protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, stale-manifest-digest
 asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
 asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
@@ -965,7 +987,7 @@ Content-Type: application/json
 }
 HTTP 409
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.project-activation.v2"
+jsonpath "$.schema" == "isoproject.workbench.project-activation.v3"
 jsonpath "$.status" == "stale-preview"
 jsonpath "$.activated" == false
 jsonpath "$.current.project_revision" == 1
@@ -1163,7 +1185,7 @@ Content-Type: application/json
 }
 HTTP 422
 [Asserts]
-jsonpath "$.schema" == "isoproject.workbench.runner-action.v1"
+jsonpath "$.schema" == "isoproject.workbench.runner-action.v2"
 jsonpath "$.status" == "validation-error"
 jsonpath "$.issues[0]" contains "project_revision"
 jsonpath "$.resource.project_revision" == 2

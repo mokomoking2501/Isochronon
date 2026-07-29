@@ -123,11 +123,19 @@ test "cia402 provider exports stable runtime adapter manifest text" {
   let first = @cia402_scenario_loop.cia402_protocol_runtime_adapter_manifest_text()
   let second = @cia402_scenario_loop.cia402_protocol_runtime_adapter_manifest_text()
   assert_eq(first, second)
-  assert_true(first.contains("isoproject.protocol-runtime-adapter-manifest.v1"))
+  assert_true(first.contains("isoproject.protocol-runtime-adapter-manifest.v2"))
   assert_true(first.contains("cia402-deterministic-runtime-adapter"))
   assert_true(
     first.contains("mokomoking2501/fieldbus_core/cia402_scenario_loop"),
   )
   assert_true(first.contains("axis-control-cia402-axis-authority"))
+  assert_true(
+    first.contains("\"trace_source_id\":\"cia402-deterministic-runner\""),
+  )
   assert_true(!first.contains("\"manifest_digest\":\"\""))
+  let asset = @cia402_scenario_loop.cia402_protocol_runtime_adapter_manifest_asset()
+  assert_eq(asset.asset_id, "cia402-deterministic-runtime-adapter-manifest")
+  assert_eq(asset.manifest_id, "cia402-deterministic-runtime-adapter")
+  assert_eq(asset.text, first)
+  assert_true(asset.manifest_digest.length() > 0)
 }

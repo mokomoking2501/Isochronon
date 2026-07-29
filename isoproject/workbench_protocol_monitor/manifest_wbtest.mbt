@@ -17,8 +17,8 @@ fn protocol_project_binding_has_issue(
 ///|
 fn protocol_shadow_adapter_manifest() -> WorkbenchProtocolAdapterManifest {
   {
-    schema: "isoproject.protocol-runtime-adapter-manifest.v1",
-    version: 1,
+    schema: "isoproject.protocol-runtime-adapter-manifest.v2",
+    version: 2,
     manifest_id: "cia402-shadow-runtime-adapter",
     provider_id: "mokomoking2501/fieldbus_core/cia402_shadow_scenario_loop",
     manifest_digest: "",
@@ -29,8 +29,8 @@ fn protocol_shadow_adapter_manifest() -> WorkbenchProtocolAdapterManifest {
 ///|
 fn protocol_multi_session_adapter_manifest() -> WorkbenchProtocolAdapterManifest {
   {
-    schema: "isoproject.protocol-runtime-adapter-manifest.v1",
-    version: 1,
+    schema: "isoproject.protocol-runtime-adapter-manifest.v2",
+    version: 2,
     manifest_id: "cia402-dual-session-runtime-adapter",
     provider_id: "mokomoking2501/fieldbus_core/cia402_multi_session_loop",
     manifest_digest: "",
@@ -56,8 +56,6 @@ fn protocol_project_bound_to_manifest(
         @project.ProviderSlot::make(
           id=provider_slot_id,
           provider_id=manifest.provider_id,
-          package_id="mokomoking2501/fieldbus_core",
-          descriptor_path="fieldbus_core/manifest_test_provider",
         ),
       ],
       protocol_adapter_bindings: manifest.mappings.map(mapping => {
@@ -67,8 +65,7 @@ fn protocol_project_bound_to_manifest(
           protocol_asset_id=mapping.asset_id,
           provider_slot_id~,
           manifest_id=manifest.manifest_id,
-          provider_id=manifest.provider_id,
-          source_adapter_id=mapping.source_adapter_id,
+          trace_source_id=mapping.trace_source_id,
           manifest_digest=manifest.manifest_digest,
         )
       }),
@@ -110,8 +107,6 @@ fn protocol_dual_provider_project(
         @project.ProviderSlot::make(
           id="cia402-shadow-provider",
           provider_id=second.provider_id,
-          package_id="mokomoking2501/fieldbus_core",
-          descriptor_path="fieldbus_core/cia402_shadow_provider",
         ),
       ],
       protocol_adapter_bindings: [
@@ -122,8 +117,7 @@ fn protocol_dual_provider_project(
           protocol_asset_id="cia402-shadow-session",
           provider_slot_id="cia402-shadow-provider",
           manifest_id=second.manifest_id,
-          provider_id=second.provider_id,
-          source_adapter_id="cia402-shadow-deterministic-runner",
+          trace_source_id="cia402-shadow-deterministic-runner",
           manifest_digest=second.manifest_digest,
         ),
       ],
@@ -214,8 +208,8 @@ test "manifest canonical digest ignores declaration order but covers content" {
 test "manifest parser rejects unknown fields at every schema level" {
   let text = cia402_protocol_runtime_adapter_manifest().to_json_text()
   let unknown_root = text.replace(
-    old="\"version\":1,",
-    new="\"version\":1,\"unknown_root\":true,",
+    old="\"version\":2,",
+    new="\"version\":2,\"unknown_root\":true,",
   )
   assert_true(parse_workbench_protocol_adapter_manifest(unknown_root) is None)
   let unknown_mapping = text.replace(
@@ -389,20 +383,19 @@ test "project adapter bindings reject missing duplicate stale and mismatched ide
       ..base,
       libraries: {
         ..base.libraries,
-        protocol_adapter_bindings: [
-          {
-            ..binding,
-            provider_id: "mokomoking2501/fieldbus_core/wrong_provider",
-          },
-        ],
+        provider_slots: base.libraries.provider_slots.map(slot => {
+          if slot.id == binding.provider_slot_id {
+            {
+              ..slot,
+              provider_id: "mokomoking2501/fieldbus_core/wrong_provider",
+            }
+          } else {
+            slot
+          }
+        }),
       },
     },
     registry~,
-  )
-  assert_true(
-    protocol_project_binding_has_issue(
-      provider_mismatch, "protocol-adapter-provider-mismatch",
-    ),
   )
   assert_true(
     protocol_project_binding_has_issue(
@@ -415,7 +408,7 @@ test "project adapter bindings reject missing duplicate stale and mismatched ide
       libraries: {
         ..base.libraries,
         protocol_adapter_bindings: [
-          { ..binding, source_adapter_id: "unknown-adapter" },
+          { ..binding, trace_source_id: "unknown-adapter" },
         ],
       },
     },
@@ -538,7 +531,7 @@ test "registry rejects cross manifest provider adapter rule and selector conflic
   let conflicting_mapping = {
     ..shadow.mappings[0],
     id: source.mappings[0].id,
-    source_adapter_id: source.mappings[0].source_adapter_id,
+    trace_source_id: source.mappings[0].trace_source_id,
     rules: source.mappings[0].rules.copy(),
   }
   let conflicting = {

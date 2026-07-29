@@ -88,12 +88,7 @@ test "isoproject lint finds broken bindings" {
       ),
     ],
     libraries=LibraryRegistry::make(assets=[], provider_slots=[
-      ProviderSlot::make(
-        id="known-provider",
-        provider_id="known",
-        package_id="known/package",
-        descriptor_path="known/path",
-      ),
+      ProviderSlot::make(id="known-provider", provider_id="known"),
     ]),
     runtime_profiles=[
       RuntimeProfile::make(

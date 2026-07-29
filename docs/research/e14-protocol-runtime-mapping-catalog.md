@@ -1,5 +1,7 @@
 # E14 协议运行时映射目录研究
 
+> 2026-07-29 E17 命名回填：本文形成时的 `source_adapter_id` 已 breaking rename 为 `trace_source_id`；本文以下 “source adapter” 表述是 E14 历史语义，当前公开 schema/code 以 `trace_source_id` 为准。
+
 ## 范围
 - 任务：把 E13 写死的单一 `cia402-deterministic-runner -> axis-control/cia402-enable-fault-reset` 规则提升为显式、可编译、revision-bound 的多 session runtime mapping catalog。
 - 运行阶段：本地 deterministic simulation/replay；catalog 编译和 `ProtocolMonitor` 执行均不连接 provider、不打开 NIC、不认证 trace source。

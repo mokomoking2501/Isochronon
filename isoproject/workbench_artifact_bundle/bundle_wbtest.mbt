@@ -12,8 +12,14 @@ fn bundle_test_sources(
   let base_document = @document.WorkbenchProjectDocumentStore::new(project).current()
   let document = { ..base_document, project_revision, }
   let plan = @plan.iso_project_run_test_plan(project, seed~)
+  let manifest_bundle = @protocol_monitor.resolve_workbench_protocol_adapter_manifest_bundle(
+    project,
+    project_revision~,
+    catalog=@protocol_monitor.default_workbench_protocol_adapter_manifest_bundle_catalog(),
+  ).assessment()
+  let manifest_plan = manifest_bundle.registry.catalog.plans[0]
   let report : @report.WorkbenchCommissioningReport = {
-    schema: "isoproject.workbench.commissioning-report.v1",
+    schema: "isoproject.workbench.commissioning-report.v2",
     status: "offline-pass",
     report_sequence: 1,
     report_digest: "",
@@ -37,12 +43,18 @@ fn bundle_test_sources(
     protocol_mapping_id: "axis-control-cia402-axis-authority",
     protocol_manifest_id: "cia402-deterministic-runtime-adapter",
     protocol_manifest_provider_id: "mokomoking2501/fieldbus_core/cia402_scenario_loop",
-    protocol_manifest_digest: "fixture-manifest-digest",
+    protocol_manifest_digest: manifest_plan.manifest_digest,
+    protocol_manifest_bundle_asset_id: manifest_plan.manifest_bundle_asset_id,
+    protocol_manifest_source_package_id: manifest_plan.manifest_source_package_id,
+    protocol_manifest_source_symbol: manifest_plan.manifest_source_symbol,
+    workbench_composition_generation: manifest_bundle.workbench_composition_generation,
+    manifest_bundle_catalog_digest: manifest_bundle.catalog_digest,
+    manifest_bundle_resolution_digest: manifest_bundle.resolution_digest,
     protocol_adapter_binding_id: "axis-control-cia402-runtime-adapter",
     protocol_provider_slot_id: "cia402-scenario-provider",
     protocol_application_id: "axis-control",
     protocol_asset_id: "cia402-enable-fault-reset",
-    protocol_source_adapter_id: "cia402-deterministic-runner",
+    protocol_trace_source_id: "cia402-deterministic-runner",
     project_protocol_violation_count: 0,
     runtime_status: "completed",
     runtime_source_id: "cia402-deterministic-runner",
@@ -80,7 +92,7 @@ fn bundle_test_sources(
     live_evidence_claim: false,
   }
   let unsigned_payload : @report.WorkbenchCommissioningReportExport = {
-    schema: "isoproject.workbench.commissioning-report-export.v1",
+    schema: "isoproject.workbench.commissioning-report-export.v2",
     report,
     base_commissioning_report_text: "schema=isoproject.commissioning-report.v1\nno_live_io=true\nlive_execution_attempted=false\n",
     server_executes_live_io_now: false,
@@ -216,7 +228,7 @@ test "generation is deterministic idempotent and context-bound" {
     bundle.manifest.members[2].path,
     "reports/commissioning-report.json",
   )
-  assert_true(text.contains("isoproject.workbench.offline-artifact-bundle.v1"))
+  assert_true(text.contains("isoproject.workbench.offline-artifact-bundle.v2"))
   let repeated = store.generate(
     request, document, project, report_export, report_text,
   )
@@ -399,6 +411,18 @@ test "detached import inspection survives different active project and revision"
       assert_false(response.source_context_current)
       assert_eq(response.source_project_id, project.id)
       assert_eq(response.active_project_id, "iso.active.other")
+      let changed_preview = {
+        ..active_documents.preview(project_text),
+        workbench_composition_generation: 2,
+      }
+      assert_true(changed_preview.activation_ready)
+      let mismatch = inspection.to_import_response(
+        active_documents.current(),
+        preview=Some(changed_preview),
+      )
+      assert_eq(mismatch.status, "composition-mismatch")
+      assert_eq(mismatch.http_status, 409)
+      assert_true(mismatch.passes_no_live_boundary())
       assert_true(response.preview is Some(value) && value.activation_ready)
       assert_true(response.passes_no_live_boundary())
       assert_true(active_documents.current() == active_document)

@@ -25,6 +25,34 @@ test "library registry fixture is a valid declaration snapshot" {
 }
 
 ///|
+test "library registry exposes the resolved bounded manifest bundle without text" {
+  let project = @project.iso_project_fixture()
+  let bundle = @protocol_monitor.resolve_workbench_protocol_adapter_manifest_bundle(
+    project,
+    project_revision=3,
+    catalog=@protocol_monitor.default_workbench_protocol_adapter_manifest_bundle_catalog(),
+  ).assessment()
+  let resource = workbench_library_registry_resource(
+    project,
+    3,
+    manifest_bundle=Some(bundle),
+  )
+  assert_true(resource.passes_no_live_boundary())
+  assert_eq(resource.manifest_bundle_status, "valid")
+  assert_eq(resource.workbench_composition_generation, 1)
+  assert_eq(resource.manifest_bundle_asset_count, 1)
+  assert_eq(resource.selected_manifest_bundle_asset_count, 1)
+  assert_eq(resource.manifest_bundle_selection_count, 1)
+  assert_eq(
+    resource.manifest_bundle_assets[0].source_symbol,
+    "cia402_protocol_runtime_adapter_manifest_asset",
+  )
+  let text = resource.to_json_text()
+  assert_false(text.contains("\"text\":"))
+  assert_false(text.contains("protocol-runtime-adapter-manifest.v2\\\""))
+}
+
+///|
 test "library registry exposes invalid protocol adapter declarations" {
   let base = @project.iso_project_fixture()
   let missing = workbench_library_registry_resource(
@@ -36,25 +64,20 @@ test "library registry exposes invalid protocol adapter declarations" {
   assert_true(has_issue(missing, "missing-protocol-adapter-binding"))
   assert_true(missing.passes_no_live_boundary())
   let binding = base.libraries.protocol_adapter_bindings[0]
-  let mismatched = workbench_library_registry_resource(
+  let incomplete = workbench_library_registry_resource(
     {
       ..base,
       libraries: {
         ..base.libraries,
-        protocol_adapter_bindings: [
-          {
-            ..binding,
-            provider_id: "mokomoking2501/fieldbus_core/wrong_provider",
-          },
-        ],
+        protocol_adapter_bindings: [{ ..binding, trace_source_id: "" }],
       },
     },
     1,
   )
-  assert_eq(mismatched.invalid_protocol_adapter_binding_count, 1)
-  assert_eq(mismatched.protocol_adapter_bindings[0].status, "invalid")
-  assert_true(has_issue(mismatched, "protocol-adapter-provider-mismatch"))
-  assert_true(mismatched.passes_no_live_boundary())
+  assert_eq(incomplete.invalid_protocol_adapter_binding_count, 1)
+  assert_eq(incomplete.protocol_adapter_bindings[0].status, "invalid")
+  assert_true(has_issue(incomplete, "empty-protocol-adapter-binding-field"))
+  assert_true(incomplete.passes_no_live_boundary())
 }
 
 ///|
@@ -78,9 +101,6 @@ test "library registry keeps declaration warnings without claiming runtime" {
           @project.ProviderSlot::make(
             id="unused-live-provider",
             provider_id="unused-live",
-            package_id="mokomoking2501/fieldbus_core",
-            descriptor_path="fieldbus_core/unused-provider",
-            live_default_allowed=true,
           ),
         ],
       protocol_adapter_bindings=base.libraries.protocol_adapter_bindings,
@@ -91,13 +111,11 @@ test "library registry keeps declaration warnings without claiming runtime" {
   assert_eq(resource.status, "warning")
   assert_true(resource.declaration_valid)
   assert_eq(resource.error_count, 0)
-  assert_eq(resource.warning_count, 3)
+  assert_eq(resource.warning_count, 2)
   assert_eq(resource.unused_asset_count, 1)
   assert_eq(resource.unused_provider_slot_count, 1)
-  assert_eq(resource.live_default_provider_count, 1)
   assert_true(has_issue(resource, "unused-asset"))
   assert_true(has_issue(resource, "unused-provider-slot"))
-  assert_true(has_issue(resource, "live-default-declared"))
   assert_false(resource.provider_runtime_verified)
 }
 
@@ -152,24 +170,9 @@ test "library registry reports invalid paths packages providers and usages" {
         ),
       ],
       provider_slots=[
-        @project.ProviderSlot::make(
-          id="slot",
-          provider_id="same-provider",
-          package_id="mokomoking2501/fieldbus_core",
-          descriptor_path="fieldbus_core/../bad",
-        ),
-        @project.ProviderSlot::make(
-          id="slot",
-          provider_id="same-provider",
-          package_id="mokomoking2501/fieldbus_core",
-          descriptor_path="fieldbus_core/provider",
-        ),
-        @project.ProviderSlot::make(
-          id="unique-slot",
-          provider_id="",
-          package_id="mokomoking2501/fieldbus_core",
-          descriptor_path="fieldbus_core/unique-provider",
-        ),
+        @project.ProviderSlot::make(id="slot", provider_id="same-provider"),
+        @project.ProviderSlot::make(id="slot", provider_id="same-provider"),
+        @project.ProviderSlot::make(id="unique-slot", provider_id=""),
       ],
     ),
   }
@@ -181,8 +184,8 @@ test "library registry reports invalid paths packages providers and usages" {
     code in [
       "duplicate-asset-id", "invalid-asset-package-id", "invalid-asset-symbol", "invalid-asset-source-path",
       "missing-asset-provider-slot", "duplicate-provider-slot-id", "duplicate-provider-id",
-      "invalid-provider-descriptor-path", "asset-provider-package-mismatch", "application-asset-kind-mismatch",
-      "missing-application-asset", "ambiguous-application-asset", "duplicate-application-asset-binding",
+      "invalid-provider-id", "application-asset-kind-mismatch", "missing-application-asset",
+      "ambiguous-application-asset", "duplicate-application-asset-binding",
     ] {
     assert_true(has_issue(resource, code))
   }
@@ -228,14 +231,10 @@ test "duplicate provider id marks every conflicting slot" {
       @project.ProviderSlot::make(
         id="first-slot",
         provider_id="shared-provider",
-        package_id="mokomoking2501/fieldbus_core",
-        descriptor_path="fieldbus_core/first-provider",
       ),
       @project.ProviderSlot::make(
         id="second-slot",
         provider_id="shared-provider",
-        package_id="mokomoking2501/fieldbus_core",
-        descriptor_path="fieldbus_core/second-provider",
       ),
     ]),
   }

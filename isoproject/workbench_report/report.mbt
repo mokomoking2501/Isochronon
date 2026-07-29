@@ -43,7 +43,7 @@ pub fn WorkbenchCommissioningReportStore::collection(
     Some(clone_report(self.history[self.history.length() - 1].resource))
   }
   {
-    schema: "isoproject.workbench.commissioning-reports.v1",
+    schema: "isoproject.workbench.commissioning-reports.v2",
     status: if self.history.is_empty() {
       "empty"
     } else {
@@ -304,11 +304,22 @@ fn report_resource_context_issues(
     protocol.manifest_id != runner.protocol_manifest_id ||
     protocol.manifest_provider_id != runner.protocol_manifest_provider_id ||
     protocol.manifest_digest != runner.protocol_manifest_digest ||
+    protocol.manifest_bundle_asset_id !=
+    runner.protocol_manifest_bundle_asset_id ||
+    protocol.manifest_source_package_id !=
+    runner.protocol_manifest_source_package_id ||
+    protocol.manifest_source_symbol != runner.protocol_manifest_source_symbol ||
+    protocol.workbench_composition_generation !=
+    runner.workbench_composition_generation ||
+    protocol.manifest_bundle_catalog_digest !=
+    runner.manifest_bundle_catalog_digest ||
+    protocol.manifest_bundle_resolution_digest !=
+    runner.manifest_bundle_resolution_digest ||
     protocol.project_binding_id != runner.protocol_adapter_binding_id ||
     protocol.provider_slot_id != runner.protocol_provider_slot_id ||
     protocol.application_id != runner.protocol_application_id ||
     protocol.asset_id != runner.protocol_asset_id ||
-    protocol.source_adapter_id != runner.protocol_source_adapter_id {
+    protocol.trace_source_id != runner.protocol_trace_source_id {
     issues.push("protocol mapping identity does not match the runner resource")
   }
   issues
@@ -378,7 +389,7 @@ fn make_report(
     protocol.passing_monitor_count == protocol.monitor_count &&
     runtime.failed_count == 0
   {
-    schema: "isoproject.workbench.commissioning-report.v1",
+    schema: "isoproject.workbench.commissioning-report.v2",
     status: if offline_pass {
       "offline-pass"
     } else {
@@ -407,11 +418,17 @@ fn make_report(
     protocol_manifest_id: protocol.manifest_id,
     protocol_manifest_provider_id: protocol.manifest_provider_id,
     protocol_manifest_digest: protocol.manifest_digest,
+    protocol_manifest_bundle_asset_id: protocol.manifest_bundle_asset_id,
+    protocol_manifest_source_package_id: protocol.manifest_source_package_id,
+    protocol_manifest_source_symbol: protocol.manifest_source_symbol,
+    workbench_composition_generation: protocol.workbench_composition_generation,
+    manifest_bundle_catalog_digest: protocol.manifest_bundle_catalog_digest,
+    manifest_bundle_resolution_digest: protocol.manifest_bundle_resolution_digest,
     protocol_adapter_binding_id: protocol.project_binding_id,
     protocol_provider_slot_id: protocol.provider_slot_id,
     protocol_application_id: protocol.application_id,
     protocol_asset_id: protocol.asset_id,
-    protocol_source_adapter_id: protocol.source_adapter_id,
+    protocol_trace_source_id: protocol.trace_source_id,
     project_protocol_violation_count: runner.project_protocol_violation_count,
     runtime_status: runtime.status,
     runtime_source_id: runtime.source_id,
@@ -476,7 +493,7 @@ fn make_report_export(
   base_commissioning_report_text : String,
 ) -> WorkbenchCommissioningReportExport {
   {
-    schema: "isoproject.workbench.commissioning-report-export.v1",
+    schema: "isoproject.workbench.commissioning-report-export.v2",
     report,
     base_commissioning_report_text,
     server_executes_live_io_now: false,
@@ -495,7 +512,7 @@ fn report_action(
   issues : Array[String],
 ) -> WorkbenchCommissioningReportActionResponse {
   {
-    schema: "isoproject.workbench.commissioning-report-action.v1",
+    schema: "isoproject.workbench.commissioning-report-action.v2",
     status,
     http_status,
     created,

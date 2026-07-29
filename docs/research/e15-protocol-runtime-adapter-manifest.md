@@ -1,5 +1,7 @@
 # E15 协议运行时适配器清单研究
 
+> 2026-07-29 E17 回填：manifest 已 breaking 升为 `isoproject.protocol-runtime-adapter-manifest.v2` / version 2，并将 `source_adapter_id` 固定命名为 `trace_source_id`；provider text 由 final composition 的 bounded embedded bundle catalog 选择。下文 v1/单 registry 表述保留为 E15 历史基线，当前边界见 `e17-protocol-adapter-manifest-bundle-catalog.md`。
+
 ## 范围
 
 - 任务：把 E14 的 code-owned runtime mapping definition 提升为 provider-owned、版本化、可摘要的 adapter manifest，并在进入 catalog compiler 前完成文本摄取与 registry 冲突检查。

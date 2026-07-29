@@ -49,11 +49,17 @@ pub(all) struct WorkbenchCommissioningReport {
   protocol_manifest_id : String
   protocol_manifest_provider_id : String
   protocol_manifest_digest : String
+  protocol_manifest_bundle_asset_id : String
+  protocol_manifest_source_package_id : String
+  protocol_manifest_source_symbol : String
+  workbench_composition_generation : Int
+  manifest_bundle_catalog_digest : String
+  manifest_bundle_resolution_digest : String
   protocol_adapter_binding_id : String
   protocol_provider_slot_id : String
   protocol_application_id : String
   protocol_asset_id : String
-  protocol_source_adapter_id : String
+  protocol_trace_source_id : String
   project_protocol_violation_count : Int
   runtime_status : String
   runtime_source_id : String
@@ -102,7 +108,7 @@ pub fn WorkbenchCommissioningReport::to_json_text(
 pub fn WorkbenchCommissioningReport::passes_no_live_boundary(
   self : WorkbenchCommissioningReport,
 ) -> Bool {
-  self.schema == "isoproject.workbench.commissioning-report.v1" &&
+  self.schema == "isoproject.workbench.commissioning-report.v2" &&
   self.report_sequence > 0 &&
   self.report_digest.length() > 0 &&
   self.project_id.length() > 0 &&
@@ -114,12 +120,18 @@ pub fn WorkbenchCommissioningReport::passes_no_live_boundary(
   self.protocol_manifest_id.length() > 0 &&
   self.protocol_manifest_provider_id.length() > 0 &&
   self.protocol_manifest_digest.length() > 0 &&
+  self.protocol_manifest_bundle_asset_id.length() > 0 &&
+  self.protocol_manifest_source_package_id.length() > 0 &&
+  self.protocol_manifest_source_symbol.length() > 0 &&
+  self.workbench_composition_generation > 0 &&
+  self.manifest_bundle_catalog_digest.length() > 0 &&
+  self.manifest_bundle_resolution_digest.length() > 0 &&
   self.protocol_adapter_binding_id.length() > 0 &&
   self.protocol_provider_slot_id.length() > 0 &&
   self.protocol_application_id.length() > 0 &&
   self.protocol_asset_id.length() > 0 &&
-  self.protocol_source_adapter_id.length() > 0 &&
-  self.protocol_source_adapter_id == self.runtime_source_id &&
+  self.protocol_trace_source_id.length() > 0 &&
+  self.protocol_trace_source_id == self.runtime_source_id &&
   self.protocol_monitor_count > 0 &&
   self.protocol_passing_monitor_count >= 0 &&
   self.protocol_passing_monitor_count <= self.protocol_monitor_count &&
@@ -196,7 +208,7 @@ pub fn WorkbenchCommissioningReportCollection::to_json_text(
 pub fn WorkbenchCommissioningReportCollection::passes_no_live_boundary(
   self : WorkbenchCommissioningReportCollection,
 ) -> Bool {
-  self.schema == "isoproject.workbench.commissioning-reports.v1" &&
+  self.schema == "isoproject.workbench.commissioning-reports.v2" &&
   self.project_id.length() > 0 &&
   self.project_revision > 0 &&
   self.history_capacity == workbench_commissioning_report_history_capacity() &&
@@ -238,7 +250,7 @@ pub fn WorkbenchCommissioningReportActionResponse::to_json_text(
 pub fn WorkbenchCommissioningReportActionResponse::passes_no_live_boundary(
   self : WorkbenchCommissioningReportActionResponse,
 ) -> Bool {
-  self.schema == "isoproject.workbench.commissioning-report-action.v1" &&
+  self.schema == "isoproject.workbench.commissioning-report-action.v2" &&
   self.resource.passes_no_live_boundary() &&
   !self.server_executes_live_io_now &&
   !self.server_opens_nic_now &&
@@ -275,7 +287,7 @@ pub fn workbench_commissioning_report_export_from_json(
 pub fn WorkbenchCommissioningReportExport::passes_no_live_boundary(
   self : WorkbenchCommissioningReportExport,
 ) -> Bool {
-  self.schema == "isoproject.workbench.commissioning-report-export.v1" &&
+  self.schema == "isoproject.workbench.commissioning-report-export.v2" &&
   self.report.passes_no_live_boundary() &&
   self.base_commissioning_report_text.contains(
     "schema=isoproject.commissioning-report.v1",

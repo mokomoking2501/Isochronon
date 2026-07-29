@@ -586,18 +586,23 @@ let workbench_document_html : String =
   #|            <div class="contract-metrics">
   #|              <div class="contract-metric"><span>Packages</span><strong id="library-package-count">0</strong><span class="metric-detail" id="library-declaration-status">pending</span></div>
   #|              <div class="contract-metric"><span>Assets</span><strong id="library-asset-count">0</strong><span class="metric-detail" id="library-asset-status">0 valid / 0 invalid</span></div>
-  #|              <div class="contract-metric"><span>Providers</span><strong id="library-provider-count">0</strong><span class="metric-detail" id="library-provider-status">0 live defaults</span></div>
+  #|              <div class="contract-metric"><span>Providers</span><strong id="library-provider-count">0</strong><span class="metric-detail" id="library-provider-status">declaration only</span></div>
   #|              <div class="contract-metric"><span>Adapter bindings</span><strong id="library-adapter-binding-count">0</strong><span class="metric-detail" id="library-adapter-binding-status">0 valid / 0 invalid</span></div>
+  #|              <div class="contract-metric"><span>Manifest bundle</span><strong id="library-manifest-bundle-count">0 / 0</strong><span class="metric-detail" id="library-manifest-bundle-status">unavailable</span></div>
   #|              <div class="contract-metric"><span>Issues</span><strong id="library-issue-count">0</strong><span class="metric-detail" id="library-verification-status">unverified</span></div>
   #|            </div>
   #|            <h3 class="table-section-title">Packages</h3>
-  #|            <table class="task-table"><thead><tr><th style="width:38%">Package</th><th style="width:14%">Assets</th><th style="width:16%">Providers</th><th style="width:16%">Usage</th><th style="width:16%">Status</th></tr></thead><tbody id="library-package-body"></tbody></table>
+  #|            <table class="task-table"><thead><tr><th style="width:42%">Package</th><th style="width:18%">Assets</th><th style="width:20%">Usage</th><th style="width:20%">Status</th></tr></thead><tbody id="library-package-body"></tbody></table>
   #|            <h3 class="table-section-title">Assets</h3>
   #|            <table class="task-table"><thead><tr><th style="width:24%">Asset</th><th style="width:18%">Kind</th><th style="width:24%">Package / symbol</th><th style="width:18%">Usage</th><th style="width:16%">Status</th></tr></thead><tbody id="library-asset-body"></tbody></table>
   #|            <h3 class="table-section-title">Providers</h3>
-  #|            <table class="task-table"><thead><tr><th style="width:24%">Slot</th><th style="width:22%">Provider</th><th style="width:24%">Package</th><th style="width:14%">Usage</th><th style="width:16%">Status</th></tr></thead><tbody id="library-provider-body"></tbody></table>
+  #|            <table class="task-table"><thead><tr><th style="width:26%">Slot</th><th style="width:30%">Provider</th><th style="width:26%">Usage</th><th style="width:18%">Status</th></tr></thead><tbody id="library-provider-body"></tbody></table>
   #|            <h3 class="table-section-title">Protocol adapter bindings</h3>
   #|            <table class="task-table"><thead><tr><th style="width:22%">Binding / session</th><th style="width:24%">Manifest / provider</th><th style="width:22%">Source adapter</th><th style="width:20%">Digest</th><th style="width:12%">Status</th></tr></thead><tbody id="library-adapter-binding-body"></tbody></table>
+  #|            <h3 class="table-section-title">Embedded manifest bundle</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:20%">Asset / provider</th><th style="width:24%">Manifest / source</th><th style="width:24%">Content digests</th><th style="width:18%">Selected bindings</th><th style="width:14%">Status</th></tr></thead><tbody id="library-manifest-bundle-body"></tbody></table>
+  #|            <h3 class="table-section-title">Manifest bundle issues</h3>
+  #|            <table class="task-table"><thead><tr><th style="width:20%">Code</th><th style="width:24%">Asset / binding</th><th style="width:22%">Target</th><th style="width:34%">Message</th></tr></thead><tbody id="library-manifest-bundle-issue-body"></tbody></table>
   #|            <h3 class="table-section-title">Application usage</h3>
   #|            <table class="task-table"><thead><tr><th style="width:24%">Application</th><th style="width:22%">Binding</th><th style="width:30%">Asset</th><th style="width:12%">Matches</th><th style="width:12%">Status</th></tr></thead><tbody id="library-usage-body"></tbody></table>
   #|            <h3 class="table-section-title">Issues</h3>
@@ -649,6 +654,7 @@ let workbench_document_html : String =
   #|            </div>
   #|            <div class="contract-metrics">
   #|              <div class="contract-metric"><span>Runtime monitor</span><strong id="protocol-runtime-status">not observed</strong><span class="metric-detail" id="protocol-runtime-source">no runner session</span></div>
+  #|              <div class="contract-metric"><span>Manifest bundle</span><strong id="protocol-runtime-bundle">unavailable</strong><span class="metric-detail" id="protocol-runtime-bundle-detail">no composition provenance</span></div>
   #|              <div class="contract-metric"><span>Adapter manifests</span><strong id="protocol-runtime-manifests">0 / 0</strong><span class="metric-detail" id="protocol-runtime-manifest-detail">not ingested</span></div>
   #|              <div class="contract-metric"><span>Project bindings</span><strong id="protocol-runtime-bindings">0 / 0</strong><span class="metric-detail" id="protocol-runtime-binding-detail">not resolved</span></div>
   #|              <div class="contract-metric"><span>Catalog</span><strong id="protocol-runtime-catalog">0 / 0</strong><span class="metric-detail" id="protocol-runtime-catalog-detail">not compiled</span></div>
@@ -2030,7 +2036,8 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  const manifestCountsValid = resource.adapter_manifest_count === resource.adapter_manifests.length && resource.valid_adapter_manifest_count === resource.adapter_manifests.filter((item) => item.status === "valid").length && resource.invalid_adapter_manifest_count === resource.adapter_manifest_count - resource.valid_adapter_manifest_count && resource.adapter_manifest_issue_count === resource.adapter_manifest_issues.length;
   #|  const bindingCountsValid = resource.adapter_binding_count === resource.adapter_bindings.length && resource.valid_adapter_binding_count === resource.adapter_bindings.filter((item) => item.status === "valid").length && resource.invalid_adapter_binding_count === resource.adapter_binding_count - resource.valid_adapter_binding_count && resource.adapter_binding_issue_count === resource.adapter_binding_issues.length;
   #|  const manifestStateValid = resource.adapter_manifest_registry_status === "valid" ? resource.adapter_manifest_count > 0 && resource.valid_adapter_manifest_count === resource.adapter_manifest_count && resource.adapter_manifest_issue_count === 0 && resource.adapter_binding_count > 0 && resource.valid_adapter_binding_count === resource.adapter_binding_count && resource.adapter_binding_issue_count === 0 : resource.adapter_manifest_registry_status === "invalid" ? (resource.adapter_manifest_issue_count > 0 || resource.adapter_binding_issue_count > 0) && resource.session_epochs.length === 0 : resource.adapter_manifest_registry_status === "legacy-direct-catalog" && resource.adapter_manifest_count === 0 && resource.adapter_manifest_issue_count === 0 && resource.adapter_binding_count === 0 && resource.adapter_binding_issue_count === 0;
-  #|  if (!manifestCountsValid || !bindingCountsValid || !manifestStateValid || resource.evaluation_performed !== resource.runner_reported || resource.evaluation_performed !== resource.protocol_executed || resource.catalog_mapping_count !== resource.mapping_plans.length || (resource.catalog_status === "valid" ? resource.catalog_mapping_count !== resource.session_epochs.length : resource.session_epochs.length !== 0) || resource.catalog_issue_count !== resource.catalog_issues.length || resource.trace_source_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim) {
+  #|  const bundleStateValid = resource.manifest_bundle_status === "valid" ? resource.workbench_composition_generation > 0 && !!resource.manifest_bundle_catalog_digest && !!resource.manifest_bundle_resolution_digest && resource.mapping_plans.every((plan) => plan.workbench_composition_generation === resource.workbench_composition_generation && plan.manifest_bundle_catalog_digest === resource.manifest_bundle_catalog_digest && plan.manifest_bundle_resolution_digest === resource.manifest_bundle_resolution_digest && !!plan.manifest_bundle_asset_id && !!plan.manifest_source_package_id && !!plan.manifest_source_symbol) : resource.manifest_bundle_status === "invalid" ? resource.workbench_composition_generation > 0 && !!resource.manifest_bundle_catalog_digest && !!resource.manifest_bundle_resolution_digest : resource.manifest_bundle_status === "legacy-direct-catalog" && resource.workbench_composition_generation === 0 && !resource.manifest_bundle_catalog_digest && !resource.manifest_bundle_resolution_digest && resource.mapping_plans.every((plan) => plan.workbench_composition_generation === 0 && !plan.manifest_bundle_asset_id && !plan.manifest_source_package_id && !plan.manifest_source_symbol && !plan.manifest_bundle_catalog_digest && !plan.manifest_bundle_resolution_digest);
+  #|  if (!manifestCountsValid || !bindingCountsValid || !manifestStateValid || !bundleStateValid || resource.evaluation_performed !== resource.runner_reported || resource.evaluation_performed !== resource.protocol_executed || resource.catalog_mapping_count !== resource.mapping_plans.length || (resource.catalog_status === "valid" ? resource.catalog_mapping_count !== resource.session_epochs.length : resource.session_epochs.length !== 0) || resource.catalog_issue_count !== resource.catalog_issues.length || resource.trace_source_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim) {
   #|    throw new Error("protocol runtime monitor boundary mismatch");
   #|  }
   #|  state.protocolMonitor = resource;
@@ -2042,6 +2049,8 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  if (!resource) return;
   #|  setText("protocol-runtime-status", resource.status);
   #|  setText("protocol-runtime-source", resource.source_session_id ? `${resource.manifest_id} / ${resource.mapping_id} / ${resource.source_session_id}` : `revision ${resource.project_revision} / ${resource.manifest_id || "no selected manifest"} / ${resource.mapping_id || "no selected mapping"}`);
+  #|  setText("protocol-runtime-bundle", `${resource.manifest_bundle_status} / generation ${resource.workbench_composition_generation}`);
+  #|  setText("protocol-runtime-bundle-detail", `catalog ${resource.manifest_bundle_catalog_digest || "none"} / resolution ${resource.manifest_bundle_resolution_digest || "none"} / asset ${resource.manifest_bundle_asset_id || "none"} / source ${resource.manifest_source_package_id || "none"}#${resource.manifest_source_symbol || "none"}`);
   #|  setText("protocol-runtime-manifests", `${resource.valid_adapter_manifest_count} / ${resource.adapter_manifest_count}`);
   #|  setText("protocol-runtime-manifest-detail", `${resource.adapter_manifest_registry_status} / ${resource.adapter_manifest_provider_count} providers / ${resource.adapter_manifest_issue_count} issues`);
   #|  setText("protocol-runtime-bindings", `${resource.valid_adapter_binding_count} / ${resource.adapter_binding_count}`);
@@ -2121,7 +2130,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    addCellCopy(manifest, binding.manifest_id, `${binding.manifest_provider_id} / ${binding.provider_slot_id}`);
   #|    row.appendChild(manifest);
   #|    const mapping = document.createElement("td");
-  #|    addCellCopy(mapping, binding.source_adapter_id, binding.mapping_id || "unresolved mapping");
+  #|    addCellCopy(mapping, binding.trace_source_id, binding.mapping_id || "unresolved mapping");
   #|    row.appendChild(mapping);
   #|    const status = document.createElement("td");
   #|    addCellCopy(status, binding.manifest_digest, `${binding.status} / ${binding.issue_count} issues`);
@@ -2152,7 +2161,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    addCellCopy(identity, plan.id, `${plan.project_binding_id || "legacy direct catalog"} / ${plan.provider_slot_id || "no provider slot"} / ${plan.manifest_id || "no manifest"} / ${plan.application_id} / ${plan.asset_id} / ${plan.protocol_id}`);
   #|    row.appendChild(identity);
   #|    const source = document.createElement("td");
-  #|    addCellCopy(source, plan.source_adapter_id || "unresolved", plan.source_session_prefix || "no session prefix");
+  #|    addCellCopy(source, plan.trace_source_id || "unresolved", `${plan.source_session_prefix || "no session prefix"} / ${plan.manifest_bundle_asset_id || "no bundle asset"} / ${plan.manifest_source_package_id || "no source package"}#${plan.manifest_source_symbol || "no source symbol"} / generation ${plan.workbench_composition_generation}`);
   #|    row.appendChild(source);
   #|    row.appendChild(make("td", "", `${plan.covered_global_edge_count} / ${plan.expected_global_edge_count} edges / ${plan.projection_count} roles / ${plan.mapping_rule_count} rules`));
   #|    const status = document.createElement("td");
@@ -2171,7 +2180,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    addCellCopy(identity, epoch.mapping_id, `${epoch.project_binding_id || "legacy direct catalog"} / ${epoch.provider_slot_id || "no provider slot"} / ${epoch.manifest_id || "no manifest"} / ${epoch.application_id} / ${epoch.asset_id} / ${epoch.protocol_id}`);
   #|    row.appendChild(identity);
   #|    const source = document.createElement("td");
-  #|    addCellCopy(source, epoch.source_adapter_id || "unresolved", epoch.source_session_id || "not observed");
+  #|    addCellCopy(source, epoch.trace_source_id || "unresolved", `${epoch.source_session_id || "not observed"} / ${epoch.manifest_bundle_asset_id || "no bundle asset"} / ${epoch.manifest_source_package_id || "no source package"}#${epoch.manifest_source_symbol || "no source symbol"} / generation ${epoch.workbench_composition_generation}`);
   #|    row.appendChild(source);
   #|    row.appendChild(make("td", "", `${epoch.runtime_sequence} / ${epoch.monitor_sequence} / ${epoch.source_event_count} events`));
   #|    const verdict = document.createElement("td");
@@ -2252,7 +2261,9 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|
   #|function applyLibraries(resource) {
   #|  const adapterBindingsValid = resource.protocol_adapter_binding_count === resource.protocol_adapter_bindings.length && resource.valid_protocol_adapter_binding_count === resource.protocol_adapter_bindings.filter((item) => item.status === "valid").length && resource.invalid_protocol_adapter_binding_count === resource.protocol_adapter_binding_count - resource.valid_protocol_adapter_binding_count;
-  #|  if (!adapterBindingsValid || !resource.declaration_checked || resource.workspace_package_verified || resource.symbol_link_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim) {
+  #|  const bundleArraysValid = resource.manifest_bundle_asset_count === resource.manifest_bundle_assets.length && resource.selected_manifest_bundle_asset_count === resource.manifest_bundle_assets.filter((asset) => asset.selected).length && resource.manifest_bundle_selection_count === resource.manifest_bundle_selections.length && resource.manifest_bundle_total_issue_count >= resource.manifest_bundle_issues.length;
+  #|  const bundleStateValid = resource.manifest_bundle_status === "unavailable" ? resource.workbench_composition_generation === 0 && !resource.manifest_bundle_catalog_digest && !resource.manifest_bundle_resolution_digest && resource.manifest_bundle_asset_count === 0 && resource.manifest_bundle_selection_count === 0 && resource.manifest_bundle_total_issue_count === 0 : (resource.manifest_bundle_status === "valid" || resource.manifest_bundle_status === "invalid") && resource.workbench_composition_generation > 0 && !!resource.manifest_bundle_catalog_digest && !!resource.manifest_bundle_resolution_digest && bundleArraysValid;
+  #|  if (!adapterBindingsValid || !bundleStateValid || !resource.declaration_checked || resource.workspace_package_verified || resource.symbol_link_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim) {
   #|    throw new Error("library registry declaration boundary mismatch");
   #|  }
   #|  state.libraries = resource;
@@ -2275,22 +2286,23 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  setText("library-asset-count", resource.asset_count);
   #|  setText("library-asset-status", `${resource.valid_asset_count} valid / ${resource.invalid_asset_count} invalid / ${resource.unused_asset_count} unused`);
   #|  setText("library-provider-count", resource.provider_slot_count);
-  #|  setText("library-provider-status", `${resource.live_default_provider_count} live defaults / ${resource.unused_provider_slot_count} unused`);
+  #|  setText("library-provider-status", `${resource.unused_provider_slot_count} unused / declaration only`);
   #|  setText("library-adapter-binding-count", resource.protocol_adapter_binding_count);
   #|  setText("library-adapter-binding-status", `${resource.valid_protocol_adapter_binding_count} valid / ${resource.invalid_protocol_adapter_binding_count} invalid`);
+  #|  setText("library-manifest-bundle-count", `${resource.selected_manifest_bundle_asset_count} / ${resource.manifest_bundle_asset_count}`);
+  #|  setText("library-manifest-bundle-status", `${resource.manifest_bundle_status} / generation ${resource.workbench_composition_generation} / ${resource.manifest_bundle_selection_count} selections / ${resource.manifest_bundle_total_issue_count} issues / catalog ${resource.manifest_bundle_catalog_digest || "none"} / resolution ${resource.manifest_bundle_resolution_digest || "none"}`);
   #|  setText("library-issue-count", resource.issue_count);
   #|  setText("library-verification-status", `${resource.error_count} errors / ${resource.warning_count} warnings / package, symbol, runtime unverified`);
   #|
   #|  const packageBody = byId("library-package-body");
   #|  packageBody.replaceChildren();
-  #|  if (!resource.packages.length) appendRegistryEmpty(packageBody, 5, "No declared packages");
+  #|  if (!resource.packages.length) appendRegistryEmpty(packageBody, 4, "No declared packages");
   #|  for (const item of resource.packages) {
   #|    const row = document.createElement("tr");
   #|    const name = document.createElement("td");
   #|    addCellCopy(name, item.package_id || "invalid package id", `${item.issue_count} issues`);
   #|    row.appendChild(name);
   #|    row.appendChild(make("td", "", item.asset_count));
-  #|    row.appendChild(make("td", "", item.provider_slot_count));
   #|    row.appendChild(make("td", "", item.application_usage_count));
   #|    const status = document.createElement("td");
   #|    status.appendChild(make("span", `badge ${item.status}`, item.status));
@@ -2321,20 +2333,18 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|
   #|  const providerBody = byId("library-provider-body");
   #|  providerBody.replaceChildren();
-  #|  if (!resource.provider_slots.length) appendRegistryEmpty(providerBody, 5, "No declared provider slots");
+  #|  if (!resource.provider_slots.length) appendRegistryEmpty(providerBody, 4, "No declared provider slots");
   #|  for (const provider of resource.provider_slots) {
   #|    const row = document.createElement("tr");
   #|    const slot = document.createElement("td");
-  #|    addCellCopy(slot, provider.id || "invalid slot id", provider.descriptor_path);
+  #|    addCellCopy(slot, provider.id || "invalid slot id", `${provider.issue_count} issues`);
   #|    row.appendChild(slot);
   #|    row.appendChild(make("td", "", provider.provider_id || "missing provider id"));
-  #|    row.appendChild(make("td", "", provider.package_id || "invalid package id"));
   #|    const usage = document.createElement("td");
   #|    addCellCopy(usage, `${provider.usage_count} uses`, `devices ${provider.device_ids.join(", ") || "none"} / assets ${provider.asset_ids.join(", ") || "none"} / adapters ${provider.adapter_binding_ids.join(", ") || "none"}`);
   #|    row.appendChild(usage);
   #|    const status = document.createElement("td");
   #|    status.appendChild(make("span", `badge ${provider.status}`, provider.status));
-  #|    if (provider.live_default_allowed) status.appendChild(make("span", "cell-secondary", "live default declared"));
   #|    row.appendChild(status);
   #|    providerBody.appendChild(row);
   #|  }
@@ -2348,15 +2358,55 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    addCellCopy(identity, binding.id, `${binding.application_id} / ${binding.protocol_asset_id}`);
   #|    row.appendChild(identity);
   #|    const manifest = document.createElement("td");
-  #|    addCellCopy(manifest, binding.manifest_id, `${binding.provider_id} / ${binding.provider_slot_id}`);
+  #|    const selection = resource.manifest_bundle_selections.find((item) => item.binding_id === binding.id);
+  #|    const provider = resource.provider_slots.find((item) => item.id === binding.provider_slot_id);
+  #|    addCellCopy(manifest, binding.manifest_id, `${selection?.provider_id || provider?.provider_id || "unresolved provider"} / ${binding.provider_slot_id}`);
   #|    row.appendChild(manifest);
-  #|    row.appendChild(make("td", "", binding.source_adapter_id));
+  #|    row.appendChild(make("td", "", binding.trace_source_id));
   #|    row.appendChild(make("td", "", binding.manifest_digest));
   #|    const status = document.createElement("td");
   #|    status.appendChild(make("span", `badge ${binding.status === "valid" ? "valid" : "error"}`, binding.status));
   #|    status.appendChild(make("span", "cell-secondary", `${binding.issue_count} issues`));
   #|    row.appendChild(status);
   #|    adapterBindingBody.appendChild(row);
+  #|  }
+  #|
+  #|  const bundleBody = byId("library-manifest-bundle-body");
+  #|  bundleBody.replaceChildren();
+  #|  if (!resource.manifest_bundle_assets.length) appendRegistryEmpty(bundleBody, 5, "No embedded manifest bundle assets");
+  #|  for (const asset of resource.manifest_bundle_assets) {
+  #|    const row = document.createElement("tr");
+  #|    const identity = document.createElement("td");
+  #|    addCellCopy(identity, asset.asset_id, asset.provider_id);
+  #|    row.appendChild(identity);
+  #|    const source = document.createElement("td");
+  #|    addCellCopy(source, asset.manifest_id, `${asset.source_package_id}#${asset.source_symbol}`);
+  #|    row.appendChild(source);
+  #|    const digest = document.createElement("td");
+  #|    addCellCopy(digest, `raw ${asset.raw_content_digest}`, `declared ${asset.declared_manifest_digest} / canonical ${asset.canonical_manifest_digest || "not decoded"}`);
+  #|    row.appendChild(digest);
+  #|    row.appendChild(make("td", "", asset.selected_binding_ids.join(", ") || "not selected"));
+  #|    const status = document.createElement("td");
+  #|    status.appendChild(make("span", `badge ${asset.status === "valid" ? "valid" : "error"}`, asset.status));
+  #|    status.appendChild(make("span", "cell-secondary", `${asset.byte_count} bytes / ${asset.text_decoded ? "decoded" : "not decoded"} / ${asset.issue_count} issues`));
+  #|    row.appendChild(status);
+  #|    bundleBody.appendChild(row);
+  #|  }
+  #|
+  #|  const bundleIssueBody = byId("library-manifest-bundle-issue-body");
+  #|  bundleIssueBody.replaceChildren();
+  #|  if (!resource.manifest_bundle_issues.length) appendRegistryEmpty(bundleIssueBody, 4, "No manifest bundle issues");
+  #|  for (const issue of resource.manifest_bundle_issues) {
+  #|    const row = document.createElement("tr");
+  #|    row.appendChild(make("td", "", issue.code));
+  #|    const identity = document.createElement("td");
+  #|    addCellCopy(identity, issue.asset_id || "bundle", issue.binding_id || "no binding");
+  #|    row.appendChild(identity);
+  #|    const target = document.createElement("td");
+  #|    addCellCopy(target, issue.target_kind, issue.target_id);
+  #|    row.appendChild(target);
+  #|    row.appendChild(make("td", "", issue.message));
+  #|    bundleIssueBody.appendChild(row);
   #|  }
   #|
   #|  const usageBody = byId("library-usage-body");
@@ -3150,7 +3200,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    if (state.projectDocument && artifacts.project_revision !== state.projectDocument.project_revision) {
   #|      throw new Error("offline artifacts do not match project revision");
   #|    }
-  #|    if (protocolMonitor.evaluation_performed && (protocolMonitor.source_session_id !== runner.source_session_id || protocolMonitor.runtime_sequence !== runner.runtime_sequence || protocolMonitor.monitor_sequence !== runner.protocol_monitor_sequence || protocolMonitor.mapping_id !== runner.protocol_mapping_id || protocolMonitor.manifest_id !== runner.protocol_manifest_id || protocolMonitor.manifest_provider_id !== runner.protocol_manifest_provider_id || protocolMonitor.manifest_digest !== runner.protocol_manifest_digest || protocolMonitor.project_binding_id !== runner.protocol_adapter_binding_id || protocolMonitor.provider_slot_id !== runner.protocol_provider_slot_id || protocolMonitor.application_id !== runner.protocol_application_id || protocolMonitor.asset_id !== runner.protocol_asset_id || protocolMonitor.source_adapter_id !== runner.protocol_source_adapter_id)) {
+  #|    if (protocolMonitor.evaluation_performed && (protocolMonitor.source_session_id !== runner.source_session_id || protocolMonitor.runtime_sequence !== runner.runtime_sequence || protocolMonitor.monitor_sequence !== runner.protocol_monitor_sequence || protocolMonitor.mapping_id !== runner.protocol_mapping_id || protocolMonitor.manifest_id !== runner.protocol_manifest_id || protocolMonitor.manifest_provider_id !== runner.protocol_manifest_provider_id || protocolMonitor.manifest_digest !== runner.protocol_manifest_digest || protocolMonitor.manifest_bundle_asset_id !== runner.protocol_manifest_bundle_asset_id || protocolMonitor.manifest_source_package_id !== runner.protocol_manifest_source_package_id || protocolMonitor.manifest_source_symbol !== runner.protocol_manifest_source_symbol || protocolMonitor.workbench_composition_generation !== runner.workbench_composition_generation || protocolMonitor.manifest_bundle_catalog_digest !== runner.manifest_bundle_catalog_digest || protocolMonitor.manifest_bundle_resolution_digest !== runner.manifest_bundle_resolution_digest || protocolMonitor.project_binding_id !== runner.protocol_adapter_binding_id || protocolMonitor.provider_slot_id !== runner.protocol_provider_slot_id || protocolMonitor.application_id !== runner.protocol_application_id || protocolMonitor.asset_id !== runner.protocol_asset_id || protocolMonitor.trace_source_id !== runner.protocol_trace_source_id)) {
   #|      throw new Error("protocol monitor does not match runner provenance");
   #|    }
   #|    applyRuntimeResources(resources);

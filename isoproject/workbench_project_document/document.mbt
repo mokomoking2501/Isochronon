@@ -12,6 +12,9 @@ priv struct WorkbenchProjectPreviewCandidate {
   sequence : Int
   base_project_revision : Int
   digest : String
+  workbench_composition_generation : Int
+  manifest_bundle_catalog_digest : String
+  manifest_bundle_resolution_digest : String
   activation_ready : Bool
   project : @project.IsoProject
 }
@@ -20,7 +23,7 @@ priv struct WorkbenchProjectPreviewCandidate {
 pub struct WorkbenchProjectDocumentStore {
   priv mut current_project : @project.IsoProject
   priv mut current : WorkbenchProjectDocumentResource
-  priv manifest_registry : @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry
+  priv manifest_bundle_catalog : @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog
   priv mut preview_sequence : Int
   priv mut preview : WorkbenchProjectPreviewCandidate?
 }
@@ -38,14 +41,16 @@ pub fn workbench_project_document_issue_capacity() -> Int {
 ///|
 pub fn WorkbenchProjectDocumentStore::new(
   project : @project.IsoProject,
-  manifest_registry? : @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry = @protocol_monitor.default_workbench_protocol_adapter_manifest_registry(),
+  manifest_bundle_catalog? : @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog = @protocol_monitor.default_workbench_protocol_adapter_manifest_bundle_catalog(),
 ) -> WorkbenchProjectDocumentStore {
   let project = copy_project(project)
-  let manifest_registry = copy_manifest_registry(manifest_registry)
+  let manifest_bundle_catalog = copy_manifest_bundle_catalog(
+    manifest_bundle_catalog,
+  )
   {
     current_project: project,
-    current: active_resource(project, 1, manifest_registry),
-    manifest_registry,
+    current: active_resource(project, 1, manifest_bundle_catalog),
+    manifest_bundle_catalog,
     preview_sequence: 0,
     preview: None,
   }
@@ -76,6 +81,7 @@ pub fn WorkbenchProjectDocumentStore::preview(
   let input_byte_count = @utf8.encode(text).length()
   if input_byte_count > PROJECT_DOCUMENT_BYTE_CAPACITY {
     return preview_error_response(
+      self,
       "too-large",
       413,
       sequence,
@@ -94,6 +100,7 @@ pub fn WorkbenchProjectDocumentStore::preview(
   let project = @ingest.parse_iso_project_text(text) catch {
     error =>
       return preview_error_response(
+        self,
         "parse-error",
         400,
         sequence,
@@ -106,20 +113,24 @@ pub fn WorkbenchProjectDocumentStore::preview(
   }
   let project = copy_project(project)
   let lint = @ingest.lint_ingested_project(project)
-  let adapter_assessment = @protocol_monitor.compile_workbench_protocol_adapter_manifest_registry(
+  let bundle_assessment = @protocol_monitor.resolve_workbench_protocol_adapter_manifest_bundle(
     project,
     project_revision=self.current.project_revision + 1,
-    registry=self.manifest_registry,
-  )
+    catalog=self.manifest_bundle_catalog,
+  ).assessment()
+  let adapter_assessment = bundle_assessment.registry
   let canonical = canonical_project_json(project)
   let digest = canonical_document_digest(canonical)
-  let all_issues = project_document_lint_issues(lint, adapter_assessment)
+  let all_issues = project_document_lint_issues(lint, bundle_assessment)
   let issues = bounded_lint_issues(all_issues)
   let ready = all_issues.is_empty() && adapter_assessment.status == "valid"
   self.preview = Some({
     sequence,
     base_project_revision: self.current.project_revision,
     digest,
+    workbench_composition_generation: bundle_assessment.workbench_composition_generation,
+    manifest_bundle_catalog_digest: bundle_assessment.catalog_digest,
+    manifest_bundle_resolution_digest: bundle_assessment.resolution_digest,
     activation_ready: ready,
     project,
   })
@@ -140,6 +151,9 @@ pub fn WorkbenchProjectDocumentStore::preview(
     source_format,
     input_byte_count,
     document_digest: digest,
+    workbench_composition_generation: bundle_assessment.workbench_composition_generation,
+    manifest_bundle_catalog_digest: bundle_assessment.catalog_digest,
+    manifest_bundle_resolution_digest: bundle_assessment.resolution_digest,
     document_text: canonical,
     activation_ready: ready,
     lint_issue_count: all_issues.length(),
@@ -162,6 +176,7 @@ pub fn WorkbenchProjectDocumentStore::reject_too_large(
   self.preview_sequence += 1
   self.preview = None
   preview_error_response(
+    self,
     "too-large",
     413,
     self.preview_sequence,
@@ -195,9 +210,20 @@ pub fn WorkbenchProjectDocumentStore::activate(
       "no current project preview is available",
     ])
   }
+  let current_resolution = @protocol_monitor.resolve_workbench_protocol_adapter_manifest_bundle(
+    candidate.project,
+    project_revision=self.current.project_revision + 1,
+    catalog=self.manifest_bundle_catalog,
+  ).assessment()
   if request.preview_sequence != candidate.sequence ||
     request.preview_digest != candidate.digest ||
-    candidate.base_project_revision != self.current.project_revision {
+    candidate.base_project_revision != self.current.project_revision ||
+    candidate.workbench_composition_generation !=
+    current_resolution.workbench_composition_generation ||
+    candidate.manifest_bundle_catalog_digest !=
+    current_resolution.catalog_digest ||
+    candidate.manifest_bundle_resolution_digest !=
+    current_resolution.resolution_digest {
     return activation_outcome(self, request, "stale-preview", 409, [
       "activation request does not match the latest preview",
     ])
@@ -212,7 +238,7 @@ pub fn WorkbenchProjectDocumentStore::activate(
   self.current = active_resource(
     project,
     self.current.project_revision + 1,
-    self.manifest_registry,
+    self.manifest_bundle_catalog,
   )
   self.preview = None
   let response = activation_response(self, request, "activated", 202, [], true)
@@ -237,22 +263,26 @@ pub fn workbench_project_activation_invalid_json_response(
 fn active_resource(
   project : @project.IsoProject,
   project_revision : Int,
-  manifest_registry : @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry,
+  manifest_bundle_catalog : @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog,
 ) -> WorkbenchProjectDocumentResource {
   let canonical = canonical_project_json(project)
   let lint = @ingest.lint_ingested_project(project)
-  let adapter_assessment = @protocol_monitor.compile_workbench_protocol_adapter_manifest_registry(
+  let bundle_assessment = @protocol_monitor.resolve_workbench_protocol_adapter_manifest_bundle(
     project,
     project_revision~,
-    registry=manifest_registry,
-  )
-  let issues = project_document_lint_issues(lint, adapter_assessment)
+    catalog=manifest_bundle_catalog,
+  ).assessment()
+  let adapter_assessment = bundle_assessment.registry
+  let issues = project_document_lint_issues(lint, bundle_assessment)
   {
     schema: @shared.ProjectDocument.response_schema(),
     status: "active",
     project_revision,
     source_format: "json",
     document_digest: canonical_document_digest(canonical),
+    workbench_composition_generation: bundle_assessment.workbench_composition_generation,
+    manifest_bundle_catalog_digest: bundle_assessment.catalog_digest,
+    manifest_bundle_resolution_digest: bundle_assessment.resolution_digest,
     document_text: canonical,
     input_byte_count: @utf8.encode(canonical).length(),
     lint_status: if issues.is_empty() && adapter_assessment.status == "valid" {
@@ -271,6 +301,7 @@ fn active_resource(
 
 ///|
 fn preview_error_response(
+  store : WorkbenchProjectDocumentStore,
   status : String,
   http_status : Int,
   preview_sequence : Int,
@@ -280,6 +311,11 @@ fn preview_error_response(
   code : String,
   message : String,
 ) -> WorkbenchProjectDocumentPreviewResponse {
+  let bundle = @protocol_monitor.resolve_workbench_protocol_adapter_manifest_bundle(
+    store.current_project,
+    project_revision=store.current.project_revision + 1,
+    catalog=store.manifest_bundle_catalog,
+  ).assessment()
   {
     schema: @shared.ProjectPreview.response_schema(),
     status,
@@ -289,6 +325,9 @@ fn preview_error_response(
     source_format,
     input_byte_count,
     document_digest: "",
+    workbench_composition_generation: bundle.workbench_composition_generation,
+    manifest_bundle_catalog_digest: bundle.catalog_digest,
+    manifest_bundle_resolution_digest: bundle.resolution_digest,
     document_text: "",
     activation_ready: false,
     lint_issue_count: 1,
@@ -367,7 +406,7 @@ fn bounded_lint_issues(
 ///|
 fn project_document_lint_issues(
   lint : @project.ProjectLintReport,
-  adapter : @protocol_monitor.WorkbenchProtocolAdapterManifestRegistryAssessment,
+  bundle : @protocol_monitor.WorkbenchProtocolAdapterManifestBundleAssessment,
 ) -> Array[WorkbenchProjectDocumentLintIssue] {
   let issues : Array[WorkbenchProjectDocumentLintIssue] = []
   for issue in lint.issues {
@@ -377,19 +416,11 @@ fn project_document_lint_issues(
       message: issue.message,
     })
   }
-  for issue in adapter.issues {
+  for issue in bundle.issues {
     push_project_document_lint_issue(
       issues,
-      code="protocol-adapter-manifest-" + issue.code,
+      code="protocol-adapter-manifest-bundle-" + issue.code,
       target=issue.target_id,
-      message=issue.message,
-    )
-  }
-  for issue in adapter.binding_issues {
-    push_project_document_lint_issue(
-      issues,
-      code=issue.code,
-      target=issue.binding_id,
       message=issue.message,
     )
   }
@@ -458,12 +489,14 @@ fn project_summary(
 }
 
 ///|
-fn copy_manifest_registry(
-  registry : @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry,
-) -> @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry {
-  let mut copy = @protocol_monitor.WorkbenchProtocolAdapterManifestRegistry::new()
-  for text in registry.texts() {
-    copy = copy.with_manifest_text(text)
+fn copy_manifest_bundle_catalog(
+  catalog : @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog,
+) -> @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog {
+  let mut copy = @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog::new(
+    workbench_composition_generation=catalog.generation(),
+  )
+  for asset in catalog.assets() {
+    copy = copy.with_asset(asset)
   }
   copy
 }
@@ -642,12 +675,6 @@ fn canonical_project_json(project : @project.IsoProject) -> String {
     write_json_string(buf, slot.id)
     buf.write_string(",\"provider_id\":")
     write_json_string(buf, slot.provider_id)
-    buf.write_string(",\"package_id\":")
-    write_json_string(buf, slot.package_id)
-    buf.write_string(",\"descriptor_path\":")
-    write_json_string(buf, slot.descriptor_path)
-    buf.write_string(",\"live_default_allowed\":")
-    buf.write_string(if slot.live_default_allowed { "true" } else { "false" })
     buf.write_char('}')
   }
   buf.write_string("],\"protocol_adapter_bindings\":[")
@@ -669,10 +696,8 @@ fn canonical_project_json(project : @project.IsoProject) -> String {
     write_json_string(buf, binding.provider_slot_id)
     buf.write_string(",\"manifest_id\":")
     write_json_string(buf, binding.manifest_id)
-    buf.write_string(",\"provider_id\":")
-    write_json_string(buf, binding.provider_id)
-    buf.write_string(",\"source_adapter_id\":")
-    write_json_string(buf, binding.source_adapter_id)
+    buf.write_string(",\"trace_source_id\":")
+    write_json_string(buf, binding.trace_source_id)
     buf.write_string(",\"manifest_digest\":")
     write_json_string(buf, binding.manifest_digest)
     buf.write_char('}')
@@ -801,8 +826,7 @@ fn protocol_adapter_binding_key(
   key_part(binding.protocol_asset_id) +
   key_part(binding.provider_slot_id) +
   key_part(binding.manifest_id) +
-  key_part(binding.provider_id) +
-  key_part(binding.source_adapter_id) +
+  key_part(binding.trace_source_id) +
   key_part(binding.manifest_digest)
 }
 

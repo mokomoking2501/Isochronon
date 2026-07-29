@@ -170,7 +170,7 @@ pub fn WorkbenchOfflineArtifactBundleStore::verify(
       "request body is not valid WorkbenchOfflineArtifactBundle JSON",
     ])
   }
-  if bundle.schema != "isoproject.workbench.offline-artifact-bundle.v1" ||
+  if bundle.schema != "isoproject.workbench.offline-artifact-bundle.v2" ||
     bundle.manifest.schema !=
     "isoproject.workbench.offline-artifact-manifest.v1" {
     return verify_response_for_bundle(
@@ -239,7 +239,7 @@ pub fn workbench_offline_artifact_bundle_inspect_for_import(
       ]),
     )
   }
-  if bundle.schema != "isoproject.workbench.offline-artifact-bundle.v1" ||
+  if bundle.schema != "isoproject.workbench.offline-artifact-bundle.v2" ||
     bundle.manifest.schema !=
     "isoproject.workbench.offline-artifact-manifest.v1" {
     return ImportRejected(
@@ -302,7 +302,12 @@ pub fn workbench_offline_artifact_bundle_inspect_for_import(
     )
   }
   ImportReady(
-    import_inspection_for_bundle(bundle, "inspection-ready", 200, true, []),
+    {
+      ..import_inspection_for_bundle(bundle, "inspection-ready", 200, true, []),
+      source_workbench_composition_generation: report_export.report.workbench_composition_generation,
+      source_manifest_bundle_catalog_digest: report_export.report.manifest_bundle_catalog_digest,
+      source_manifest_bundle_resolution_digest: report_export.report.manifest_bundle_resolution_digest,
+    },
     bundle.payload.project_document_text,
   )
 }
@@ -316,11 +321,31 @@ pub fn WorkbenchOfflineArtifactBundleImportInspection::to_import_response(
   let source_context_current = self.integrity_verified &&
     self.project_id == active_document.summary.project_id &&
     self.project_revision == active_document.project_revision &&
-    self.project_document_digest == active_document.document_digest
+    self.project_document_digest == active_document.document_digest &&
+    self.source_workbench_composition_generation ==
+    active_document.workbench_composition_generation &&
+    self.source_manifest_bundle_catalog_digest ==
+    active_document.manifest_bundle_catalog_digest &&
+    self.source_manifest_bundle_resolution_digest ==
+    active_document.manifest_bundle_resolution_digest
   let (status, http_status, issues) = match preview {
     Some(value) =>
-      if value.activation_ready {
+      if value.activation_ready &&
+        value.workbench_composition_generation ==
+        self.source_workbench_composition_generation &&
+        value.manifest_bundle_catalog_digest ==
+        self.source_manifest_bundle_catalog_digest &&
+        value.manifest_bundle_resolution_digest ==
+        self.source_manifest_bundle_resolution_digest {
         ("import-preview-ready", 200, [])
+      } else if value.activation_ready {
+        (
+          "composition-mismatch",
+          409,
+          [
+            "current workbench composition does not match the archived manifest bundle resolution",
+          ],
+        )
       } else {
         let issues = value.issues.map(issue => {
           issue.code + " / " + issue.target + ": " + issue.message
@@ -330,7 +355,7 @@ pub fn WorkbenchOfflineArtifactBundleImportInspection::to_import_response(
     None => (self.status, self.http_status, self.issues.copy())
   }
   {
-    schema: "isoproject.workbench.offline-artifact-import.v1",
+    schema: "isoproject.workbench.offline-artifact-import.v2",
     status,
     http_status,
     detached_integrity_verified: self.integrity_verified,
@@ -348,6 +373,9 @@ pub fn WorkbenchOfflineArtifactBundleImportInspection::to_import_response(
     source_report_sequence: self.report_sequence,
     source_report_digest: self.report_digest,
     source_session_id: self.source_session_id,
+    source_workbench_composition_generation: self.source_workbench_composition_generation,
+    source_manifest_bundle_catalog_digest: self.source_manifest_bundle_catalog_digest,
+    source_manifest_bundle_resolution_digest: self.source_manifest_bundle_resolution_digest,
     source_bundle_sequence: self.bundle_sequence,
     source_bundle_integrity_digest: self.bundle_integrity_digest,
     active_project_id: active_document.summary.project_id,
@@ -457,6 +485,14 @@ fn generation_context_issues(
     !report_export.passes_no_live_boundary() {
     issues.push("bundle source crossed the offline boundary")
   }
+  if report.workbench_composition_generation !=
+    document.workbench_composition_generation ||
+    report.manifest_bundle_catalog_digest !=
+    document.manifest_bundle_catalog_digest ||
+    report.manifest_bundle_resolution_digest !=
+    document.manifest_bundle_resolution_digest {
+    issues.push("report composition does not match the active project document")
+  }
   if report_export_text != report_export.to_json_text() {
     issues.push("retained report export text does not match its typed payload")
   }
@@ -482,7 +518,7 @@ fn bundle_members(
     ),
     artifact_member(
       "reports/commissioning-report.json",
-      "isoproject.workbench.commissioning-report-export.v1",
+      "isoproject.workbench.commissioning-report-export.v2",
       "application/json; charset=utf-8",
       payload.commissioning_report_export_text,
     ),
@@ -512,7 +548,7 @@ fn make_bundle(
   payload : WorkbenchOfflineArtifactBundlePayload,
 ) -> WorkbenchOfflineArtifactBundle {
   {
-    schema: "isoproject.workbench.offline-artifact-bundle.v1",
+    schema: "isoproject.workbench.offline-artifact-bundle.v2",
     manifest,
     payload,
     server_executes_live_io_now: false,
@@ -623,6 +659,14 @@ fn verify_context_issues(
     bundle.payload.project_document_text != document.document_text {
     issues.push("bundle project document does not match the active document")
   }
+  if report.workbench_composition_generation !=
+    document.workbench_composition_generation ||
+    report.manifest_bundle_catalog_digest !=
+    document.manifest_bundle_catalog_digest ||
+    report.manifest_bundle_resolution_digest !=
+    document.manifest_bundle_resolution_digest {
+    issues.push("bundle report composition does not match the active document")
+  }
   if manifest.report_sequence != report.report_sequence ||
     manifest.report_digest != report.report_digest ||
     manifest.source_session_id != report.runner_session_id {
@@ -650,7 +694,7 @@ fn bundle_action(
   issues : Array[String],
 ) -> WorkbenchOfflineArtifactBundleActionResponse {
   {
-    schema: "isoproject.workbench.offline-artifact-action.v1",
+    schema: "isoproject.workbench.offline-artifact-action.v2",
     status,
     http_status,
     created,
@@ -669,7 +713,7 @@ fn empty_bundle_resource(
   project_revision : Int,
 ) -> WorkbenchOfflineArtifactBundleResource {
   {
-    schema: "isoproject.workbench.offline-artifacts.v1",
+    schema: "isoproject.workbench.offline-artifacts.v2",
     status: "empty",
     project_id,
     project_revision,
@@ -701,7 +745,7 @@ fn bundle_resource(
 ) -> WorkbenchOfflineArtifactBundleResource {
   let manifest = bundle.manifest
   {
-    schema: "isoproject.workbench.offline-artifacts.v1",
+    schema: "isoproject.workbench.offline-artifacts.v2",
     status: "available",
     project_id: manifest.project_id,
     project_revision: manifest.project_revision,
@@ -799,6 +843,9 @@ fn import_inspection(
     report_sequence: 0,
     report_digest: "",
     source_session_id: "",
+    source_workbench_composition_generation: 0,
+    source_manifest_bundle_catalog_digest: "",
+    source_manifest_bundle_resolution_digest: "",
     bundle_sequence: 0,
     bundle_integrity_digest: "",
     member_count: 0,

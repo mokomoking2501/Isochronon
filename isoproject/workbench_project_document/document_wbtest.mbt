@@ -11,9 +11,9 @@ fn alternate_project_yaml(project_id? : String = "iso.imported.axis") -> String 
   (
     #|name: Imported axis project
     #|root_id: cell-0
-    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
-    #|provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop, mokomoking2501/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
-    #|protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, mokomoking2501/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, 7748763689788634456:4831
+    #|provider: sim-provider, lockwire-sim
+    #|provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop
+    #|protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, 1916893670832332974:4829
     #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
     #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
@@ -50,6 +50,42 @@ test "initial project document is canonical lint-clean and defensive" {
 }
 
 ///|
+test "project preview and activation pin one composition generation and resolution" {
+  let catalog = @protocol_monitor.default_workbench_protocol_adapter_manifest_bundle_catalog(
+    workbench_composition_generation=7,
+  )
+  let store = WorkbenchProjectDocumentStore::new(
+    @project.iso_project_fixture(),
+    manifest_bundle_catalog=catalog,
+  )
+  let current = store.current()
+  assert_eq(current.workbench_composition_generation, 7)
+  let preview = store.preview(current.document_text)
+  assert_eq(preview.status, "preview-ready")
+  assert_eq(preview.workbench_composition_generation, 7)
+  assert_eq(
+    preview.manifest_bundle_catalog_digest,
+    current.manifest_bundle_catalog_digest,
+  )
+  assert_eq(
+    preview.manifest_bundle_resolution_digest,
+    current.manifest_bundle_resolution_digest,
+  )
+  let activated = store.activate(
+    @shared.WorkbenchProjectActivateRequest::make(
+      preview_sequence=preview.preview_sequence,
+      preview_digest=preview.document_digest,
+    ),
+  )
+  assert_true(activated.response.activated)
+  assert_eq(activated.response.current.workbench_composition_generation, 7)
+  assert_eq(
+    activated.response.current.manifest_bundle_catalog_digest,
+    preview.manifest_bundle_catalog_digest,
+  )
+}
+
+///|
 test "preview rejects legacy missing binding and stale manifest digest" {
   let store = project_document_store_fixture()
   let current = store.current()
@@ -60,7 +96,7 @@ test "preview rejects legacy missing binding and stale manifest digest" {
   let legacy_json_result = store.preview(legacy_json)
   assert_eq(legacy_json_result.status, "parse-error")
   assert_eq(legacy_json_result.http_status, 400)
-  let binding_line = "protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, mokomoking2501/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, 7748763689788634456:4831"
+  let binding_line = "protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, 1916893670832332974:4829"
   let missing = store.preview(
     alternate_project_yaml().replace(old=binding_line, new=""),
   )
@@ -70,7 +106,7 @@ test "preview rejects legacy missing binding and stale manifest digest" {
   )
   let stale = store.preview(
     alternate_project_yaml().replace(
-      old="7748763689788634456:4831",
+      old="1916893670832332974:4829",
       new="stale-manifest-digest",
     ),
   )
@@ -78,7 +114,8 @@ test "preview rejects legacy missing binding and stale manifest digest" {
   assert_false(stale.activation_ready)
   assert_true(
     stale.issues.any(issue => {
-      issue.code == "stale-project-adapter-manifest-digest"
+      issue.code ==
+      "protocol-adapter-manifest-bundle-registry-stale-project-adapter-manifest-digest"
     }),
   )
   let outcome = store.activate(

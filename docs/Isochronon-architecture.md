@@ -13,6 +13,8 @@
 > **v3.4 修订**（纯路线图调整，架构骨架不动）：PROFINET RT 工程量过重（SwitchedFabricMedium + 背景流量发生器 + PI 强制认证对接），从 W3 降级后置为 W5，不在主线关键路径。zenoh 提前——**K1 + W4′ 升为紧随 W1 的优先支线**（理由见 §7）：它落在能力向量最松端、最早把经典分布式 DST（分区/愈合/迟到加入）接回这套架构，且 wasm 演示叙事价值最高、零 FFI 可跑、不依赖任何真机硬件。新主线序：W0 → W1 → {K1, W4′} → W2 → W5(PROFINET)。SwitchedFabricMedium 与背景流量发生器随 W5 后置，故 zenoh 的 TCP/UDP 绑定在 W4′ 阶段先用 Fabric 介质的**最小可用实现**（仅延迟/丢失/乱序，不含 netload 级交叉流量建模），完整 Fabric 待 W5 补齐。
 >
 > **v3.5 修订**（架构推进版）：在 v3.4 的能力向量 / DST / 接入清单骨架上补足两块缺口。① 新增 **Object Contract 层**（§1.2）：把应用可见对象显式建模为 Signal / Command / Query / Event / Lifecycle，并给出 timing / freshness / authority / validity / binding 语义；能力向量回答“链路能保证什么”，Object Contract 回答“这个通信对象是什么、何时有效、能绑定到哪里”。② 新增 **Protocol Contract 层**（§1.3）：把 MPST-style global protocol / local projection / monitor 变成 Concord/spec 的显式工件，而不是只隐含在 moonchor 宿主代码里；moonchor 继续负责可执行编舞，协议 AST 负责静态检查、投影、conformance 和 lint。③ 接入清单由“五件套”升为**六件套**（§4），新增对象契约/绑定验收；§3.3 补随机包络的负载剖面、场景语法与置信口径；路线图新增 **W−1 Contract Kernel**，先落对象契约与协议 AST，再推进 W0/W1/K1。
+>
+> **2026-07-29 工程组合裁决**：工程声明、provider companion manifest 和 runtime runner 是三个独立组合面，不再用一个“provider 配置对象”混装。`IsoProject` 只声明工程意图；最终 backend 在运行前固定 positive `workbench_composition_generation`、embedded manifest bundle catalog 和后续 runner assignments；`RunProfilePlan` 是由 active project revision 编译出的执行视图，不是第二份工程真源。E17 只闭合 manifest catalog 与 provenance，不动态加载 provider、不读取工程给出的路径，也不把离线选择提升为 live 证据。
 
 ---
 
@@ -84,6 +86,8 @@
 ```
 
 内核协议无关性是一个**需要被反复证实的主张**而非声明：每接入一个新 Medium，S0 验收项（确定性自检、线性化合法性）原样重跑（§4 横切验收）。v3.5 增加的 Object Contract 与 Protocol Contract 不改变 v2 内核；它们把“应用语义”和“控制协议正确性”显式化，并把原本散落在 profile、Π、spec、moonchor 中的接口约束收束为可审计工件。
+
+Lockwire 在这一分层中只负责“怎么跑”：帧和字节怎样传输、时间怎样推进、事件怎样排序、故障怎样注入、场景怎样执行/记录/回放，以及后端怎样替换。PDO/SDO/WKC、CiA 402、PROFINET 状态机、设备寄存器、MPST、Object Contract 和工程项目模型都属于上层；不得因为 provider composition 或 workbench 接入而下沉到 Lockwire。
 
 ### 1.1 能力向量（取代 v3.2 的两域二分）
 
@@ -370,6 +374,14 @@ CausalityViolationCount(HLC_trace) = 0
 - 内容：控制面编舞（moonchor 库级动态 EPP——同一份编舞函数以 Backend 注入运行，**四后端** SimBackend / BusBackend / ObserverBackend / **ZenohBackend**，§5.5）+ MPST-style Protocol AST（global protocol / local projection / monitor）+ Π 实现映射（总线事件 → 角色动作的一对多映射；来源为运行时解析的 ENI/配置）+ 驱动类协议接入 profile 层（CiA 402 / PROFIdrive）。`单 initiator=否` 的 key 空间协议：ZenohBackend 把 comm/broadcast 映射到 key 空间 put/sub，`od/<index>/<sub>` 映射约定（rmw_zenoh 为先例）。**混合向量编舞**：一份编舞可组合 BusBackend + ZenohBackend（部分角色在总线内、部分在远端）。
 - 验收：(a) Protocol AST 投影为每角色 LocalProtocol，无 orphan receive / mixed choice / 非法 recursion；(b) moonchor 控制流程与 Protocol AST 共享 `protocol_id` 并由测试断言关键 label 对齐；(c) ObserverBackend 对照录制迹逐角色 conformance 通过；(d) 数据面热路径（编舞外手写循环）其迹同样过 ObserverBackend；(e) profile 复用测试（同一 CiA 402 编舞在 CoE 与 CANopen 两条 BusBackend 上跑同一套向量）通过；(f) 混合编舞遵守“`时钟同步保证`≠物理钟者禁跨节点绝对时间分支”规则（§1.1，spec lint）。
 
+工程实现把清单⑥拆成三个可审计、不可互相冒充的组合面，并只用稳定 `provider_id` 关联：
+
+1. **implementation selection**：最终入口通过 `overrides`/静态依赖选择实际代码实现，属于构建轴。
+2. **embedded manifest bundle catalog**：provider-owned companion 包导出 immutable text asset，最终入口在运行前显式登记；active project revision 以 `provider_slot_id → provider_id` 与 `manifest_id` exact 选择，得到只包含本工程所需 entry 的 registry。
+3. **runner assignments**：把已编译的 project/session/task 分派给具体 runtime producer，属于后续 runtime composition；它不由 manifest asset 暗示，也不属于 E17。
+
+`ProviderSlot` 只保存工程内 slot id 与 `provider_id`；`ProtocolAdapterBinding` 保存 application/protocol asset/provider slot/manifest/trace source/declared digest，不重复 `provider_id`，也不保存包路径、动态库路径或 live 状态。`RunProfilePlan` 由 project revision、runtime profiles、tasks 和 bindings 编译，是 runner 的 revision-bound 输入视图；project document 仍是唯一持久声明真源。`count_slaves` 一类动作是 commissioning action，不是 `RunProfilePlan` 或通用 runtime runner assignment。
+
 **横切验收（每个 P 都要过）**
 1. **能力审计**：`tools/capaudit` 对该协议全部包的 import 白名单通过（§5.3）——协议包不得 import 任何 OS 能力。
 2. **跨后端确定性差分**：同 seed 在 native 与 wasm 后端产生逐字节相同 trace（§5.3 / v2 §6.5 的执行手段）。
@@ -440,6 +452,8 @@ options(
 
 当前工具链验证出的插件边界（K2）：`implement` 包不能被普通包直接 `import`，只能由最终入口或测试入口通过 `overrides` 选择；`overrides` 不从被依赖包自动继承。因此外部协议资产要拆两层：**provider implementation 包**负责实现 virtual slot，**companion vocabulary/evidence 包**作为普通包暴露可 import 的 `extenum` 扩展、artifact helper、evidence helper。这样核心包不反向依赖外部资产，入口包又能显式选择真实/仿真/插件世界。
 
+E17 将 companion manifest 固化为上述第二组合面：provider-neutral descriptor 只携带 `asset_id`、`provider_id`、`manifest_id`、declared digest、embedded UTF-8 text 与 source package/symbol；final backend composition 显式构造 immutable bounded catalog。catalog 与未来 runner assignments 只允许在运行前随新 composition generation 替换，active session 期间不热切换。preview/activate、runner、report 与 artifact 必须同时钉住 project document digest、positive `workbench_composition_generation`、catalog digest 和 per-project resolution digest；任何 generation 或 digest 漂移都在 activation/恢复前 fail closed。
+
 ```moonbit
 // 示意（非完整语法）。Medium 为 pub(open) trait，方法单态（trait object 约束）。
 pub(open) trait Medium {
@@ -471,6 +485,9 @@ v2 §4.1 的能力纪律在 MoonBit 上有一个干净的执行点：**包导入
 - 仅 `reactor_epoll` / `reactor_threadx` / `lockwire-media/raw` / `lockwire-media/vcan` 四个包允许出现 OS 能力（FFI、时间、socket）。
 - `tools/capaudit` 遍历构建图断言：协议包、介质模型包、profile 包的 import 闭包不含上述四包之外的任何能力源。CI 强制。
 - 容器纪律：固定使用迭代序确定的容器（插入序 Map / 排序遍历）；禁止任何按地址/哈希随机化迭代的结构进入协议路径。
+- Companion catalog 纪律：最多 64 个 embedded asset，单 asset 最多 64 KiB UTF-8，总量最多 1 MiB；catalog/resource/digest 与声明顺序无关，并对输入/输出 defensive copy。所有 descriptor、duplicate identity/source 与 raw bounds 先检查；任一 catalog/bound 失败时 text 不进入 parser，catalog 合法后也只有 exact `provider_id + manifest_id` 选中的 text 才 decode；未选合法 entry 不影响 activation。
+- Resolver 纪律：同一 identity 出现两次即 ambiguous，即使内容相同也不回退；selected content 的 provider/manifest identity、declared digest 与 canonical decoded content 必须一致。一个 asset 可服务多个 binding 并只解析一次，但每个 binding 必须唯一选择、每个 decoded mapping 必须恰好消费；issues 全部计数、按稳定次序最多保留 128 条并公开 dropped count。
+- Digest 纪律：catalog digest 覆盖全部 asset，resolution digest 覆盖 selection 与 per-revision registry，均使用当前确定性 `SimDigest` 作为内容等同性标识；它们不等同于签名、来源认证或 live/runtime verification，composition generation 也不进入内容 digest。
 - 经验兜底：S0 的同 seed 双跑 + RNG 步数对齐自检（FoundationDB 式）常驻 CI。
 - **跨后端差分当 §6.5 的执行手段**：`moon test --target native,wasm` 同 seed 必须产出逐字节相同 trace——任何后端语义泄漏（浮点、溢出、库差异）在此现形。控制路径定点化；协议路径天然整数域。
 
@@ -526,6 +543,8 @@ ZenohBackend     落到 key 空间 put/sub——远端角色编舞；可与 BusB
 诚实边界三条：① 库级 CP **没有独立的全局类型对象**（全局类型隐含在宿主代码里），所以不能幻想从编舞“反编译”出全集；v3.5 的答案是显式 Protocol AST。② **动态解释每次 comm 有开销**——编舞承载控制面（SDO 序列、ESM/402 迁移、authority、fault recovery、profile 流程），数据面热循环（周期 PDO）保持手写，其迹照样过 ObserverBackend，分工线由 κ 预算划定。③ MPST-style AST 不直接表达 PDO 周期实时性；PDO 的 freshness、cycle、WKC、DC 义务落在 Object Contract + 包络谓词 + E2 关系中。moonchor 及其依赖（channel 包）须整体过 capaudit 并改挂 Reactor，方可入确定性核。
 
 **(b) 操作员知识 → 运行时解析。** ENI 是组态工具在**部署时**给出的——Class A 主站本就必须运行时装载任意 ENI，v3 把它放进 pre-build 是错置（修正）。同理在线扫描结果、动态拓扑。落点：`fieldbus-core/eni` 等运行时解析器（XML 子集自写或选社区包，过 capaudit）。
+
+这里必须与 provider companion manifest 分开：manifest 是随 composition 出货、由 final backend 在运行前登记的 bounded embedded asset，不是工程上传文件或任意路径。project preview 只按 exact binding 选择并 decode 所需 asset；production composition 当前只登记 CIA402 asset，双 provider/catalog 只作为离线测试夹具。manifest resolution 证明声明一致性，不证明 provider 已连接、runtime 已验证、NIC 已打开、capture/timing/device evidence 已取得。
 
 **(c) 编译期厂商知识 → pre-build codegen（范围收窄至此）：**
 

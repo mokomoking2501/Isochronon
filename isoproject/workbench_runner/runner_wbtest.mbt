@@ -140,13 +140,28 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
   )
   assert_true(resource.protocol_manifest_digest.length() > 0)
   assert_eq(
+    resource.protocol_manifest_bundle_asset_id,
+    "cia402-deterministic-runtime-adapter-manifest",
+  )
+  assert_eq(
+    resource.protocol_manifest_source_package_id,
+    "mokomoking2501/fieldbus_core/cia402_scenario_loop",
+  )
+  assert_eq(
+    resource.protocol_manifest_source_symbol,
+    "cia402_protocol_runtime_adapter_manifest_asset",
+  )
+  assert_eq(resource.workbench_composition_generation, 1)
+  assert_true(resource.manifest_bundle_catalog_digest.length() > 0)
+  assert_true(resource.manifest_bundle_resolution_digest.length() > 0)
+  assert_eq(
     resource.protocol_adapter_binding_id,
     "axis-control-cia402-runtime-adapter",
   )
   assert_eq(resource.protocol_provider_slot_id, "cia402-scenario-provider")
   assert_eq(resource.protocol_application_id, "axis-control")
   assert_eq(resource.protocol_asset_id, "cia402-enable-fault-reset")
-  assert_eq(resource.protocol_source_adapter_id, "cia402-deterministic-runner")
+  assert_eq(resource.protocol_trace_source_id, "cia402-deterministic-runner")
   assert_eq(resource.project_protocol_violation_count, 0)
   assert_eq(resource.protocol_mapping_gap_count, 0)
   assert_eq(resource.runtime_sequence, 2)
@@ -179,11 +194,23 @@ test "nominal runner executes actual scenario and binds runtime plus contracts" 
     resource.protocol_manifest_provider_id,
   )
   assert_eq(protocol.manifest_digest, resource.protocol_manifest_digest)
+  assert_eq(
+    protocol.manifest_bundle_asset_id,
+    resource.protocol_manifest_bundle_asset_id,
+  )
+  assert_eq(
+    protocol.manifest_source_package_id,
+    resource.protocol_manifest_source_package_id,
+  )
+  assert_eq(
+    protocol.manifest_source_symbol,
+    resource.protocol_manifest_source_symbol,
+  )
   assert_eq(protocol.project_binding_id, resource.protocol_adapter_binding_id)
   assert_eq(protocol.provider_slot_id, resource.protocol_provider_slot_id)
   assert_eq(protocol.application_id, resource.protocol_application_id)
   assert_eq(protocol.asset_id, resource.protocol_asset_id)
-  assert_eq(protocol.source_adapter_id, resource.protocol_source_adapter_id)
+  assert_eq(protocol.trace_source_id, resource.protocol_trace_source_id)
   assert_true(protocol.passes_no_live_boundary())
 }
 
@@ -245,6 +272,62 @@ test "stop restart and stale session callbacks cannot corrupt current state" {
   assert_eq(idempotent.status, "not-running")
   assert_eq(idempotent.http_status, 200)
   assert_eq(store.resource().source_session_id, second.id())
+}
+
+///|
+test "runner rejects mixed protocol monitor composition before state propagation" {
+  let project = @project.iso_project_fixture()
+  let catalog_v2 = @protocol_monitor.default_workbench_protocol_adapter_manifest_bundle_catalog(
+    workbench_composition_generation=2,
+  )
+  let mismatched_protocol_store = @protocol_monitor.WorkbenchProtocolMonitorStore::new(
+    project,
+    manifest_bundle_catalog=catalog_v2,
+  )
+  let start_store = WorkbenchRunnerStore::new(project)
+  let initial = start_store.resource()
+  let rejected = start_store.start(
+    @shared.WorkbenchRunnerStartRequest::make(
+      project_id=project.id,
+      seed=57,
+      pace_ms=1,
+    ),
+    mismatched_protocol_store,
+  )
+  assert_eq(rejected.response.status, "validation-error")
+  assert_eq(rejected.response.http_status, 422)
+  assert_true(
+    rejected.response.issues.contains(
+      "protocol monitor composition does not match runner composition",
+    ),
+  )
+  assert_true(rejected.session is None)
+  assert_eq(start_store.resource(), initial)
+
+  let (complete_store, runtime_store, contract_store, matching_protocol_store) = runner_test_stores()
+  let session = runner_test_start(
+    complete_store,
+    matching_protocol_store,
+    seed=58,
+  )
+  assert_true(complete_store.mark_running(session, runtime_store))
+  let execution = workbench_runner_execute(session)
+  assert_true(complete_store.mark_executed(session, execution))
+  let runtime_sequence_before = runtime_store.snapshot().sequence
+  assert_false(
+    complete_store.complete(
+      session, execution, runtime_store, contract_store, mismatched_protocol_store,
+    ),
+  )
+  let resource = complete_store.resource()
+  assert_eq(resource.status, "failed")
+  assert_eq(resource.workbench_composition_generation, 1)
+  assert_eq(resource.protocol_monitor_sequence, 0)
+  assert_true(resource.protocol_manifest_bundle_asset_id.is_empty())
+  assert_eq(runtime_store.snapshot().sequence, runtime_sequence_before)
+  assert_eq(contract_store.resource().monitor_sequence, 0)
+  assert_eq(mismatched_protocol_store.resource().monitor_sequence, 0)
+  assert_true(resource.passes_no_live_boundary())
 }
 
 ///|

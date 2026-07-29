@@ -68,6 +68,9 @@ pub fn WorkbenchRunnerExecution::event_count(
 pub struct WorkbenchRunnerStore {
   priv project_id : String
   priv project_revision : Int
+  priv workbench_composition_generation : Int
+  priv manifest_bundle_catalog_digest : String
+  priv manifest_bundle_resolution_digest : String
   priv compatible_project : Bool
   priv protocol_monitor_ready : Bool
   priv mut status : String
@@ -90,11 +93,14 @@ pub struct WorkbenchRunnerStore {
   priv mut protocol_manifest_id : String
   priv mut protocol_manifest_provider_id : String
   priv mut protocol_manifest_digest : String
+  priv mut protocol_manifest_bundle_asset_id : String
+  priv mut protocol_manifest_source_package_id : String
+  priv mut protocol_manifest_source_symbol : String
   priv mut protocol_adapter_binding_id : String
   priv mut protocol_provider_slot_id : String
   priv mut protocol_application_id : String
   priv mut protocol_asset_id : String
-  priv mut protocol_source_adapter_id : String
+  priv mut protocol_trace_source_id : String
   priv mut project_protocol_violation_count : Int
   priv mut protocol_mapping_gap_count : Int
   priv mut runtime_sequence : Int
@@ -110,13 +116,21 @@ pub struct WorkbenchRunnerStore {
 pub fn WorkbenchRunnerStore::new(
   project : @project.IsoProject,
   project_revision? : Int = 1,
+  manifest_bundle_catalog? : @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog = @protocol_monitor.default_workbench_protocol_adapter_manifest_bundle_catalog(),
 ) -> WorkbenchRunnerStore {
-  let protocol_monitor_ready = @protocol_monitor.workbench_protocol_monitor_plan_ready(
+  let manifest_bundle = @protocol_monitor.resolve_workbench_protocol_adapter_manifest_bundle(
     project,
-  )
+    project_revision~,
+    catalog=manifest_bundle_catalog,
+  ).assessment()
+  let protocol_monitor_ready = manifest_bundle.status == "valid" &&
+    manifest_bundle.registry.catalog.ready_mapping_count > 0
   {
     project_id: project.id,
     project_revision,
+    workbench_composition_generation: manifest_bundle.workbench_composition_generation,
+    manifest_bundle_catalog_digest: manifest_bundle.catalog_digest,
+    manifest_bundle_resolution_digest: manifest_bundle.resolution_digest,
     compatible_project: project.tasks.length() == 1 &&
     project.tasks[0].id == "fast-cycle" &&
     protocol_monitor_ready,
@@ -141,11 +155,14 @@ pub fn WorkbenchRunnerStore::new(
     protocol_manifest_id: "",
     protocol_manifest_provider_id: "",
     protocol_manifest_digest: "",
+    protocol_manifest_bundle_asset_id: "",
+    protocol_manifest_source_package_id: "",
+    protocol_manifest_source_symbol: "",
     protocol_adapter_binding_id: "",
     protocol_provider_slot_id: "",
     protocol_application_id: "",
     protocol_asset_id: "",
-    protocol_source_adapter_id: "",
+    protocol_trace_source_id: "",
     project_protocol_violation_count: 0,
     protocol_mapping_gap_count: 0,
     runtime_sequence: 0,
@@ -178,6 +195,9 @@ pub fn WorkbenchRunnerStore::resource(
     status: self.status,
     project_id: self.project_id,
     project_revision: self.project_revision,
+    workbench_composition_generation: self.workbench_composition_generation,
+    manifest_bundle_catalog_digest: self.manifest_bundle_catalog_digest,
+    manifest_bundle_resolution_digest: self.manifest_bundle_resolution_digest,
     compatible_project: self.compatible_project,
     protocol_monitor_ready: self.protocol_monitor_ready,
     adapter: "cia402-scenario-loop",
@@ -200,11 +220,14 @@ pub fn WorkbenchRunnerStore::resource(
     protocol_manifest_id: self.protocol_manifest_id,
     protocol_manifest_provider_id: self.protocol_manifest_provider_id,
     protocol_manifest_digest: self.protocol_manifest_digest,
+    protocol_manifest_bundle_asset_id: self.protocol_manifest_bundle_asset_id,
+    protocol_manifest_source_package_id: self.protocol_manifest_source_package_id,
+    protocol_manifest_source_symbol: self.protocol_manifest_source_symbol,
     protocol_adapter_binding_id: self.protocol_adapter_binding_id,
     protocol_provider_slot_id: self.protocol_provider_slot_id,
     protocol_application_id: self.protocol_application_id,
     protocol_asset_id: self.protocol_asset_id,
-    protocol_source_adapter_id: self.protocol_source_adapter_id,
+    protocol_trace_source_id: self.protocol_trace_source_id,
     project_protocol_violation_count: self.project_protocol_violation_count,
     protocol_mapping_gap_count: self.protocol_mapping_gap_count,
     runtime_sequence: self.runtime_sequence,
@@ -228,7 +251,7 @@ pub fn WorkbenchRunnerStore::start(
   request : @shared.WorkbenchRunnerStartRequest,
   protocol_monitor_store : @protocol_monitor.WorkbenchProtocolMonitorStore,
 ) -> WorkbenchRunnerStartOutcome {
-  let issues = validate_runner_start(self, request)
+  let issues = validate_runner_start(self, request, protocol_monitor_store)
   if !issues.is_empty() {
     return {
       response: runner_action_response(self, "validation-error", 422, issues),
@@ -271,11 +294,14 @@ pub fn WorkbenchRunnerStore::start(
   self.protocol_manifest_id = ""
   self.protocol_manifest_provider_id = ""
   self.protocol_manifest_digest = ""
+  self.protocol_manifest_bundle_asset_id = ""
+  self.protocol_manifest_source_package_id = ""
+  self.protocol_manifest_source_symbol = ""
   self.protocol_adapter_binding_id = ""
   self.protocol_provider_slot_id = ""
   self.protocol_application_id = ""
   self.protocol_asset_id = ""
-  self.protocol_source_adapter_id = ""
+  self.protocol_trace_source_id = ""
   self.project_protocol_violation_count = 0
   self.protocol_mapping_gap_count = 0
   self.runtime_sequence = 0
@@ -429,6 +455,15 @@ pub fn WorkbenchRunnerStore::complete(
   protocol_monitor_store : @protocol_monitor.WorkbenchProtocolMonitorStore,
 ) -> Bool {
   guard runner_session_matches_active(self, session) else { return false }
+  if !runner_protocol_monitor_composition_matches(
+      self,
+      protocol_monitor_store.resource(),
+    ) {
+    mark_runner_failed(
+      self, "protocol monitor composition does not match runner composition",
+    )
+    return false
+  }
   let scenario_passes = execution.report.passes()
   let final_status = if scenario_passes { "stopped" } else { "failed" }
   let error_message = if scenario_passes {
@@ -526,11 +561,14 @@ pub fn WorkbenchRunnerStore::complete(
   self.protocol_manifest_id = protocol_resource.manifest_id
   self.protocol_manifest_provider_id = protocol_resource.manifest_provider_id
   self.protocol_manifest_digest = protocol_resource.manifest_digest
+  self.protocol_manifest_bundle_asset_id = protocol_resource.manifest_bundle_asset_id
+  self.protocol_manifest_source_package_id = protocol_resource.manifest_source_package_id
+  self.protocol_manifest_source_symbol = protocol_resource.manifest_source_symbol
   self.protocol_adapter_binding_id = protocol_resource.project_binding_id
   self.protocol_provider_slot_id = protocol_resource.provider_slot_id
   self.protocol_application_id = protocol_resource.application_id
   self.protocol_asset_id = protocol_resource.asset_id
-  self.protocol_source_adapter_id = protocol_resource.source_adapter_id
+  self.protocol_trace_source_id = protocol_resource.trace_source_id
   self.project_protocol_violation_count = protocol_resource.violation_count
   self.protocol_mapping_gap_count = protocol_resource.mapping_gap_count +
     protocol_resource.missing_global_edge_count +
@@ -592,11 +630,14 @@ pub fn WorkbenchRunnerStore::stop(
   self.protocol_manifest_id = ""
   self.protocol_manifest_provider_id = ""
   self.protocol_manifest_digest = ""
+  self.protocol_manifest_bundle_asset_id = ""
+  self.protocol_manifest_source_package_id = ""
+  self.protocol_manifest_source_symbol = ""
   self.protocol_adapter_binding_id = ""
   self.protocol_provider_slot_id = ""
   self.protocol_application_id = ""
   self.protocol_asset_id = ""
-  self.protocol_source_adapter_id = ""
+  self.protocol_trace_source_id = ""
   self.project_protocol_violation_count = 0
   self.protocol_mapping_gap_count = 0
   self.protocol_monitor_sequence = 0
@@ -711,6 +752,7 @@ pub fn workbench_runner_invalid_json_response(
 fn validate_runner_start(
   store : WorkbenchRunnerStore,
   request : @shared.WorkbenchRunnerStartRequest,
+  protocol_monitor_store : @protocol_monitor.WorkbenchProtocolMonitorStore,
 ) -> Array[String] {
   let issues = @shared.workbench_runner_start_request_issues(request)
   if request.project_id != store.project_id {
@@ -728,7 +770,31 @@ fn validate_runner_start(
       "deterministic runner requires a ready project protocol monitor plan",
     )
   }
+  if !runner_protocol_monitor_composition_matches(
+      store,
+      protocol_monitor_store.resource(),
+    ) {
+    issues.push(
+      "protocol monitor composition does not match runner composition",
+    )
+  }
   issues
+}
+
+///|
+fn runner_protocol_monitor_composition_matches(
+  store : WorkbenchRunnerStore,
+  monitor : @protocol_monitor.WorkbenchProtocolMonitorResource,
+) -> Bool {
+  monitor.project_id == store.project_id &&
+  monitor.project_revision == store.project_revision &&
+  monitor.manifest_bundle_status == "valid" &&
+  monitor.static_plan_ready &&
+  monitor.workbench_composition_generation ==
+  store.workbench_composition_generation &&
+  monitor.manifest_bundle_catalog_digest == store.manifest_bundle_catalog_digest &&
+  monitor.manifest_bundle_resolution_digest ==
+  store.manifest_bundle_resolution_digest
 }
 
 ///|
@@ -865,6 +931,9 @@ fn append_runner_event(
   let entry : WorkbenchRunnerEvent = {
     schema: @shared.RuntimeRunnerStream.response_schema(),
     project_revision: store.project_revision,
+    workbench_composition_generation: store.workbench_composition_generation,
+    manifest_bundle_catalog_digest: store.manifest_bundle_catalog_digest,
+    manifest_bundle_resolution_digest: store.manifest_bundle_resolution_digest,
     stream_sequence: store.stream_sequence,
     session_id: store.source_session_id,
     kind,
@@ -898,11 +967,14 @@ fn append_runner_event(
     protocol_manifest_id: store.protocol_manifest_id,
     protocol_manifest_provider_id: store.protocol_manifest_provider_id,
     protocol_manifest_digest: store.protocol_manifest_digest,
+    protocol_manifest_bundle_asset_id: store.protocol_manifest_bundle_asset_id,
+    protocol_manifest_source_package_id: store.protocol_manifest_source_package_id,
+    protocol_manifest_source_symbol: store.protocol_manifest_source_symbol,
     protocol_adapter_binding_id: store.protocol_adapter_binding_id,
     protocol_provider_slot_id: store.protocol_provider_slot_id,
     protocol_application_id: store.protocol_application_id,
     protocol_asset_id: store.protocol_asset_id,
-    protocol_source_adapter_id: store.protocol_source_adapter_id,
+    protocol_trace_source_id: store.protocol_trace_source_id,
     runtime_sequence: store.runtime_sequence,
     monitor_sequence: store.monitor_sequence,
     protocol_monitor_sequence: store.protocol_monitor_sequence,

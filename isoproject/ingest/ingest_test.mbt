@@ -116,24 +116,15 @@ fn axis_project_json_fixture() -> String {
     #|    "provider_slots": [
     #|      {
     #|        "id": "sim-provider",
-    #|        "provider_id": "lockwire-sim",
-    #|        "package_id": "mokomoking2501/lockwire",
-    #|        "descriptor_path": "lockwire/sim",
-    #|        "live_default_allowed": false
+    #|        "provider_id": "lockwire-sim"
     #|      },
     #|      {
     #|        "id": "moonecat-provider",
-    #|        "provider_id": "moonecat",
-    #|        "package_id": "mokomoking2501/fieldbus_core",
-    #|        "descriptor_path": "fieldbus_core/moonecat_master_harness",
-    #|        "live_default_allowed": false
+    #|        "provider_id": "moonecat"
     #|      },
     #|      {
     #|        "id": "cia402-scenario-provider",
-    #|        "provider_id": "mokomoking2501/fieldbus_core/cia402_scenario_loop",
-    #|        "package_id": "mokomoking2501/fieldbus_core",
-    #|        "descriptor_path": "fieldbus_core/cia402_scenario_loop",
-    #|        "live_default_allowed": false
+    #|        "provider_id": "mokomoking2501/fieldbus_core/cia402_scenario_loop"
     #|      }
     #|    ],
     #|    "protocol_adapter_bindings": [
@@ -143,9 +134,8 @@ fn axis_project_json_fixture() -> String {
     #|        "protocol_asset_id": "cia402-enable-fault-reset",
     #|        "provider_slot_id": "cia402-scenario-provider",
     #|        "manifest_id": "cia402-deterministic-runtime-adapter",
-    #|        "provider_id": "mokomoking2501/fieldbus_core/cia402_scenario_loop",
-    #|        "source_adapter_id": "cia402-deterministic-runner",
-    #|        "manifest_digest": "7748763689788634456:4831"
+    #|        "trace_source_id": "cia402-deterministic-runner",
+    #|        "manifest_digest": "1916893670832332974:4829"
     #|      }
     #|    ]
     #|  },
@@ -177,10 +167,10 @@ fn axis_project_yaml_fixture() -> String {
     #|project: iso.demo.axis
     #|name: Isochronon demo axis project
     #|root_id: cell-0
-    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
-    #|provider: moonecat-provider, moonecat, mokomoking2501/fieldbus_core, fieldbus_core/moonecat_master_harness, false
-    #|provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop, mokomoking2501/fieldbus_core, fieldbus_core/cia402_scenario_loop, false
-    #|protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, mokomoking2501/fieldbus_core/cia402_scenario_loop, cia402-deterministic-runner, 7748763689788634456:4831
+    #|provider: sim-provider, lockwire-sim
+    #|provider: moonecat-provider, moonecat
+    #|provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop
+    #|protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, 1916893670832332974:4829
     #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
     #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
@@ -331,7 +321,7 @@ test "isoproject ingest lint reports missing task" {
     #|project: bad.missing.task
     #|name: Bad missing task
     #|root_id: cell
-    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
+    #|provider: sim-provider, lockwire-sim
     #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
     #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
@@ -350,7 +340,7 @@ test "isoproject ingest lint reports missing runtime profile" {
     #|project: bad.missing.runtime
     #|name: Bad missing runtime
     #|root_id: cell
-    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
+    #|provider: sim-provider, lockwire-sim
     #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
     #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
@@ -369,7 +359,7 @@ test "isoproject ingest lint reports unknown library and provider" {
     #|project: bad.unknown.refs
     #|name: Bad unknown refs
     #|root_id: cell
-    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
+    #|provider: sim-provider, lockwire-sim
     #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
     #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
@@ -390,7 +380,7 @@ test "isoproject ingest lint reports illegal binding fields" {
     #|project: bad.binding
     #|name: Bad binding
     #|root_id: cell
-    #|provider: sim-provider, lockwire-sim, mokomoking2501/lockwire, lockwire/sim, false
+    #|provider: sim-provider, lockwire-sim
     #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
     #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt

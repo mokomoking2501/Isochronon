@@ -78,7 +78,7 @@ pub fn WorkbenchOfflineArtifactBundle::to_json_text(
 pub fn WorkbenchOfflineArtifactBundle::passes_no_live_boundary(
   self : WorkbenchOfflineArtifactBundle,
 ) -> Bool {
-  self.schema == "isoproject.workbench.offline-artifact-bundle.v1" &&
+  self.schema == "isoproject.workbench.offline-artifact-bundle.v2" &&
   self.manifest.schema == "isoproject.workbench.offline-artifact-manifest.v1" &&
   self.manifest.project_id.length() > 0 &&
   self.manifest.project_revision > 0 &&
@@ -141,7 +141,7 @@ pub fn WorkbenchOfflineArtifactBundleResource::to_json_text(
 pub fn WorkbenchOfflineArtifactBundleResource::passes_no_live_boundary(
   self : WorkbenchOfflineArtifactBundleResource,
 ) -> Bool {
-  self.schema == "isoproject.workbench.offline-artifacts.v1" &&
+  self.schema == "isoproject.workbench.offline-artifacts.v2" &&
   self.project_id.length() > 0 &&
   self.project_revision > 0 &&
   !self.commissioning_complete &&
@@ -269,6 +269,9 @@ pub(all) struct WorkbenchOfflineArtifactBundleImportInspection {
   report_sequence : Int
   report_digest : String
   source_session_id : String
+  source_workbench_composition_generation : Int
+  source_manifest_bundle_catalog_digest : String
+  source_manifest_bundle_resolution_digest : String
   bundle_sequence : Int
   bundle_integrity_digest : String
   member_count : Int
@@ -303,6 +306,9 @@ pub fn WorkbenchOfflineArtifactBundleImportInspection::passes_no_live_boundary(
     self.report_sequence > 0 &&
     self.report_digest.length() > 0 &&
     self.source_session_id.length() > 0 &&
+    self.source_workbench_composition_generation > 0 &&
+    self.source_manifest_bundle_catalog_digest.length() > 0 &&
+    self.source_manifest_bundle_resolution_digest.length() > 0 &&
     self.bundle_sequence > 0 &&
     self.bundle_integrity_digest.length() > 0 &&
     self.member_count == workbench_offline_artifact_bundle_member_count() &&
@@ -336,6 +342,9 @@ pub(all) struct WorkbenchOfflineArtifactBundleImportResponse {
   source_report_sequence : Int
   source_report_digest : String
   source_session_id : String
+  source_workbench_composition_generation : Int
+  source_manifest_bundle_catalog_digest : String
+  source_manifest_bundle_resolution_digest : String
   source_bundle_sequence : Int
   source_bundle_integrity_digest : String
   active_project_id : String
@@ -359,7 +368,7 @@ pub fn WorkbenchOfflineArtifactBundleImportResponse::to_json_text(
 pub fn WorkbenchOfflineArtifactBundleImportResponse::passes_no_live_boundary(
   self : WorkbenchOfflineArtifactBundleImportResponse,
 ) -> Bool {
-  self.schema == "isoproject.workbench.offline-artifact-import.v1" &&
+  self.schema == "isoproject.workbench.offline-artifact-import.v2" &&
   self.active_project_id.length() > 0 &&
   self.active_project_revision > 0 &&
   !self.server_executes_live_io_now &&
@@ -367,15 +376,34 @@ pub fn WorkbenchOfflineArtifactBundleImportResponse::passes_no_live_boundary(
   !self.runtime_observation_verified &&
   !self.trace_source_verified &&
   !self.live_evidence_claim &&
+  (if self.detached_integrity_verified {
+    self.source_workbench_composition_generation > 0 &&
+    self.source_manifest_bundle_catalog_digest.length() > 0 &&
+    self.source_manifest_bundle_resolution_digest.length() > 0
+  } else {
+    true
+  }) &&
   (match self.preview {
     Some(preview) =>
       self.detached_integrity_verified &&
       preview.base_project_revision == self.active_project_revision &&
       preview.passes_no_live_boundary() &&
       (if preview.activation_ready {
-        self.status == "import-preview-ready" &&
-        self.http_status == 200 &&
-        self.issues.is_empty()
+        let composition_matches = preview.workbench_composition_generation ==
+          self.source_workbench_composition_generation &&
+          preview.manifest_bundle_catalog_digest ==
+          self.source_manifest_bundle_catalog_digest &&
+          preview.manifest_bundle_resolution_digest ==
+          self.source_manifest_bundle_resolution_digest
+        if composition_matches {
+          self.status == "import-preview-ready" &&
+          self.http_status == 200 &&
+          self.issues.is_empty()
+        } else {
+          self.status == "composition-mismatch" &&
+          self.http_status == 409 &&
+          !self.issues.is_empty()
+        }
       } else {
         self.status == "project-preview-rejected" &&
         self.http_status == preview.http_status &&

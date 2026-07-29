@@ -9,3 +9,7 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
 }
+
+import {
+  "mokomoking2501/isoproject/workbench_protocol_monitor" @protocol_monitor,
+} for "wbtest"

@@ -7,7 +7,7 @@ pub(all) struct WorkbenchProtocolMappingDefinition {
   application_id : String
   asset_id : String
   protocol_id : String
-  source_adapter_id : String
+  trace_source_id : String
   source_session_namespace : String
   terminal_epoch_policy : String
   rules : Array[WorkbenchProtocolMappingRuleResource]
@@ -63,12 +63,18 @@ pub(all) struct WorkbenchProtocolMappingPlanResource {
   manifest_id : String
   manifest_provider_id : String
   manifest_digest : String
+  manifest_bundle_asset_id : String
+  manifest_source_package_id : String
+  manifest_source_symbol : String
+  workbench_composition_generation : Int
+  manifest_bundle_catalog_digest : String
+  manifest_bundle_resolution_digest : String
   project_binding_id : String
   provider_slot_id : String
   application_id : String
   asset_id : String
   protocol_id : String
-  source_adapter_id : String
+  trace_source_id : String
   source_session_prefix : String
   terminal_epoch_policy : String
   status : String
@@ -179,6 +185,12 @@ fn protocol_mapping_plan_valid(
       plan.manifest_id.is_empty() &&
       plan.manifest_provider_id.is_empty() &&
       plan.manifest_digest.is_empty() &&
+      plan.manifest_bundle_asset_id.is_empty() &&
+      plan.manifest_source_package_id.is_empty() &&
+      plan.manifest_source_symbol.is_empty() &&
+      plan.workbench_composition_generation == 0 &&
+      plan.manifest_bundle_catalog_digest.is_empty() &&
+      plan.manifest_bundle_resolution_digest.is_empty() &&
       plan.project_binding_id.is_empty() &&
       plan.provider_slot_id.is_empty()
     ) ||
@@ -187,7 +199,25 @@ fn protocol_mapping_plan_valid(
       plan.manifest_provider_id.length() > 0 &&
       plan.manifest_digest.length() > 0 &&
       plan.project_binding_id.length() > 0 &&
-      plan.provider_slot_id.length() > 0
+      plan.provider_slot_id.length() > 0 &&
+      (
+        (
+          plan.manifest_bundle_asset_id.is_empty() &&
+          plan.manifest_source_package_id.is_empty() &&
+          plan.manifest_source_symbol.is_empty() &&
+          plan.workbench_composition_generation == 0 &&
+          plan.manifest_bundle_catalog_digest.is_empty() &&
+          plan.manifest_bundle_resolution_digest.is_empty()
+        ) ||
+        (
+          plan.manifest_bundle_asset_id.length() > 0 &&
+          plan.manifest_source_package_id.length() > 0 &&
+          plan.manifest_source_symbol.length() > 0 &&
+          plan.workbench_composition_generation > 0 &&
+          plan.manifest_bundle_catalog_digest.length() > 0 &&
+          plan.manifest_bundle_resolution_digest.length() > 0
+        )
+      )
     )
   ) &&
   (
@@ -198,7 +228,7 @@ fn protocol_mapping_plan_valid(
     plan.application_id.length() > 0 &&
     plan.asset_id.length() > 0 &&
     plan.protocol_id.length() > 0 &&
-    plan.source_adapter_id.length() > 0 &&
+    plan.trace_source_id.length() > 0 &&
     plan.source_session_prefix.length() > 0 &&
     plan.terminal_epoch_policy.length() > 0 &&
     plan.expected_global_edge_count > 0 &&
@@ -244,7 +274,7 @@ fn protocol_mapping_plans_unique(
       if index != other_index &&
         (
           plan.id == other.id ||
-          plan.source_adapter_id == other.source_adapter_id ||
+          plan.trace_source_id == other.trace_source_id ||
           (
             plan.application_id == other.application_id &&
             plan.asset_id == other.asset_id
@@ -266,7 +296,7 @@ fn protocol_mapping_plan_key(
   key_part(plan.project_binding_id) +
   key_part(plan.application_id) +
   key_part(plan.asset_id) +
-  key_part(plan.source_adapter_id) +
+  key_part(plan.trace_source_id) +
   key_part(plan.id)
 }
 

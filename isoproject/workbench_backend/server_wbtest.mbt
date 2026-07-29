@@ -247,8 +247,12 @@ test "readonly project and task resources preserve not observed boundary" {
 
 ///|
 test "library registry resource is revision-bound declaration evidence" {
-  let text = workbench_backend_libraries_json(workbench_backend_project(), 4)
-  assert_true(text.contains("isoproject.workbench.library-registry.v2"))
+  let text = workbench_backend_libraries_json(
+    workbench_backend_project(),
+    4,
+    workbench_backend_manifest_bundle_catalog(),
+  )
+  assert_true(text.contains("isoproject.workbench.library-registry.v3"))
   assert_true(text.contains("\"project_id\":\"iso.demo.axis\""))
   assert_true(text.contains("\"project_revision\":4"))
   assert_true(text.contains("\"package_count\":4"))
@@ -392,7 +396,11 @@ test "contract monitor starts configured not observed and unverified" {
 
 ///|
 test "runner resource starts idle and stream cursor is bounded" {
-  let store = workbench_backend_runner_store(workbench_backend_project(), 1)
+  let store = workbench_backend_runner_store(
+    workbench_backend_project(),
+    1,
+    workbench_backend_manifest_bundle_catalog(),
+  )
   let resource = store.resource()
   assert_eq(resource.status, "idle")
   assert_eq(resource.project_id, "iso.demo.axis")
@@ -716,7 +724,7 @@ test "project activation replaces every project-dependent backend store" {
 fn backend_artifact_import_test_text(supported : Bool) -> String {
   let bundle : @artifact_bundle.WorkbenchOfflineArtifactBundle = {
     schema: if supported {
-      "isoproject.workbench.offline-artifact-bundle.v1"
+      "isoproject.workbench.offline-artifact-bundle.v2"
     } else {
       "unsupported.bundle.v1"
     },

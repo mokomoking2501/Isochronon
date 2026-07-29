@@ -105,8 +105,17 @@ $requiredTokens = @(
   "protocol-runtime-binding-issue-body",
   "protocol-runtime-plan-body",
   "library-adapter-binding-body",
+  "library-manifest-bundle-body",
+  "library-manifest-bundle-issue-body",
+  "protocol-runtime-bundle",
   "protocol_adapter_binding_id",
   "protocol_provider_slot_id",
+  "protocolMonitor.manifest_bundle_asset_id !== runner.protocol_manifest_bundle_asset_id",
+  "protocolMonitor.manifest_source_package_id !== runner.protocol_manifest_source_package_id",
+  "protocolMonitor.manifest_source_symbol !== runner.protocol_manifest_source_symbol",
+  "protocolMonitor.workbench_composition_generation !== runner.workbench_composition_generation",
+  "protocolMonitor.manifest_bundle_catalog_digest !== runner.manifest_bundle_catalog_digest",
+  "protocolMonitor.manifest_bundle_resolution_digest !== runner.manifest_bundle_resolution_digest",
   "protocol-runtime-epoch-body",
   "protocol-runtime-catalog-issue-body",
   "protocol-runtime-event-body",
@@ -120,7 +129,14 @@ foreach ($token in $requiredTokens) {
     throw "Expanded frontend bundle is missing token: $token"
   }
 }
-foreach ($obsolete in @("/workbench-contract.js", "/workbench.js")) {
+foreach ($obsolete in @(
+  "/workbench-contract.js",
+  "/workbench.js",
+  "provider.descriptor_path",
+  "provider.package_id",
+  "provider.live_default_allowed",
+  "binding.provider_id"
+)) {
   if ($source.IndexOf($obsolete, [System.StringComparison]::Ordinal) -ge 0) {
     throw "Expanded frontend bundle still contains obsolete route: $obsolete"
   }

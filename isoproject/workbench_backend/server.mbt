@@ -58,6 +58,7 @@ let workbench_frontend_headers : Map[String, String] = {
 
 ///|
 struct WorkbenchBackendProjectState {
+  manifest_bundle_catalog : @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog
   document_store : @document.WorkbenchProjectDocumentStore
   mut runtime_store : @runtime.WorkbenchRuntimeStore
   mut contract_monitor_store : @contract_monitor.WorkbenchContractMonitorStore
@@ -86,17 +87,25 @@ priv enum WorkbenchBoundedRequestText {
 fn WorkbenchBackendProjectState::new(
   project : @project.IsoProject,
 ) -> WorkbenchBackendProjectState {
-  let document_store = @document.WorkbenchProjectDocumentStore::new(project)
+  let manifest_bundle_catalog = workbench_backend_manifest_bundle_catalog()
+  let document_store = @document.WorkbenchProjectDocumentStore::new(
+    project,
+    manifest_bundle_catalog~,
+  )
   let revision = document_store.current().project_revision
   {
+    manifest_bundle_catalog,
     document_store,
     runtime_store: workbench_backend_runtime_store(project),
     contract_monitor_store: workbench_backend_contract_monitor_store(project),
     protocol_monitor_store: @protocol_monitor.WorkbenchProtocolMonitorStore::new(
       project,
       project_revision=revision,
+      manifest_bundle_catalog~,
     ),
-    runner_store: workbench_backend_runner_store(project, revision),
+    runner_store: workbench_backend_runner_store(
+      project, revision, manifest_bundle_catalog,
+    ),
     report_store: @report.WorkbenchCommissioningReportStore::new(
       project_id=project.id,
       project_revision=revision,
@@ -125,10 +134,12 @@ fn WorkbenchBackendProjectState::activate(
       self.protocol_monitor_store = @protocol_monitor.WorkbenchProtocolMonitorStore::new(
         project,
         project_revision=revision,
+        manifest_bundle_catalog=self.manifest_bundle_catalog,
       )
       self.runner_store = @runner.WorkbenchRunnerStore::new(
         project,
         project_revision=revision,
+        manifest_bundle_catalog=self.manifest_bundle_catalog,
       )
       self.report_store = @report.WorkbenchCommissioningReportStore::new(
         project_id=project.id,
@@ -172,8 +183,20 @@ fn workbench_backend_contract_monitor_store(
 fn workbench_backend_runner_store(
   project : @project.IsoProject,
   project_revision : Int,
+  manifest_bundle_catalog : @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog,
 ) -> @runner.WorkbenchRunnerStore {
-  @runner.WorkbenchRunnerStore::new(project, project_revision~)
+  @runner.WorkbenchRunnerStore::new(
+    project,
+    project_revision~,
+    manifest_bundle_catalog~,
+  )
+}
+
+///|
+fn workbench_backend_manifest_bundle_catalog() -> @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog {
+  @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog::new(
+    workbench_composition_generation=1,
+  ).with_asset(@scenario.cia402_protocol_runtime_adapter_manifest_asset())
 }
 
 ///|
@@ -195,8 +218,18 @@ fn workbench_backend_tasks_json(project : @project.IsoProject) -> String {
 fn workbench_backend_libraries_json(
   project : @project.IsoProject,
   project_revision : Int,
+  manifest_bundle_catalog : @protocol_monitor.WorkbenchProtocolAdapterManifestBundleCatalog,
 ) -> String {
-  @libraries.workbench_library_registry_resource(project, project_revision).to_json_text()
+  let manifest_bundle = @protocol_monitor.resolve_workbench_protocol_adapter_manifest_bundle(
+    project,
+    project_revision~,
+    catalog=manifest_bundle_catalog,
+  ).assessment()
+  @libraries.workbench_library_registry_resource(
+    project,
+    project_revision,
+    manifest_bundle=Some(manifest_bundle),
+  ).to_json_text()
 }
 
 ///|
@@ -417,6 +450,7 @@ async fn handle_workbench_request(
         workbench_backend_libraries_json(
           project_state.document_store.project(),
           project_state.document_store.current().project_revision,
+          project_state.manifest_bundle_catalog,
         ),
       )
     @shared.ProjectRunPlans =>

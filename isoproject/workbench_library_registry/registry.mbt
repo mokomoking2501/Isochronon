@@ -42,9 +42,6 @@ pub(all) struct WorkbenchLibraryAssetResource {
 pub(all) struct WorkbenchProviderSlotResource {
   id : String
   provider_id : String
-  package_id : String
-  descriptor_path : String
-  live_default_allowed : Bool
   device_ids : Array[String]
   asset_ids : Array[String]
   adapter_binding_ids : Array[String]
@@ -60,8 +57,7 @@ pub(all) struct WorkbenchProtocolAdapterBindingDeclarationResource {
   protocol_asset_id : String
   provider_slot_id : String
   manifest_id : String
-  provider_id : String
-  source_adapter_id : String
+  trace_source_id : String
   manifest_digest : String
   status : String
   issue_count : Int
@@ -71,9 +67,7 @@ pub(all) struct WorkbenchProtocolAdapterBindingDeclarationResource {
 pub(all) struct WorkbenchLibraryPackageResource {
   package_id : String
   asset_count : Int
-  provider_slot_count : Int
   application_usage_count : Int
-  live_default_provider_count : Int
   status : String
   issue_count : Int
 } derive(Eq, Debug, ToJson, FromJson)
@@ -104,7 +98,14 @@ pub(all) struct WorkbenchLibraryRegistryResource {
   invalid_application_usage_count : Int
   unused_asset_count : Int
   unused_provider_slot_count : Int
-  live_default_provider_count : Int
+  manifest_bundle_status : String
+  workbench_composition_generation : Int
+  manifest_bundle_catalog_digest : String
+  manifest_bundle_resolution_digest : String
+  manifest_bundle_asset_count : Int
+  selected_manifest_bundle_asset_count : Int
+  manifest_bundle_selection_count : Int
+  manifest_bundle_total_issue_count : Int
   issue_count : Int
   error_count : Int
   warning_count : Int
@@ -119,6 +120,15 @@ pub(all) struct WorkbenchLibraryRegistryResource {
   provider_slots : Array[WorkbenchProviderSlotResource]
   protocol_adapter_bindings : Array[
     WorkbenchProtocolAdapterBindingDeclarationResource,
+  ]
+  manifest_bundle_assets : Array[
+    @protocol_monitor.WorkbenchProtocolAdapterManifestBundleAssetResource,
+  ]
+  manifest_bundle_selections : Array[
+    @protocol_monitor.WorkbenchProtocolAdapterManifestBundleSelectionResource,
+  ]
+  manifest_bundle_issues : Array[
+    @protocol_monitor.WorkbenchProtocolAdapterManifestBundleIssue,
   ]
   application_usages : Array[WorkbenchLibraryUsageResource]
   issues : Array[WorkbenchLibraryRegistryIssue]
@@ -162,8 +172,33 @@ pub fn WorkbenchLibraryRegistryResource::passes_no_live_boundary(
   self.assets.filter(asset => asset.usage_count == 0).length() &&
   self.unused_provider_slot_count ==
   self.provider_slots.filter(slot => slot.usage_count == 0).length() &&
-  self.live_default_provider_count ==
-  self.provider_slots.filter(slot => slot.live_default_allowed).length() &&
+  (if self.manifest_bundle_status == "unavailable" {
+    self.workbench_composition_generation == 0 &&
+    self.manifest_bundle_catalog_digest.is_empty() &&
+    self.manifest_bundle_resolution_digest.is_empty() &&
+    self.manifest_bundle_asset_count == 0 &&
+    self.selected_manifest_bundle_asset_count == 0 &&
+    self.manifest_bundle_selection_count == 0 &&
+    self.manifest_bundle_total_issue_count == 0 &&
+    self.manifest_bundle_assets.is_empty() &&
+    self.manifest_bundle_selections.is_empty() &&
+    self.manifest_bundle_issues.is_empty()
+  } else {
+    (
+      self.manifest_bundle_status == "valid" ||
+      self.manifest_bundle_status == "invalid"
+    ) &&
+    self.workbench_composition_generation > 0 &&
+    self.manifest_bundle_catalog_digest.length() > 0 &&
+    self.manifest_bundle_resolution_digest.length() > 0 &&
+    self.manifest_bundle_asset_count == self.manifest_bundle_assets.length() &&
+    self.selected_manifest_bundle_asset_count ==
+    self.manifest_bundle_assets.filter(asset => asset.selected).length() &&
+    self.manifest_bundle_selection_count ==
+    self.manifest_bundle_selections.length() &&
+    self.manifest_bundle_total_issue_count >=
+    self.manifest_bundle_issues.length()
+  }) &&
   self.issue_count == self.issues.length() &&
   self.error_count ==
   self.issues.filter(issue => issue.severity == "error").length() &&
@@ -206,8 +241,7 @@ pub fn WorkbenchLibraryRegistryResource::passes_no_live_boundary(
     binding.protocol_asset_id.length() > 0 &&
     binding.provider_slot_id.length() > 0 &&
     binding.manifest_id.length() > 0 &&
-    binding.provider_id.length() > 0 &&
-    binding.source_adapter_id.length() > 0 &&
+    binding.trace_source_id.length() > 0 &&
     binding.manifest_digest.length() > 0 &&
     binding.issue_count ==
     target_issue_count(self.issues, "protocol-adapter-binding", binding.id) &&
@@ -248,6 +282,7 @@ pub fn WorkbenchLibraryRegistryResource::passes_no_live_boundary(
 pub fn workbench_library_registry_resource(
   project : @project.IsoProject,
   project_revision : Int,
+  manifest_bundle? : @protocol_monitor.WorkbenchProtocolAdapterManifestBundleAssessment? = None,
 ) -> WorkbenchLibraryRegistryResource {
   let declarations = sorted_declarations(project)
   let usages = application_usages(project, declarations.assets)
@@ -285,9 +320,6 @@ pub fn workbench_library_registry_resource(
     {
       id: slot.id,
       provider_id: slot.provider_id,
-      package_id: slot.package_id,
-      descriptor_path: slot.descriptor_path,
-      live_default_allowed: slot.live_default_allowed,
       device_ids,
       asset_ids,
       adapter_binding_ids,
@@ -323,12 +355,8 @@ pub fn workbench_library_registry_resource(
         binding.manifest_id,
         "empty-manifest",
       ),
-      provider_id: display_declaration_value(
-        binding.provider_id,
-        "empty-provider",
-      ),
-      source_adapter_id: display_declaration_value(
-        binding.source_adapter_id,
+      trace_source_id: display_declaration_value(
+        binding.trace_source_id,
         "empty-source-adapter",
       ),
       manifest_digest: display_declaration_value(
@@ -364,17 +392,46 @@ pub fn workbench_library_registry_resource(
       issue_count,
     }
   })
-  let package_ids = declared_package_ids(
-    declarations.assets,
-    declarations.provider_slots,
-  )
+  let package_ids = declared_package_ids(declarations.assets)
   let packages = package_ids.map(package_id => {
-    package_resource(package_id, assets, provider_slots, usage_resources)
+    package_resource(package_id, assets, usage_resources)
   })
   let error_count = issues.filter(issue => issue.severity == "error").length()
   let warning_count = issues
     .filter(issue => issue.severity == "warning")
     .length()
+  let manifest_bundle_status = match manifest_bundle {
+    Some(value) => value.status
+    None => "unavailable"
+  }
+  let workbench_composition_generation = match manifest_bundle {
+    Some(value) => value.workbench_composition_generation
+    None => 0
+  }
+  let manifest_bundle_catalog_digest = match manifest_bundle {
+    Some(value) => value.catalog_digest
+    None => ""
+  }
+  let manifest_bundle_resolution_digest = match manifest_bundle {
+    Some(value) => value.resolution_digest
+    None => ""
+  }
+  let manifest_bundle_assets = match manifest_bundle {
+    Some(value) => value.assets.map(asset => asset.copy())
+    None => []
+  }
+  let manifest_bundle_selections = match manifest_bundle {
+    Some(value) => value.selections.copy()
+    None => []
+  }
+  let manifest_bundle_issues = match manifest_bundle {
+    Some(value) => value.issues.copy()
+    None => []
+  }
+  let manifest_bundle_total_issue_count = match manifest_bundle {
+    Some(value) => value.total_issue_count
+    None => 0
+  }
   {
     schema: @shared.ProjectLibraries.response_schema(),
     status: registry_status(error_count, warning_count),
@@ -420,9 +477,16 @@ pub fn workbench_library_registry_resource(
     unused_provider_slot_count: provider_slots
     .filter(slot => slot.usage_count == 0)
     .length(),
-    live_default_provider_count: provider_slots
-    .filter(slot => slot.live_default_allowed)
+    manifest_bundle_status,
+    workbench_composition_generation,
+    manifest_bundle_catalog_digest,
+    manifest_bundle_resolution_digest,
+    manifest_bundle_asset_count: manifest_bundle_assets.length(),
+    selected_manifest_bundle_asset_count: manifest_bundle_assets
+    .filter(asset => asset.selected)
     .length(),
+    manifest_bundle_selection_count: manifest_bundle_selections.length(),
+    manifest_bundle_total_issue_count,
     issue_count: issues.length(),
     error_count,
     warning_count,
@@ -436,6 +500,9 @@ pub fn workbench_library_registry_resource(
     assets,
     provider_slots,
     protocol_adapter_bindings,
+    manifest_bundle_assets,
+    manifest_bundle_selections,
+    manifest_bundle_issues,
     application_usages: usage_resources,
     issues,
   }
@@ -709,13 +776,6 @@ fn append_asset_issues(
           "ambiguous-asset-provider-slot",
           "asset provider slot id is declared more than once",
         )
-      } else if matches[0].package_id != asset.package_id {
-        asset_error(
-          issues,
-          asset.id,
-          "asset-provider-package-mismatch",
-          "asset and provider slot package ids differ",
-        )
       }
     }
     None => ()
@@ -758,22 +818,6 @@ fn append_provider_issues(
       "provider id is not valid",
     )
   }
-  if !valid_package_id(slot.package_id) {
-    provider_error(
-      issues,
-      slot.id,
-      "invalid-provider-package-id",
-      "provider package id must be owner/name",
-    )
-  }
-  if !canonical_relative_path(slot.descriptor_path) {
-    provider_error(
-      issues,
-      slot.id,
-      "invalid-provider-descriptor-path",
-      "provider descriptor path must be canonical and relative",
-    )
-  }
   let device_ids = provider_device_ids(project, slot.id)
   let asset_ids = provider_asset_ids(assets, slot.id)
   let adapter_binding_ids = provider_adapter_binding_ids(
@@ -790,16 +834,6 @@ fn append_provider_issues(
       target_kind="provider-slot",
       target_id=slot.id,
       message="provider slot is not used by a device, asset or protocol adapter binding",
-    )
-  }
-  if slot.live_default_allowed {
-    push_issue(
-      issues,
-      severity="warning",
-      code="live-default-declared",
-      target_kind="provider-slot",
-      target_id=slot.id,
-      message="provider slot declares live default allowance",
     )
   }
 }
@@ -844,27 +878,19 @@ fn append_usage_issues(
 fn package_resource(
   package_id : String,
   assets : ArrayView[WorkbenchLibraryAssetResource],
-  providers : ArrayView[WorkbenchProviderSlotResource],
   usages : ArrayView[WorkbenchLibraryUsageResource],
 ) -> WorkbenchLibraryPackageResource {
   let package_assets = assets.filter(asset => asset.package_id == package_id)
-  let package_providers = providers.filter(slot => slot.package_id == package_id)
   let package_usages = usages.filter(usage => {
     package_assets.any(asset => asset.id == usage.asset_id)
   })
   let invalid = package_assets.any(asset => asset.status == "invalid") ||
-    package_providers.any(slot => slot.status == "invalid") ||
     package_usages.any(usage => usage.status == "invalid")
-  let warning = package_assets.any(asset => asset.status == "warning") ||
-    package_providers.any(slot => slot.status == "warning")
+  let warning = package_assets.any(asset => asset.status == "warning")
   {
     package_id,
     asset_count: package_assets.length(),
-    provider_slot_count: package_providers.length(),
     application_usage_count: package_usages.length(),
-    live_default_provider_count: package_providers
-    .filter(slot => slot.live_default_allowed)
-    .length(),
     status: if invalid {
       "invalid"
     } else if warning {
@@ -875,7 +901,6 @@ fn package_resource(
     issue_count: package_assets.fold(init=0, fn(count, asset) {
       count + asset.issue_count
     }) +
-    package_providers.fold(init=0, fn(count, slot) { count + slot.issue_count }) +
     package_usages.fold(init=0, fn(count, usage) { count + usage.issue_count }),
   }
 }
@@ -888,7 +913,6 @@ fn package_resource_matches(
   let expected = package_resource(
     item.package_id,
     resource.assets,
-    resource.provider_slots,
     resource.application_usages,
   )
   item == expected
@@ -897,17 +921,11 @@ fn package_resource_matches(
 ///|
 fn declared_package_ids(
   assets : ArrayView[@project.ProjectAssetRef],
-  slots : ArrayView[@project.ProviderSlot],
 ) -> Array[String] {
   let package_ids : Array[String] = []
   for asset in assets {
     if !package_ids.contains(asset.package_id) {
       package_ids.push(asset.package_id)
-    }
-  }
-  for slot in slots {
-    if !package_ids.contains(slot.package_id) {
-      package_ids.push(slot.package_id)
     }
   }
   package_ids.sort_by((left, right) => left.compare(right))
@@ -1194,24 +1212,12 @@ fn asset_key_resource(asset : WorkbenchLibraryAssetResource) -> String {
 
 ///|
 fn provider_key(slot : @project.ProviderSlot) -> String {
-  slot.id +
-  "\u{1f}" +
-  slot.provider_id +
-  "\u{1f}" +
-  slot.package_id +
-  "\u{1f}" +
-  slot.descriptor_path
+  slot.id + "\u{1f}" + slot.provider_id
 }
 
 ///|
 fn provider_key_resource(slot : WorkbenchProviderSlotResource) -> String {
-  slot.id +
-  "\u{1f}" +
-  slot.provider_id +
-  "\u{1f}" +
-  slot.package_id +
-  "\u{1f}" +
-  slot.descriptor_path
+  slot.id + "\u{1f}" + slot.provider_id
 }
 
 ///|

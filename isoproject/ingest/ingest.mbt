@@ -297,11 +297,6 @@ fn parse_provider_slot_json(
   @project.ProviderSlot::make(
     id=json_required_string(json, "id"),
     provider_id=json_required_string(json, "provider_id"),
-    package_id=json_required_string(json, "package_id"),
-    descriptor_path=json_required_string(json, "descriptor_path"),
-    live_default_allowed=json_optional_bool(json, "live_default_allowed").unwrap_or(
-      false,
-    ),
   )
 }
 
@@ -331,8 +326,7 @@ fn parse_protocol_adapter_binding_json(
     protocol_asset_id=json_required_string(json, "protocol_asset_id"),
     provider_slot_id=json_required_string(json, "provider_slot_id"),
     manifest_id=json_required_string(json, "manifest_id"),
-    provider_id=json_required_string(json, "provider_id"),
-    source_adapter_id=json_required_string(json, "source_adapter_id"),
+    trace_source_id=json_required_string(json, "trace_source_id"),
     manifest_digest=json_required_string(json, "manifest_digest"),
   )
 }
@@ -554,13 +548,10 @@ fn parse_provider_slots_fields(
 fn parse_provider_slot_row(
   value : String,
 ) -> @project.ProviderSlot raise ProjectIngestError {
-  let parts = split_row(value, "provider", 4)
+  let parts = split_row(value, "provider", 2)
   @project.ProviderSlot::make(
     id=clean_value(parts[0].trim().to_owned()),
     provider_id=clean_value(parts[1].trim().to_owned()),
-    package_id=clean_value(parts[2].trim().to_owned()),
-    descriptor_path=clean_value(parts[3].trim().to_owned()),
-    live_default_allowed=optional_bool_row_value(parts, 4),
   )
 }
 
@@ -582,16 +573,15 @@ fn parse_protocol_adapter_bindings_fields(
 fn parse_protocol_adapter_binding_row(
   value : String,
 ) -> @project.ProtocolAdapterBinding raise ProjectIngestError {
-  let parts = split_row(value, "protocol_adapter_binding", 8)
+  let parts = split_row(value, "protocol_adapter_binding", 7)
   @project.ProtocolAdapterBinding::make(
     id=clean_value(parts[0].trim().to_owned()),
     application_id=clean_value(parts[1].trim().to_owned()),
     protocol_asset_id=clean_value(parts[2].trim().to_owned()),
     provider_slot_id=clean_value(parts[3].trim().to_owned()),
     manifest_id=clean_value(parts[4].trim().to_owned()),
-    provider_id=clean_value(parts[5].trim().to_owned()),
-    source_adapter_id=clean_value(parts[6].trim().to_owned()),
-    manifest_digest=clean_value(parts[7].trim().to_owned()),
+    trace_source_id=clean_value(parts[5].trim().to_owned()),
+    manifest_digest=clean_value(parts[6].trim().to_owned()),
   )
 }
 
@@ -1066,7 +1056,7 @@ fn json_optional_string(
       Some(decode_json_string(value, field))
     ("manifest_id", { "manifest_id": value, .. }) =>
       Some(decode_json_string(value, field))
-    ("source_adapter_id", { "source_adapter_id": value, .. }) =>
+    ("trace_source_id", { "trace_source_id": value, .. }) =>
       Some(decode_json_string(value, field))
     ("manifest_digest", { "manifest_digest": value, .. }) =>
       Some(decode_json_string(value, field))

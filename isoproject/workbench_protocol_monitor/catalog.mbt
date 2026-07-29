@@ -152,14 +152,14 @@ fn append_catalog_identity_issues(
           message="project protocol session has more than one runtime mapping",
         )
       }
-      if !definition.source_adapter_id.is_empty() &&
-        definition.source_adapter_id == other.source_adapter_id {
+      if !definition.trace_source_id.is_empty() &&
+        definition.trace_source_id == other.trace_source_id {
         push_catalog_issue(
           issues,
           code="ambiguous-source-adapter",
           mapping_id~,
           target_kind="source-adapter",
-          target_id=definition.source_adapter_id,
+          target_id=definition.trace_source_id,
           message="source adapter must select exactly one project protocol mapping",
         )
         if mapping_target_key(definition) != mapping_target_key(other) &&
@@ -169,7 +169,7 @@ fn append_catalog_identity_issues(
             code="cross-session-selector-leakage",
             mapping_id~,
             target_kind="source-adapter",
-            target_id=definition.source_adapter_id,
+            target_id=definition.trace_source_id,
             message="the same source adapter selector cannot target multiple sessions",
           )
         }
@@ -238,7 +238,7 @@ fn validate_mapping_definition(
       message="mapping protocol_id must not be empty",
     )
   }
-  if definition.source_adapter_id.is_empty() {
+  if definition.trace_source_id.is_empty() {
     push_catalog_issue(
       issues,
       code="empty-source-adapter-id",
@@ -631,12 +631,18 @@ fn mapping_plan_resource(
     manifest_id: "",
     manifest_provider_id: "",
     manifest_digest: "",
+    manifest_bundle_asset_id: "",
+    manifest_source_package_id: "",
+    manifest_source_symbol: "",
+    workbench_composition_generation: 0,
+    manifest_bundle_catalog_digest: "",
+    manifest_bundle_resolution_digest: "",
     project_binding_id: "",
     provider_slot_id: "",
     application_id: definition.application_id,
     asset_id: definition.asset_id,
     protocol_id: definition.protocol_id,
-    source_adapter_id: definition.source_adapter_id,
+    trace_source_id: definition.trace_source_id,
     source_session_prefix: source_session_prefix(
       definition.source_session_namespace,
       project_revision,
@@ -717,7 +723,7 @@ fn mapping_definition_key(
   definition : WorkbenchProtocolMappingDefinition,
 ) -> String {
   mapping_target_key(definition) +
-  key_part(definition.source_adapter_id) +
+  key_part(definition.trace_source_id) +
   key_part(definition.id)
 }
 

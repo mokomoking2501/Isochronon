@@ -42,6 +42,9 @@ pub(all) struct WorkbenchProjectDocumentResource {
   project_revision : Int
   source_format : String
   document_digest : String
+  workbench_composition_generation : Int
+  manifest_bundle_catalog_digest : String
+  manifest_bundle_resolution_digest : String
   document_text : String
   input_byte_count : Int
   lint_status : String
@@ -69,6 +72,9 @@ pub fn WorkbenchProjectDocumentResource::passes_no_live_boundary(
   self.project_revision > 0 &&
   self.source_format == "json" &&
   self.document_digest.length() > 0 &&
+  self.workbench_composition_generation > 0 &&
+  self.manifest_bundle_catalog_digest.length() > 0 &&
+  self.manifest_bundle_resolution_digest.length() > 0 &&
   self.input_byte_count == @utf8.encode(self.document_text).length() &&
   self.lint_issue_count >= 0 &&
   self.lint_status == (if self.lint_issue_count == 0 { "pass" } else { "fail" }) &&
@@ -94,6 +100,9 @@ pub(all) struct WorkbenchProjectDocumentPreviewResponse {
   source_format : String
   input_byte_count : Int
   document_digest : String
+  workbench_composition_generation : Int
+  manifest_bundle_catalog_digest : String
+  manifest_bundle_resolution_digest : String
   document_text : String
   activation_ready : Bool
   lint_issue_count : Int
@@ -122,6 +131,9 @@ pub fn WorkbenchProjectDocumentPreviewResponse::passes_no_live_boundary(
   self.preview_sequence > 0 &&
   self.base_project_revision > 0 &&
   self.input_byte_count >= 0 &&
+  self.workbench_composition_generation > 0 &&
+  self.manifest_bundle_catalog_digest.length() > 0 &&
+  self.manifest_bundle_resolution_digest.length() > 0 &&
   self.lint_issue_count >= 0 &&
   self.retained_issue_count == self.issues.length() &&
   self.lint_issue_count == self.retained_issue_count + self.dropped_issue_count &&

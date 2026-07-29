@@ -381,18 +381,47 @@ provider, open a NIC, or promote declaration integrity to runtime/live
 verification.
 
 E16 makes that manifest choice an explicit project declaration instead of an
-implicit registry match. Every Protocol Contract session binds exactly one
-library provider slot, manifest id/provider/digest, source adapter, and selected
-mapping. JSON/YAML ingest and canonical project serialization preserve the
-binding in stable order; preview and activation reject missing, duplicate,
-ambiguous, orphaned, stale-digest, provider-mismatched, source-adapter-mismatched,
-or unbound manifest mappings. Libraries shows the declaration while Protocols
-shows its resolved status. The selected binding id and provider slot now travel
-with mapping plans, session epochs, runner resources/events, commissioning
-reports, and offline artifacts, so report provenance can be traced back to the
-activated project document. The registry remains a bounded in-memory backend
-composition input: project documents cannot name arbitrary files, load a
-provider, open a NIC, or claim provider/runtime/live verification.
+implicit registry match. A `ProviderSlot` now contains only its project-local id
+and stable provider id. Every Protocol Contract session binding names exactly
+one provider slot, manifest id/digest, `trace_source_id`, and selected mapping;
+the provider id is resolved from the slot instead of duplicated in the binding.
+JSON/YAML ingest and canonical project serialization preserve the binding in
+stable order; preview and activation reject missing, duplicate, ambiguous,
+orphaned, stale-digest, provider-mismatched, trace-source-mismatched, or unbound
+manifest mappings. This is an intentional experimental schema break with no
+compatibility alias for the old provider/package/path/source-adapter fields.
+
+E17 places a provider-neutral immutable manifest asset descriptor between those
+project bindings and the E15 registry. The final backend composition explicitly
+registers provider-owned embedded text assets in a functional bundle catalog;
+production currently registers only the CIA402 asset. A project revision selects
+one asset by exact `provider_id + manifest_id`, decodes each selected asset once,
+and constructs a registry containing only the mappings needed by that revision.
+Unselected valid assets are not decoded and do not affect activation. The
+resolver rejects missing or duplicate identities, ambiguous sources, invalid
+descriptor/content identity, digest mismatch, multiple sources for one binding,
+and decoded mappings that are not consumed exactly once.
+
+The catalog is bounded to 64 assets, 64 KiB UTF-8 per asset, and 1 MiB total.
+Catalog and resolution digests are declaration-order-independent `SimDigest`
+content identities, and every public resource is a defensive copy that omits raw
+manifest text. Issues retain a stable maximum of 128 entries while reporting
+total/retained/dropped counts. Project preview and activation pin a positive
+`workbench_composition_generation` plus catalog and resolution digests; the
+production generation is 1 and composition may be replaced only before a run,
+never hot-switched inside an active session.
+
+Libraries shows project declarations and bundle selection; Protocols shows the
+decoded registry and compiled mapping status. Mapping plans, session epochs,
+runner resources/events, commissioning reports, and detached artifact import
+carry the selected asset id, source package/symbol, generation, catalog digest,
+and resolution digest. Runner start and completion both reject a protocol
+monitor from a different composition before its provenance can propagate.
+Artifact import re-previews the embedded project against
+the current composition and returns `composition-mismatch` instead of activating
+when that provenance is unavailable or different. Project documents still
+cannot name arbitrary files, upload executable providers, load a dynamic
+library, open a NIC, or claim provider/runtime/live verification.
 
 Build the JS member before a clean native backend build:
 
@@ -450,8 +479,9 @@ project, returns a canonical JSON digest and bounded issue list. Artifact import
 first completes detached internal inspection, then installs the embedded
 canonical project as the latest preview without changing the active revision;
 malformed, unsupported, tampered, and oversized bundles do not replace the
-latest preview. Activation requires the latest preview sequence plus exact
-digest. A successful activation
+latest preview. Activation requires the latest preview sequence, exact project
+digest, and the same composition generation/catalog/resolution that produced
+the preview. A successful activation
 increments the process-local project revision even when the project id is
 unchanged, then replaces the project tree/tasks and resets the runtime,
 diagnostics, evidence, contract monitor, deterministic runner session, runner
@@ -511,8 +541,13 @@ its source revision/context, keeps the editor draft across same-revision refresh
 and still requires the existing Activate command. File-read and response awaits
 are project-epoch guarded; manual edit/preview clears import metadata and makes
 the older preview sequence stale.
-Binding a real Lockwire/MoonECAT/PROFINET provider remains E5C3B2; real
-Npcap/device/timing/pcap evidence remains E5V.
+The remaining provider work is intentionally split. E5C3B2A1 binds explicit
+commissioning actions such as `count_slaves` after E17 and the B8 Link Session
+transport migration; offline sim/replay/fault execution is allowed while live
+execution fails closed. E5C3B2A2 later adds true provider-owned runtime runner
+assignments and replaces the current `RuntimeProfile.lockwire_backend`
+placeholder. Real Npcap/device/timing/pcap evidence remains independently
+blocked by E5V.
 
 Run the repeatable localhost API check with
 `powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts\workbench-backend-api-smoke.ps1`.

@@ -69,7 +69,7 @@ pub(all) struct WorkbenchProtocolAdapterProjectBindingResource {
   provider_slot_id : String
   manifest_id : String
   manifest_provider_id : String
-  source_adapter_id : String
+  trace_source_id : String
   manifest_digest : String
   mapping_id : String
   status : String
@@ -235,7 +235,7 @@ fn protocol_adapter_project_binding_resource_valid(
   item.provider_slot_id.length() > 0 &&
   item.manifest_id.length() > 0 &&
   item.manifest_provider_id.length() > 0 &&
-  item.source_adapter_id.length() > 0 &&
+  item.trace_source_id.length() > 0 &&
   item.manifest_digest.length() > 0 &&
   item.issue_count >= 0 &&
   (
@@ -274,8 +274,8 @@ fn protocol_adapter_manifest_resource_valid(
     (
       item.status == "valid" &&
       item.text_decoded &&
-      item.schema == "isoproject.protocol-runtime-adapter-manifest.v1" &&
-      item.version == 1 &&
+      item.schema == "isoproject.protocol-runtime-adapter-manifest.v2" &&
+      item.version == 2 &&
       item.declared_digest == item.canonical_digest &&
       item.mapping_count > 0 &&
       item.issue_count == 0

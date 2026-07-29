@@ -9,6 +9,7 @@ pub struct WorkbenchProtocolMonitorStore {
   priv project_id : String
   priv project_revision : Int
   priv assessment : @binding.ProtocolSessionCapabilityAssessment
+  priv manifest_bundle_assessment : WorkbenchProtocolAdapterManifestBundleAssessment?
   priv manifest_assessment : WorkbenchProtocolAdapterManifestRegistryAssessment?
   priv catalog_assessment : WorkbenchProtocolMappingCatalogAssessment
   priv plans : Array[WorkbenchProtocolMappingPlanResource]
@@ -20,18 +21,20 @@ pub struct WorkbenchProtocolMonitorStore {
 pub fn WorkbenchProtocolMonitorStore::new(
   project : @project.IsoProject,
   project_revision? : Int = 1,
-  manifest_registry? : WorkbenchProtocolAdapterManifestRegistry = default_workbench_protocol_adapter_manifest_registry(),
+  manifest_bundle_catalog? : WorkbenchProtocolAdapterManifestBundleCatalog = default_workbench_protocol_adapter_manifest_bundle_catalog(),
 ) -> WorkbenchProtocolMonitorStore {
-  let manifest_assessment = compile_workbench_protocol_adapter_manifest_registry(
+  let manifest_bundle_assessment = resolve_workbench_protocol_adapter_manifest_bundle(
     project,
     project_revision~,
-    registry=manifest_registry,
-  )
+    catalog=manifest_bundle_catalog,
+  ).assessment()
+  let manifest_assessment = manifest_bundle_assessment.registry
   make_protocol_monitor_store(
     project,
     project_revision,
     manifest_assessment.catalog,
     Some(manifest_assessment),
+    Some(manifest_bundle_assessment),
   )
 }
 
@@ -52,6 +55,7 @@ pub fn WorkbenchProtocolMonitorStore::new_with_catalog(
     project_revision,
     catalog_assessment,
     None,
+    None,
   )
 }
 
@@ -61,13 +65,19 @@ fn make_protocol_monitor_store(
   project_revision : Int,
   catalog_assessment : WorkbenchProtocolMappingCatalogAssessment,
   manifest_assessment : WorkbenchProtocolAdapterManifestRegistryAssessment?,
+  manifest_bundle_assessment : WorkbenchProtocolAdapterManifestBundleAssessment?,
 ) -> WorkbenchProtocolMonitorStore {
   let assessment = @binding.assess_protocol_session_capabilities(project)
   let plans = catalog_assessment.plans.map(plan => plan.copy())
-  let manifest_ready = match manifest_assessment {
+  let registry_ready = match manifest_assessment {
     Some(value) => value.status == "valid"
     None => true
   }
+  let bundle_ready = match manifest_bundle_assessment {
+    Some(value) => value.status == "valid"
+    None => true
+  }
+  let manifest_ready = registry_ready && bundle_ready
   let currents = if manifest_ready && catalog_assessment.status == "valid" {
     plans.map(plan => {
       initial_protocol_monitor_resource(
@@ -84,6 +94,7 @@ fn make_protocol_monitor_store(
     project_id: project.id,
     project_revision,
     assessment,
+    manifest_bundle_assessment,
     manifest_assessment,
     catalog_assessment,
     plans,
@@ -95,9 +106,14 @@ fn make_protocol_monitor_store(
 ///|
 pub fn workbench_protocol_monitor_plan_ready(
   project : @project.IsoProject,
+  manifest_bundle_catalog? : WorkbenchProtocolAdapterManifestBundleCatalog = default_workbench_protocol_adapter_manifest_bundle_catalog(),
 ) -> Bool {
-  let assessment = compile_workbench_protocol_adapter_manifest_registry(project)
-  assessment.status == "valid" && assessment.catalog.ready_mapping_count > 0
+  let assessment = resolve_workbench_protocol_adapter_manifest_bundle(
+    project,
+    catalog=manifest_bundle_catalog,
+  ).assessment()
+  assessment.status == "valid" &&
+  assessment.registry.catalog.ready_mapping_count > 0
 }
 
 ///|
@@ -290,6 +306,10 @@ fn WorkbenchProtocolMonitorStore::execution_ready(
   (match self.manifest_assessment {
     Some(value) => value.status == "valid"
     None => true
+  }) &&
+  (match self.manifest_bundle_assessment {
+    Some(value) => value.status == "valid"
+    None => true
   })
 }
 
@@ -308,7 +328,7 @@ fn validate_evaluation_request(
   if plan.status != "ready" {
     issues.push("project protocol monitor plan is not ready")
   }
-  if source_id != plan.source_adapter_id {
+  if source_id != plan.trace_source_id {
     issues.push("source_id is not supported by the protocol mapping catalog")
   }
   if !source_session_id.has_prefix(plan.source_session_prefix) ||
@@ -736,6 +756,10 @@ fn evaluated_protocol_monitor_resource(
     project_revision: store.project_revision,
     adapter_manifest_registry_status: "",
     adapter_manifest_registry_digest: "",
+    manifest_bundle_status: "",
+    workbench_composition_generation: plan.workbench_composition_generation,
+    manifest_bundle_catalog_digest: plan.manifest_bundle_catalog_digest,
+    manifest_bundle_resolution_digest: plan.manifest_bundle_resolution_digest,
     adapter_manifest_count: 0,
     valid_adapter_manifest_count: 0,
     invalid_adapter_manifest_count: 0,
@@ -757,12 +781,15 @@ fn evaluated_protocol_monitor_resource(
     manifest_id: plan.manifest_id,
     manifest_provider_id: plan.manifest_provider_id,
     manifest_digest: plan.manifest_digest,
+    manifest_bundle_asset_id: plan.manifest_bundle_asset_id,
+    manifest_source_package_id: plan.manifest_source_package_id,
+    manifest_source_symbol: plan.manifest_source_symbol,
     project_binding_id: plan.project_binding_id,
     provider_slot_id: plan.provider_slot_id,
     application_id: plan.application_id,
     asset_id: plan.asset_id,
     protocol_id: plan.protocol_id,
-    source_adapter_id: plan.source_adapter_id,
+    trace_source_id: plan.trace_source_id,
     source_id,
     source_session_id,
     runtime_sequence,
@@ -847,6 +874,10 @@ fn initial_protocol_monitor_resource(
     project_revision,
     adapter_manifest_registry_status: "",
     adapter_manifest_registry_digest: "",
+    manifest_bundle_status: "",
+    workbench_composition_generation: plan.workbench_composition_generation,
+    manifest_bundle_catalog_digest: plan.manifest_bundle_catalog_digest,
+    manifest_bundle_resolution_digest: plan.manifest_bundle_resolution_digest,
     adapter_manifest_count: 0,
     valid_adapter_manifest_count: 0,
     invalid_adapter_manifest_count: 0,
@@ -868,12 +899,15 @@ fn initial_protocol_monitor_resource(
     manifest_id: plan.manifest_id,
     manifest_provider_id: plan.manifest_provider_id,
     manifest_digest: plan.manifest_digest,
+    manifest_bundle_asset_id: plan.manifest_bundle_asset_id,
+    manifest_source_package_id: plan.manifest_source_package_id,
+    manifest_source_symbol: plan.manifest_source_symbol,
     project_binding_id: plan.project_binding_id,
     provider_slot_id: plan.provider_slot_id,
     application_id: plan.application_id,
     asset_id: plan.asset_id,
     protocol_id: plan.protocol_id,
-    source_adapter_id: plan.source_adapter_id,
+    trace_source_id: plan.trace_source_id,
     source_id: "",
     source_session_id: "",
     runtime_sequence: 0,
@@ -956,6 +990,10 @@ fn invalid_protocol_monitor_resource(
     project_revision,
     adapter_manifest_registry_status: "invalid",
     adapter_manifest_registry_digest: "",
+    manifest_bundle_status: "invalid",
+    workbench_composition_generation: 0,
+    manifest_bundle_catalog_digest: "",
+    manifest_bundle_resolution_digest: "",
     adapter_manifest_count: 0,
     valid_adapter_manifest_count: 0,
     invalid_adapter_manifest_count: 0,
@@ -977,12 +1015,15 @@ fn invalid_protocol_monitor_resource(
     manifest_id: "",
     manifest_provider_id: "",
     manifest_digest: "",
+    manifest_bundle_asset_id: "",
+    manifest_source_package_id: "",
+    manifest_source_symbol: "",
     project_binding_id: "",
     provider_slot_id: "",
     application_id: "",
     asset_id: "",
     protocol_id: "",
-    source_adapter_id: "",
+    trace_source_id: "",
     source_id: "",
     source_session_id: "",
     runtime_sequence: 0,
@@ -1046,6 +1087,24 @@ fn decorate_protocol_monitor_resource(
     Some(value) => value.registry_digest
     None => ""
   }
+  let bundle_status = match store.manifest_bundle_assessment {
+    Some(value) => value.status
+    None => "legacy-direct-catalog"
+  }
+  let workbench_composition_generation = match
+    store.manifest_bundle_assessment {
+    Some(value) => value.workbench_composition_generation
+    None => 0
+  }
+  let manifest_bundle_catalog_digest = match store.manifest_bundle_assessment {
+    Some(value) => value.catalog_digest
+    None => ""
+  }
+  let manifest_bundle_resolution_digest = match
+    store.manifest_bundle_assessment {
+    Some(value) => value.resolution_digest
+    None => ""
+  }
   let manifests = match store.manifest_assessment {
     Some(value) => value.manifests.copy()
     None => []
@@ -1070,6 +1129,10 @@ fn decorate_protocol_monitor_resource(
     ..result,
     adapter_manifest_registry_status: manifest_status,
     adapter_manifest_registry_digest: manifest_digest,
+    manifest_bundle_status: bundle_status,
+    workbench_composition_generation,
+    manifest_bundle_catalog_digest,
+    manifest_bundle_resolution_digest,
     adapter_manifest_count: manifests.length(),
     valid_adapter_manifest_count: manifests
     .filter(item => item.status == "valid")
@@ -1163,12 +1226,18 @@ fn session_epoch_resource(
     manifest_id: resource.manifest_id,
     manifest_provider_id: resource.manifest_provider_id,
     manifest_digest: resource.manifest_digest,
+    manifest_bundle_asset_id: resource.manifest_bundle_asset_id,
+    manifest_source_package_id: resource.manifest_source_package_id,
+    manifest_source_symbol: resource.manifest_source_symbol,
+    workbench_composition_generation: resource.workbench_composition_generation,
+    manifest_bundle_catalog_digest: resource.manifest_bundle_catalog_digest,
+    manifest_bundle_resolution_digest: resource.manifest_bundle_resolution_digest,
     project_binding_id: resource.project_binding_id,
     provider_slot_id: resource.provider_slot_id,
     application_id: resource.application_id,
     asset_id: resource.asset_id,
     protocol_id: resource.protocol_id,
-    source_adapter_id: resource.source_adapter_id,
+    trace_source_id: resource.trace_source_id,
     status: resource.status,
     source_session_id: resource.source_session_id,
     runtime_sequence: resource.runtime_sequence,
@@ -1204,11 +1273,11 @@ fn mapping_indexes_by_id(
 ///|
 fn mapping_indexes_by_source_adapter(
   plans : ArrayView[WorkbenchProtocolMappingPlanResource],
-  source_adapter_id : String,
+  trace_source_id : String,
 ) -> Array[Int] {
   let indexes : Array[Int] = []
   for index, plan in plans {
-    if plan.source_adapter_id == source_adapter_id {
+    if plan.trace_source_id == trace_source_id {
       indexes.push(index)
     }
   }

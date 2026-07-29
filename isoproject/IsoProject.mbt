@@ -283,20 +283,11 @@ pub fn Application::make(
 pub(all) struct ProviderSlot {
   id : String
   provider_id : String
-  package_id : String
-  descriptor_path : String
-  live_default_allowed : Bool
 } derive(Eq, Debug)
 
 ///|
-pub fn ProviderSlot::make(
-  id~ : String,
-  provider_id~ : String,
-  package_id~ : String,
-  descriptor_path~ : String,
-  live_default_allowed? : Bool = false,
-) -> ProviderSlot {
-  { id, provider_id, package_id, descriptor_path, live_default_allowed }
+pub fn ProviderSlot::make(id~ : String, provider_id~ : String) -> ProviderSlot {
+  { id, provider_id }
 }
 
 ///|
@@ -306,8 +297,7 @@ pub(all) struct ProtocolAdapterBinding {
   protocol_asset_id : String
   provider_slot_id : String
   manifest_id : String
-  provider_id : String
-  source_adapter_id : String
+  trace_source_id : String
   manifest_digest : String
 } derive(Eq, Debug)
 
@@ -318,8 +308,7 @@ pub fn ProtocolAdapterBinding::make(
   protocol_asset_id~ : String,
   provider_slot_id~ : String,
   manifest_id~ : String,
-  provider_id~ : String,
-  source_adapter_id~ : String,
+  trace_source_id~ : String,
   manifest_digest~ : String,
 ) -> ProtocolAdapterBinding {
   {
@@ -328,8 +317,7 @@ pub fn ProtocolAdapterBinding::make(
     protocol_asset_id,
     provider_slot_id,
     manifest_id,
-    provider_id,
-    source_adapter_id,
+    trace_source_id,
     manifest_digest,
   }
 }
@@ -488,8 +476,7 @@ pub fn IsoProject::protocol_adapter_binding_declaration_issues(
       binding.protocol_asset_id.is_empty() ||
       binding.provider_slot_id.is_empty() ||
       binding.manifest_id.is_empty() ||
-      binding.provider_id.is_empty() ||
-      binding.source_adapter_id.is_empty() ||
+      binding.trace_source_id.is_empty() ||
       binding.manifest_digest.is_empty() {
       push_unique_issue(
         issues,
@@ -536,13 +523,6 @@ pub fn IsoProject::protocol_adapter_binding_declaration_issues(
         code="ambiguous-protocol-adapter-provider-slot",
         target~,
         message="protocol adapter binding provider slot is ambiguous",
-      )
-    } else if slots[0].provider_id != binding.provider_id {
-      push_unique_issue(
-        issues,
-        code="protocol-adapter-provider-mismatch",
-        target~,
-        message="protocol adapter binding provider id does not match its provider slot",
       )
     }
   }
@@ -791,23 +771,11 @@ pub fn iso_project_library_registry_fixture() -> LibraryRegistry {
       ),
     ],
     provider_slots=[
-      ProviderSlot::make(
-        id="sim-provider",
-        provider_id="lockwire-sim",
-        package_id="mokomoking2501/lockwire",
-        descriptor_path="lockwire/sim",
-      ),
-      ProviderSlot::make(
-        id="moonecat-provider",
-        provider_id="moonecat",
-        package_id="mokomoking2501/fieldbus_core",
-        descriptor_path="fieldbus_core/moonecat_master_harness",
-      ),
+      ProviderSlot::make(id="sim-provider", provider_id="lockwire-sim"),
+      ProviderSlot::make(id="moonecat-provider", provider_id="moonecat"),
       ProviderSlot::make(
         id="cia402-scenario-provider",
         provider_id="mokomoking2501/fieldbus_core/cia402_scenario_loop",
-        package_id="mokomoking2501/fieldbus_core",
-        descriptor_path="fieldbus_core/cia402_scenario_loop",
       ),
     ],
     protocol_adapter_bindings=[
@@ -817,9 +785,8 @@ pub fn iso_project_library_registry_fixture() -> LibraryRegistry {
         protocol_asset_id="cia402-enable-fault-reset",
         provider_slot_id="cia402-scenario-provider",
         manifest_id="cia402-deterministic-runtime-adapter",
-        provider_id="mokomoking2501/fieldbus_core/cia402_scenario_loop",
-        source_adapter_id="cia402-deterministic-runner",
-        manifest_digest="7748763689788634456:4831",
+        trace_source_id="cia402-deterministic-runner",
+        manifest_digest="1916893670832332974:4829",
       ),
     ],
   )

@@ -223,7 +223,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "project-document",
         "GET",
         "/api/project/document",
-        ["isoproject.workbench.project-document.v2"],
+        ["isoproject.workbench.project-document.v3"],
         [200],
       )
     ProjectPreview =>
@@ -231,7 +231,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "project-preview",
         "POST",
         "/api/project/document/preview",
-        ["isoproject.workbench.project-preview.v2"],
+        ["isoproject.workbench.project-preview.v3"],
         [200, 400, 413, 422],
         request_media_type="text/plain; charset=utf-8",
         request_shape="project-document-text",
@@ -242,8 +242,8 @@ pub fn WorkbenchApiEndpoint::contract(
         "project-artifact-import",
         "POST",
         "/api/project/document/import-artifact",
-        ["isoproject.workbench.offline-artifact-import.v1"],
-        [200, 400, 413, 422],
+        ["isoproject.workbench.offline-artifact-import.v2"],
+        [200, 400, 409, 413, 422],
         request_media_type="application/json",
         request_shape="offline-artifact-bundle-json",
         stateful=true,
@@ -253,7 +253,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "project-activate",
         "POST",
         "/api/project/document/activate",
-        ["isoproject.workbench.project-activation.v2"],
+        ["isoproject.workbench.project-activation.v3"],
         [202, 400, 409, 422],
         request_media_type="application/json",
         request_shape="project-activate",
@@ -324,7 +324,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "runtime-protocols",
         "GET",
         "/api/runtime/protocols",
-        ["isoproject.workbench.protocol-monitor.v4"],
+        ["isoproject.workbench.protocol-monitor.v5"],
         [200],
       )
     RuntimeRunner =>
@@ -332,7 +332,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "runtime-runner",
         "GET",
         "/api/runtime/runner",
-        ["isoproject.workbench.runner.v1"],
+        ["isoproject.workbench.runner.v2"],
         [200],
       )
     RuntimeRunnerStart =>
@@ -340,7 +340,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "runtime-runner-start",
         "POST",
         "/api/runtime/runner/start",
-        ["isoproject.workbench.runner-action.v1"],
+        ["isoproject.workbench.runner-action.v2"],
         [202, 400, 409, 422],
         request_media_type="application/json",
         request_shape="runner-start",
@@ -354,7 +354,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "runtime-runner-stop",
         "POST",
         "/api/runtime/runner/stop",
-        ["isoproject.workbench.runner-action.v1"],
+        ["isoproject.workbench.runner-action.v2"],
         [200, 202],
         stateful=true,
       )
@@ -364,7 +364,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "GET",
         "/api/runtime/runner/stream",
         [
-          "isoproject.workbench.runner-event.v1", "isoproject.workbench.runner-gap.v1",
+          "isoproject.workbench.runner-event.v2", "isoproject.workbench.runner-gap.v1",
           "isoproject.workbench.runner-stream-error.v1",
         ],
         [101, 409],
@@ -397,7 +397,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "commissioning-reports",
         "GET",
         "/api/commissioning/reports",
-        ["isoproject.workbench.commissioning-reports.v1"],
+        ["isoproject.workbench.commissioning-reports.v2"],
         [200],
       )
     CommissioningReportGenerate =>
@@ -405,7 +405,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "commissioning-report-generate",
         "POST",
         "/api/commissioning/reports",
-        ["isoproject.workbench.commissioning-report-action.v1"],
+        ["isoproject.workbench.commissioning-report-action.v2"],
         [200, 201, 400, 409, 422],
         request_media_type="application/json",
         request_shape="commissioning-report-generate",
@@ -418,7 +418,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "GET",
         "/api/commissioning/reports/export",
         [
-          "isoproject.workbench.commissioning-report-export.v1", "isoproject.workbench.commissioning-report-export-error.v1",
+          "isoproject.workbench.commissioning-report-export.v2", "isoproject.workbench.commissioning-report-export-error.v1",
         ],
         [200, 400, 404, 409],
         request_shape="commissioning-report-export-query",
@@ -429,7 +429,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "commissioning-artifacts",
         "GET",
         "/api/commissioning/artifacts",
-        ["isoproject.workbench.offline-artifacts.v1"],
+        ["isoproject.workbench.offline-artifacts.v2"],
         [200],
       )
     CommissioningArtifactBundleGenerate =>
@@ -437,7 +437,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "commissioning-artifact-generate",
         "POST",
         "/api/commissioning/artifacts",
-        ["isoproject.workbench.offline-artifact-action.v1"],
+        ["isoproject.workbench.offline-artifact-action.v2"],
         [200, 201, 400, 404, 409, 413, 422],
         request_media_type="application/json",
         request_shape="offline-artifact-generate",
@@ -453,7 +453,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "GET",
         "/api/commissioning/artifacts/export",
         [
-          "isoproject.workbench.offline-artifact-bundle.v1", "isoproject.workbench.offline-artifact-export-error.v1",
+          "isoproject.workbench.offline-artifact-bundle.v2", "isoproject.workbench.offline-artifact-export-error.v1",
         ],
         [200, 400, 404, 409],
         request_shape="offline-artifact-export-query",
@@ -484,7 +484,7 @@ pub fn WorkbenchApiEndpoint::contract(
         "project-libraries",
         "GET",
         "/api/project/libraries",
-        ["isoproject.workbench.library-registry.v2"],
+        ["isoproject.workbench.library-registry.v3"],
         [200],
       )
     ProjectRunPlans =>

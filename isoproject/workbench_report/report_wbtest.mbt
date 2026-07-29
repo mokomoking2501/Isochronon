@@ -194,11 +194,23 @@ test "completed session creates one deterministic idempotent export" {
     report.protocol_manifest_id == runner.protocol_manifest_id &&
     report.protocol_manifest_provider_id == runner.protocol_manifest_provider_id &&
     report.protocol_manifest_digest == runner.protocol_manifest_digest &&
+    report.protocol_manifest_bundle_asset_id ==
+    runner.protocol_manifest_bundle_asset_id &&
+    report.protocol_manifest_source_package_id ==
+    runner.protocol_manifest_source_package_id &&
+    report.protocol_manifest_source_symbol ==
+    runner.protocol_manifest_source_symbol &&
+    report.workbench_composition_generation ==
+    runner.workbench_composition_generation &&
+    report.manifest_bundle_catalog_digest ==
+    runner.manifest_bundle_catalog_digest &&
+    report.manifest_bundle_resolution_digest ==
+    runner.manifest_bundle_resolution_digest &&
     report.protocol_adapter_binding_id == runner.protocol_adapter_binding_id &&
     report.protocol_provider_slot_id == runner.protocol_provider_slot_id &&
     report.protocol_application_id == runner.protocol_application_id &&
     report.protocol_asset_id == runner.protocol_asset_id &&
-    report.protocol_source_adapter_id == runner.protocol_source_adapter_id &&
+    report.protocol_trace_source_id == runner.protocol_trace_source_id &&
     report.passes_no_live_boundary(),
   )
   guard created.resource.current is Some(created_report) else {
@@ -206,7 +218,7 @@ test "completed session creates one deterministic idempotent export" {
   }
   let first_text = report_test_export_text(report_store, created_report)
   assert_true(
-    first_text.contains("isoproject.workbench.commissioning-report-export.v1") &&
+    first_text.contains("isoproject.workbench.commissioning-report-export.v2") &&
     first_text.contains("schema=isoproject.commissioning-report.v1"),
   )
   assert_true(

@@ -53,7 +53,7 @@ test "API contract inventory is unique complete and no-live" {
   assert_false(WorkbenchApiEndpoint::ProjectPreview.accepts_status(409))
   assert_true(WorkbenchApiEndpoint::ProjectArtifactImport.accepts_status(200))
   assert_true(WorkbenchApiEndpoint::ProjectArtifactImport.accepts_status(413))
-  assert_false(WorkbenchApiEndpoint::ProjectArtifactImport.accepts_status(409))
+  assert_true(WorkbenchApiEndpoint::ProjectArtifactImport.accepts_status(409))
   assert_true(WorkbenchApiEndpoint::RuntimeRunnerStream.accepts_status(101))
   assert_true(
     WorkbenchApiEndpoint::CommissioningReportGenerate.accepts_status(201),

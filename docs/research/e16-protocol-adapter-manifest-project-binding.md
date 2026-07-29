@@ -1,5 +1,7 @@
 # E16 协议适配器清单工程绑定研究
 
+> 2026-07-29 E17 schema cleanup 回填：`ProviderSlot` 现只保留 `id + provider_id`；`ProtocolAdapterBinding` 不再重复 `provider_id`，`source_adapter_id` breaking rename 为 `trace_source_id`，不提供旧字段兼容。provider identity 由 slot exact 解析，manifest asset 来源由 composition catalog 持有。
+
 ## 范围
 
 - 任务：把 E15 的进程级默认 manifest registry 提升为工程文档显式绑定；每个 Protocol Contract session 必须选择 exact provider slot、manifest/provider/source adapter 与 manifest digest，active revision 只编译已绑定 mapping。

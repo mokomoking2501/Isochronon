@@ -17,6 +17,7 @@ import {
   "mokomoking2501/isoproject/workbench_server" @workbench,
   "mokomoking2501/isoproject/workbench_runtime" @runtime,
   "mokomoking2501/isoproject/workbench_view" @view,
+  "mokomoking2501/fieldbus_core/cia402_scenario_loop" @scenario,
   "moonbitlang/core/env",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/async",
@@ -50,6 +51,4 @@ dev_build(
   output: "embedded_workbench_frontend.mbt",
 )
 
-options(
-  "is-main": true,
-)
+pkgtype(kind: "executable")

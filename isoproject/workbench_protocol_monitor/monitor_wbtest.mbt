@@ -467,8 +467,16 @@ test "multi session monitor epochs execute and reset independently" {
   let store = WorkbenchProtocolMonitorStore::new(
     project,
     project_revision=2,
-    manifest_registry=WorkbenchProtocolAdapterManifestRegistry::new().with_manifest_text(
-      manifest.to_json_text(),
+    manifest_bundle_catalog=WorkbenchProtocolAdapterManifestBundleCatalog::new().with_asset(
+      @manifest_asset.ProtocolAdapterManifestAsset::make(
+        asset_id="multi-session-monitor-manifest",
+        provider_id=manifest.provider_id,
+        manifest_id=manifest.manifest_id,
+        manifest_digest=manifest.manifest_digest,
+        text=manifest.to_json_text(),
+        source_package_id=manifest.provider_id,
+        source_symbol="multi_session_monitor_manifest",
+      ),
     ),
   )
   let initial = store.resource()
@@ -594,8 +602,16 @@ test "invalid provider manifest prevents executable epochs even with valid mappi
   let source = cia402_protocol_runtime_adapter_manifest()
   let store = WorkbenchProtocolMonitorStore::new(
     @project.iso_project_fixture(),
-    manifest_registry=WorkbenchProtocolAdapterManifestRegistry::new().with_manifest_text(
-      { ..source, manifest_digest: "tampered" }.to_json_text(),
+    manifest_bundle_catalog=WorkbenchProtocolAdapterManifestBundleCatalog::new().with_asset(
+      @manifest_asset.ProtocolAdapterManifestAsset::make(
+        asset_id="tampered-monitor-manifest",
+        provider_id=source.provider_id,
+        manifest_id=source.manifest_id,
+        manifest_digest=source.manifest_digest,
+        text={ ..source, manifest_digest: "tampered" }.to_json_text(),
+        source_package_id=source.provider_id,
+        source_symbol="tampered_monitor_manifest",
+      ),
     ),
   )
   let resource = store.resource()
@@ -629,7 +645,7 @@ test "duplicate mapping ids remain inspectable without executable epochs" {
     .with_mapping(source)
     .with_mapping({
       ..source,
-      source_adapter_id: "duplicate-id-adapter",
+      trace_source_id: "duplicate-id-adapter",
       source_session_namespace: "duplicate-id",
     }),
   )

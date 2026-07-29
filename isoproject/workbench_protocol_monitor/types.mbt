@@ -70,12 +70,18 @@ pub(all) struct WorkbenchProtocolSessionEpochResource {
   manifest_id : String
   manifest_provider_id : String
   manifest_digest : String
+  manifest_bundle_asset_id : String
+  manifest_source_package_id : String
+  manifest_source_symbol : String
+  workbench_composition_generation : Int
+  manifest_bundle_catalog_digest : String
+  manifest_bundle_resolution_digest : String
   project_binding_id : String
   provider_slot_id : String
   application_id : String
   asset_id : String
   protocol_id : String
-  source_adapter_id : String
+  trace_source_id : String
   status : String
   source_session_id : String
   runtime_sequence : Int
@@ -101,6 +107,10 @@ pub(all) struct WorkbenchProtocolMonitorResource {
   project_revision : Int
   adapter_manifest_registry_status : String
   adapter_manifest_registry_digest : String
+  manifest_bundle_status : String
+  workbench_composition_generation : Int
+  manifest_bundle_catalog_digest : String
+  manifest_bundle_resolution_digest : String
   adapter_manifest_count : Int
   valid_adapter_manifest_count : Int
   invalid_adapter_manifest_count : Int
@@ -122,12 +132,15 @@ pub(all) struct WorkbenchProtocolMonitorResource {
   manifest_id : String
   manifest_provider_id : String
   manifest_digest : String
+  manifest_bundle_asset_id : String
+  manifest_source_package_id : String
+  manifest_source_symbol : String
   project_binding_id : String
   provider_slot_id : String
   application_id : String
   asset_id : String
   protocol_id : String
-  source_adapter_id : String
+  trace_source_id : String
   source_id : String
   source_session_id : String
   runtime_sequence : Int
@@ -202,6 +215,7 @@ pub fn WorkbenchProtocolMonitorResource::passes_no_live_boundary(
   self.schema == @shared.RuntimeProtocols.response_schema() &&
   self.project_id.length() > 0 &&
   self.project_revision > 0 &&
+  protocol_manifest_bundle_state_valid(self) &&
   protocol_adapter_manifest_state_valid(self) &&
   (self.catalog_status == "valid" || self.catalog_status == "invalid") &&
   self.project_session_count >= 0 &&
@@ -278,8 +292,8 @@ pub fn WorkbenchProtocolMonitorResource::passes_no_live_boundary(
     self.application_id.length() > 0 &&
     self.asset_id.length() > 0 &&
     self.protocol_id.length() > 0 &&
-    self.source_adapter_id.length() > 0 &&
-    self.source_id == self.source_adapter_id &&
+    self.trace_source_id.length() > 0 &&
+    self.source_id == self.trace_source_id &&
     self.source_session_id.length() > 0 &&
     self.runtime_sequence > 0 &&
     self.monitor_sequence > 0 &&
@@ -315,6 +329,9 @@ fn selected_mapping_resource_valid(
     resource.manifest_id.is_empty() &&
     resource.manifest_provider_id.is_empty() &&
     resource.manifest_digest.is_empty() &&
+    resource.manifest_bundle_asset_id.is_empty() &&
+    resource.manifest_source_package_id.is_empty() &&
+    resource.manifest_source_symbol.is_empty() &&
     resource.project_binding_id.is_empty() &&
     resource.provider_slot_id.is_empty() &&
     resource.mapping_rules.is_empty() &&
@@ -327,6 +344,9 @@ fn selected_mapping_resource_valid(
     resource.manifest_id.is_empty() &&
     resource.manifest_provider_id.is_empty() &&
     resource.manifest_digest.is_empty() &&
+    resource.manifest_bundle_asset_id.is_empty() &&
+    resource.manifest_source_package_id.is_empty() &&
+    resource.manifest_source_symbol.is_empty() &&
     resource.project_binding_id.is_empty() &&
     resource.provider_slot_id.is_empty() &&
     resource.mapping_rules.is_empty() &&
@@ -340,12 +360,21 @@ fn selected_mapping_resource_valid(
     matches[0].manifest_id == resource.manifest_id &&
     matches[0].manifest_provider_id == resource.manifest_provider_id &&
     matches[0].manifest_digest == resource.manifest_digest &&
+    matches[0].manifest_bundle_asset_id == resource.manifest_bundle_asset_id &&
+    matches[0].manifest_source_package_id == resource.manifest_source_package_id &&
+    matches[0].manifest_source_symbol == resource.manifest_source_symbol &&
+    matches[0].workbench_composition_generation ==
+    resource.workbench_composition_generation &&
+    matches[0].manifest_bundle_catalog_digest ==
+    resource.manifest_bundle_catalog_digest &&
+    matches[0].manifest_bundle_resolution_digest ==
+    resource.manifest_bundle_resolution_digest &&
     matches[0].project_binding_id == resource.project_binding_id &&
     matches[0].provider_slot_id == resource.provider_slot_id &&
     matches[0].application_id == resource.application_id &&
     matches[0].asset_id == resource.asset_id &&
     matches[0].protocol_id == resource.protocol_id &&
-    matches[0].source_adapter_id == resource.source_adapter_id &&
+    matches[0].trace_source_id == resource.trace_source_id &&
     matches[0].terminal_epoch_policy == resource.terminal_epoch_policy &&
     matches[0].mapping_rule_count == resource.mapping_rule_count &&
     matches[0].rules == resource.mapping_rules &&
@@ -354,6 +383,15 @@ fn selected_mapping_resource_valid(
       epoch.manifest_id == resource.manifest_id &&
       epoch.manifest_provider_id == resource.manifest_provider_id &&
       epoch.manifest_digest == resource.manifest_digest &&
+      epoch.manifest_bundle_asset_id == resource.manifest_bundle_asset_id &&
+      epoch.manifest_source_package_id == resource.manifest_source_package_id &&
+      epoch.manifest_source_symbol == resource.manifest_source_symbol &&
+      epoch.workbench_composition_generation ==
+      resource.workbench_composition_generation &&
+      epoch.manifest_bundle_catalog_digest ==
+      resource.manifest_bundle_catalog_digest &&
+      epoch.manifest_bundle_resolution_digest ==
+      resource.manifest_bundle_resolution_digest &&
       epoch.project_binding_id == resource.project_binding_id &&
       epoch.provider_slot_id == resource.provider_slot_id &&
       epoch.status == resource.status &&
@@ -386,6 +424,46 @@ fn protocol_monitor_catalog_state_valid(
       resource.adapter_binding_issue_count > 0
     ) &&
     resource.session_epochs.is_empty()
+  }
+}
+
+///|
+fn protocol_manifest_bundle_state_valid(
+  resource : WorkbenchProtocolMonitorResource,
+) -> Bool {
+  match resource.manifest_bundle_status {
+    "valid" =>
+      resource.workbench_composition_generation > 0 &&
+      resource.manifest_bundle_catalog_digest.length() > 0 &&
+      resource.manifest_bundle_resolution_digest.length() > 0 &&
+      resource.mapping_plans.all(plan => {
+        plan.workbench_composition_generation ==
+        resource.workbench_composition_generation &&
+        plan.manifest_bundle_catalog_digest ==
+        resource.manifest_bundle_catalog_digest &&
+        plan.manifest_bundle_resolution_digest ==
+        resource.manifest_bundle_resolution_digest &&
+        plan.manifest_bundle_asset_id.length() > 0 &&
+        plan.manifest_source_package_id.length() > 0 &&
+        plan.manifest_source_symbol.length() > 0
+      })
+    "invalid" =>
+      resource.workbench_composition_generation > 0 &&
+      resource.manifest_bundle_catalog_digest.length() > 0 &&
+      resource.manifest_bundle_resolution_digest.length() > 0
+    "legacy-direct-catalog" =>
+      resource.workbench_composition_generation == 0 &&
+      resource.manifest_bundle_catalog_digest.is_empty() &&
+      resource.manifest_bundle_resolution_digest.is_empty() &&
+      resource.mapping_plans.all(plan => {
+        plan.workbench_composition_generation == 0 &&
+        plan.manifest_bundle_asset_id.is_empty() &&
+        plan.manifest_source_package_id.is_empty() &&
+        plan.manifest_source_symbol.is_empty() &&
+        plan.manifest_bundle_catalog_digest.is_empty() &&
+        plan.manifest_bundle_resolution_digest.is_empty()
+      })
+    _ => false
   }
 }
 
@@ -504,7 +582,7 @@ fn protocol_mapping_plan_binding_matches(
     binding.manifest_digest == plan.manifest_digest &&
     binding.id == plan.project_binding_id &&
     binding.provider_slot_id == plan.provider_slot_id &&
-    binding.source_adapter_id == plan.source_adapter_id
+    binding.trace_source_id == plan.trace_source_id
   })
   matches.length() == 1 && matches[0].status == "valid"
 }
@@ -536,12 +614,21 @@ fn protocol_epochs_match_plans(
       epoch.manifest_id != plan.manifest_id ||
       epoch.manifest_provider_id != plan.manifest_provider_id ||
       epoch.manifest_digest != plan.manifest_digest ||
+      epoch.manifest_bundle_asset_id != plan.manifest_bundle_asset_id ||
+      epoch.manifest_source_package_id != plan.manifest_source_package_id ||
+      epoch.manifest_source_symbol != plan.manifest_source_symbol ||
+      epoch.workbench_composition_generation !=
+      plan.workbench_composition_generation ||
+      epoch.manifest_bundle_catalog_digest !=
+      plan.manifest_bundle_catalog_digest ||
+      epoch.manifest_bundle_resolution_digest !=
+      plan.manifest_bundle_resolution_digest ||
       epoch.project_binding_id != plan.project_binding_id ||
       epoch.provider_slot_id != plan.provider_slot_id ||
       epoch.application_id != plan.application_id ||
       epoch.asset_id != plan.asset_id ||
       epoch.protocol_id != plan.protocol_id ||
-      epoch.source_adapter_id != plan.source_adapter_id ||
+      epoch.trace_source_id != plan.trace_source_id ||
       epoch.covered_global_edge_count + epoch.missing_global_edge_count !=
       plan.expected_global_edge_count ||
       epoch.monitor_count != plan.projection_count ||
@@ -596,7 +683,7 @@ fn protocol_session_epochs_valid(
       if epoch.application_id.is_empty() ||
         epoch.asset_id.is_empty() ||
         epoch.protocol_id.is_empty() ||
-        epoch.source_adapter_id.is_empty() ||
+        epoch.trace_source_id.is_empty() ||
         epoch.source_session_id.is_empty() ||
         epoch.runtime_sequence <= 0 ||
         epoch.monitor_sequence <= 0 ||
@@ -623,12 +710,36 @@ fn protocol_epoch_manifest_identity_valid(
   (
     epoch.manifest_id.is_empty() &&
     epoch.manifest_provider_id.is_empty() &&
-    epoch.manifest_digest.is_empty()
+    epoch.manifest_digest.is_empty() &&
+    epoch.manifest_bundle_asset_id.is_empty() &&
+    epoch.manifest_source_package_id.is_empty() &&
+    epoch.manifest_source_symbol.is_empty() &&
+    epoch.workbench_composition_generation == 0 &&
+    epoch.manifest_bundle_catalog_digest.is_empty() &&
+    epoch.manifest_bundle_resolution_digest.is_empty()
   ) ||
   (
     epoch.manifest_id.length() > 0 &&
     epoch.manifest_provider_id.length() > 0 &&
-    epoch.manifest_digest.length() > 0
+    epoch.manifest_digest.length() > 0 &&
+    (
+      (
+        epoch.manifest_bundle_asset_id.is_empty() &&
+        epoch.manifest_source_package_id.is_empty() &&
+        epoch.manifest_source_symbol.is_empty() &&
+        epoch.workbench_composition_generation == 0 &&
+        epoch.manifest_bundle_catalog_digest.is_empty() &&
+        epoch.manifest_bundle_resolution_digest.is_empty()
+      ) ||
+      (
+        epoch.manifest_bundle_asset_id.length() > 0 &&
+        epoch.manifest_source_package_id.length() > 0 &&
+        epoch.manifest_source_symbol.length() > 0 &&
+        epoch.workbench_composition_generation > 0 &&
+        epoch.manifest_bundle_catalog_digest.length() > 0 &&
+        epoch.manifest_bundle_resolution_digest.length() > 0
+      )
+    )
   )
 }
 

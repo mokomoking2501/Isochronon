@@ -25,7 +25,7 @@ priv struct Cia402RuntimeAdapterMapping {
   application_id : String
   asset_id : String
   protocol_id : String
-  source_adapter_id : String
+  trace_source_id : String
   source_session_namespace : String
   terminal_epoch_policy : String
   rules : Array[Cia402RuntimeAdapterRule]
@@ -44,16 +44,36 @@ priv struct Cia402RuntimeAdapterManifest {
 ///|
 pub fn cia402_protocol_runtime_adapter_manifest_text() -> String {
   let source = cia402_runtime_adapter_manifest()
-  { ..source, manifest_digest: cia402_runtime_adapter_manifest_digest(source) }
-  .to_json()
-  .stringify()
+  ToJson::to_json({
+    ..source,
+    manifest_digest: cia402_runtime_adapter_manifest_digest(source),
+  }).stringify()
+}
+
+///|
+/// Provider-owned companion asset selected by an application composition root.
+pub fn cia402_protocol_runtime_adapter_manifest_asset() -> @manifest_asset.ProtocolAdapterManifestAsset {
+  let source = cia402_runtime_adapter_manifest()
+  let manifest = {
+    ..source,
+    manifest_digest: cia402_runtime_adapter_manifest_digest(source),
+  }
+  @manifest_asset.ProtocolAdapterManifestAsset::make(
+    asset_id="cia402-deterministic-runtime-adapter-manifest",
+    provider_id=manifest.provider_id,
+    manifest_id=manifest.manifest_id,
+    manifest_digest=manifest.manifest_digest,
+    text=ToJson::to_json(manifest).stringify(),
+    source_package_id="mokomoking2501/fieldbus_core/cia402_scenario_loop",
+    source_symbol="cia402_protocol_runtime_adapter_manifest_asset",
+  )
 }
 
 ///|
 fn cia402_runtime_adapter_manifest() -> Cia402RuntimeAdapterManifest {
   {
-    schema: "isoproject.protocol-runtime-adapter-manifest.v1",
-    version: 1,
+    schema: "isoproject.protocol-runtime-adapter-manifest.v2",
+    version: 2,
     manifest_id: "cia402-deterministic-runtime-adapter",
     provider_id: "mokomoking2501/fieldbus_core/cia402_scenario_loop",
     manifest_digest: "",
@@ -63,7 +83,7 @@ fn cia402_runtime_adapter_manifest() -> Cia402RuntimeAdapterManifest {
         application_id: "axis-control",
         asset_id: "cia402-enable-fault-reset",
         protocol_id: "AxisAuthority",
-        source_adapter_id: "cia402-deterministic-runner",
+        trace_source_id: "cia402-deterministic-runner",
         source_session_namespace: "cia402",
         terminal_epoch_policy: "terminal-closes-axis-authority;reset-begins-next-recovery-epoch",
         rules: cia402_runtime_adapter_rules(),
@@ -304,8 +324,8 @@ fn cia402_runtime_adapter_manifest_canonical_text(
     )
     cia402_manifest_write_field(
       builder,
-      "mapping.source_adapter_id",
-      mapping.source_adapter_id,
+      "mapping.trace_source_id",
+      mapping.trace_source_id,
     )
     cia402_manifest_write_field(
       builder,
@@ -391,7 +411,7 @@ fn cia402_manifest_mapping_key(mapping : Cia402RuntimeAdapterMapping) -> String 
   cia402_manifest_key_part(mapping.application_id) +
   cia402_manifest_key_part(mapping.asset_id) +
   cia402_manifest_key_part(mapping.protocol_id) +
-  cia402_manifest_key_part(mapping.source_adapter_id)
+  cia402_manifest_key_part(mapping.trace_source_id)
 }
 
 ///|
