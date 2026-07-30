@@ -112,7 +112,9 @@ pub fn WorkbenchOfflineArtifactBundleStore::generate(
     live_evidence_claim: false,
   }
   let unsigned = make_bundle(manifest, payload)
-  let bundle_digest = deterministic_bundle_digest(unsigned.to_json_text())
+  let bundle_digest = run_artifact_bundle_content_digest(
+    unsigned.to_json_text(),
+  ).to_hex()
   let bundle = make_bundle(
     { ..manifest, bundle_integrity_digest: bundle_digest },
     payload,
@@ -537,7 +539,7 @@ fn artifact_member(
     schema,
     media_type,
     byte_count: @utf8.encode(text).length(),
-    integrity_digest: deterministic_bundle_digest(text),
+    integrity_digest: run_artifact_member_content_digest(text).to_hex(),
     offline_only: true,
   }
 }
@@ -580,7 +582,7 @@ fn bundle_integrity_issues(
     bundle.payload,
   )
   if bundle.manifest.bundle_integrity_digest !=
-    deterministic_bundle_digest(unsigned.to_json_text()) {
+    run_artifact_bundle_content_digest(unsigned.to_json_text()).to_hex() {
     issues.push("offline artifact bundle integrity digest mismatch")
   }
   issues
@@ -894,11 +896,47 @@ fn clone_bundle(
 }
 
 ///|
-fn deterministic_bundle_digest(text : String) -> String {
-  let bytes = @utf8.encode(text)
-  let mut digest = @core.SimDigest::empty(seed=6_509).mix(bytes.length())
-  for byte in bytes {
-    digest = digest.mix(byte.to_int())
-  }
-  digest.state_digest.to_string() + ":" + digest.event_count.to_string()
+priv enum RunArtifactBundleContentDomain {
+  RunArtifactBundleContentDomain
+}
+
+///|
+priv enum RunArtifactMemberContentDomain {
+  RunArtifactMemberContentDomain
+}
+
+///|
+impl @isocontent.ContentDomain for RunArtifactBundleContentDomain with fn separator(
+  _self,
+) {
+  "isochronon.run-artifact-bundle"
+}
+
+///|
+impl @isocontent.ContentDomain for RunArtifactMemberContentDomain with fn separator(
+  _self,
+) {
+  "isochronon.run-artifact-member"
+}
+
+///|
+fn run_artifact_bundle_content_digest(
+  text : String,
+) -> @isocontent.ContentDigest[RunArtifactBundleContentDomain] {
+  (try! @isocontent.CanonicalBytes::new(
+    RunArtifactBundleContentDomain,
+    schema_version=1,
+    @utf8.encode(text),
+  )).digest()
+}
+
+///|
+fn run_artifact_member_content_digest(
+  text : String,
+) -> @isocontent.ContentDigest[RunArtifactMemberContentDomain] {
+  (try! @isocontent.CanonicalBytes::new(
+    RunArtifactMemberContentDomain,
+    schema_version=1,
+    @utf8.encode(text),
+  )).digest()
 }

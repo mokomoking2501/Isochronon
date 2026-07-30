@@ -99,23 +99,8 @@ fn bundle_test_sources(
     server_opens_nic_now: false,
     live_evidence_claim: false,
   }
-  let payload = {
-    ..unsigned_payload,
-    report: {
-      ..unsigned_payload.report,
-      report_digest: bundle_test_report_digest(unsigned_payload.to_json_text()),
-    },
-  }
+  let payload = unsigned_payload.with_computed_digest()
   (project, document, payload, payload.to_json_text())
-}
-
-///|
-fn bundle_test_report_digest(text : String) -> String {
-  let mut digest = @core.SimDigest::empty(seed=5_508).mix(text.length())
-  for char in text {
-    digest = digest.mix(char.to_int())
-  }
-  digest.state_digest.to_string() + ":" + digest.event_count.to_string()
 }
 
 ///|
@@ -178,9 +163,9 @@ fn bundle_test_resign(
   make_bundle(
     {
       ..unsigned_manifest,
-      bundle_integrity_digest: deterministic_bundle_digest(
+      bundle_integrity_digest: run_artifact_bundle_content_digest(
         unsigned.to_json_text(),
-      ),
+      ).to_hex(),
     },
     payload,
   )
@@ -227,6 +212,13 @@ test "generation is deterministic idempotent and context-bound" {
   assert_eq(
     bundle.manifest.members[2].path,
     "reports/commissioning-report.json",
+  )
+  assert_eq(bundle.manifest.bundle_integrity_digest.length(), 64)
+  assert_true(
+    bundle.manifest.members.all(item => item.integrity_digest.length() == 64),
+  )
+  assert_true(
+    bundle.manifest.members[0].integrity_digest != document.document_digest,
   )
   assert_true(text.contains("isoproject.workbench.offline-artifact-bundle.v2"))
   let repeated = store.generate(
@@ -522,15 +514,7 @@ test "detached import rejects re-signed cross-member contradictions" {
     ..report_export,
     report: { ..report_export.report, project_revision: 9, report_digest: "" },
   }
-  let changed_report = {
-    ..unsigned_changed_report,
-    report: {
-      ..unsigned_changed_report.report,
-      report_digest: bundle_test_report_digest(
-        unsigned_changed_report.to_json_text(),
-      ),
-    },
-  }
+  let changed_report = unsigned_changed_report.with_computed_digest()
   let report_contradiction = bundle_test_resign(bundle, {
     ..bundle.payload,
     commissioning_report_export_text: changed_report.to_json_text(),

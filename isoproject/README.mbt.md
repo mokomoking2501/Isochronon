@@ -156,9 +156,11 @@ id/revision and a `completed` or `failed` deterministic runner session whose
 runtime snapshot, evidence resource, and Object Contract monitor share the same
 source/session/runtime/monitor sequences. The report combines the E4 plan and
 evidence slots with runner/runtime/contract verdicts, uses the runner seed for a
-reproducible E3 plan digest, and records `offline-pass` or `offline-fail` without
-claiming commissioning completion. A repeated request for the same terminal
-session is idempotent; distinct sessions enter a newest-first 16-entry FIFO.
+reproducible E3 plan fingerprint, derives its report identity through the
+`isochronon.commissioning-report` domain-separated SHA-256 content contract, and
+records `offline-pass` or `offline-fail` without claiming commissioning
+completion. A repeated request for the same terminal session is idempotent;
+distinct sessions enter a newest-first 16-entry FIFO.
 Collection resources are defensive copies. Export returns deterministic JSON
 with the original E4 report text as an attachment and does not write a server
 file. Project activation and backend restart clear this process-local history.
@@ -175,13 +177,15 @@ the active canonical project JSON, the E3 deterministic run-plan text rebuilt
 with the retained report seed, and the typed E5C8 commissioning-report export.
 The manifest binds project id/revision/document digest, plan id/seed, report
 sequence/session/digest, member UTF-8 byte counts, member integrity digests,
-payload bytes, a monotonic bundle sequence, and an overall deterministic
-integrity digest. Generation is idempotent for the same report identity and
-replaces the single current bundle for a newer retained report. Export requires
-revision, report sequence, session, and bundle digest. Import verification is
-bounded to 262,144 wire bytes, rechecks all member/digest/no-live invariants and
-the active project context, and never mutates current state. Integrity verified
-means only deterministic content equality; it is not SHA256 provenance, source
+payload bytes, a monotonic bundle sequence, and separate
+`isochronon.run-artifact-member` / `isochronon.run-artifact-bundle`
+domain-separated SHA-256 content digests. Generation is idempotent for the same
+report identity and replaces the single current bundle for a newer retained
+report. Export requires revision, report sequence, session, and bundle digest.
+Import verification is bounded to 262,144 wire bytes, rechecks all
+member/digest/no-live invariants and the active project context, and never
+mutates current state. Integrity verified means only deterministic content
+equality; SHA-256 does not establish source provenance, signature
 authentication, live evidence, or commissioning completion. Activation and
 backend restart clear the current bundle.
 

@@ -17,6 +17,7 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
 
 `moon.work` 当前包含：
 
+- `isocontent`：versioned canonical bytes 与 domain-separated SHA-256 内容标识；
 - `lockwire`：迁移前确定性 run-test substrate；
 - `isocontract`：对象契约；
 - `concord`：协议 AST/choreography contract；

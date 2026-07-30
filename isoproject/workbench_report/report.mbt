@@ -138,9 +138,8 @@ pub fn WorkbenchCommissioningReportStore::generate(
     report_without_digest,
     base.to_text(),
   )
-  let digest = deterministic_report_digest(unsigned_export.to_json_text())
-  let report = { ..report_without_digest, report_digest: digest }
-  let payload = make_report_export(report, base.to_text())
+  let payload = unsigned_export.with_computed_digest()
+  let report = payload.report
   let stored = {
     resource: report,
     payload,
@@ -574,20 +573,49 @@ fn clone_export(
 pub fn WorkbenchCommissioningReportExport::passes_report_integrity(
   self : WorkbenchCommissioningReportExport,
 ) -> Bool {
+  self.report.report_digest == self.with_computed_digest().report.report_digest
+}
+
+///|
+/// Return a copy whose report carries the canonical content digest.
+pub fn WorkbenchCommissioningReportExport::with_computed_digest(
+  self : WorkbenchCommissioningReportExport,
+) -> WorkbenchCommissioningReportExport {
   let unsigned_report = { ..clone_report(self.report), report_digest: "" }
   let unsigned_export = make_report_export(
     unsigned_report,
     self.base_commissioning_report_text,
   )
-  self.report.report_digest ==
-  deterministic_report_digest(unsigned_export.to_json_text())
+  {
+    ..unsigned_export,
+    report: {
+      ..unsigned_report,
+      report_digest: commissioning_report_content_digest(
+        unsigned_export.to_json_text(),
+      ).to_hex(),
+    },
+  }
 }
 
 ///|
-fn deterministic_report_digest(text : String) -> String {
-  let mut digest = @core.SimDigest::empty(seed=5_508).mix(text.length())
-  for char in text {
-    digest = digest.mix(char.to_int())
-  }
-  digest.state_digest.to_string() + ":" + digest.event_count.to_string()
+priv enum CommissioningReportContentDomain {
+  CommissioningReportContentDomain
+}
+
+///|
+impl @isocontent.ContentDomain for CommissioningReportContentDomain with fn separator(
+  _self,
+) {
+  "isochronon.commissioning-report"
+}
+
+///|
+fn commissioning_report_content_digest(
+  text : String,
+) -> @isocontent.ContentDigest[CommissioningReportContentDomain] {
+  (try! @isocontent.CanonicalBytes::new(
+    CommissioningReportContentDomain,
+    schema_version=1,
+    @utf8.encode(text),
+  )).digest()
 }

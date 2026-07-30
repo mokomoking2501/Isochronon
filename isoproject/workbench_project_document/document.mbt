@@ -108,7 +108,7 @@ pub fn WorkbenchProjectDocumentStore::preview(
         source_format,
         input_byte_count,
         "parse-error",
-        to_repr(error).to_string(),
+        Repr(error).to_string(),
       )
   }
   let project = copy_project(project)
@@ -120,7 +120,7 @@ pub fn WorkbenchProjectDocumentStore::preview(
   ).assessment()
   let adapter_assessment = bundle_assessment.registry
   let canonical = canonical_project_json(project)
-  let digest = canonical_document_digest(canonical)
+  let digest = project_document_content_digest(canonical).to_hex()
   let all_issues = project_document_lint_issues(lint, bundle_assessment)
   let issues = bounded_lint_issues(all_issues)
   let ready = all_issues.is_empty() && adapter_assessment.status == "valid"
@@ -279,7 +279,7 @@ fn active_resource(
     status: "active",
     project_revision,
     source_format: "json",
-    document_digest: canonical_document_digest(canonical),
+    document_digest: project_document_content_digest(canonical).to_hex(),
     workbench_composition_generation: bundle_assessment.workbench_composition_generation,
     manifest_bundle_catalog_digest: bundle_assessment.catalog_digest,
     manifest_bundle_resolution_digest: bundle_assessment.resolution_digest,
@@ -502,12 +502,26 @@ fn copy_manifest_bundle_catalog(
 }
 
 ///|
-fn canonical_document_digest(text : String) -> String {
-  let mut digest = @core.SimDigest::empty(seed=5_506).mix(text.length())
-  for char in text {
-    digest = digest.mix(char.to_int())
-  }
-  digest.state_digest.to_string() + ":" + digest.event_count.to_string()
+priv enum ProjectDocumentContentDomain {
+  ProjectDocumentContentDomain
+}
+
+///|
+impl @isocontent.ContentDomain for ProjectDocumentContentDomain with fn separator(
+  _self,
+) {
+  "isochronon.project-document"
+}
+
+///|
+fn project_document_content_digest(
+  text : String,
+) -> @isocontent.ContentDigest[ProjectDocumentContentDomain] {
+  (try! @isocontent.CanonicalBytes::new(
+    ProjectDocumentContentDomain,
+    schema_version=1,
+    @utf8.encode(text),
+  )).digest()
 }
 
 ///|
