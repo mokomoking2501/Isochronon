@@ -1,5 +1,7 @@
 # Lockwire：确定性测跑一体运行底座计划 v1.2
 
+> **历史计划警告（2026-07-30）**：本文保留为 Lockwire 早期推导和实施记录，不再定义当前规范接口或当前缺口。`Reactor`、Medium family trait、`observe`、资源模型、trace/transcript、OS/HAL 和部分零拷贝/PDES 状态描述已经过时。目标架构以 [`docs/architecture/runtime-and-link.md`](architecture/runtime-and-link.md)、[`docs/architecture/time-and-tsn.md`](architecture/time-and-tsn.md)、[`ADR-0004`](adr/0004-lockwire-runtime-backend-and-trace.md) 和 [`ADR-0008`](adr/0008-lockwire-ethernet-gptp.md) 为准；当前事实以 [`docs/status/current-capabilities.md`](status/current-capabilities.md)、代码、公开 `.mbti` 和 `TASKS.md` 为准。
+>
 > **定位**：Lockwire 是 Isochronon 体系中最底层、最适合独立申报和先行落地的工件。它不是完整多协议栈，也不是单一协议模拟器，而是 MoonBit 的 **deterministic run-test substrate**：同一份协议代码可以在仿真、回放、故障注入、真机 I/O、浏览器可视化等后端之间切换。
 >
 > **一句话**：基础库即运行底座；测试不是旁路夹具，而是同一运行底座的一种后端构型；复杂测试不是脚本，而是可复现的离散事件仿真场景。

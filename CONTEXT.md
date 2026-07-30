@@ -1,97 +1,135 @@
 # Isochronon
 
-Isochronon 是把多种工业通信协议放到同一确定性运行、回放、故障和符合性验证方法中的整体架构。各协议、对象语义、工程模型和运行底座保持独立所有权，通过明确接缝组合。
+Isochronon 是把工程意图、对象语义、多角色协议、可替换运行底座、provider 和可审计工件闭合为一次可复现执行的整体架构。
+
+本文件只定义规范领域语言。目标结构见 `docs/architecture/`；当前能力见 `docs/status/current-capabilities.md`。
 
 ## Language
 
+**Isochronon**:
+整体架构与方法，负责把项目、契约、运行、provider 和证据组织成一致生命周期。
+_Avoid_: 单个 runtime、总线框架、Workbench 产品名
+
 **Lockwire**:
-协议无关的确定性运行与传输底座，只定义帧如何移动、时间如何推进、事件如何排序、故障如何作用以及运行如何记录和回放。
-_Avoid_: 协议框架、工程框架、设备模型
+协议无关的运行底座，负责帧/字节传输、时间推进与测量、事件排序、故障注入、场景执行、记录回放和 backend 替换。
+_Avoid_: 协议语义、设备模型、工程模型、Object Contract、MPST
+
+**Object Contract**:
+单个逻辑对象的 typed value schema、约束、authority、freshness、timeout、validity 和 lifecycle。
+_Avoid_: wire address、payload digest、TraceEvent matcher、provider manifest
+
+**Global Protocol**:
+Concord 中多角色 conversation/control flow 的持久唯一真相，可投影为 Local Protocol。
+_Avoid_: moonchor runtime state、线性日志、对象值定义
+
+**Conformance**:
+把 normalized RunTrace facts 与 Object Contract、Global/Local Protocol 比较后得到 typed verdict 的纯判定。
+_Avoid_: 在线 observer backend、runtime gate、授权
+
+**IsoProject**:
+工程领域及其 headless application，拥有 document、revision、inspection、activation、plan 和持久端口，但不拥有具体 provider 或 composition root。
+_Avoid_: Workbench UI、provider registry、runtime backend
+
+**Project Document**:
+工程意图的 versioned canonical persistent representation。
+_Avoid_: Activated Project Revision、UI state、任意工程目录
+
+**Project Revision**:
+一个不可变 Project Document 版本。
+_Avoid_: Project Identity、activation generation、mutable draft
+
+**Project Inspection**:
+对一个 project revision 和 backend composition 进行一次纯编译得到的完整检查结果，供所有 project read model 投影。
+_Avoid_: 多 endpoint 分别 lint、运行结果、active project
+
+**Activated Project Revision**:
+一次成功激活的不可变工程真相，固定 Project Revision、Backend Composition、Run Profile Plan、binding、manifest、link 和 runner requirements。
+_Avoid_: Project Document、运行 session、UI selection
+
+**Run Profile Plan**:
+selected Run Preset 对 Activated Project Revision 的不可变执行计划。
+_Avoid_: 第二份工程配置、Runner Assignment、backend registry
+
+**Runner Assignment**:
+把已解析的 application/task/protocol role 和 Run Profile Plan 指派给一个 provider-owned Runner Adapter 的冻结结果。
+_Avoid_: Project Document、provider manifest、热切换
+
+**Backend Composition**:
+composition root 在运行前冻结的 implementation、manifest 和 assignment subcatalog 集合，具有统一 generation 和 digest。
+_Avoid_: 全局 registry、动态插件目录、Project Document
+
+**Project Composition Resolution**:
+Project dependencies/requirements 与 Backend Composition 精确匹配后的不可变结果。
+_Avoid_: source scan、best-effort fallback、active-session re-resolution
+
+**Runner Adapter**:
+provider-owned execution adapter，使同一协议核心可经协议中立 session 边界运行于 sim、replay、fault 和 native backend。
+_Avoid_: Commissioning Action、Link Backend、Workbench endpoint
+
+**Commissioning Action**:
+一次性、显式授权的 provider action，例如 scan、identify 或参数整定。
+_Avoid_: 持续 Runner Adapter、Host Discovery、隐式 live probe
+
+**Host Discovery Action**:
+读取主机接口、权限与设施事实的动作。
+_Avoid_: 设备发现、provider connect、live evidence
+
+**Link Backend**:
+Lockwire 的 lease-oriented 生产 I/O seam，拥有 open、TX/RX lease、drain 和 close lifecycle。
+_Avoid_: Medium Model、协议连接、provider runner
 
 **Link Session**:
-一个 endpoint 对链路的运行视图，是协议侧替换 simulation、live、replay 和 fault 组合时使用的统一接缝。
-_Avoid_: Medium、协议连接、全网会话
+一个 endpoint 在一次 Execution Session 中对 Link Backend 的协议中立使用边界。
+_Avoid_: 全网拓扑、Project Session、协议状态机
 
-**Medium World**:
-包含多个 endpoint 并决定传播、交换、仲裁和拓扑行为的介质世界。
-_Avoid_: Link Session、设备网络工程
+**Medium Model**:
+离线 simulation 中决定传播、交换、仲裁、排队和 topology outcome 的模型。
+_Avoid_: 生产 I/O trait、Link Backend family、真实网络
 
-**Framing Discipline**:
-把带时间事实的有序 byte-stream chunk 按固定长度、长度字段、分隔符或静默间隔机制组装为 Frame Lease 的有状态 Lockwire Adapter。
-_Avoid_: 协议解析器、checksum validator、Link Session 核心方法
+**Simulation Kernel**:
+拥有 Virtual Clock、deterministic event queue、event ID 和 seeded choice 的离线执行内核。
+_Avoid_: OS reactor、native scheduler、protocol state machine
 
-**Frame Lease**:
-对一个 frame 在特定生命周期阶段的不可伪造所有权许可；许可决定调用者能否写入、提交、读取或释放该 frame。
-_Avoid_: 裸 buffer、slot id、C pointer
+**Execution Session**:
+一次运行唯一的 mutable aggregate 和 journal owner，按不可逆生命周期推进并产生 terminal outcome。
+_Avoid_: Project Revision、Link Session、可恢复 live process
 
-**Run Epoch**:
-一次不可变运行配置的作用域，关联 seed、装饰器顺序、故障计划、Recording policy、资源预算和 evidence。
-_Avoid_: 业务调度器、工程 revision、物理连接
+**Run Trace**:
+一次运行中按 canonical event order 记录的唯一事实 journal。
+_Avoid_: transcript 子集、普通日志、timeline projection
 
-**Session Capability**:
-一个 Link Session Adapter 能提供的协议无关机制及其限制，例如支持的链路家族、帧资源、时间、truth point、Recording、fault 和 copy path 能力。
-_Avoid_: 协议功能、运行需求、操作者授权、验证证据
+**Run Trace Artifact**:
+固化后的 trace header、event、blob、terminal、completeness/loss 和 digest。
+_Avoid_: mutable journal、Run Artifact Bundle、pcap
 
-**Capability Requirement**:
-一次 provider run plan 对 Session Capability 提出的最小值、必须集合和允许集合；未满足时该 Run Epoch 不得启动。
-_Avoid_: 自动降级提示、backend 默认值
+**Run Artifact Bundle**:
+一次 terminal execution 的唯一 canonical 工件，包含 trace、outcome、verdict、provider contribution 和 provenance。
+_Avoid_: report projection、evidence 自证明、多个平行 bundle
 
-**Negotiated Capabilities**:
-Session Capability 满足一次 Capability Requirement 后得到并冻结到 Run Epoch 的确切能力契约。
-_Avoid_: Adapter 的全部潜在能力、Capability Evidence、Run Authorization
+**Evidence Entry**:
+引用 subject、claim、producer、artifact 和 evidence level 的 typed 可审计事实。
+_Avoid_: permission、capability、UI badge
 
-**Capability Evidence**:
-对 Session Capability 的 declared、observed 或 verified 状态及其来源所作的证明记录；它描述证据强度，不授予运行权限。
-_Avoid_: Session Capability、Run Authorization
+**Operation Permit**:
+绑定 exact action、revision、provider/backend/runner、target、effect 和 expiry 的短期授权。
+_Avoid_: 配置开关、历史 evidence、全局 allow-live
 
-**Run Authorization**:
-操作者或工程策略对一次 Run Epoch 中 live I/O、live fault 或手动动作作出的显式许可。
-_Avoid_: backend 支持、设备已验证、永久全局开关
+**Content Digest**:
+对 versioned canonical bytes 按明确 domain 计算的密码学内容标识。
+_Avoid_: Simulation Fingerprint、identity、缺失 sentinel
 
-**Live Fault Authorization**:
-绑定一次 Run Epoch、精确 live endpoint、Fault Plan 和有界 fault scope 的一次性 Run Authorization；允许 live I/O 本身不能替代它。
-_Avoid_: `allow_live`、全局 fault 开关、可复用 token
+**Simulation Fingerprint**:
+描述 deterministic simulation 输入与语义选择的可比较指纹。
+_Avoid_: 安全内容摘要、artifact identity、随机 seed 本身
 
-**Family Fault**:
-只对某一链路家族成立的传输机制故障，例如 CAN error frame/bus-off 或 serial break；它由该 family 的 Session executor 执行。
-_Avoid_: 协议错误、设备状态、跨 endpoint 拓扑故障
+**Identity**:
+回答“它是谁”的稳定 typed 标识。
+_Avoid_: Revision、Pin、Digest
 
-**Truth Point**:
-frame 在运行路径中具有明确观察含义的命名阶段，例如协议提交视角或链路实际收发视角。
-_Avoid_: 任意日志位置、隐式装饰器顺序
+**Revision**:
+回答“该持久对象的哪个不可变版本”的 typed 标识。
+_Avoid_: Identity、composition generation、mutable counter
 
-**Transcript**:
-按 truth point、因果关系和时间顺序保存的双向 frame 交换事实，可用于严格回放和字节级对照。
-_Avoid_: 仅 RX fixture、普通日志
-
-**Recording Policy**:
-一次 Run Epoch 对 frame 内容和运行事实的保留等级；它决定工件只能用于摘要、可用于回放，还是可用于完整取证。
-_Avoid_: 日志级别
-
-**Trace Budget**:
-一次 Run Epoch 为 Recording 冻结的有界资源额度，包括可记录事件、payload 字节、chunk 大小和待写 chunk 数；额度耗尽必须产生显式结果。
-_Avoid_: 可自动扩张的缓存、隐式磁盘容量
-
-**Transcript Incomplete**:
-一次 Recording 因事件或 payload 丢失、sink 失败、资源耗尽或终结未完成而不能证明 transcript 完整的状态；该状态不能用于严格回放或 Evidence Closed。
-_Avoid_: 可回放、部分成功
-
-**Transcript Complete**:
-一次 Recording 已通过 orderly drain 保存并校验其 policy 要求的全部双工事实和终结状态；它是严格回放的前提，但不等于协议符合或 Evidence Closed。
-_Avoid_: 场景成功、协议正确、实机验证完成
-
-**Provider Harness**:
-把具体协议栈的运行接口接到 Link Session，并执行协议用例、返回 typed result 与 evidence facts 的协议提供者入口。
-_Avoid_: Lockwire backend、IsoProject workbench
-
-**Architecture Closed**:
-统一接缝、Adapter 和自动化 simulation/replay/fault 证据已经闭合，但真实链路仍明确标记为未验证的状态。
-_Avoid_: live complete、设备互操作完成
-
-**Evidence Closed**:
-真实接口、设备、链路工件和外部 oracle 已验证同一运行纵切的状态。
-_Avoid_: runner available、descriptor complete、manual entry exists
-
-**External Oracle**:
-独立于被测协议实现、消费实际链路工件并解码或对照其结果的外部工具或参考实现；它提供符合性证据，但不参与 runtime 控制流。
-_Avoid_: 同一 codec 的 roundtrip、内部 mock、容器可读取检查
+**Pin**:
+一次下游决定对 identity/revision/digest/generation 的精确引用。
+_Avoid_: 名称、可重新解析 selector、sentinel
