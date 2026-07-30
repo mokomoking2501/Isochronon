@@ -1,11 +1,9 @@
 import {
-  "mokomoking2501/lockwire/live_transport" @live,
+  "mokomoking2501/lockwire/driver/native",
+  "mokomoking2501/lockwire/fault",
+  "mokomoking2501/lockwire/runtime",
   "mokomoking2501/profinet_master" @profinet,
   "mokomoking2501/profinet_master/dcp",
   "mokomoking2501/profinet_master/frame",
   "moonbitlang/core/encoding/utf8",
 }
-
-import {
-  "mokomoking2501/lockwire/driver/native",
-} for "test"

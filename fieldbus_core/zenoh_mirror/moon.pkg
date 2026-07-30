@@ -2,6 +2,7 @@ import {
   "mokomoking2501/concord/protocol_ast",
   "mokomoking2501/fieldbus_core/profile_cia402",
   "mokomoking2501/isocontract",
+  "mokomoking2501/lockwire/clock",
   "mokomoking2501/lockwire/core",
   "mokomoking2501/lockwire/sim",
   "mokomoking2501/lockwire/trace",

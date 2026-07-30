@@ -751,7 +751,7 @@ fn artifact_matches_profile(
           artifact.id == profile.id + ".observer-report" &&
           artifact.route == profile.observer_route &&
           artifact.schema == "isoproject.observer-report.v1" &&
-          artifact.consumer == "lockwire/observe"
+          artifact.consumer == "concord/protocol_ast"
         "run-report" =>
           artifact.id == profile.id + ".run-report" &&
           artifact.route == profile.report_route &&

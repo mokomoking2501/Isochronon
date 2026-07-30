@@ -974,7 +974,7 @@ pub fn multitarget_bottom_layer_evidence_report(
 ) -> MultitargetBottomLayerEvidenceReport {
   let readiness = @driver.link_readiness_matrix_report(seed~)
   let targets = @driver.link_readiness_targets()
-  let threadx = @hal.threadx_evidence_plan_report()
+  let threadx = @driver.threadx_evidence_plan_report()
   let canonical = multitarget_bottom_layer_evidence_lines(seed~)
   {
     schema: "lockwire.multitarget-link-evidence-policy.v1",
@@ -1230,9 +1230,9 @@ pub fn multitarget_bottom_layer_evidence_lines(
       "target=\{target.kind.label()} id=\{target.id} host_os=\{target.host_os} raw=\{bool_text(target.supports_raw_frame)} udp=\{bool_text(target.supports_udp)} pcap=\{bool_text(target.supports_pcap_artifact)} frame_pool=\{bool_text(target.supports_frame_pool)} live_locked=\{bool_text(target.live_validation_locked)} no_live_plan_ready=\{bool_text(target.no_live_plan_ready)} live_evidence_present=\{bool_text(target.live_evidence_present)}",
     )
   }
-  let threadx = @hal.threadx_evidence_plan_report()
+  let threadx = @driver.threadx_evidence_plan_report()
   lines.push(
-    "threadx requirements=\{threadx.requirement_count} blocked=\{threadx.blocked_count} live_evidence_present=\{threadx.live_evidence_present_count} missing_hook_reference=\{threadx.missing_hook_reference_count} readiness_digest=\{readiness.digest.state_digest}",
+    "threadx requirements=\{threadx.requirement_count} blocked=\{threadx.blocked_count} live_evidence_present=\{threadx.live_evidence_present_count} missing_hook_reference=\{threadx.missing_hook_reference_count} readiness_digest=\{readiness.digest.state}",
   )
   lines
 }

@@ -1,8 +1,0 @@
-import {
-  "mokomoking2501/lockwire/plugin_smoke",
-}
-
-options(
-  "is-main": true,
-  overrides: [ "mokomoking2501/lockwire/plugin_mock" ],
-)

@@ -12,8 +12,6 @@ import {
   "mokomoking2501/lockwire/test/request",
   "mokomoking2501/lockwire/test/session",
   "mokomoking2501/lockwire/test/target_handoff",
-  "mokomoking2501/lockwire/test/threadx_handoff",
-  "mokomoking2501/lockwire/test/threadx_board",
   "mokomoking2501/lockwire/test/transcript",
   "mokomoking2501/lockwire/test/tshark",
   "mokomoking2501/lockwire/test/verification_kit",

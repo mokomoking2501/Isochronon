@@ -149,7 +149,7 @@ test "library registry reports invalid paths packages providers and usages" {
           id="duplicate",
           kind=@project.LockwireBackend,
           package_id="mokomoking2501/lockwire",
-          symbol="BackendProfile",
+          symbol="BackendMode",
           source_path="C:\\outside.mbt",
         ),
         @project.ProjectAssetRef::make(

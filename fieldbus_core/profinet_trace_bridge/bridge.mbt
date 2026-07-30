@@ -53,7 +53,7 @@ pub fn ProfinetOfflineStage::code(self : ProfinetOfflineStage) -> Int {
 pub(all) struct ProfinetOfflineStep {
   stage : ProfinetOfflineStage
   label : String
-  direction : @trace.TraceDirection
+  direction : @trace.RunDirection
   payload_octets : Int
   delay_ms : Int
   source_package : String
@@ -77,7 +77,7 @@ pub(all) struct ProfinetOfflineTraceBridgeReport {
   replay_count : Int
   protocol_matched_steps : Int
   protocol_passes : Bool
-  trace_digest : @core.SimDigest
+  trace_digest : String
   source_scenario_count : Int
   live_rawnet_evidence : Bool
   root_reexported : Bool
@@ -232,31 +232,47 @@ pub fn profinet_offline_steps() -> Array[ProfinetOfflineStep] {
 }
 
 ///|
-pub fn profinet_offline_trace_fixture(seed? : Int = 501) -> @trace.TraceLog {
-  let log = @trace.TraceLog::new()
+pub fn profinet_offline_trace_fixture(
+  seed? : Int = 501,
+) -> @trace.RunTraceArtifact {
+  let recorder = @trace.TraceRecorder::fixture(
+    seed~,
+    backend_mode=@core.ReplayMode,
+    source="profinet-offline",
+  )
   let mut time_ns = 0L
-  for event_id, step in profinet_offline_steps() {
+  for _, step in profinet_offline_steps() {
     time_ns += Int64::from_int(step.delay_ms) * 1_000_000L + 1L
-    log.append(
-      @trace.TraceEvent::make(
-        event_id=event_id + 1,
+    let blob_digest = try! recorder.record_text_blob(
+      (step.stage.code() * 1000 + step.payload_octets).to_string(),
+    )
+    ignore(
+      try! recorder.record(
         parent_id=None,
-        vtime=@core.VTime::from_ns(time_ns),
-        clock_domain="sim",
-        raw_ns=time_ns,
-        node_id="controller",
-        medium_id="profinet.offline",
+        at=@clock.DomainInstant::new(
+          domain=@clock.DomainId::new(name="simulation"),
+          ns=time_ns,
+        ),
+        kind=match step.direction {
+          @trace.TxDirection => @trace.TxSubmitted
+          @trace.RxDirection => @trace.RxPolled
+          @trace.FaultDirection => @trace.FaultDecision
+          @trace.MetaDirection | @trace.ProbeDirection =>
+            @trace.ScenarioTransition
+        },
+        backend_mode=@core.ReplayMode,
+        lease_id=None,
+        blob_digest=Some(blob_digest),
+        source="controller",
+        medium="profinet.offline",
         channel_id=None,
         direction=step.direction,
-        payload_digest=Some(step.stage.code() * 1000 + step.payload_octets),
-        rng_step=event_id + 1,
-        seed~,
-        backend=@core.SimNative,
-        label=step.label,
+        observed_ns=Some(time_ns),
+        detail=step.label,
       ),
     )
   }
-  log
+  try! recorder.finish_committed()
 }
 
 ///|
@@ -267,7 +283,7 @@ pub fn profinet_offline_protocol() -> @protocol_ast.GlobalProtocol {
     protocol_id="ProfinetOfflineStageTrace",
   )
   for step in profinet_offline_steps() {
-    if step.direction == @trace.Tx {
+    if step.direction == @trace.TxDirection {
       protocol = protocol.send(
         from=controller,
         to=device,
@@ -305,11 +321,11 @@ pub fn profinet_offline_trace_bridge_report(
   let protocol_report = profinet_offline_protocol_report(seed~)
   {
     stage_count: profinet_offline_stage_summaries().length(),
-    trace_event_count: trace.len(),
-    replay_count: replay_count(trace),
+    trace_event_count: trace.event_count(),
+    replay_count: trace.event_count(),
     protocol_matched_steps: protocol_report.matched_steps,
     protocol_passes: protocol_report.passes(),
-    trace_digest: trace.portable_digest(seed~),
+    trace_digest: trace.digest().to_hex(),
     source_scenario_count: 5,
     live_rawnet_evidence: false,
     root_reexported: false,
@@ -381,7 +397,7 @@ fn append_synthetic_exchange_steps(
   out.push(
     synthetic_step(
       stage,
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       payload_octets=tx_payload_octets,
       source_package~,
     ),
@@ -389,7 +405,7 @@ fn append_synthetic_exchange_steps(
   out.push(
     synthetic_step(
       stage,
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       payload_octets=rx_payload_octets,
       source_package~,
     ),
@@ -404,14 +420,19 @@ fn append_synthetic_control_step(
   source_package~ : String,
 ) -> Unit {
   out.push(
-    synthetic_step(stage, direction=@trace.Tx, payload_octets~, source_package~),
+    synthetic_step(
+      stage,
+      direction=@trace.TxDirection,
+      payload_octets~,
+      source_package~,
+    ),
   )
 }
 
 ///|
 fn synthetic_step(
   stage : ProfinetOfflineStage,
-  direction~ : @trace.TraceDirection,
+  direction~ : @trace.RunDirection,
   payload_octets~ : Int,
   source_package~ : String,
 ) -> ProfinetOfflineStep {
@@ -429,10 +450,10 @@ fn synthetic_step(
 ///|
 fn replay_direction_to_trace(
   direction : @simulation.ReplayDirection,
-) -> @trace.TraceDirection {
+) -> @trace.RunDirection {
   match direction {
-    @simulation.Send => @trace.Tx
-    @simulation.Receive => @trace.Rx
+    @simulation.Send => @trace.TxDirection
+    @simulation.Receive => @trace.RxDirection
   }
 }
 
@@ -443,15 +464,4 @@ fn scenario_payload_octets(scenario : @simulation.ReplayScenario) -> Int {
     total += step.payload.length()
   }
   total
-}
-
-///|
-fn replay_count(log : @trace.TraceLog) -> Int {
-  let replay = @trace.Replay::from_log(log)
-  let mut count = 0
-  while !replay.is_exhausted() {
-    ignore(replay.next_event())
-    count += 1
-  }
-  count
 }

@@ -2,14 +2,14 @@
 test "production vocabulary accepts protocol neutral source" {
   let report = @package_boundary.lockwire_production_vocabulary_report([
     {
-      path: "lockwire/driver/driver.mbt",
-      content: "pub fn link_driver_catalog() -> Unit { () }",
+      path: "lockwire/runtime/runtime.mbt",
+      content: "pub fn backend_catalog() -> Unit { () }",
       generated_interface_required: false,
       generated_interface_present: true,
     },
     {
-      path: "lockwire/driver/pkg.generated.mbti",
-      content: "pub fn link_driver_catalog() -> Unit",
+      path: "lockwire/runtime/pkg.generated.mbti",
+      content: "pub fn backend_catalog() -> Unit",
       generated_interface_required: true,
       generated_interface_present: true,
     },
@@ -138,7 +138,7 @@ test "production vocabulary json parser fails closed" {
   )
   assert_false(malformed.passes())
   let report = @package_boundary.lockwire_production_vocabulary_report_from_json(
-    "[{\"path\":\"lockwire/pkg.generated.mbti\",\"content\":\"package \\\"mokomoking2501/lockwire\\\"\\nimport {\\n  \\\"mokomoking2501/lockwire/clock\\\",\\n  \\\"mokomoking2501/lockwire/core\\\",\\n  \\\"mokomoking2501/lockwire/fault\\\",\\n  \\\"mokomoking2501/lockwire/observe\\\",\\n  \\\"mokomoking2501/lockwire/resource\\\",\\n  \\\"mokomoking2501/lockwire/scenario\\\",\\n  \\\"mokomoking2501/lockwire/trace\\\",\\n}\",\"generated_interface_required\":true,\"generated_interface_present\":true}]",
+    "[{\"path\":\"lockwire/pkg.generated.mbti\",\"content\":\"package \\\"mokomoking2501/lockwire\\\"\\nimport {\\n  \\\"mokomoking2501/lockwire/clock\\\",\\n  \\\"mokomoking2501/lockwire/core\\\",\\n  \\\"mokomoking2501/lockwire/fault\\\",\\n  \\\"mokomoking2501/lockwire/resource\\\",\\n  \\\"mokomoking2501/lockwire/runtime\\\",\\n  \\\"mokomoking2501/lockwire/scenario\\\",\\n  \\\"mokomoking2501/lockwire/sim\\\",\\n  \\\"mokomoking2501/lockwire/trace\\\",\\n}\",\"generated_interface_required\":true,\"generated_interface_present\":true}]",
   )
   assert_true(report.passes())
 }
@@ -150,9 +150,10 @@ fn neutral_root_interface() -> String {
   "  \"mokomoking2501/lockwire/clock\",\n" +
   "  \"mokomoking2501/lockwire/core\",\n" +
   "  \"mokomoking2501/lockwire/fault\",\n" +
-  "  \"mokomoking2501/lockwire/observe\",\n" +
   "  \"mokomoking2501/lockwire/resource\",\n" +
+  "  \"mokomoking2501/lockwire/runtime\",\n" +
   "  \"mokomoking2501/lockwire/scenario\",\n" +
+  "  \"mokomoking2501/lockwire/sim\",\n" +
   "  \"mokomoking2501/lockwire/trace\",\n" +
   "}\n" +
   "pub fn package_ids() -> Array[String]\n"

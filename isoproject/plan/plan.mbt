@@ -7,6 +7,32 @@ pub fn package_id() -> String {
 }
 
 ///|
+/// Transitional non-persistent plan fingerprint.
+///
+/// AR4 replaces this project-owned shape with the plan document's typed
+/// content identity. It is deliberately not a Lockwire runtime digest.
+pub(all) struct RunPlanFingerprint {
+  state_digest : Int64
+  event_count : Int
+} derive(Eq, Debug)
+
+///|
+fn RunPlanFingerprint::initial(seed : Int) -> RunPlanFingerprint {
+  { state_digest: seed.to_int64(), event_count: 0 }
+}
+
+///|
+fn RunPlanFingerprint::mix(
+  self : RunPlanFingerprint,
+  value : Int,
+) -> RunPlanFingerprint {
+  {
+    state_digest: self.state_digest * 131L + value.to_int64(),
+    event_count: self.event_count + 1,
+  }
+}
+
+///|
 pub(all) enum RunPlanArtifactKind {
   TraceDigest
   ObserverReport
@@ -100,7 +126,7 @@ pub(all) struct RunTestPlan {
   object_contract_assessment : @object_binding.ObjectContractCapabilityAssessment
   protocol_session_assessment : @protocol_binding.ProtocolSessionCapabilityAssessment
   profile_plans : Array[RunProfilePlan]
-  digest : @core.SimDigest
+  digest : RunPlanFingerprint
   no_live_io : Bool
   live_profile_count : Int
   wasm_timeline_artifact_count : Int
@@ -279,7 +305,7 @@ pub fn iso_project_run_test_plan(
   for profile in profiles {
     profile_plans.push(run_profile_plan(project, profile))
   }
-  let mut digest = @core.SimDigest::empty(seed~)
+  let mut digest = RunPlanFingerprint::initial(seed)
   digest = mix_string(digest, project.id)
   digest = mix_string(digest, project.name)
   for capability in device_capabilities {
@@ -556,7 +582,7 @@ fn base_artifacts(
       kind=ObserverReport,
       route="observer." + profile.id,
       schema="isoproject.observer-report.v1",
-      consumer="lockwire/observe",
+      consumer="concord/protocol_ast",
     ),
     RunPlanArtifact::make(
       id=profile_plan_id + ".run-report",
@@ -676,9 +702,9 @@ fn count_artifacts(
 
 ///|
 fn mix_profile_plan(
-  digest : @core.SimDigest,
+  digest : RunPlanFingerprint,
   profile : RunProfilePlan,
-) -> @core.SimDigest {
+) -> RunPlanFingerprint {
   let mut out = digest
   out = mix_string(out, profile.id)
   out = mix_string(out, profile.runtime_profile_id)
@@ -701,9 +727,9 @@ fn mix_profile_plan(
 
 ///|
 fn mix_artifact(
-  digest : @core.SimDigest,
+  digest : RunPlanFingerprint,
   artifact : RunPlanArtifact,
-) -> @core.SimDigest {
+) -> RunPlanFingerprint {
   let mut out = digest
   out = mix_string(out, artifact.id)
   out = mix_string(out, artifact.kind.label())
@@ -715,9 +741,9 @@ fn mix_artifact(
 
 ///|
 fn mix_string_array(
-  digest : @core.SimDigest,
+  digest : RunPlanFingerprint,
   values : Array[String],
-) -> @core.SimDigest {
+) -> RunPlanFingerprint {
   let mut out = digest.mix(values.length())
   for value in values {
     out = mix_string(out, value)
@@ -727,9 +753,9 @@ fn mix_string_array(
 
 ///|
 fn mix_device_capability_plan(
-  digest : @core.SimDigest,
+  digest : RunPlanFingerprint,
   capability : RunDeviceCapabilityPlan,
-) -> @core.SimDigest {
+) -> RunPlanFingerprint {
   let mut out = mix_string(digest, capability.device_id)
   out = out.mix(if capability.declared { 1 } else { 0 })
   out = out.mix(if capability.single_initiator { 1 } else { 0 })
@@ -744,7 +770,10 @@ fn mix_device_capability_plan(
 }
 
 ///|
-fn mix_string(digest : @core.SimDigest, value : String) -> @core.SimDigest {
+fn mix_string(
+  digest : RunPlanFingerprint,
+  value : String,
+) -> RunPlanFingerprint {
   let mut out = digest.mix(value.length())
   for c in value {
     out = out.mix(c.to_int())

@@ -39,8 +39,11 @@ test "modbus register bindings lint with explicit register addresses" {
 ///|
 test "modbus register trace passes object protocol and observer monitors" {
   let trace = @modbus.modbus_register_trace_fixture(unit_id=1)
-  assert_eq(trace.len(), 6)
-  assert_eq(trace.events[0].label, "modbus.lifecycle.eventless.register-model")
+  assert_eq(trace.event_count(), 6)
+  assert_eq(
+    trace.events()[0].detail(),
+    "modbus.lifecycle.eventless.register-model",
+  )
   assert_true(trace_has_label(trace, "modbus.holding.lifecycle.write"))
   assert_true(trace_has_label(trace, "modbus.holding.setpoint.write"))
   assert_true(trace_has_label(trace, "modbus.input.actual.read"))
@@ -88,10 +91,10 @@ test "modbus register profile report stays local and eventless" {
 }
 
 ///|
-fn trace_has_label(trace : @trace.TraceLog, label : String) -> Bool {
+fn trace_has_label(trace : @trace.RunTraceArtifact, label : String) -> Bool {
   let mut found = false
-  for event in trace.events {
-    if event.label == label {
+  for event in trace.events() {
+    if event.detail() == label {
       found = true
     }
   }

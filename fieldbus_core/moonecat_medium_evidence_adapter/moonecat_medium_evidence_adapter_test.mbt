@@ -26,20 +26,21 @@ test "moonecat medium evidence report maps to stable trace labels" {
   let trace = @moonecat_medium_evidence_adapter.moonecat_medium_evidence_trace(
     source,
   )
-  assert_eq(trace.len(), 6)
-  assert_eq(trace.events[0].label, "medium.transport")
-  assert_eq(trace.events[1].label, "node.model")
-  assert_eq(trace.events[2].label, "object.binding")
-  assert_eq(trace.events[3].label, "runtime.envelope")
-  assert_eq(trace.events[4].label, "oracle.artifact")
-  assert_eq(trace.events[5].label, "profile.protocol")
+  assert_eq(trace.event_count(), 6)
+  let events = trace.events()
+  assert_eq(events[0].detail(), "medium.transport")
+  assert_eq(events[1].detail(), "node.model")
+  assert_eq(events[2].detail(), "object.binding")
+  assert_eq(events[3].detail(), "runtime.envelope")
+  assert_eq(events[4].detail(), "oracle.artifact")
+  assert_eq(events[5].detail(), "profile.protocol")
   assert_eq(
-    trace.events[0].medium_id,
+    events[0].medium(),
     @moonecat_medium_evidence_adapter.moonecat_medium_evidence_medium_id(),
   )
-  assert_eq(trace.events[0].node_id, "isochronon-adapter")
-  assert_true(trace.events[0].direction == @trace.Rx)
-  assert_true(trace.events[4].payload_digest is Some(_))
+  assert_eq(events[0].source(), "isochronon-adapter")
+  assert_true(events[0].direction() == @trace.RxDirection)
+  assert_true(events[4].blob_digest() is Some(_))
 }
 
 ///|

@@ -589,11 +589,13 @@ fn bundle_resolution_digest(
 ///|
 fn bundle_text_digest(text : String, seed : Int) -> String {
   let bytes = @utf8.encode(text)
-  let mut digest = @core.SimDigest::empty(seed~).mix(bytes.length())
+  let mut state = seed.to_int64() * 131L + bytes.length().to_int64()
+  let mut component_count = 1
   for byte in bytes {
-    digest = digest.mix(byte.to_int())
+    state = state * 131L + byte.to_int().to_int64()
+    component_count += 1
   }
-  digest.state_digest.to_string() + ":" + digest.event_count.to_string()
+  state.to_string() + ":" + component_count.to_string()
 }
 
 ///|

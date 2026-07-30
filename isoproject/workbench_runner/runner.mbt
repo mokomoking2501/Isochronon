@@ -61,7 +61,7 @@ pub struct WorkbenchRunnerExecution {
 pub fn WorkbenchRunnerExecution::event_count(
   self : WorkbenchRunnerExecution,
 ) -> Int {
-  self.report.trace.len()
+  self.report.trace.event_count()
 }
 
 ///|
@@ -345,7 +345,7 @@ pub fn workbench_runner_execute(
   {
     report: @scenario_runner.run_cia402_scenario(
       seed=session.seed,
-      backend=@core.SimNative,
+      backend=@core.SimulationMode,
       variant~,
     ),
   }
@@ -396,7 +396,7 @@ pub fn WorkbenchRunnerStore::mark_executed(
 ) -> Bool {
   guard runner_session_matches_active(self, session) else { return false }
   self.actual_runner_executed = true
-  self.trace_event_count = execution.report.trace.len()
+  self.trace_event_count = execution.report.trace.event_count()
   self.scenario_conformance_status = if execution.report.conformance.passes() {
     "pass"
   } else {
@@ -431,15 +431,17 @@ pub fn WorkbenchRunnerStore::record_trace_event(
   index : Int,
 ) -> Bool {
   guard runner_session_matches_active(self, session) else { return false }
-  if index < 0 || index >= execution.report.trace.events.length() {
+  if index < 0 || index >= execution.report.trace.event_count() {
     return false
   }
-  let event = execution.report.trace.events[index]
+  guard execution.report.trace.event_at(index) is Some(event) else {
+    return false
+  }
   append_runner_event(
     self,
     kind="trace",
     status="observed",
-    message="scenario trace event " + event.event_id.to_string(),
+    message="scenario trace event " + event.event_id().to_string(),
     event~,
   )
   true
@@ -477,7 +479,7 @@ pub fn WorkbenchRunnerStore::complete(
     runtime_store.snapshot().sequence + 1,
     "connected",
     final_status,
-    execution.report.trace.len(),
+    execution.report.trace.event_count(),
     error_message,
     if scenario_passes {
       "runner-session-completed"
@@ -860,9 +862,10 @@ fn runner_runtime_request(
 ///|
 fn execution_observed_at_ns(execution : WorkbenchRunnerExecution) -> String {
   let mut observed = 0L
-  for event in execution.report.trace.events {
-    if event.raw_ns > observed {
-      observed = event.raw_ns
+  for event in execution.report.trace.events() {
+    let event_observed = event.observed_ns().unwrap_or(event.at().ns())
+    if event_observed > observed {
+      observed = event_observed
     }
   }
   observed.to_string()
@@ -870,49 +873,51 @@ fn execution_observed_at_ns(execution : WorkbenchRunnerExecution) -> String {
 
 ///|
 fn project_contract_trace_inputs(
-  trace : @trace.TraceLog,
+  trace : @trace.RunTraceArtifact,
 ) -> Array[@contract_monitor.WorkbenchContractTraceEventInput] {
   let inputs : Array[@contract_monitor.WorkbenchContractTraceEventInput] = []
   let mut enable_projected = false
-  for event in trace.events {
-    let mut label = event.label
-    let mut direction = event.direction.label()
-    if event.direction == @trace.Fault || event.label == "cia402.fault.detected" {
+  for event in trace.events() {
+    let payload_digest = trace.event_blob_int(event)
+    let mut label = event.detail()
+    let mut direction = event.direction().label()
+    if event.direction() == @trace.FaultDirection ||
+      event.detail() == "cia402.fault.detected" {
       label = "axis.lifecycle.fault"
       direction = "fault"
-    } else if event.label == "cia402.controlword.write" &&
-      event.payload_digest == Some(0x0006) &&
+    } else if event.detail() == "cia402.controlword.write" &&
+      payload_digest == Some(0x0006) &&
       !enable_projected {
       label = "axis.lifecycle.enable"
       direction = "tx"
       enable_projected = true
-    } else if event.label == "cia402.statusword.read" {
+    } else if event.detail() == "cia402.statusword.read" {
       label = "axis.statusword.ack"
       direction = "rx"
-    } else if event.label == "cia402.target_position.write" {
+    } else if event.detail() == "cia402.target_position.write" {
       label = "axis.target_position.command"
       direction = "tx"
-    } else if event.label == "cia402.actual_position.read" {
+    } else if event.detail() == "cia402.actual_position.read" {
       label = "axis.actual_position.signal"
       direction = "rx"
     }
     inputs.push({
-      event_id: event.event_id,
-      parent_id: event.parent_id,
-      vtime_ns: event.vtime.ns().to_string(),
-      clock_domain: event.clock_domain,
-      raw_ns: event.raw_ns.to_string(),
-      node_id: event.node_id,
-      medium_id: event.medium_id,
-      channel_id: match event.channel_id {
-        Some(@core.ChannelId(channel_id)) => Some(channel_id)
+      event_id: event.event_id().to_int(),
+      parent_id: event.parent_id().map(id => id.to_int()),
+      vtime_ns: event.at().ns().to_string(),
+      clock_domain: event.at().domain().name(),
+      raw_ns: event.observed_ns().unwrap_or(event.at().ns()).to_string(),
+      node_id: event.source(),
+      medium_id: event.medium(),
+      channel_id: match event.channel_id() {
+        Some(channel) => Some(channel.value())
         None => None
       },
       direction,
-      payload_digest: event.payload_digest,
-      rng_step: event.rng_step,
-      seed: event.seed,
-      backend: @core.backend_profile_label(event.backend),
+      payload_digest,
+      rng_step: event.event_id().to_int(),
+      seed: 0,
+      backend: trace.header().backend_mode().label(),
       label,
     })
   }
@@ -925,7 +930,7 @@ fn append_runner_event(
   kind~ : String,
   status~ : String,
   message~ : String,
-  event? : @trace.TraceEvent,
+  event? : @trace.RunEvent,
 ) -> Unit {
   store.stream_sequence += 1
   let entry : WorkbenchRunnerEvent = {
@@ -940,23 +945,23 @@ fn append_runner_event(
     status,
     message,
     event_id: match event {
-      Some(event) => Some(event.event_id)
+      Some(event) => Some(event.event_id().to_int())
       None => None
     },
     label: match event {
-      Some(event) => event.label
+      Some(event) => event.detail()
       None => ""
     },
     direction: match event {
-      Some(event) => event.direction.label()
+      Some(event) => event.direction().label()
       None => ""
     },
     vtime_ns: match event {
-      Some(event) => event.vtime.ns().to_string()
+      Some(event) => event.at().ns().to_string()
       None => "0"
     },
     raw_ns: match event {
-      Some(event) => event.raw_ns.to_string()
+      Some(event) => event.observed_ns().unwrap_or(event.at().ns()).to_string()
       None => "0"
     },
     actual_runner_executed: store.actual_runner_executed,

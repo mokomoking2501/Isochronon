@@ -1,8 +1,0 @@
-package "mokomoking2501/lockwire/plugin_slot"
-
-import {
-  "mokomoking2501/lockwire/plugin_vocab",
-}
-
-// Values
-fn describe_asset() -> @plugin_vocab.PluginAssetDescriptor

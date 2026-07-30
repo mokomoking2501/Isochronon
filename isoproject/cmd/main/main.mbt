@@ -1,8 +1,8 @@
 ///|
 /// Live-scan entry point for provider CLI coverage.
 ///
-/// These two commands construct a native transport kind (`@native.NpcapKind` /
-/// `@native.RawSocketKind`) and run a no-live / live provider scan. They live in
+/// These two commands construct an explicit native registration kind and run a
+/// no-live / live provider scan. They live in
 /// the isoproject top-level orchestration layer rather than
 /// `fieldbus_core/cmd/main` because linking `driver/native` (required for the
 /// extenum kind variants and their handler registrations to be live) is a
@@ -54,9 +54,9 @@ fn main {
     let timeout = parse_int_option(args, "--timeout-ms", 3000)
     let xid = parse_int_option(args, "--xid", 16909060)
     let kind = if backend_label == "raw-socket" {
-      @native.RawSocketKind
+      @native.NativeSessionRawSocket
     } else {
-      @native.NpcapKind
+      @native.NativeSessionNpcap
     }
     let report = @live.live_scan_dcp_report(
       kind,
@@ -76,9 +76,9 @@ fn main {
     let allow_live = has_flag(args, "--allow-live")
     let timeout_ms = parse_int_option(args, "--timeout-ms", 1000)
     let kind = if backend_label == "raw-socket" {
-      @native.RawSocketKind
+      @native.NativeSessionRawSocket
     } else {
-      @native.NpcapKind
+      @native.NativeSessionNpcap
     }
     let report = @mcat.moonecat_live_scan_report(
       kind,

@@ -121,7 +121,7 @@ pub(all) struct CanopenCia402Asset {
   subindex : Byte
   channel : String
   cob_id : Int
-  direction : @trace.TraceDirection
+  direction : @trace.RunDirection
   behavior : String
 } derive(Eq, Debug)
 
@@ -135,7 +135,7 @@ pub fn canopen_cia402_assets(node_id? : Int = 1) -> Array[CanopenCia402Asset] {
       subindex: b'\x00',
       channel: "rpdo1",
       cob_id: canopen_rpdo1_cob_id(node_id~),
-      direction: @trace.Tx,
+      direction: @trace.TxDirection,
       behavior: "controller command path uses RPDO1 for 0x6040:0 controlword",
     },
     {
@@ -145,7 +145,7 @@ pub fn canopen_cia402_assets(node_id? : Int = 1) -> Array[CanopenCia402Asset] {
       subindex: b'\x00',
       channel: "tpdo1",
       cob_id: canopen_tpdo1_cob_id(node_id~),
-      direction: @trace.Rx,
+      direction: @trace.RxDirection,
       behavior: "drive feedback path uses TPDO1 for 0x6041:0 statusword",
     },
     {
@@ -155,7 +155,7 @@ pub fn canopen_cia402_assets(node_id? : Int = 1) -> Array[CanopenCia402Asset] {
       subindex: b'\x00',
       channel: "sdo-download",
       cob_id: canopen_sdo_download_cob_id(node_id~),
-      direction: @trace.Tx,
+      direction: @trace.TxDirection,
       behavior: "controller writes 0x6060:0 mode of operation through SDO download",
     },
     {
@@ -165,7 +165,7 @@ pub fn canopen_cia402_assets(node_id? : Int = 1) -> Array[CanopenCia402Asset] {
       subindex: b'\x00',
       channel: "rpdo1",
       cob_id: canopen_rpdo1_cob_id(node_id~),
-      direction: @trace.Tx,
+      direction: @trace.TxDirection,
       behavior: "controller cyclic setpoint path uses RPDO1 for 0x607A:0 target position",
     },
     {
@@ -175,7 +175,7 @@ pub fn canopen_cia402_assets(node_id? : Int = 1) -> Array[CanopenCia402Asset] {
       subindex: b'\x00',
       channel: "tpdo1",
       cob_id: canopen_tpdo1_cob_id(node_id~),
-      direction: @trace.Rx,
+      direction: @trace.RxDirection,
       behavior: "drive cyclic feedback path uses TPDO1 for 0x6064:0 actual position",
     },
     {
@@ -185,7 +185,7 @@ pub fn canopen_cia402_assets(node_id? : Int = 1) -> Array[CanopenCia402Asset] {
       subindex: b'\x00',
       channel: "sdo-upload",
       cob_id: canopen_sdo_upload_cob_id(node_id~),
-      direction: @trace.Rx,
+      direction: @trace.RxDirection,
       behavior: "controller reads 0x603F:0 error code through SDO upload as a profile fault event",
     },
   ]
@@ -200,7 +200,7 @@ pub fn canopen_cia402_bindings(
       object_id="axis.controlword",
       binding_id="canopen.node" + node_id.to_string() + ".rpdo1.6040.write",
       label="cia402.controlword.write",
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       kind=@isocontract.CanopenPdo,
       index=@profile_cia402.cia402_controlword_index,
       channel="rpdo1",
@@ -209,7 +209,7 @@ pub fn canopen_cia402_bindings(
       object_id="axis.statusword",
       binding_id="canopen.node" + node_id.to_string() + ".tpdo1.6041.read",
       label="cia402.statusword.read",
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       kind=@isocontract.CanopenPdo,
       index=@profile_cia402.cia402_statusword_index,
       channel="tpdo1",
@@ -218,7 +218,7 @@ pub fn canopen_cia402_bindings(
       object_id="axis.mode",
       binding_id="canopen.node" + node_id.to_string() + ".sdo.6060.write",
       label="cia402.mode.write",
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       kind=@isocontract.CanopenSdo,
       index=@profile_cia402.cia402_mode_of_operation_index,
       channel="sdo-download",
@@ -227,7 +227,7 @@ pub fn canopen_cia402_bindings(
       object_id="axis.target_position",
       binding_id="canopen.node" + node_id.to_string() + ".rpdo1.607a.write",
       label="cia402.target_position.write",
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       kind=@isocontract.CanopenPdo,
       index=@profile_cia402.cia402_target_position_index,
       channel="rpdo1",
@@ -236,7 +236,7 @@ pub fn canopen_cia402_bindings(
       object_id="axis.actual_position",
       binding_id="canopen.node" + node_id.to_string() + ".tpdo1.6064.read",
       label="cia402.actual_position.read",
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       kind=@isocontract.CanopenPdo,
       index=@profile_cia402.cia402_actual_position_index,
       channel="tpdo1",
@@ -245,7 +245,7 @@ pub fn canopen_cia402_bindings(
       object_id="axis.fault",
       binding_id="canopen.node" + node_id.to_string() + ".sdo.603f.detected",
       label="cia402.fault.detected",
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       kind=@isocontract.CanopenSdo,
       index=@profile_cia402.cia402_fault_index,
       channel="sdo-upload",
@@ -279,95 +279,15 @@ pub fn canopen_cia402_observer_backend(
 }
 
 ///|
-pub fn canopen_cia402_trace_fixture(node_id? : Int = 1) -> @trace.TraceLog {
-  let log = @trace.TraceLog::new()
-  log.append(
-    canopen_event(
-      1,
-      "canopen.nmt." + EnterOperational.label(),
-      @trace.Meta,
-      0L,
-      Some(EnterOperational.code()),
-      node_id~,
-    ),
+pub fn canopen_cia402_trace_fixture(
+  node_id? : Int = 1,
+) -> @trace.RunTraceArtifact {
+  let recorder = @trace.TraceRecorder::fixture(
+    seed=301 + node_id,
+    source="canopen-cia402",
   )
-  log.append(
-    canopen_event(
-      2,
-      "cia402.controlword.write",
-      @trace.Tx,
-      10L,
-      Some(0x0006),
-      node_id~,
-    ),
-  )
-  log.append(
-    canopen_event(
-      3,
-      "cia402.statusword.read",
-      @trace.Rx,
-      20L,
-      Some(0x0021),
-      node_id~,
-    ),
-  )
-  log.append(
-    canopen_event(4, "cia402.mode.write", @trace.Tx, 30L, Some(0x08), node_id~),
-  )
-  log.append(
-    canopen_event(
-      5,
-      "cia402.target_position.write",
-      @trace.Tx,
-      40L,
-      Some(607_000),
-      node_id~,
-    ),
-  )
-  log.append(
-    canopen_event(
-      6,
-      "cia402.actual_position.read",
-      @trace.Rx,
-      50L,
-      Some(606_400),
-      node_id~,
-    ),
-  )
-  log.append(
-    canopen_event(7, "cia402.fault.detected", @trace.Rx, 60L, Some(1), node_id~),
-  )
-  log.append(
-    canopen_event(
-      8,
-      "cia402.controlword.write",
-      @trace.Tx,
-      70L,
-      Some(0x0080),
-      node_id~,
-    ),
-  )
-  log.append(
-    canopen_event(
-      9,
-      "cia402.statusword.read",
-      @trace.Rx,
-      80L,
-      Some(0x0040),
-      node_id~,
-    ),
-  )
-  log.append(
-    canopen_event(
-      10,
-      "canopen.heartbeat." + Operational.label(),
-      @trace.Meta,
-      90L,
-      Some(Operational.code()),
-      node_id~,
-    ),
-  )
-  log
+  record_canopen_cia402_events(recorder, node_id~)
+  try! recorder.finish_committed()
 }
 
 ///|
@@ -384,7 +304,7 @@ fn canopen_binding(
   object_id~ : String,
   binding_id~ : String,
   label~ : String,
-  direction~ : @trace.TraceDirection,
+  direction~ : @trace.RunDirection,
   kind~ : @isocontract.BindingKind,
   index~ : UInt,
   channel~ : String,
@@ -404,28 +324,75 @@ fn canopen_binding(
 }
 
 ///|
-fn canopen_event(
-  event_id : Int,
-  label : String,
-  direction : @trace.TraceDirection,
-  time_ns : Int64,
-  payload_digest : Int?,
+fn record_canopen_cia402_events(
+  recorder : @trace.TraceRecorder,
   node_id~ : Int,
-) -> @trace.TraceEvent {
-  @trace.TraceEvent::make(
-    event_id~,
-    parent_id=None,
-    vtime=@core.VTime::from_ns(time_ns),
-    clock_domain="sim",
-    raw_ns=time_ns,
-    node_id="controller",
-    medium_id=canopen_medium_id(),
-    channel_id=None,
-    direction~,
-    payload_digest~,
-    rng_step=event_id,
-    seed=301 + node_id,
-    backend=@core.SimNative,
-    label~,
+) -> Unit {
+  for
+    item in [
+      (
+        "canopen.nmt." + EnterOperational.label(),
+        @trace.MetaDirection,
+        0L,
+        Some(EnterOperational.code()),
+      ),
+      ("cia402.controlword.write", @trace.TxDirection, 10L, Some(0x0006)),
+      ("cia402.statusword.read", @trace.RxDirection, 20L, Some(0x0021)),
+      ("cia402.mode.write", @trace.TxDirection, 30L, Some(0x08)),
+      ("cia402.target_position.write", @trace.TxDirection, 40L, Some(607_000)),
+      ("cia402.actual_position.read", @trace.RxDirection, 50L, Some(606_400)),
+      ("cia402.fault.detected", @trace.RxDirection, 60L, Some(1)),
+      ("cia402.controlword.write", @trace.TxDirection, 70L, Some(0x0080)),
+      ("cia402.statusword.read", @trace.RxDirection, 80L, Some(0x0040)),
+      (
+        "canopen.heartbeat." + Operational.label(),
+        @trace.MetaDirection,
+        90L,
+        Some(Operational.code()),
+      ),
+    ] {
+    let (label, direction, time_ns, payload_value) = item
+    canopen_event(recorder, label, direction, time_ns, payload_value, node_id~)
+  }
+}
+
+///|
+fn canopen_event(
+  recorder : @trace.TraceRecorder,
+  label : String,
+  direction : @trace.RunDirection,
+  time_ns : Int64,
+  payload_value : Int?,
+  node_id~ : Int,
+) -> Unit {
+  ignore(node_id)
+  let blob_digest = match payload_value {
+    Some(value) => Some(try! recorder.record_text_blob(value.to_string()))
+    None => None
+  }
+  ignore(
+    try! recorder.record(
+      parent_id=None,
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=time_ns,
+      ),
+      kind=match direction {
+        @trace.TxDirection => @trace.TxSubmitted
+        @trace.RxDirection => @trace.RxPolled
+        @trace.FaultDirection => @trace.FaultDecision
+        @trace.MetaDirection | @trace.ProbeDirection =>
+          @trace.ScenarioTransition
+      },
+      backend_mode=@core.SimulationMode,
+      lease_id=None,
+      blob_digest~,
+      source="controller",
+      medium=canopen_medium_id(),
+      channel_id=None,
+      direction~,
+      observed_ns=Some(time_ns),
+      detail=label,
+    ),
   )
 }

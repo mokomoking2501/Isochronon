@@ -737,7 +737,7 @@ pub fn iso_project_library_registry_fixture() -> LibraryRegistry {
         id="lockwire-runtime-substrate",
         kind=LockwireBackend,
         package_id="mokomoking2501/lockwire",
-        symbol="BackendProfile",
+        symbol="BackendMode",
         source_path="lockwire/Lockwire.mbt",
       ),
       ProjectAssetRef::make(

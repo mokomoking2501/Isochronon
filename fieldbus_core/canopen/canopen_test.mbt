@@ -58,9 +58,9 @@ test "canopen cia402 contracts reuse profile semantics with different bindings" 
 ///|
 test "canopen cia402 fixture carries nmt sdo pdo and passes monitors" {
   let trace = @canopen.canopen_cia402_trace_fixture(node_id=1)
-  assert_eq(trace.len(), 10)
-  assert_eq(trace.events[0].label, "canopen.nmt.enter_operational")
-  assert_eq(trace.events[9].label, "canopen.heartbeat.operational")
+  assert_eq(trace.event_count(), 10)
+  assert_eq(trace.events()[0].detail(), "canopen.nmt.enter_operational")
+  assert_eq(trace.events()[9].detail(), "canopen.heartbeat.operational")
   assert_true(trace_has_label(trace, "cia402.mode.write"))
   assert_true(trace_has_label(trace, "cia402.target_position.write"))
   assert_true(trace_has_label(trace, "cia402.actual_position.read"))
@@ -86,10 +86,10 @@ test "canopen cia402 fixture carries nmt sdo pdo and passes monitors" {
 }
 
 ///|
-fn trace_has_label(trace : @trace.TraceLog, label : String) -> Bool {
+fn trace_has_label(trace : @trace.RunTraceArtifact, label : String) -> Bool {
   let mut found = false
-  for event in trace.events {
-    if event.label == label {
+  for event in trace.events() {
+    if event.detail() == label {
       found = true
     }
   }

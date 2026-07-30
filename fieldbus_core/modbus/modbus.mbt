@@ -50,7 +50,7 @@ pub(all) struct ModbusRegisterProfile {
   area : ModbusRegisterArea
   address : UInt
   word_count : Int
-  direction : @trace.TraceDirection
+  direction : @trace.RunDirection
   object_kind : @isocontract.ObjectKind
   behavior : String
 } derive(Eq, Debug)
@@ -92,7 +92,7 @@ pub fn modbus_register_profiles(
       area=HoldingRegister,
       address=0x0000U,
       word_count=1,
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       object_kind=@isocontract.Lifecycle,
       behavior="event-less lifecycle command encoded as a holding register write",
       unit_id~,
@@ -103,7 +103,7 @@ pub fn modbus_register_profiles(
       area=HoldingRegister,
       address=0x0001U,
       word_count=1,
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       object_kind=@isocontract.Command,
       behavior="single-register command word written by the controller",
       unit_id~,
@@ -114,7 +114,7 @@ pub fn modbus_register_profiles(
       area=HoldingRegister,
       address=0x0002U,
       word_count=2,
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       object_kind=@isocontract.Command,
       behavior="two-register setpoint write; framing is deferred to W2B",
       unit_id~,
@@ -125,7 +125,7 @@ pub fn modbus_register_profiles(
       area=InputRegister,
       address=0x0000U,
       word_count=1,
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       object_kind=@isocontract.Signal,
       behavior="status signal read from input register space",
       unit_id~,
@@ -136,7 +136,7 @@ pub fn modbus_register_profiles(
       area=InputRegister,
       address=0x0001U,
       word_count=2,
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       object_kind=@isocontract.Signal,
       behavior="actual value signal read from input registers",
       unit_id~,
@@ -147,7 +147,7 @@ pub fn modbus_register_profiles(
       area=HoldingRegister,
       address=0x0010U,
       word_count=1,
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       object_kind=@isocontract.Query,
       behavior="register-backed parameter query response; request framing is deferred to W2B",
       unit_id~,
@@ -226,85 +226,74 @@ pub fn modbus_register_observer_backend(
 }
 
 ///|
-pub fn modbus_register_trace_fixture(unit_id? : Int = 1) -> @trace.TraceLog {
-  let log = @trace.TraceLog::new()
-  log.append(
-    modbus_event(
-      1,
-      "modbus.lifecycle.eventless.register-model",
-      @trace.Meta,
-      0L,
-      None,
-      unit_id~,
-    ),
+pub fn modbus_register_trace_fixture(
+  unit_id? : Int = 1,
+) -> @trace.RunTraceArtifact {
+  let recorder = @trace.TraceRecorder::fixture(
+    seed=520 + unit_id,
+    source="modbus-register",
   )
-  log.append(
-    modbus_event(
-      2,
-      "modbus.holding.lifecycle.write",
-      @trace.Tx,
-      10L,
-      Some(1),
-      unit_id~,
-    ),
+  modbus_event(
+    recorder,
+    "modbus.lifecycle.eventless.register-model",
+    @trace.MetaDirection,
+    0L,
+    None,
   )
-  log.append(
-    modbus_event(
-      3,
-      "modbus.holding.command.write",
-      @trace.Tx,
-      20L,
-      Some(0x0006),
-      unit_id~,
-    ),
+  modbus_event(
+    recorder,
+    "modbus.holding.lifecycle.write",
+    @trace.TxDirection,
+    10L,
+    Some(1),
   )
-  log.append(
-    modbus_event(
-      4,
-      "modbus.holding.setpoint.write",
-      @trace.Tx,
-      30L,
-      Some(12_345),
-      unit_id~,
-    ),
+  modbus_event(
+    recorder,
+    "modbus.holding.command.write",
+    @trace.TxDirection,
+    20L,
+    Some(0x0006),
   )
-  log.append(
-    modbus_event(
-      5,
-      "modbus.input.status.read",
-      @trace.Rx,
-      40L,
-      Some(0x0021),
-      unit_id~,
-    ),
+  modbus_event(
+    recorder,
+    "modbus.holding.setpoint.write",
+    @trace.TxDirection,
+    30L,
+    Some(12_345),
   )
-  log.append(
-    modbus_event(
-      6,
-      "modbus.input.actual.read",
-      @trace.Rx,
-      50L,
-      Some(12_300),
-      unit_id~,
-    ),
+  modbus_event(
+    recorder,
+    "modbus.input.status.read",
+    @trace.RxDirection,
+    40L,
+    Some(0x0021),
   )
-  log
+  modbus_event(
+    recorder,
+    "modbus.input.actual.read",
+    @trace.RxDirection,
+    50L,
+    Some(12_300),
+  )
+  try! recorder.finish_committed()
 }
 
 ///|
-pub fn modbus_query_trace_fixture(unit_id? : Int = 1) -> @trace.TraceLog {
-  let log = @trace.TraceLog::new()
-  log.append(
-    modbus_event(
-      1,
-      "modbus.holding.parameter.query",
-      @trace.Rx,
-      0L,
-      Some(0x0042),
-      unit_id~,
-    ),
+pub fn modbus_query_trace_fixture(
+  unit_id? : Int = 1,
+) -> @trace.RunTraceArtifact {
+  let recorder = @trace.TraceRecorder::fixture(
+    seed=620 + unit_id,
+    source="modbus-query",
   )
-  log
+  modbus_event(
+    recorder,
+    "modbus.holding.parameter.query",
+    @trace.RxDirection,
+    0L,
+    Some(0x0042),
+  )
+  try! recorder.finish_committed()
 }
 
 ///|
@@ -329,7 +318,7 @@ pub fn modbus_register_profile_report(
   {
     object_count: profiles.length(),
     binding_count: bindings.length(),
-    trace_event_count: trace.len(),
+    trace_event_count: trace.event_count(),
     checked_events: conformance.checked_events,
     matched_steps: conformance.matched_steps,
     eventless_lifecycle: true,
@@ -345,7 +334,7 @@ fn register_profile(
   area~ : ModbusRegisterArea,
   address~ : UInt,
   word_count~ : Int,
-  direction~ : @trace.TraceDirection,
+  direction~ : @trace.RunDirection,
   object_kind~ : @isocontract.ObjectKind,
   behavior~ : String,
   unit_id~ : Int,
@@ -463,27 +452,39 @@ fn modbus_binding(
 
 ///|
 fn modbus_event(
-  event_id : Int,
+  recorder : @trace.TraceRecorder,
   label : String,
-  direction : @trace.TraceDirection,
+  direction : @trace.RunDirection,
   time_ns : Int64,
   payload_digest : Int?,
-  unit_id~ : Int,
-) -> @trace.TraceEvent {
-  @trace.TraceEvent::make(
-    event_id~,
-    parent_id=None,
-    vtime=@core.VTime::from_ns(time_ns),
-    clock_domain="sim",
-    raw_ns=time_ns,
-    node_id="controller",
-    medium_id=modbus_medium_id(),
-    channel_id=None,
-    direction~,
-    payload_digest~,
-    rng_step=event_id,
-    seed=520 + unit_id,
-    backend=@core.SimNative,
-    label~,
+) -> Unit {
+  let blob_digest = match payload_digest {
+    Some(value) => Some(try! recorder.record_text_blob(value.to_string()))
+    None => None
+  }
+  ignore(
+    try! recorder.record(
+      parent_id=None,
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=time_ns,
+      ),
+      kind=match direction {
+        @trace.TxDirection => @trace.TxSubmitted
+        @trace.RxDirection => @trace.RxPolled
+        @trace.FaultDirection => @trace.FaultDecision
+        @trace.MetaDirection | @trace.ProbeDirection =>
+          @trace.ScenarioTransition
+      },
+      backend_mode=@core.SimulationMode,
+      lease_id=None,
+      blob_digest~,
+      source="controller",
+      medium=modbus_medium_id(),
+      channel_id=None,
+      direction~,
+      observed_ns=Some(time_ns),
+      detail=label,
+    ),
   )
 }

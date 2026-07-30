@@ -245,7 +245,7 @@ pub(all) struct ProtocolViolation {
 pub(all) struct ProtocolMonitorReport {
   matched_steps : Int
   violations : Array[ProtocolViolation]
-  last_event_time : @core.VTime?
+  last_event_time : @clock.DomainInstant?
 } derive(Eq, Debug)
 
 ///|
@@ -282,7 +282,7 @@ pub(all) struct RoleProtocolReport {
   role : Role
   matched_steps : Int
   violations : Array[ProtocolViolation]
-  last_event_time : @core.VTime?
+  last_event_time : @clock.DomainInstant?
 } derive(Eq, Debug)
 
 ///|
@@ -324,7 +324,7 @@ pub fn ObserverBackend::new(
 ///|
 pub fn ObserverBackend::check_trace(
   self : ObserverBackend,
-  log : @trace.TraceLog,
+  log : @trace.RunTraceArtifact,
 ) -> ConformanceReport {
   let object_report = @isocontract.ObjectMonitor::new(registry=self.registry).check_trace(
     log,
@@ -378,41 +378,41 @@ pub fn ProtocolMonitor::bind_trace_node_id(
 ///|
 pub fn ProtocolMonitor::check_trace(
   self : ProtocolMonitor,
-  log : @trace.TraceLog,
+  log : @trace.RunTraceArtifact,
 ) -> ProtocolMonitorReport {
   let violations : Array[ProtocolViolation] = []
   let mut cursor = 0
   let mut terminal_seen = false
-  let mut last_event_time : @core.VTime? = None
-  for event in log.events {
-    last_event_time = Some(event.vtime)
-    if self.protocol.is_terminal_label(event.label) {
-      if event.node_id == self.trace_node_id {
+  let mut last_event_time : @clock.DomainInstant? = None
+  for event in log.events() {
+    last_event_time = Some(event.at())
+    if self.protocol.is_terminal_label(event.detail()) {
+      if event.source() == self.trace_node_id {
         terminal_seen = true
       } else {
         violations.push({
           protocol_id: self.protocol.protocol_id,
-          event_id: Some(event.event_id),
-          expected_label: Some(event.label),
-          observed_label: event.label,
+          event_id: Some(event.event_id().to_int()),
+          expected_label: Some(event.detail()),
+          observed_label: event.detail(),
           reason: "unexpected terminal trace identity",
         })
       }
-    } else if self.protocol.knows_label(event.label) {
+    } else if self.protocol.knows_label(event.detail()) {
       if terminal_seen {
         violations.push({
           protocol_id: self.protocol.protocol_id,
-          event_id: Some(event.event_id),
+          event_id: Some(event.event_id().to_int()),
           expected_label: None,
-          observed_label: event.label,
+          observed_label: event.detail(),
           reason: "protocol message observed after terminal label",
         })
       } else if cursor >= self.protocol.steps.length() {
         violations.push({
           protocol_id: self.protocol.protocol_id,
-          event_id: Some(event.event_id),
+          event_id: Some(event.event_id().to_int()),
           expected_label: None,
-          observed_label: event.label,
+          observed_label: event.detail(),
           reason: "extra protocol message",
         })
       } else {
@@ -422,9 +422,9 @@ pub fn ProtocolMonitor::check_trace(
         } else {
           violations.push({
             protocol_id: self.protocol.protocol_id,
-            event_id: Some(event.event_id),
+            event_id: Some(event.event_id().to_int()),
             expected_label: Some(expected.label),
-            observed_label: event.label,
+            observed_label: event.detail(),
             reason: "unexpected protocol message",
           })
         }
@@ -473,14 +473,14 @@ fn LocalProtocol::is_terminal_label(
 fn LocalStep::matches_event(
   self : LocalStep,
   trace_node_id : String,
-  event : @trace.TraceEvent,
+  event : @trace.RunEvent,
 ) -> Bool {
-  let role_ok = event.node_id == trace_node_id
+  let role_ok = event.source() == trace_node_id
   let direction_ok = match self.direction {
-    Send => event.direction == @trace.Tx
-    Receive => event.direction == @trace.Rx
+    Send => event.direction() == @trace.TxDirection
+    Receive => event.direction() == @trace.RxDirection
   }
-  self.label == event.label && role_ok && direction_ok
+  self.label == event.detail() && role_ok && direction_ok
 }
 
 ///|

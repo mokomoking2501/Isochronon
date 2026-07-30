@@ -307,16 +307,16 @@ fn parse_binding_kind(value : String?) -> BindingKind raise ContractIngestError 
 fn parse_direction(
   value : String?,
   field : String,
-) -> @trace.TraceDirection? raise ContractIngestError {
+) -> @trace.RunDirection? raise ContractIngestError {
   match value {
     None => None
     Some(raw) =>
       match normalized(raw) {
         "" | "any" => None
-        "tx" => Some(@trace.Tx)
-        "rx" => Some(@trace.Rx)
-        "fault" => Some(@trace.Fault)
-        "tick" => Some(@trace.Tick)
+        "tx" => Some(@trace.TxDirection)
+        "rx" => Some(@trace.RxDirection)
+        "fault" => Some(@trace.FaultDirection)
+        "tick" => Some(@trace.MetaDirection)
         other => raise ContractIngestError::InvalidField(field, other)
       }
   }

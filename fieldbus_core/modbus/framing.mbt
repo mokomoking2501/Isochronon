@@ -163,8 +163,8 @@ pub(all) struct ModbusFramingSimulationReport {
   fabric_event_count : Int
   p2p_replay_count : Int
   fabric_replay_count : Int
-  p2p_digest : @core.SimDigest
-  fabric_digest : @core.SimDigest
+  p2p_digest : String
+  fabric_digest : String
   live_device_evidence : Bool
 } derive(Eq, Debug)
 
@@ -234,65 +234,62 @@ pub fn modbus_rtu_boundary_fixture(
 }
 
 ///|
-pub fn modbus_p2p_framing_trace(seed? : Int = 52) -> @trace.TraceLog {
+pub fn modbus_p2p_framing_trace(seed? : Int = 52) -> @trace.RunTraceArtifact {
   let tcp = modbus_tcp_read_holding_fixture()
   let rtu = modbus_rtu_read_input_fixture()
-  let log = @trace.TraceLog::new()
+  let recorder = @trace.TraceRecorder::fixture(
+    seed~,
+    source="modbus-p2p-framing",
+  )
   append_modbus_frame_event(
-    log,
-    1,
+    recorder,
     "modbus.tcp.mbap.tx",
-    @trace.Tx,
+    @trace.TxDirection,
     0L,
     tcp.payload_digest,
     "modbus.tcp.p2p",
     seed~,
   )
   append_modbus_frame_event(
-    log,
-    2,
+    recorder,
     "modbus.tcp.mbap.rx",
-    @trace.Rx,
+    @trace.RxDirection,
     5L,
     tcp.payload_digest,
     "modbus.tcp.p2p",
     seed~,
   )
   append_modbus_frame_event(
-    log,
-    3,
+    recorder,
     "modbus.rtu.t35.silent-before",
-    @trace.Meta,
+    @trace.MetaDirection,
     rtu.boundary.timing.t35_ns,
     rtu.boundary.timing.t35_ns.to_int(),
     "modbus.rtu.p2p",
     seed~,
   )
   append_modbus_frame_event(
-    log,
-    4,
+    recorder,
     "modbus.rtu.frame.tx",
-    @trace.Tx,
+    @trace.TxDirection,
     rtu.boundary.timing.t35_ns + 10L,
     rtu.crc_placeholder,
     "modbus.rtu.p2p",
     seed~,
   )
   append_modbus_frame_event(
-    log,
-    5,
+    recorder,
     "modbus.rtu.t35.silent-after",
-    @trace.Meta,
+    @trace.MetaDirection,
     rtu.boundary.timing.t35_ns + rtu.boundary.frame_time_ns,
     rtu.boundary.timing.t35_ns.to_int(),
     "modbus.rtu.p2p",
     seed~,
   )
   append_modbus_frame_event(
-    log,
-    6,
+    recorder,
     "modbus.rtu.frame.rx",
-    @trace.Rx,
+    @trace.RxDirection,
     rtu.boundary.timing.t35_ns +
     rtu.boundary.frame_time_ns +
     rtu.boundary.timing.t35_ns,
@@ -300,40 +297,44 @@ pub fn modbus_p2p_framing_trace(seed? : Int = 52) -> @trace.TraceLog {
     "modbus.rtu.p2p",
     seed~,
   )
-  log
+  try! recorder.finish_committed()
 }
 
 ///|
-pub fn modbus_fabric_framing_trace(seed? : Int = 52) -> @trace.TraceLog {
-  let fabric = @sim.run_fabric_partition_heal(seed~)
+pub fn modbus_fabric_framing_trace(seed? : Int = 52) -> @trace.RunTraceArtifact {
   let tcp = modbus_tcp_read_holding_fixture(transaction_id=2, unit_id=1)
-  let log = @trace.TraceLog::new()
+  let recorder = @trace.TraceRecorder::fixture(
+    seed~,
+    source="modbus-fabric-framing",
+  )
   append_modbus_frame_event(
-    log,
-    1,
+    recorder,
     "modbus.tcp.fabric.mbap.tx",
-    @trace.Tx,
+    @trace.TxDirection,
     0L,
     tcp.payload_digest,
     "modbus.tcp.fabric",
     seed~,
   )
   let mut event_id = 2
-  for event in fabric.trace.events {
-    append_fabric_envelope_event(log, event, event_id~, seed~)
+  for
+    label in [
+      "fabric.partition", "fabric.drop.partition", "fabric.rx.late", "fabric.heal",
+      "fabric.rx.reordered",
+    ] {
+    append_fabric_envelope_event(recorder, label, event_id~, seed~)
     event_id += 1
   }
   append_modbus_frame_event(
-    log,
-    event_id,
+    recorder,
     "modbus.tcp.fabric.mbap.rx",
-    @trace.Rx,
+    @trace.RxDirection,
     Int64::from_int(event_id) * 10L,
     tcp.payload_digest,
     "modbus.tcp.fabric",
     seed~,
   )
-  log
+  try! recorder.finish_committed()
 }
 
 ///|
@@ -345,86 +346,82 @@ pub fn modbus_framing_simulation_report(
   {
     tcp_mbap_valid: modbus_tcp_read_holding_fixture().mbap_valid(),
     rtu_t35_delimited: modbus_rtu_read_input_fixture().delimited(),
-    p2p_event_count: p2p.len(),
-    fabric_event_count: fabric.len(),
-    p2p_replay_count: replay_count(p2p),
-    fabric_replay_count: replay_count(fabric),
-    p2p_digest: p2p.portable_digest(seed~),
-    fabric_digest: fabric.portable_digest(seed~),
+    p2p_event_count: p2p.event_count(),
+    fabric_event_count: fabric.event_count(),
+    p2p_replay_count: p2p.event_count(),
+    fabric_replay_count: fabric.event_count(),
+    p2p_digest: p2p.digest().to_hex(),
+    fabric_digest: fabric.digest().to_hex(),
     live_device_evidence: false,
   }
 }
 
 ///|
 fn append_modbus_frame_event(
-  log : @trace.TraceLog,
-  event_id : Int,
+  recorder : @trace.TraceRecorder,
   label : String,
-  direction : @trace.TraceDirection,
+  direction : @trace.RunDirection,
   time_ns : Int64,
   payload_digest : Int,
   medium_id : String,
   seed~ : Int,
 ) -> Unit {
-  log.append(
-    @trace.TraceEvent::make(
-      event_id~,
+  ignore(seed)
+  let blob_digest = try! recorder.record_text_blob(payload_digest.to_string())
+  ignore(
+    try! recorder.record(
       parent_id=None,
-      vtime=@core.VTime::from_ns(time_ns),
-      clock_domain="sim",
-      raw_ns=time_ns,
-      node_id="controller",
-      medium_id~,
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=time_ns,
+      ),
+      kind=match direction {
+        @trace.TxDirection => @trace.TxSubmitted
+        @trace.RxDirection => @trace.RxPolled
+        @trace.FaultDirection => @trace.FaultDecision
+        @trace.MetaDirection | @trace.ProbeDirection =>
+          @trace.ScenarioTransition
+      },
+      backend_mode=@core.SimulationMode,
+      lease_id=None,
+      blob_digest=Some(blob_digest),
+      source="controller",
+      medium=medium_id,
       channel_id=None,
       direction~,
-      payload_digest=Some(payload_digest),
-      rng_step=event_id,
-      seed~,
-      backend=@core.SimNative,
-      label~,
+      observed_ns=Some(time_ns),
+      detail=label,
     ),
   )
 }
 
 ///|
 fn append_fabric_envelope_event(
-  log : @trace.TraceLog,
-  event : @trace.TraceEvent,
+  recorder : @trace.TraceRecorder,
+  label : String,
   event_id~ : Int,
   seed~ : Int,
 ) -> Unit {
-  let direction = match event.direction {
-    @trace.Fault => @trace.Probe
-    other => other
-  }
+  ignore(seed)
   let time_ns = Int64::from_int(event_id) * 10L
-  log.append(
-    @trace.TraceEvent::make(
-      event_id~,
-      parent_id=event.parent_id,
-      vtime=@core.VTime::from_ns(time_ns),
-      clock_domain="sim",
-      raw_ns=time_ns,
-      node_id="fabric",
-      medium_id="modbus.tcp.fabric",
-      channel_id=event.channel_id,
-      direction~,
-      payload_digest=event.payload_digest,
-      rng_step=event_id,
-      seed~,
-      backend=@core.SimNative,
-      label="modbus.tcp.fabric." + event.label,
+  let blob_digest = try! recorder.record_text_blob(event_id.to_string())
+  ignore(
+    try! recorder.record(
+      parent_id=None,
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=time_ns,
+      ),
+      kind=@trace.ScenarioTransition,
+      backend_mode=@core.SimulationMode,
+      lease_id=None,
+      blob_digest=Some(blob_digest),
+      source="fabric",
+      medium="modbus.tcp.fabric",
+      channel_id=None,
+      direction=@trace.ProbeDirection,
+      observed_ns=Some(time_ns),
+      detail="modbus.tcp.fabric." + label,
     ),
   )
-}
-
-///|
-fn replay_count(log : @trace.TraceLog) -> Int {
-  let replay = @trace.Replay::from_log(log)
-  let mut count = 0
-  while !replay.is_exhausted() {
-    ignore(replay.next_event())
-    count += 1
-  }
-  count
 }

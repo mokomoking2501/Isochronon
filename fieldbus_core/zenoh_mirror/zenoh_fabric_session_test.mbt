@@ -2,8 +2,8 @@
 test "zenoh fabric session report reuses k1 fabric evidence" {
   let report = @zenoh_mirror.zenoh_fabric_session_report(seed=44, axis_id=1)
   assert_true(report.passes())
-  assert_true(report.fabric_capabilities.unlocks_partition_faults())
-  assert_true(!report.fabric_capabilities.background_load)
+  assert_eq(report.fabric_capabilities.family(), @sim.FabricModel)
+  assert_true(report.fabric_capabilities.is_deterministic())
   assert_eq(report.partition_count, 1)
   assert_eq(report.heal_count, 1)
   assert_eq(report.drop_count, 1)
@@ -20,7 +20,7 @@ test "zenoh fabric session trace keeps fabric envelope out of object fault path"
     seed=45,
     axis_id=2,
   )
-  assert_eq(trace.len(), 18)
+  assert_eq(trace.event_count(), 21)
   assert_true(trace_has_label(trace, "zenoh.session.fabric.partition"))
   assert_true(trace_has_label(trace, "zenoh.session.fabric.heal"))
   assert_true(trace_has_label(trace, "zenoh.session.fabric.drop.partition"))
@@ -56,10 +56,10 @@ test "zenoh fabric session still passes protocol and observer monitors" {
 }
 
 ///|
-fn trace_has_label(trace : @trace.TraceLog, label : String) -> Bool {
+fn trace_has_label(trace : @trace.RunTraceArtifact, label : String) -> Bool {
   let mut found = false
-  for event in trace.events {
-    if event.label == label {
+  for event in trace.events() {
+    if event.detail() == label {
       found = true
     }
   }
@@ -67,11 +67,11 @@ fn trace_has_label(trace : @trace.TraceLog, label : String) -> Bool {
 }
 
 ///|
-fn no_fabric_session_fault_direction(trace : @trace.TraceLog) -> Bool {
+fn no_fabric_session_fault_direction(trace : @trace.RunTraceArtifact) -> Bool {
   let mut ok = true
-  for event in trace.events {
-    if event.medium_id == "zenoh.fabric.session" &&
-      event.direction == @trace.Fault {
+  for event in trace.events() {
+    if event.medium() == "zenoh.fabric.session" &&
+      event.direction() == @trace.FaultDirection {
       ok = false
     }
   }

@@ -11,7 +11,7 @@ pub fn live_scan_dcp(
   adapter : ProfinetLockwireRawEthernetAdapter,
   timeout_ms? : Int = 3000,
   xid? : Int = 16909060,
-) -> Array[@dcp.DeviceSummary] raise @live.LiveTransportError {
+) -> Array[@dcp.DeviceSummary] raise @runtime.BackendError {
   let dst = @frame.MacAddress::broadcast()
   let src = adapter_local_mac_address(adapter)
   let request : @dcp.IdentifyRequest = { destination: dst, source: src, xid }
@@ -29,7 +29,7 @@ pub fn live_get_dcp_text(
   blocks : Array[@dcp.GetBlock],
   timeout_ms? : Int = 1000,
   xid? : Int = 16909060,
-) -> String raise @live.LiveTransportError {
+) -> String raise @runtime.BackendError {
   let src = adapter_local_mac_address(adapter)
   let request : @dcp.GetRequest = {
     destination: destination_mac,
@@ -57,7 +57,7 @@ pub fn live_set_name_text(
   station_name : String,
   timeout_ms? : Int = 1000,
   xid? : Int = 16909060,
-) -> String raise @live.LiveTransportError {
+) -> String raise @runtime.BackendError {
   let src = adapter_local_mac_address(adapter)
   let frame = @dcp.encode_set_name_request(
     destination_mac, src, xid, station_name,
@@ -83,7 +83,7 @@ pub fn live_set_ip_text(
   gateway : @frame.IPv4Address,
   timeout_ms? : Int = 1000,
   xid? : Int = 16909060,
-) -> String raise @live.LiveTransportError {
+) -> String raise @runtime.BackendError {
   let src = adapter_local_mac_address(adapter)
   let frame = @dcp.encode_set_ip_request(
     destination_mac, src, xid, ip, mask, gateway,
@@ -111,8 +111,8 @@ fn collect_dcp_responses(
   _xid : Int,
 ) -> Array[@dcp.DeviceSummary] {
   let summaries : Array[@dcp.DeviceSummary] = []
-  let deadline = @live.live_now_millis() + timeout_ms.to_int64()
-  let mut now = @live.live_now_millis()
+  let deadline = @native.highres_micros() / 1000L + timeout_ms.to_int64()
+  let mut now = @native.highres_micros() / 1000L
   while now < deadline {
     let remaining_ms = (deadline - now).to_int()
     if remaining_ms <= 0 {
@@ -132,7 +132,7 @@ fn collect_dcp_responses(
     } noraise {
       _ => ()
     }
-    now = @live.live_now_millis()
+    now = @native.highres_micros() / 1000L
   }
   summaries
 }
@@ -159,13 +159,13 @@ pub fn ProfinetLiveScanReport::passes(self : ProfinetLiveScanReport) -> Bool {
 /// Runs a full live scan and returns a structured report. On wasm-gc the open
 /// raises before any I/O, so the report captures the no-live contract.
 pub fn live_scan_dcp_report(
-  kind : @live.LiveTransportKind,
+  kind : @native.NativeLinkSessionKind,
   interface_name : String,
   allow_live : Bool,
   timeout_ms? : Int = 3000,
   xid? : Int = 16909060,
 ) -> ProfinetLiveScanReport {
-  let backend_label = @live.live_transport_kind_label(kind)
+  let backend_label = kind.label()
   try {
     let adapter = ProfinetLockwireRawEthernetAdapter::open(
       kind,
@@ -202,12 +202,12 @@ pub fn live_scan_dcp_report(
 }
 
 ///|
-fn profinet_live_error_fields(err : @live.LiveTransportError) -> (Int, String) {
+fn profinet_live_error_fields(err : @runtime.BackendError) -> (Int, String) {
   match err {
-    @live.LiveTransportError::OpenFailed(msg) => (-1, msg)
-    @live.LiveTransportError::IoFailed(_op, code, msg) => (code, msg)
-    @live.LiveTransportError::RecvTimeout => (-2, "receive timeout")
-    @live.LiveTransportError::NoHandler(s) => (-3, s)
+    @runtime.NativeExecutionDenied =>
+      (-1, "native execution denied before backend open")
+    @runtime.DriverFailure(message) => (-2, message)
+    _ => (-3, "lockwire runtime rejected live adapter")
   }
 }
 

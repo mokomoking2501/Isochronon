@@ -7,6 +7,11 @@ pub fn package_id() -> String {
 }
 
 ///|
+pub(all) suberror ClockError {
+  ClockDomainMismatch(String)
+} derive(Eq, Debug)
+
+///|
 pub(all) enum DomainId {
   DomainId(String)
 } derive(Eq, Debug)
@@ -133,7 +138,12 @@ pub fn[A, B] ClockRelation::new(
   rate_ppb~ : Int64,
   bound~ : @core.Duration,
   asof~ : Instant[A],
-) -> ClockRelation[A, B] {
+) -> ClockRelation[A, B] raise ClockError {
+  if asof.domain() != source_domain {
+    raise ClockDomainMismatch(
+      "relation as-of instant differs from source domain",
+    )
+  }
   {
     source_domain,
     target_domain,
@@ -169,7 +179,10 @@ pub fn[A, B] ClockRelation::bound(self : ClockRelation[A, B]) -> @core.Duration 
 pub fn[A, B] ClockRelation::convert(
   self : ClockRelation[A, B],
   instant : Instant[A],
-) -> Uncertain[Instant[B]] {
+) -> Uncertain[Instant[B]] raise ClockError {
+  if instant.domain() != self.source_domain {
+    raise ClockDomainMismatch("converted instant differs from source domain")
+  }
   ignore(self.target_phantom)
   let elapsed = instant.duration_since(self.asof).ns()
   let drift = elapsed * self.rate_ppb / 1_000_000_000L
@@ -209,156 +222,6 @@ pub(open) trait TimerDriver {
 ///|
 pub(open) trait CrossStamper {
   fn cross_stamp(Self) -> DomainCrossStamp
-}
-
-///|
-pub struct VirtualClock[D] {
-  priv domain : DomainId
-  priv mut current : Instant[D]
-  priv resolution : @core.Duration
-  priv seed : Int
-}
-
-///|
-pub fn[D] VirtualClock::new(domain~ : DomainId, seed~ : Int) -> VirtualClock[D] {
-  {
-    domain,
-    current: Instant::new(domain~, ns=0L),
-    resolution: @core.Duration::from_ns(1L),
-    seed,
-  }
-}
-
-///|
-pub fn[D] VirtualClock::seed(self : VirtualClock[D]) -> Int {
-  self.seed
-}
-
-///|
-pub fn[D] VirtualClock::now(self : VirtualClock[D]) -> Instant[D] {
-  self.current
-}
-
-///|
-pub fn[D] VirtualClock::domain(self : VirtualClock[D]) -> DomainId {
-  self.domain
-}
-
-///|
-pub fn[D] VirtualClock::resolution(self : VirtualClock[D]) -> @core.Duration {
-  self.resolution
-}
-
-///|
-pub fn[D] VirtualClock::set(
-  self : VirtualClock[D],
-  instant : Instant[D],
-) -> Unit {
-  if instant.domain() == self.domain {
-    self.current = instant
-  } else {
-    self.current = Instant::new(domain=self.domain, ns=instant.ns())
-  }
-}
-
-///|
-pub fn[D] VirtualClock::sleep_until(
-  self : VirtualClock[D],
-  deadline : Instant[D],
-) -> Unit {
-  if self.now().ns() < deadline.ns() {
-    self.set(deadline)
-  }
-}
-
-///|
-pub fn[D] VirtualClock::sleep_until_domain(
-  self : VirtualClock[D],
-  deadline : DomainInstant,
-) -> Unit {
-  if self.domain == deadline.domain() && self.now().ns() < deadline.ns() {
-    self.set(Instant::new(domain=self.domain, ns=deadline.ns()))
-  }
-}
-
-///|
-pub fn[D] VirtualClock::advance(
-  self : VirtualClock[D],
-  delta : @core.Duration,
-) -> Instant[D] {
-  self.current = self.current.add(delta)
-  self.current
-}
-
-///|
-pub impl[D] MonotonicClock for VirtualClock[D] with fn now(self) {
-  DomainInstant::from_typed(VirtualClock::now(self))
-}
-
-///|
-pub impl[D] MonotonicClock for VirtualClock[D] with fn domain(self) {
-  VirtualClock::domain(self)
-}
-
-///|
-pub impl[D] MonotonicClock for VirtualClock[D] with fn resolution(self) {
-  VirtualClock::resolution(self)
-}
-
-///|
-pub impl[D] TimerDriver for VirtualClock[D] with fn sleep_until(self, deadline) {
-  self.sleep_until_domain(deadline)
-}
-
-///|
-pub struct VirtualCrossStamper[A, B] {
-  priv source : VirtualClock[A]
-  priv relation : ClockRelation[A, B]
-}
-
-///|
-pub fn[A, B] VirtualCrossStamper::new(
-  source~ : VirtualClock[A],
-  relation~ : ClockRelation[A, B],
-) -> VirtualCrossStamper[A, B] {
-  { source, relation }
-}
-
-///|
-pub fn[A, B] VirtualCrossStamper::typed_cross_stamp(
-  self : VirtualCrossStamper[A, B],
-) -> CrossStamp[A, B] {
-  let source = self.source.now()
-  let target = self.relation.convert(source)
-  { source, target: target.value, bound: target.bound }
-}
-
-///|
-pub impl[A, B] CrossStamper for VirtualCrossStamper[A, B] with fn cross_stamp(
-  self,
-) {
-  let typed = self.typed_cross_stamp()
-  {
-    source: DomainInstant::from_typed(typed.source),
-    target: DomainInstant::from_typed(typed.target),
-    bound: typed.bound,
-  }
-}
-
-///|
-pub fn[D] deterministic_sequence(
-  domain~ : DomainId,
-  seed~ : Int,
-  count~ : Int,
-  step~ : @core.Duration,
-) -> Array[Instant[D]] {
-  let clock : VirtualClock[D] = VirtualClock::new(domain~, seed~)
-  let out : Array[Instant[D]] = []
-  for _ in 0..<count {
-    out.push(clock.now())
-    ignore(clock.advance(step))
-  }
-  out
 }
 
 ///|

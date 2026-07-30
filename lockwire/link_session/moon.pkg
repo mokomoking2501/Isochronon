@@ -1,5 +1,0 @@
-import {
-  "mokomoking2501/lockwire/clock",
-  "mokomoking2501/lockwire/core",
-  "moonbitlang/core/encoding/utf8",
-}

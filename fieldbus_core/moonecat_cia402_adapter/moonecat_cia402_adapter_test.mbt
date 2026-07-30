@@ -26,7 +26,7 @@ test "moonecat cia402 bindings reuse profile canonical bindings" {
 ///|
 test "moonecat cia402 fixture passes object protocol and observer monitors" {
   let trace = @moonecat_cia402_adapter.moonecat_cia402_trace_fixture()
-  assert_eq(trace.len(), 8)
+  assert_eq(trace.event_count(), 8)
   let registry = @moonecat_cia402_adapter.moonecat_cia402_contracts()
   let object_report = @isocontract.ObjectMonitor::new(registry~).check_trace(
     trace,

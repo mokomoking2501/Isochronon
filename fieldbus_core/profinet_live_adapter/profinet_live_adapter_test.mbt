@@ -1,7 +1,7 @@
 ///|
 test "profinet live scan report captures no-live contract on wasm fallback" {
   let report = live_scan_dcp_report(
-    @native.NpcapKind,
+    @native.NativeSessionNpcap,
     "eth0",
     false,
     timeout_ms=10,
@@ -23,7 +23,7 @@ test "profinet live scan report captures no-live contract on wasm fallback" {
 ///|
 test "profinet live scan report for linux raw socket backend" {
   let report = live_scan_dcp_report(
-    @native.RawSocketKind,
+    @native.NativeSessionRawSocket,
     "eth1",
     false,
     timeout_ms=10,
@@ -37,7 +37,7 @@ test "profinet live scan report for linux raw socket backend" {
 ///|
 test "profinet live scan report with allow-live still no-live on wasm fallback" {
   let report = live_scan_dcp_report(
-    @native.NpcapKind,
+    @native.NativeSessionNpcap,
     "\\Device\\NPF_{test}",
     true,
     timeout_ms=10,
@@ -51,7 +51,7 @@ test "profinet live scan report with allow-live still no-live on wasm fallback" 
 ///|
 test "profinet live scan report lines are stable and schema-versioned" {
   let report = live_scan_dcp_report(
-    @native.RawSocketKind,
+    @native.NativeSessionRawSocket,
     "wlan0",
     false,
     timeout_ms=5,
@@ -81,9 +81,6 @@ test "profinet clock adapter exposes lockwire clock surface" {
 
 ///|
 test "profinet live transport kind labels" {
-  assert_eq(@live.live_transport_kind_label(@native.NpcapKind), "npcap")
-  assert_eq(
-    @live.live_transport_kind_label(@native.RawSocketKind),
-    "raw-socket",
-  )
+  assert_eq(@native.NativeSessionNpcap.label(), "npcap")
+  assert_eq(@native.NativeSessionRawSocket.label(), "raw-socket")
 }

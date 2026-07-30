@@ -210,7 +210,7 @@ pub fn WorkbenchProtocolMonitorStore::evaluate(
   runtime_sequence~ : Int,
   monitor_sequence~ : Int,
   runtime_snapshot~ : @runtime.WorkbenchRuntimeSnapshot,
-  trace~ : @trace.TraceLog,
+  trace~ : @trace.RunTraceArtifact,
 ) -> WorkbenchProtocolMonitorApplyResult {
   let indexes = mapping_indexes_by_source_adapter(self.plans, source_id)
   if !self.execution_ready() || indexes.length() != 1 {
@@ -322,7 +322,7 @@ fn validate_evaluation_request(
   runtime_sequence : Int,
   monitor_sequence : Int,
   runtime_snapshot : @runtime.WorkbenchRuntimeSnapshot,
-  trace : @trace.TraceLog,
+  trace : @trace.RunTraceArtifact,
 ) -> Array[String] {
   let issues : Array[String] = []
   if plan.status != "ready" {
@@ -367,26 +367,29 @@ fn validate_evaluation_request(
 ///|
 fn validate_source_trace(
   issues : Array[String],
-  trace : @trace.TraceLog,
+  trace : @trace.RunTraceArtifact,
 ) -> Unit {
-  if trace.events.is_empty() {
+  if trace.event_count() == 0 {
     issues.push("source trace must not be empty")
   }
-  if trace.events.length() > SOURCE_EVENT_CAPACITY {
+  if trace.event_count() > SOURCE_EVENT_CAPACITY {
     issues.push("source-event-capacity-exceeded")
   }
-  let ids : Array[Int] = []
-  for event in trace.events {
-    if event.event_id <= 0 {
-      issues.push("invalid-source-event-id:" + event.event_id.to_string())
-    } else if ids.contains(event.event_id) {
-      issues.push("duplicate-source-event-id:" + event.event_id.to_string())
+  let ids : Array[Int64] = []
+  for event in trace.events() {
+    if event.event_id() <= 0L {
+      issues.push("invalid-source-event-id:" + event.event_id().to_string())
+    } else if ids.contains(event.event_id()) {
+      issues.push("duplicate-source-event-id:" + event.event_id().to_string())
     } else {
-      ids.push(event.event_id)
+      ids.push(event.event_id())
     }
-    if event.label.is_empty() {
-      issues.push("empty-source-event-label:" + event.event_id.to_string())
+    if event.detail().is_empty() {
+      issues.push("empty-source-event-label:" + event.event_id().to_string())
     }
+  }
+  if !@trace.TraceChecker::new(trace).passes() {
+    issues.push("source trace violates canonical journal invariants")
   }
 }
 
@@ -412,21 +415,23 @@ pub fn WorkbenchProtocolMonitorStore::evaluate_cia402_scenario(
 
 ///|
 fn classify_source_events(
-  trace : @trace.TraceLog,
+  trace : @trace.RunTraceArtifact,
   rules : ArrayView[WorkbenchProtocolMappingRuleResource],
   projection_count : Int,
 ) -> Array[WorkbenchProtocolSourceEventResource] {
   let events : Array[WorkbenchProtocolSourceEventResource] = []
-  for source_index, event in trace.events {
-    let matches = rules.filter(rule => source_event_matches_rule(event, rule))
+  for source_index, event in trace.events() {
+    let matches = rules.filter(rule => {
+      source_event_matches_rule(trace, event, rule)
+    })
     if matches.length() == 1 {
       let rule = matches[0]
       events.push({
         source_index,
-        event_id: event.event_id,
-        source_label: event.label,
-        source_direction: event.direction.label(),
-        source_payload_digest: event.payload_digest,
+        event_id: event.event_id().to_int(),
+        source_label: event.detail(),
+        source_direction: event.direction().label(),
+        source_payload_digest: trace.event_blob_int(event),
         classification: rule.classification,
         mapping_rule_id: rule.id,
         global_step_index: rule.global_step_index,
@@ -448,10 +453,10 @@ fn classify_source_events(
     } else {
       events.push({
         source_index,
-        event_id: event.event_id,
-        source_label: event.label,
-        source_direction: event.direction.label(),
-        source_payload_digest: event.payload_digest,
+        event_id: event.event_id().to_int(),
+        source_label: event.detail(),
+        source_direction: event.direction().label(),
+        source_payload_digest: trace.event_blob_int(event),
         classification: if matches.is_empty() {
           "unmapped"
         } else {
@@ -475,21 +480,22 @@ fn classify_source_events(
 
 ///|
 fn source_event_matches_rule(
-  event : @trace.TraceEvent,
+  trace : @trace.RunTraceArtifact,
+  event : @trace.RunEvent,
   rule : WorkbenchProtocolMappingRuleResource,
 ) -> Bool {
-  event.label == rule.source_label &&
-  event.direction.label() == rule.source_direction &&
-  event.payload_digest == rule.source_payload_digest
+  event.detail() == rule.source_label &&
+  event.direction().label() == rule.source_direction &&
+  trace.event_blob_int(event) == rule.source_payload_digest
 }
 
 ///|
 fn build_role_local_logs(
   assessment : @binding.ProtocolSessionCapabilityAssessment,
   plan : WorkbenchProtocolMappingPlanResource,
-  source_trace : @trace.TraceLog,
+  source_trace : @trace.RunTraceArtifact,
   source_events : ArrayView[WorkbenchProtocolSourceEventResource],
-) -> Array[@trace.TraceLog] {
+) -> Array[@trace.RunTraceArtifact] {
   let projections = assessment.projections.filter(projection => {
     projection.application_id == plan.application_id &&
     projection.asset_id == plan.asset_id
@@ -497,39 +503,49 @@ fn build_role_local_logs(
   let edges = assessment.edges.filter(edge => {
     edge.application_id == plan.application_id && edge.asset_id == plan.asset_id
   })
-  let logs = projections.map(_ => @trace.TraceLog::new())
+  let recorders : Array[@trace.TraceRecorder] = []
+  for index in 0..<projections.length() {
+    recorders.push(
+      @trace.TraceRecorder::fixture(
+        seed=9_000 + index,
+        backend_mode=source_trace.header().backend_mode(),
+        source="protocol-role-projection",
+      ),
+    )
+  }
   for source_index, mapped in source_events {
-    let source = source_trace.events[source_index]
+    guard source_trace.event_at(source_index) is Some(source) else { continue }
     if mapped.classification == "exchange" {
       guard find_edge_by_index(edges, mapped.global_step_index) is Some(edge) else {
         continue
       }
       append_projected_exchange(
         projections,
-        logs,
+        recorders,
+        source_trace,
         source,
         edge.from_role,
         edge.from_device_id,
-        @trace.Tx,
+        @trace.TxDirection,
         edge.to_role,
         edge.to_device_id,
-        @trace.Rx,
+        @trace.RxDirection,
         edge.label,
       )
     } else if mapped.classification == "terminal" {
       for index, projection in projections {
-        logs[index].append(
-          project_trace_event(
-            source,
-            node_id=projection.trace_node_id,
-            direction=@trace.Fault,
-            label=mapped.protocol_label,
-          ),
+        project_trace_event(
+          recorders[index],
+          source_trace,
+          source,
+          node_id=projection.trace_node_id,
+          direction=@trace.FaultDirection,
+          label=mapped.protocol_label,
         )
       }
     }
   }
-  logs
+  recorders.map(recorder => try! recorder.finish_committed())
 }
 
 ///|
@@ -548,35 +564,36 @@ fn find_edge_by_index(
 ///|
 fn append_projected_exchange(
   projections : ArrayView[@binding.ProtocolRoleProjectionAssessment],
-  logs : Array[@trace.TraceLog],
-  source : @trace.TraceEvent,
+  recorders : Array[@trace.TraceRecorder],
+  source_trace : @trace.RunTraceArtifact,
+  source : @trace.RunEvent,
   sender_role : String,
   sender_device : String,
-  sender_direction : @trace.TraceDirection,
+  sender_direction : @trace.RunDirection,
   receiver_role : String,
   receiver_device : String,
-  receiver_direction : @trace.TraceDirection,
+  receiver_direction : @trace.RunDirection,
   label : String,
 ) -> Unit {
   for index, projection in projections {
     if projection.role == sender_role && projection.device_id == sender_device {
-      logs[index].append(
-        project_trace_event(
-          source,
-          node_id=sender_device,
-          direction=sender_direction,
-          label~,
-        ),
+      project_trace_event(
+        recorders[index],
+        source_trace,
+        source,
+        node_id=sender_device,
+        direction=sender_direction,
+        label~,
       )
     } else if projection.role == receiver_role &&
       projection.device_id == receiver_device {
-      logs[index].append(
-        project_trace_event(
-          source,
-          node_id=receiver_device,
-          direction=receiver_direction,
-          label~,
-        ),
+      project_trace_event(
+        recorders[index],
+        source_trace,
+        source,
+        node_id=receiver_device,
+        direction=receiver_direction,
+        label~,
       )
     }
   }
@@ -584,26 +601,38 @@ fn append_projected_exchange(
 
 ///|
 fn project_trace_event(
-  source : @trace.TraceEvent,
+  recorder : @trace.TraceRecorder,
+  source_trace : @trace.RunTraceArtifact,
+  source : @trace.RunEvent,
   node_id~ : String,
-  direction~ : @trace.TraceDirection,
+  direction~ : @trace.RunDirection,
   label~ : String,
-) -> @trace.TraceEvent {
-  @trace.TraceEvent::make(
-    event_id=source.event_id,
-    parent_id=None,
-    vtime=source.vtime,
-    clock_domain=source.clock_domain,
-    raw_ns=source.raw_ns,
-    node_id~,
-    medium_id=source.medium_id,
-    channel_id=source.channel_id,
-    direction~,
-    payload_digest=source.payload_digest,
-    rng_step=source.rng_step,
-    seed=source.seed,
-    backend=source.backend,
-    label~,
+) -> Unit {
+  let blob_digest = match source_trace.event_blob_text(source) {
+    Some(text) => Some(try! recorder.record_text_blob(text))
+    None => None
+  }
+  ignore(
+    try! recorder.record(
+      parent_id=None,
+      at=source.at(),
+      kind=match direction {
+        @trace.TxDirection => @trace.TxSubmitted
+        @trace.RxDirection => @trace.RxPolled
+        @trace.FaultDirection => @trace.FaultDecision
+        @trace.MetaDirection | @trace.ProbeDirection =>
+          @trace.ScenarioTransition
+      },
+      backend_mode=source.backend_mode(),
+      lease_id=None,
+      blob_digest~,
+      source=node_id,
+      medium=source.medium(),
+      channel_id=source.channel_id(),
+      direction~,
+      observed_ns=source.observed_ns(),
+      detail=label,
+    ),
   )
 }
 
@@ -611,7 +640,7 @@ fn project_trace_event(
 fn evaluate_role_local_logs(
   assessment : @binding.ProtocolSessionCapabilityAssessment,
   plan : WorkbenchProtocolMappingPlanResource,
-  logs : ArrayView[@trace.TraceLog],
+  logs : ArrayView[@trace.RunTraceArtifact],
 ) -> (
   Array[WorkbenchProtocolRoleMonitorResource],
   Array[WorkbenchProtocolViolationResource],
@@ -649,7 +678,7 @@ fn evaluate_role_local_logs(
       trace_node_id: projection.trace_node_id,
       expected_step_count: projection.step_count,
       matched_step_count: report.matched_steps,
-      observation_count: logs[index].len(),
+      observation_count: logs[index].event_count(),
       terminal_observation_count: count_terminal_observations(
         logs[index],
         projection.terminal_labels,
@@ -699,10 +728,13 @@ fn local_protocol_from_assessment(
 
 ///|
 fn count_terminal_observations(
-  log : @trace.TraceLog,
+  log : @trace.RunTraceArtifact,
   terminal_labels : ArrayView[String],
 ) -> Int {
-  log.events.filter(event => terminal_labels.contains(event.label)).length()
+  log
+  .events()
+  .filter(event => terminal_labels.contains(event.detail()))
+  .length()
 }
 
 ///|

@@ -259,16 +259,16 @@ fn root_facade_import_allowed(line : String) -> Bool {
 fn root_facade_allowed_imports() -> Array[String] {
   [
     "mokomoking2501/lockwire/clock", "mokomoking2501/lockwire/core", "mokomoking2501/lockwire/fault",
-    "mokomoking2501/lockwire/observe", "mokomoking2501/lockwire/resource", "mokomoking2501/lockwire/scenario",
-    "mokomoking2501/lockwire/trace",
+    "mokomoking2501/lockwire/resource", "mokomoking2501/lockwire/runtime", "mokomoking2501/lockwire/scenario",
+    "mokomoking2501/lockwire/sim", "mokomoking2501/lockwire/trace",
   ]
 }
 
 ///|
 fn root_facade_forbidden_surface_terms() -> Array[String] {
   [
-    "fixture", "manual_smoke", "manual-smoke", "native_", "driver_", "live_transport",
-    "reactor_", "hal_", "os_",
+    "fixture", "manual_smoke", "manual-smoke", "native_backend_registration", "embedded_backend_registration",
+    "driver_", "live_transport", "reactor_", "hal_", "os_", "npcap", "raw_socket",
   ]
 }
 

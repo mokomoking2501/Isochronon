@@ -224,11 +224,26 @@ fn validate_trace_events(
     issues.push("trace-event-capacity-exceeded")
   }
   let seen : Array[Int] = []
+  let mut previous_time = -9223372036854775807L
+  let mut previous_event_id = 0
+  let expected_clock_domain = events.get(0).map(event => event.clock_domain)
+  let expected_backend_mode = match events.get(0) {
+    Some(event) => backend_from_label(event.backend)
+    None => None
+  }
+  let expected_seed = events.get(0).map(event => event.seed)
   for event in events {
     if event.event_id <= 0 {
       issues.push("invalid-event-id:" + event.event_id.to_string())
     } else if seen.contains(event.event_id) {
       issues.push("duplicate-event:" + event.event_id.to_string())
+    }
+    if event.event_id <= previous_event_id {
+      issues.push(
+        "event-id-must-be-strictly-increasing:" + event.event_id.to_string(),
+      )
+    } else {
+      previous_event_id = event.event_id
     }
     match event.parent_id {
       Some(parent_id) if parent_id <= 0 =>
@@ -250,10 +265,16 @@ fn validate_trace_events(
     match (vtime, raw) {
       (Some(vtime), Some(raw)) if raw < vtime =>
         issues.push("raw-ns-precedes-vtime:" + event.event_id.to_string())
+      (Some(vtime), _) if vtime < previous_time =>
+        issues.push("vtime-must-be-monotonic:" + event.event_id.to_string())
+      (Some(vtime), _) => previous_time = vtime
       _ => ()
     }
     if !valid_atom(event.clock_domain, 128) {
       issues.push("invalid-clock-domain:" + event.event_id.to_string())
+    }
+    if expected_clock_domain != Some(event.clock_domain) {
+      issues.push("mixed-clock-domain:" + event.event_id.to_string())
     }
     if !valid_atom(event.node_id, 128) {
       issues.push("invalid-node-id:" + event.event_id.to_string())
@@ -267,8 +288,14 @@ fn validate_trace_events(
     if trace_direction_from_label(event.direction) is None {
       issues.push("invalid-direction:" + event.event_id.to_string())
     }
-    if backend_from_label(event.backend) is None {
-      issues.push("invalid-backend:" + event.event_id.to_string())
+    match backend_from_label(event.backend) {
+      None => issues.push("invalid-backend:" + event.event_id.to_string())
+      Some(mode) if expected_backend_mode != Some(mode) =>
+        issues.push("mixed-backend-mode:" + event.event_id.to_string())
+      _ => ()
+    }
+    if expected_seed != Some(event.seed) {
+      issues.push("mixed-seed:" + event.event_id.to_string())
     }
     match event.channel_id {
       Some(channel_id) if channel_id < 0 =>
@@ -310,50 +337,92 @@ fn validate_timeout_action_inputs(
 ///|
 fn trace_log_from_inputs(
   inputs : ArrayView[WorkbenchContractTraceEventInput],
-) -> @trace.TraceLog {
-  let log = @trace.TraceLog::new()
-  for input in inputs {
-    log.append(trace_event_from_input(input))
-  }
-  log
-}
-
-///|
-fn trace_event_from_input(
-  input : WorkbenchContractTraceEventInput,
-) -> @trace.TraceEvent {
-  @trace.TraceEvent::make(
-    event_id=input.event_id,
-    parent_id=input.parent_id,
-    vtime=@core.VTime::from_ns(decimal_int64_or_zero(input.vtime_ns)),
-    clock_domain=input.clock_domain,
-    raw_ns=decimal_int64_or_zero(input.raw_ns),
-    node_id=input.node_id,
-    medium_id=input.medium_id,
-    channel_id=match input.channel_id {
-      Some(channel_id) => Some(@core.ChannelId(channel_id))
-      None => None
-    },
-    direction=trace_direction_from_label(input.direction).unwrap_or(@trace.Meta),
-    payload_digest=input.payload_digest,
-    rng_step=input.rng_step,
-    seed=input.seed,
-    backend=backend_from_label(input.backend).unwrap_or(@core.SimNative),
-    label=input.label,
+) -> @trace.RunTraceArtifact {
+  let first = inputs[0]
+  let backend_mode = backend_from_label(first.backend).unwrap_or(
+    @core.SimulationMode,
   )
+  let clock_domain = @clock.DomainId::new(name=first.clock_domain)
+  let trace = @trace.RunTrace::new(
+    try! @trace.RunTraceHeader::new(
+      session_id="workbench-contract-monitor-" + first.seed.to_string(),
+      session_generation=1L,
+      configuration_digest=@trace.run_configuration_digest(
+        @utf8.encode(
+          "seed=" +
+          first.seed.to_string() +
+          "|backend=" +
+          first.backend +
+          "|clock=" +
+          first.clock_domain,
+        ),
+      ),
+      backend_id="workbench-contract-monitor." + first.backend,
+      backend_mode~,
+      clock_domain~,
+      decorator_order=@trace.fixed_trace_decorator_order(),
+    ),
+  )
+  for input in inputs {
+    let blob_digest = match input.payload_digest {
+      Some(value) =>
+        Some(try! trace.record_blob(@utf8.encode(value.to_string())))
+      None => None
+    }
+    try! trace.append(
+      try! @trace.RunEvent::new(
+        event_id=input.event_id.to_int64(),
+        parent_id=match input.parent_id {
+          Some(parent_id) => Some(parent_id.to_int64())
+          None => None
+        },
+        at=@clock.DomainInstant::new(
+          domain=@clock.DomainId::new(name=input.clock_domain),
+          ns=decimal_int64_or_zero(input.vtime_ns),
+        ),
+        kind=run_event_kind_from_direction(
+          trace_direction_from_label(input.direction).unwrap_or(
+            @trace.MetaDirection,
+          ),
+        ),
+        backend_mode~,
+        lease_id=None,
+        blob_digest~,
+        source=input.node_id,
+        medium=input.medium_id,
+        channel_id=match input.channel_id {
+          Some(channel_id) => Some(@core.ChannelId(channel_id))
+          None => None
+        },
+        direction=trace_direction_from_label(input.direction).unwrap_or(
+          @trace.MetaDirection,
+        ),
+        observed_ns=Some(decimal_int64_or_zero(input.raw_ns)),
+        detail=input.label,
+      ),
+    )
+  }
+  try! trace.finish(
+    try! @trace.RunTraceTerminal::new(
+      kind=@trace.Committed,
+      reason="workbench-contract-monitor",
+      loss_count=0,
+    ),
+  )
+  try! trace.artifact()
 }
 
 ///|
 fn monitored_resource(
   request : WorkbenchContractTraceRequest,
   registry : @contract.ContractRegistry,
-  log : @trace.TraceLog,
+  log : @trace.RunTraceArtifact,
   assessment : @contract.ObjectMonitorAssessment,
 ) -> WorkbenchContractMonitorResource {
   let objects = registry.objects.map(object => {
     object_resource(
       object,
-      log.events,
+      log.events(),
       assessment.object_report.violations,
       assessment.timeout_action_evaluations,
     )
@@ -380,7 +449,7 @@ fn monitored_resource(
     .length()
   let matched_trace_event_count = count_matched_trace_events(
     registry,
-    log.events,
+    log.events(),
   )
   let action_issue_count = assessment.timeout_action_missing_count +
     assessment.timeout_action_mismatch_count +
@@ -409,9 +478,9 @@ fn monitored_resource(
     covered_object_count,
     uncovered_object_count: monitorable_object_count - covered_object_count,
     binding_count: count_bindings(objects),
-    trace_event_count: log.len(),
+    trace_event_count: log.event_count(),
     matched_trace_event_count,
-    unmatched_trace_event_count: log.len() - matched_trace_event_count,
+    unmatched_trace_event_count: log.event_count() - matched_trace_event_count,
     checked_event_count: assessment.object_report.checked_events,
     violation_count: violations.length(),
     timeout_action_observation_count: assessment.timeout_action_observation_count,
@@ -437,7 +506,7 @@ fn initial_monitor_resource(
   asset_id : String,
   registry : @contract.ContractRegistry,
 ) -> WorkbenchContractMonitorResource {
-  let no_events : Array[@trace.TraceEvent] = []
+  let no_events : Array[@trace.RunEvent] = []
   let no_violations : Array[@contract.ObjectViolation] = []
   let no_actions : Array[@contract.ObjectTimeoutActionEvaluation] = []
   let objects = registry.objects.map(object => {
@@ -486,7 +555,7 @@ fn initial_monitor_resource(
 ///|
 fn object_resource(
   object : @contract.ObjectContract,
-  events : ArrayView[@trace.TraceEvent],
+  events : ArrayView[@trace.RunEvent],
   violations : ArrayView[@contract.ObjectViolation],
   timeout_actions : ArrayView[@contract.ObjectTimeoutActionEvaluation],
 ) -> WorkbenchObjectContractResource {
@@ -561,7 +630,7 @@ fn binding_resource(
 ///|
 fn count_matched_trace_events(
   registry : @contract.ContractRegistry,
-  events : ArrayView[@trace.TraceEvent],
+  events : ArrayView[@trace.RunEvent],
 ) -> Int {
   events
   .filter(event => {
@@ -616,29 +685,36 @@ fn monitor_ingest_response(
 }
 
 ///|
-fn trace_direction_from_label(label : String) -> @trace.TraceDirection? {
+fn trace_direction_from_label(label : String) -> @trace.RunDirection? {
   match label {
-    "tx" => Some(@trace.Tx)
-    "rx" => Some(@trace.Rx)
-    "fault" => Some(@trace.Fault)
-    "tick" => Some(@trace.Tick)
-    "charge" => Some(@trace.Charge)
-    "process" => Some(@trace.Process)
-    "resource" => Some(@trace.Resource)
-    "probe" => Some(@trace.Probe)
-    "meta" => Some(@trace.Meta)
+    "tx" => Some(@trace.TxDirection)
+    "rx" => Some(@trace.RxDirection)
+    "fault" => Some(@trace.FaultDirection)
+    "probe" => Some(@trace.ProbeDirection)
+    "tick" | "charge" | "process" | "resource" | "meta" =>
+      Some(@trace.MetaDirection)
     _ => None
   }
 }
 
 ///|
-fn backend_from_label(label : String) -> @core.BackendProfile? {
+fn run_event_kind_from_direction(
+  direction : @trace.RunDirection,
+) -> @trace.RunEventKind {
+  match direction {
+    @trace.TxDirection => @trace.TxSubmitted
+    @trace.RxDirection => @trace.RxPolled
+    @trace.FaultDirection => @trace.FaultDecision
+    @trace.MetaDirection | @trace.ProbeDirection => @trace.ScenarioTransition
+  }
+}
+
+///|
+fn backend_from_label(label : String) -> @core.BackendMode? {
   match label {
-    "sim-native" => Some(@core.SimNative)
-    "sim-wasm" => Some(@core.SimWasm)
-    "replay" => Some(@core.Replay)
-    "real-linux" => Some(@core.RealLinux)
-    "real-embedded" => Some(@core.RealEmbedded)
+    "simulation" | "sim-native" | "sim-wasm" => Some(@core.SimulationMode)
+    "replay" => Some(@core.ReplayMode)
+    "native" | "real-linux" | "real-embedded" => Some(@core.NativeMode)
     _ => None
   }
 }

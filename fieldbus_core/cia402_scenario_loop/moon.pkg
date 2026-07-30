@@ -2,9 +2,13 @@ import {
   "mokomoking2501/concord/protocol_ast",
   "mokomoking2501/fieldbus_core/moonecat_cia402_adapter",
   "mokomoking2501/fieldbus_core/protocol_adapter_manifest_asset" @manifest_asset,
+  "mokomoking2501/lockwire/clock",
   "mokomoking2501/lockwire/core",
   "mokomoking2501/lockwire/fault",
-  "mokomoking2501/lockwire/fault/trace_adapter" @fault_trace,
-  "mokomoking2501/lockwire/scenario",
+  "mokomoking2501/lockwire/sim",
   "mokomoking2501/lockwire/trace",
 }
+
+import {
+  "mokomoking2501/isocontent",
+} for "test"

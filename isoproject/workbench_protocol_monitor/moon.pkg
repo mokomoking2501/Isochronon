@@ -6,7 +6,6 @@ import {
   "mokomoking2501/isoproject/workbench_shared" @shared,
   "mokomoking2501/fieldbus_core/protocol_adapter_manifest_asset" @manifest_asset,
   "mokomoking2501/fieldbus_core/cia402_scenario_loop" @scenario,
-  "mokomoking2501/lockwire/core",
   "mokomoking2501/lockwire/trace",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",

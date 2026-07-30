@@ -46,13 +46,14 @@ test "zenoh key bindings lint and reuse cia402 contracts" {
 ///|
 test "zenoh mirror fixture is monitor compatible and keeps meta separate" {
   let trace = @zenoh_mirror.zenoh_cia402_trace_fixture(axis_id=1)
-  assert_eq(trace.len(), 11)
-  assert_eq(trace.events[0].label, "zenoh.mirror.session.open")
-  assert_eq(trace.events[6].label, "zenoh.mirror.diagnostic.partitionable")
-  assert_eq(trace.events[10].label, "zenoh.mirror.session.close")
-  assert_true(trace.events[0].direction == @trace.Meta)
-  assert_true(trace.events[6].direction == @trace.Meta)
-  assert_true(trace.events[10].direction == @trace.Meta)
+  assert_eq(trace.event_count(), 11)
+  let events = trace.events()
+  assert_eq(events[0].detail(), "zenoh.mirror.session.open")
+  assert_eq(events[6].detail(), "zenoh.mirror.diagnostic.partitionable")
+  assert_eq(events[10].detail(), "zenoh.mirror.session.close")
+  assert_true(events[0].direction() == @trace.MetaDirection)
+  assert_true(events[6].direction() == @trace.MetaDirection)
+  assert_true(events[10].direction() == @trace.MetaDirection)
   let object_report = @isocontract.ObjectMonitor::new(
     registry=@zenoh_mirror.zenoh_cia402_contracts(axis_id=1),
   ).check_trace(trace)

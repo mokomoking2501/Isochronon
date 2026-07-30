@@ -21,20 +21,20 @@ pub fn MoonEcatLiveScanReport::passes(self : MoonEcatLiveScanReport) -> Bool {
 ///|
 /// Runs an EtherCAT scan over a lockwire live transport and returns a
 /// structured report. The caller picks the backend by passing the extenum
-/// kind tag (e.g. @native.NpcapKind); this package stays backend-agnostic.
+/// kind tag; the target package constructs the explicit registration.
 /// On wasm-gc the open raises EcError::LinkDown, so the report records the
 /// no-live failure without touching a NIC.
 pub fn moonecat_live_scan_report(
-  kind : @live.LiveTransportKind,
+  kind : @native.NativeLinkSessionKind,
   interface_name : String,
   allow_live : Bool,
   timeout_ns? : Int64 = 1_000_000_000L,
 ) -> MoonEcatLiveScanReport {
-  let backend_label = @live.live_transport_kind_label(kind)
+  let backend_label = kind.label()
   try {
     let nic = LockwireNic::open_with_backend(kind, interface_name, allow_live~)
     let duration : @hal.Duration = @hal.Duration::Duration(timeout_ns)
-    let report = @runtime.scan(nic, duration)
+    let report = @ec_runtime.scan(nic, duration)
     nic.close()
     {
       backend: backend_label,

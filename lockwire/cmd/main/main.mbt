@@ -5,53 +5,6 @@ fn main {
     println(@wasm.p2p_digest_line(seed=parse_seed(args, default=42)))
     return
   }
-  if args.length() >= 2 && args[1] == "cl7-pcapng-hex" {
-    let seed = parse_seed(args, default=42)
-    let bytes = @wasm.p2p_trace_log(seed~, backend=@core.SimNative).to_pcapng(
-      seed~,
-    )
-    println(bytes_to_hex(bytes))
-    return
-  }
-  match b6_session_pcapng_command(args) {
-    Some(line) => {
-      println(line)
-      return
-    }
-    None => ()
-  }
-  if args.length() >= 2 && args[1] == "m6-segment" {
-    println(
-      @sim.run_segment_toy(seed=parse_seed(args, default=42)).timeline_text(),
-    )
-    return
-  }
-  if args.length() >= 2 && args[1] == "k1-partition-heal" {
-    println(
-      @sim.run_fabric_partition_heal(seed=parse_seed(args, default=42)).timeline_text(),
-    )
-    return
-  }
-  if args.length() >= 2 && args[1] == "l3f-switched-fabric" {
-    println(
-      @sim.run_switched_fabric_offline(seed=parse_seed(args, default=704)).timeline_text(),
-    )
-    return
-  }
-  if args.length() >= 2 && args[1] == "l3g-switched-fabric-qos-irt" {
-    println(
-      @sim.run_switched_fabric_qos_irt_offline(
-        seed=parse_seed(args, default=734),
-      ).timeline_text(),
-    )
-    return
-  }
-  if args.length() >= 2 && args[1] == "d57-link-readiness" {
-    println(
-      @driver.link_readiness_matrix_report(seed=parse_seed(args, default=757)).to_text(),
-    )
-    return
-  }
   if args.length() >= 2 && args[1] == "npcap-live-smoke" {
     let iface = parse_text_option(args, "--iface", default="")
     let timeout = parse_positive_int_option(args, "--timeout-ms", default=50)
@@ -246,13 +199,6 @@ fn main {
   }
   println("commands:")
   println("  - m5-digest --seed N")
-  println("  - m6-segment --seed N")
-  println("  - k1-partition-heal --seed N")
-  println("  - l3f-switched-fabric --seed N")
-  println("  - l3g-switched-fabric-qos-irt --seed N")
-  println("  - d57-link-readiness --seed N")
-  println("  - cl7-pcapng-hex --seed N")
-  println("  - b6-session-pcapng-hex")
   println("  - npcap-list-ifaces")
   println("  - raw-socket-list-ifaces")
   println("  - udp-loopback-smoke --timeout-ms N")
@@ -277,24 +223,6 @@ fn main {
   )
   println(
     "  - npcap-capture-frame-pool --iface NAME --allow-capture --timeout-ms N [--filter EXPR]",
-  )
-}
-
-///|
-fn b6_session_pcapng_command(args : Array[String]) -> String? {
-  if args.length() < 2 || args[1] != "b6-session-pcapng-hex" {
-    return None
-  }
-  let result : Result[Bytes, Error] = Result::Ok(
-    @trace.session_pcapng_ethernet_fixture(),
-  ) catch {
-    error => Err(error)
-  }
-  Some(
-    match result {
-      Ok(bytes) => bytes_to_hex(bytes)
-      Err(_) => "b6_session_pcapng_fixture_error"
-    },
   )
 }
 
@@ -660,25 +588,5 @@ fn bool_text(value : Bool) -> String {
     "true"
   } else {
     "false"
-  }
-}
-
-///|
-fn bytes_to_hex(bytes : Bytes) -> String {
-  let buf = StringBuilder::new()
-  for byte in bytes {
-    let value = byte.to_int()
-    buf.write_char(hex_digit(value / 16))
-    buf.write_char(hex_digit(value % 16))
-  }
-  buf.to_string()
-}
-
-///|
-fn hex_digit(value : Int) -> Char {
-  if value < 10 {
-    (b'0'.to_int() + value).to_byte().to_char()
-  } else {
-    (b'a'.to_int() + value - 10).to_byte().to_char()
   }
 }

@@ -44,7 +44,7 @@ test "package boundary policy rejects wasm profile importing live runtime" {
   let report = package_boundary_policy_report(
     valid_packages_with({
       path: "lockwire/wasm/moon.pkg",
-      imports: ["mokomoking2501/lockwire/reactor"],
+      imports: ["mokomoking2501/lockwire/driver/native"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
@@ -74,7 +74,7 @@ test "package boundary policy rejects fieldbus protocol importing lockwire drive
   let report = package_boundary_policy_report(
     valid_packages_with({
       path: "fieldbus_core/modbus/moon.pkg",
-      imports: ["mokomoking2501/lockwire/driver"],
+      imports: ["mokomoking2501/lockwire/driver/native"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
@@ -82,6 +82,45 @@ test "package boundary policy rejects fieldbus protocol importing lockwire drive
   )
   assert_true(!report.passes())
   assert_eq(report.fieldbus_protocol_runtime_dependency_count, 1)
+}
+
+///|
+test "package boundary policy allows exact provider runtime adapters to compose native registrations" {
+  let moonecat = package_boundary_policy_report(
+    valid_packages_with({
+      path: "fieldbus_core/moonecat_live_adapter/moon.pkg",
+      imports: ["mokomoking2501/lockwire/driver/native"],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    }),
+  )
+  assert_true(moonecat.passes())
+  let profinet = package_boundary_policy_report(
+    valid_packages_with({
+      path: "fieldbus_core/profinet_live_adapter/moon.pkg",
+      imports: ["mokomoking2501/lockwire/driver/native"],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    }),
+  )
+  assert_true(profinet.passes())
+}
+
+///|
+test "package boundary policy rejects imports of retired Lockwire packages" {
+  let report = package_boundary_policy_report(
+    valid_packages_with({
+      path: "isoproject/moon.pkg",
+      imports: ["mokomoking2501/lockwire/observe"],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    }),
+  )
+  assert_false(report.passes())
+  assert_eq(report.retired_lockwire_dependency_count, 1)
 }
 
 ///|
@@ -97,6 +136,20 @@ test "package boundary policy rejects provider harness concrete provider import"
   )
   assert_true(!report.passes())
   assert_eq(report.provider_harness_descriptor_dependency_count, 1)
+}
+
+///|
+test "provider harness may depend on the provider-neutral descriptor contract" {
+  let report = package_boundary_policy_report(
+    valid_packages_with({
+      path: "fieldbus_core/moonecat_master_harness/moon.pkg",
+      imports: ["mokomoking2501/fieldbus_core/provider_harness_contract"],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    }),
+  )
+  assert_true(report.passes())
 }
 
 ///|
@@ -186,7 +239,7 @@ test "package boundary policy report from json decodes clean descriptors" {
 ///|
 test "package boundary policy report from json detects violations" {
   let report = package_boundary_policy_report_from_json(
-    "[{\"path\":\"lockwire/wasm/moon.pkg\",\"imports\":[\"mokomoking2501/lockwire/reactor\"],\"declares_native_stub\":false,\"declares_native_ffi_target\":false}]",
+    "[{\"path\":\"lockwire/wasm/moon.pkg\",\"imports\":[\"mokomoking2501/lockwire/driver/native\"],\"declares_native_stub\":false,\"declares_native_ffi_target\":false}]",
   )
   assert_eq(report.package_count, 1)
   assert_true(!report.passes())
@@ -335,14 +388,14 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
     },
     {
       path: "fieldbus_core/moonecat_master_harness/moon.pkg",
-      imports: [],
+      imports: ["mokomoking2501/fieldbus_core/provider_harness_contract"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
     },
     {
       path: "fieldbus_core/profinet_master_harness/moon.pkg",
-      imports: [],
+      imports: ["mokomoking2501/fieldbus_core/provider_harness_contract"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
@@ -391,7 +444,7 @@ test "provider evidence accepts its exact descriptor and core-library imports" {
       path: "fieldbus_core/provider_handoff_evidence/moon.pkg",
       imports: [
         "mokomoking2501/fieldbus_core/moonecat_master_harness", "mokomoking2501/fieldbus_core/profinet_master_harness",
-        "mokomoking2501/lockwire/driver", "mokomoking2501/lockwire/hal", "moonbitlang/core/encoding/utf8",
+        "mokomoking2501/fieldbus_core/provider_harness_contract", "moonbitlang/core/encoding/utf8",
         "moonbitlang/core/json",
       ],
       test_imports: [],
@@ -424,4 +477,5 @@ test "provider evidence rejects live transport and extra Lockwire imports" {
   ])
   assert_false(forbidden.passes())
   assert_eq(forbidden.provider_harness_descriptor_dependency_count, 2)
+  assert_eq(forbidden.retired_lockwire_dependency_count, 1)
 }

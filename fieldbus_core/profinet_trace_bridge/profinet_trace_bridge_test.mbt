@@ -31,7 +31,7 @@ test "profinet offline stage summaries cover required stages" {
 test "profinet offline trace fixture replays with stage labels" {
   let trace = @profinet_trace_bridge.profinet_offline_trace_fixture(seed=501)
   let steps = @profinet_trace_bridge.profinet_offline_steps()
-  assert_eq(trace.len(), steps.length())
+  assert_eq(trace.event_count(), steps.length())
   assert_true(profinet_trace_has_label(trace, "profinet.dcp.tx"))
   assert_true(profinet_trace_has_label(trace, "profinet.dcp.rx"))
   assert_true(profinet_trace_has_label(trace, "profinet.endpoint_mapper.tx"))
@@ -42,11 +42,7 @@ test "profinet offline trace fixture replays with stage labels" {
   assert_true(profinet_trace_has_label(trace, "profinet.rt_exchange.tx"))
   assert_true(profinet_trace_has_label(trace, "profinet.alarm.rx"))
   assert_true(profinet_trace_has_label(trace, "profinet.release.tx"))
-  let replay = @trace.Replay::from_log(trace)
-  for _ in 0..<trace.len() {
-    assert_true(replay.next_event() is Some(_))
-  }
-  assert_true(replay.is_exhausted())
+  assert_true(@trace.TraceChecker::new(trace).passes())
 }
 
 ///|
@@ -54,7 +50,7 @@ test "profinet offline protocol monitor consumes the bridge trace" {
   let trace = @profinet_trace_bridge.profinet_offline_trace_fixture(seed=502)
   let report = @profinet_trace_bridge.profinet_offline_protocol_report(seed=502)
   assert_true(report.passes())
-  assert_eq(report.matched_steps, trace.len())
+  assert_eq(report.matched_steps, trace.event_count())
   assert_true(report.last_event_time is Some(_))
 }
 
@@ -87,10 +83,13 @@ fn profinet_has_stage(
 }
 
 ///|
-fn profinet_trace_has_label(trace : @trace.TraceLog, label : String) -> Bool {
+fn profinet_trace_has_label(
+  trace : @trace.RunTraceArtifact,
+  label : String,
+) -> Bool {
   let mut found = false
-  for event in trace.events {
-    if event.label == label {
+  for event in trace.events() {
+    if event.detail() == label {
       found = true
     }
   }

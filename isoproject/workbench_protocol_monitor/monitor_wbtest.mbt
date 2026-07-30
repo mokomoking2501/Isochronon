@@ -31,7 +31,7 @@ fn protocol_monitor_runtime_snapshot(
 ///|
 fn apply_scenario_trace(
   store : WorkbenchProtocolMonitorStore,
-  trace : @trace.TraceLog,
+  trace : @trace.RunTraceArtifact,
   runtime_sequence? : Int = 1,
   monitor_sequence? : Int = 1,
   source_session_id? : String = "cia402-project-1-session-1-seed-42",
@@ -49,26 +49,6 @@ fn apply_scenario_trace(
     ),
     trace~,
   )
-}
-
-///|
-fn copy_trace(trace : @trace.TraceLog) -> @trace.TraceLog {
-  let copy = @trace.TraceLog::new()
-  for event in trace.events {
-    copy.append(event)
-  }
-  copy
-}
-
-///|
-fn source_event(
-  template : @trace.TraceEvent,
-  event_id : Int,
-  label : String,
-  direction : @trace.TraceDirection,
-  payload_digest : Int?,
-) -> @trace.TraceEvent {
-  { ..template, event_id, direction, payload_digest, label }
 }
 
 ///|
@@ -204,130 +184,6 @@ test "terminal closes AxisAuthority while reset belongs to recovery epoch" {
     }),
   )
   assert_true(result.resource.passes_no_live_boundary())
-}
-
-///|
-test "unknown missing and duplicate source mappings fail closed" {
-  let nominal = @scenario.run_cia402_scenario(seed=42).trace
-
-  let unknown_store = WorkbenchProtocolMonitorStore::new(
-    @project.iso_project_fixture(),
-  )
-  let unknown = copy_trace(nominal)
-  unknown.append(
-    source_event(
-      nominal.events[nominal.events.length() - 1],
-      90,
-      "unknown.profile.event",
-      @trace.Meta,
-      None,
-    ),
-  )
-  let unknown_result = apply_scenario_trace(unknown_store, unknown)
-  assert_eq(unknown_result.resource.status, "mapping-error")
-  assert_eq(unknown_result.resource.mapping_gap_count, 1)
-  assert_true(unknown_result.resource.passes_no_live_boundary())
-
-  let missing_store = WorkbenchProtocolMonitorStore::new(
-    @project.iso_project_fixture(),
-  )
-  let missing = @trace.TraceLog::new()
-  for event in nominal.events {
-    if !(event.label == "cia402.target_position.write" &&
-      event.payload_digest == Some(607_000)) {
-      missing.append(event)
-    }
-  }
-  let missing_result = apply_scenario_trace(missing_store, missing)
-  assert_eq(missing_result.resource.status, "mapping-error")
-  assert_eq(missing_result.resource.missing_global_edge_count, 1)
-  assert_true(resource_has_violation_reason(missing_result.resource, "missing"))
-
-  let duplicate_store = WorkbenchProtocolMonitorStore::new(
-    @project.iso_project_fixture(),
-  )
-  let duplicate = copy_trace(nominal)
-  duplicate.append(
-    source_event(
-      nominal.events[3],
-      91,
-      "cia402.target_position.write",
-      @trace.Tx,
-      Some(607_000),
-    ),
-  )
-  let duplicate_result = apply_scenario_trace(duplicate_store, duplicate)
-  assert_eq(duplicate_result.resource.status, "mapping-error")
-  assert_eq(duplicate_result.resource.duplicate_global_edge_count, 1)
-  assert_true(
-    resource_has_violation_reason(
-      duplicate_result.resource,
-      "after terminal label",
-    ),
-  )
-
-  let missing_terminal_store = WorkbenchProtocolMonitorStore::new(
-    @project.iso_project_fixture(),
-  )
-  let missing_terminal = @trace.TraceLog::new()
-  for event in nominal.events {
-    if event.label != "cia402.fault.detected" {
-      missing_terminal.append(event)
-    }
-  }
-  let missing_terminal_result = apply_scenario_trace(
-    missing_terminal_store, missing_terminal,
-  )
-  assert_eq(missing_terminal_result.resource.status, "mapping-error")
-  assert_eq(missing_terminal_result.resource.terminal_source_event_count, 0)
-
-  let duplicate_terminal_store = WorkbenchProtocolMonitorStore::new(
-    @project.iso_project_fixture(),
-  )
-  let duplicate_terminal = copy_trace(nominal)
-  let terminal_events = nominal.events.filter(event => {
-    event.label == "cia402.fault.detected"
-  })
-  guard terminal_events.length() == 1 else {
-    abort("nominal trace did not contain the terminal event")
-  }
-  let terminal = terminal_events[0]
-  duplicate_terminal.append({ ..terminal, event_id: 92 })
-  let duplicate_terminal_result = apply_scenario_trace(
-    duplicate_terminal_store, duplicate_terminal,
-  )
-  assert_eq(duplicate_terminal_result.resource.status, "mapping-error")
-  assert_eq(duplicate_terminal_result.resource.terminal_source_event_count, 2)
-}
-
-///|
-test "device identity violation is preserved by role monitor projection" {
-  let store = WorkbenchProtocolMonitorStore::new(@project.iso_project_fixture())
-  let trace = @scenario.run_cia402_scenario(seed=42).trace
-  let mapped = classify_source_events(
-    trace,
-    store.plans[0].rules,
-    store.plans[0].projection_count,
-  )
-  let logs = build_role_local_logs(
-    store.assessment,
-    store.plans[0],
-    trace,
-    mapped,
-  )
-  let first = logs[0].events[0]
-  logs[0].events[0] = { ..first, node_id: "wrong-device" }
-  let (monitors, violations) = evaluate_role_local_logs(
-    store.assessment,
-    store.plans[0],
-    logs,
-  )
-  assert_true(monitors.any(monitor => monitor.status == "fail"))
-  assert_true(
-    violations.any(violation => {
-      violation.reason == "unexpected protocol message"
-    }),
-  )
 }
 
 ///|

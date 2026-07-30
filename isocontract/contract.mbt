@@ -160,7 +160,7 @@ pub(all) struct ObjectBinding {
   binding_id : String
   medium_id : String
   label : String
-  direction : @trace.TraceDirection?
+  direction : @trace.RunDirection?
   kind : BindingKind
   index : UInt?
   subindex : Byte?
@@ -175,7 +175,7 @@ pub fn ObjectBinding::make(
   binding_id~ : String,
   medium_id? : String = "",
   label~ : String,
-  direction? : @trace.TraceDirection,
+  direction? : @trace.RunDirection,
   kind? : BindingKind = TraceLabel,
   index? : UInt,
   subindex? : Byte,
@@ -201,14 +201,14 @@ pub fn ObjectBinding::make(
 ///|
 pub fn ObjectBinding::matches(
   self : ObjectBinding,
-  event : @trace.TraceEvent,
+  event : @trace.RunEvent,
 ) -> Bool {
-  let medium_ok = self.medium_id == "" || self.medium_id == event.medium_id
+  let medium_ok = self.medium_id == "" || self.medium_id == event.medium()
   let direction_ok = match self.direction {
-    Some(direction) => direction == event.direction
+    Some(direction) => direction == event.direction()
     None => true
   }
-  self.label == event.label && medium_ok && direction_ok
+  self.label == event.detail() && medium_ok && direction_ok
 }
 
 ///|
@@ -560,7 +560,7 @@ fn lint_binding_object_shape(
 ) -> Unit {
   match object.kind {
     Command =>
-      if !(binding.direction is Some(@trace.Tx)) {
+      if !(binding.direction is Some(@trace.TxDirection)) {
         issues.push({
           object_id: Some(object.id),
           binding_id: Some(binding.binding_id),
@@ -568,7 +568,7 @@ fn lint_binding_object_shape(
         })
       }
     Signal =>
-      if !(binding.direction is Some(@trace.Rx)) {
+      if !(binding.direction is Some(@trace.RxDirection)) {
         issues.push({
           object_id: Some(object.id),
           binding_id: Some(binding.binding_id),
@@ -576,8 +576,8 @@ fn lint_binding_object_shape(
         })
       }
     Event =>
-      if !(binding.direction is Some(@trace.Rx) ||
-        binding.direction is Some(@trace.Fault)) {
+      if !(binding.direction is Some(@trace.RxDirection) ||
+        binding.direction is Some(@trace.FaultDirection)) {
         issues.push({
           object_id: Some(object.id),
           binding_id: Some(binding.binding_id),
@@ -707,13 +707,13 @@ pub fn ObjectMonitor::new(registry~ : ContractRegistry) -> ObjectMonitor {
 ///|
 pub fn ObjectMonitor::check_trace(
   self : ObjectMonitor,
-  log : @trace.TraceLog,
+  log : @trace.RunTraceArtifact,
 ) -> ObjectMonitorReport {
   let violations : Array[ObjectViolation] = []
   let mut checked_events = 0
   let mut terminal_fault_seen = false
-  for event in log.events {
-    if event.direction == @trace.Fault {
+  for event in log.events() {
+    if event.direction() == @trace.FaultDirection {
       terminal_fault_seen = true
     }
     for object in self.registry.objects {
@@ -722,12 +722,12 @@ pub fn ObjectMonitor::check_trace(
           checked_events += 1
           check_authority(violations, object, binding, event)
           check_timing(violations, object, event)
-          check_payload_digest_range(violations, object, event)
+          check_payload_digest_range(violations, object, log, event)
           if object.kind is Command && terminal_fault_seen {
             violations.push({
               kind: TerminalFaultViolation,
               object_id: object.id,
-              event_id: Some(event.event_id),
+              event_id: Some(event.event_id().to_int()),
               reason: "command observed after terminal fault",
             })
           }
@@ -741,7 +741,7 @@ pub fn ObjectMonitor::check_trace(
 ///|
 pub fn ObjectMonitor::assess_trace(
   self : ObjectMonitor,
-  log : @trace.TraceLog,
+  log : @trace.RunTraceArtifact,
   timeout_actions : ArrayView[ObjectTimeoutActionObservation],
 ) -> ObjectMonitorAssessment {
   let object_report = self.check_trace(log)
@@ -782,19 +782,19 @@ fn check_authority(
   violations : Array[ObjectViolation],
   object : ObjectContract,
   binding : ObjectBinding,
-  event : @trace.TraceEvent,
+  event : @trace.RunEvent,
 ) -> Unit {
   if object.kind is Command {
     let authority = match binding.authority {
       Any => object.safety.authority
       other => other
     }
-    if !authority.allows(event.node_id) {
+    if !authority.allows(event.source()) {
       violations.push({
         kind: AuthorityViolation,
         object_id: object.id,
-        event_id: Some(event.event_id),
-        reason: "authority denied for node " + event.node_id,
+        event_id: Some(event.event_id().to_int()),
+        reason: "authority denied for node " + event.source(),
       })
     }
   }
@@ -804,7 +804,7 @@ fn check_authority(
 fn check_timing(
   violations : Array[ObjectViolation],
   object : ObjectContract,
-  event : @trace.TraceEvent,
+  event : @trace.RunEvent,
 ) -> Unit {
   let age_ns = event_age_ns(event)
   match object.timing.max_age_ns {
@@ -812,7 +812,7 @@ fn check_timing(
       violations.push({
         kind: TimingViolation,
         object_id: object.id,
-        event_id: Some(event.event_id),
+        event_id: Some(event.event_id().to_int()),
         reason: "max_age_ns exceeded",
       })
     _ => ()
@@ -822,7 +822,7 @@ fn check_timing(
       violations.push({
         kind: TimingViolation,
         object_id: object.id,
-        event_id: Some(event.event_id),
+        event_id: Some(event.event_id().to_int()),
         reason: "valid_for_ns exceeded",
       })
     _ => ()
@@ -832,7 +832,7 @@ fn check_timing(
       violations.push({
         kind: TimingViolation,
         object_id: object.id,
-        event_id: Some(event.event_id),
+        event_id: Some(event.event_id().to_int()),
         reason: "deadline_ns exceeded",
       })
     _ => ()
@@ -843,16 +843,17 @@ fn check_timing(
 fn check_payload_digest_range(
   violations : Array[ObjectViolation],
   object : ObjectContract,
-  event : @trace.TraceEvent,
+  log : @trace.RunTraceArtifact,
+  event : @trace.RunEvent,
 ) -> Unit {
-  match event.payload_digest {
+  match log.event_blob_int(event) {
     Some(digest) => {
       match object.safety.min_payload_digest {
         Some(min_value) if digest < min_value =>
           violations.push({
             kind: PayloadRangeViolation,
             object_id: object.id,
-            event_id: Some(event.event_id),
+            event_id: Some(event.event_id().to_int()),
             reason: "payload digest below range",
           })
         _ => ()
@@ -862,7 +863,7 @@ fn check_payload_digest_range(
           violations.push({
             kind: PayloadRangeViolation,
             object_id: object.id,
-            event_id: Some(event.event_id),
+            event_id: Some(event.event_id().to_int()),
             reason: "payload digest above range",
           })
         _ => ()
@@ -873,8 +874,12 @@ fn check_payload_digest_range(
 }
 
 ///|
-fn event_age_ns(event : @trace.TraceEvent) -> Int64 {
-  let age = event.raw_ns - event.vtime.ns()
+fn event_age_ns(event : @trace.RunEvent) -> Int64 {
+  let observed_ns = match event.observed_ns() {
+    Some(value) => value
+    None => event.at().ns()
+  }
+  let age = observed_ns - event.at().ns()
   if age < 0L {
     0L
   } else {
@@ -1033,7 +1038,7 @@ pub fn axis_authority_contracts() -> ContractRegistry {
       binding_id="trace.axis.actual_position",
       medium_id="trace",
       label="axis.actual_position.signal",
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
     ),
   )
   let target_position = ObjectContract::make(
@@ -1053,7 +1058,7 @@ pub fn axis_authority_contracts() -> ContractRegistry {
       binding_id="trace.axis.target_position",
       medium_id="trace",
       label="axis.target_position.command",
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       authority=controller,
     ),
   )
@@ -1069,7 +1074,7 @@ pub fn axis_authority_contracts() -> ContractRegistry {
       binding_id="trace.axis.statusword",
       medium_id="trace",
       label="axis.statusword.ack",
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
     ),
   )
   let lifecycle = ObjectContract::make(
@@ -1085,7 +1090,7 @@ pub fn axis_authority_contracts() -> ContractRegistry {
         binding_id="trace.axis.lifecycle.enable",
         medium_id="trace",
         label="axis.lifecycle.enable",
-        direction=@trace.Tx,
+        direction=@trace.TxDirection,
         authority=controller,
       ),
     )
@@ -1095,7 +1100,7 @@ pub fn axis_authority_contracts() -> ContractRegistry {
         binding_id="trace.axis.lifecycle.fault",
         medium_id="trace",
         label="axis.lifecycle.fault",
-        direction=@trace.Fault,
+        direction=@trace.FaultDirection,
       ),
     )
   ContractRegistry::new()

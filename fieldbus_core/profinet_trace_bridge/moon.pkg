@@ -3,6 +3,8 @@ import {
   "mokomoking2501/profinet_master/rpc",
   "mokomoking2501/profinet_master/simulation",
   "mokomoking2501/concord/protocol_ast",
+  "mokomoking2501/isocontent",
+  "mokomoking2501/lockwire/clock",
   "mokomoking2501/lockwire/core",
   "mokomoking2501/lockwire/trace",
 }

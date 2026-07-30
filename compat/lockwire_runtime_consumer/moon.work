@@ -1,0 +1,5 @@
+members = [
+  "../../isocontent",
+  "../../lockwire",
+  ".",
+]

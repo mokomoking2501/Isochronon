@@ -15,5 +15,6 @@ preferred_target = "wasm-gc"
 description = "Deterministic run-test substrate for MoonBit"
 
 import {
+  "mokomoking2501/isocontent@0.1.0",
   "moonbitlang/x@0.4.38",
 }

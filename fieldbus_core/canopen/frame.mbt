@@ -95,14 +95,14 @@ pub(all) struct CanopenPdoFrame {
   frame : CanopenFrame
   channel : String
   mapped_objects : Array[String]
-  direction : @trace.TraceDirection
+  direction : @trace.RunDirection
 } derive(Eq, Debug)
 
 ///|
 pub fn CanopenPdoFrame::valid(self : CanopenPdoFrame) -> Bool {
   self.frame.valid() &&
   self.mapped_objects.length() > 0 &&
-  (self.direction == @trace.Tx || self.direction == @trace.Rx)
+  (self.direction == @trace.TxDirection || self.direction == @trace.RxDirection)
 }
 
 ///|
@@ -173,14 +173,14 @@ pub fn CanopenErrorCounters::state(
 pub(all) struct CanopenErrorStateSample {
   counters : CanopenErrorCounters
   state : CanopenErrorState
-  trace_direction : @trace.TraceDirection
+  trace_direction : @trace.RunDirection
   live_bus_evidence : Bool
 } derive(Eq, Debug)
 
 ///|
 pub fn CanopenErrorStateSample::passes(self : CanopenErrorStateSample) -> Bool {
   self.state == self.counters.state() &&
-  self.trace_direction == @trace.Probe &&
+  self.trace_direction == @trace.ProbeDirection &&
   !self.live_bus_evidence
 }
 
@@ -192,7 +192,7 @@ pub(all) struct CanopenFrameMediumReport {
   error_state_valid : Bool
   trace_event_count : Int
   replay_count : Int
-  trace_digest : @core.SimDigest
+  trace_digest : String
   observer_passes : Bool
   observer_checked_events : Int
   protocol_matched_steps : Int
@@ -291,7 +291,7 @@ pub fn canopen_rpdo1_frame_fixture(node_id? : Int = 1) -> CanopenPdoFrame {
     ),
     channel: "rpdo1",
     mapped_objects: ["axis.controlword", "axis.target_position"],
-    direction: @trace.Tx,
+    direction: @trace.TxDirection,
   }
 }
 
@@ -310,7 +310,7 @@ pub fn canopen_tpdo1_frame_fixture(node_id? : Int = 1) -> CanopenPdoFrame {
     ),
     channel: "tpdo1",
     mapped_objects: ["axis.statusword", "axis.actual_position"],
-    direction: @trace.Rx,
+    direction: @trace.RxDirection,
   }
 }
 
@@ -330,7 +330,7 @@ pub fn canopen_error_state_sample_fixture() -> CanopenErrorStateSample {
   {
     counters,
     state: counters.state(),
-    trace_direction: @trace.Probe,
+    trace_direction: @trace.ProbeDirection,
     live_bus_evidence: false,
   }
 }
@@ -339,8 +339,12 @@ pub fn canopen_error_state_sample_fixture() -> CanopenErrorStateSample {
 pub fn canopen_frame_medium_trace_fixture(
   node_id? : Int = 1,
   seed? : Int = 401,
-) -> @trace.TraceLog {
-  let log = canopen_cia402_trace_fixture(node_id~)
+) -> @trace.RunTraceArtifact {
+  let recorder = @trace.TraceRecorder::fixture(
+    seed~,
+    source="canopen-frame-medium",
+  )
+  record_canopen_cia402_events(recorder, node_id~)
   let sdo_download = canopen_sdo_expedited_download_fixture(node_id~)
   let sdo_upload = canopen_sdo_expedited_upload_fixture(node_id~)
   let rpdo1 = canopen_rpdo1_frame_fixture(node_id~)
@@ -348,59 +352,47 @@ pub fn canopen_frame_medium_trace_fixture(
   let arbitration = canopen_arbitration_sample_fixture(node_id~)
   let error_state = canopen_error_state_sample_fixture()
   append_can_frame_event(
-    log,
-    11,
+    recorder,
     sdo_download.frame,
-    @trace.Tx,
+    @trace.TxDirection,
     100L,
-    seed~,
     node_text="controller",
   )
   append_can_frame_event(
-    log,
-    12,
+    recorder,
     sdo_upload.frame,
-    @trace.Rx,
+    @trace.RxDirection,
     110L,
-    seed~,
     node_text="drive",
   )
   append_can_frame_event(
-    log,
-    13,
+    recorder,
     rpdo1.frame,
     rpdo1.direction,
     120L,
-    seed~,
     node_text="controller",
   )
   append_can_frame_event(
-    log,
-    14,
+    recorder,
     tpdo1.frame,
     tpdo1.direction,
     130L,
-    seed~,
     node_text="drive",
   )
   append_can_probe_event(
-    log,
-    15,
+    recorder,
     label="canopen.arbitration.winner." +
       arbitration.winner.envelope.kind.label(),
     payload_digest=arbitration.winner.envelope.cob_id,
     time_ns=140L,
-    seed~,
   )
   append_can_probe_event(
-    log,
-    16,
+    recorder,
     label="canopen.error_state." + error_state.state.label(),
     payload_digest=error_state.counters.tx_error_count,
     time_ns=150L,
-    seed~,
   )
-  log
+  try! recorder.finish_committed()
 }
 
 ///|
@@ -419,9 +411,9 @@ pub fn canopen_frame_medium_report(
     pdo_frames_valid: rpdo1.valid() && tpdo1.valid(),
     arbitration_valid: canopen_arbitration_sample_fixture(node_id~).passes(),
     error_state_valid: canopen_error_state_sample_fixture().passes(),
-    trace_event_count: trace.len(),
-    replay_count: replay_count(trace),
-    trace_digest: trace.portable_digest(seed~),
+    trace_event_count: trace.event_count(),
+    replay_count: trace.event_count(),
+    trace_digest: trace.digest().to_hex(),
     observer_passes: observer.passes(),
     observer_checked_events: observer.checked_events,
     protocol_matched_steps: observer.matched_steps,
@@ -456,59 +448,67 @@ fn CanopenFrame::make(
 
 ///|
 fn append_can_frame_event(
-  log : @trace.TraceLog,
-  event_id : Int,
+  recorder : @trace.TraceRecorder,
   frame : CanopenFrame,
-  direction : @trace.TraceDirection,
+  direction : @trace.RunDirection,
   time_ns : Int64,
-  seed~ : Int,
   node_text~ : String,
 ) -> Unit {
-  log.append(
-    @trace.TraceEvent::make(
-      event_id~,
+  let blob_digest = try! recorder.record_text_blob(
+    frame.envelope.payload_digest.to_string(),
+  )
+  ignore(
+    try! recorder.record(
       parent_id=None,
-      vtime=@core.VTime::from_ns(time_ns),
-      clock_domain="sim",
-      raw_ns=time_ns,
-      node_id=node_text,
-      medium_id=canopen_medium_id(),
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=time_ns,
+      ),
+      kind=match direction {
+        @trace.TxDirection => @trace.TxSubmitted
+        @trace.RxDirection => @trace.RxPolled
+        @trace.FaultDirection => @trace.FaultDecision
+        @trace.MetaDirection | @trace.ProbeDirection =>
+          @trace.ScenarioTransition
+      },
+      backend_mode=@core.SimulationMode,
+      lease_id=None,
+      blob_digest=Some(blob_digest),
+      source=node_text,
+      medium=canopen_medium_id(),
       channel_id=Some(@core.ChannelId(frame.envelope.cob_id)),
       direction~,
-      payload_digest=Some(frame.envelope.payload_digest),
-      rng_step=event_id,
-      seed~,
-      backend=@core.SimNative,
-      label=frame.label,
+      observed_ns=Some(time_ns),
+      detail=frame.label,
     ),
   )
 }
 
 ///|
 fn append_can_probe_event(
-  log : @trace.TraceLog,
-  event_id : Int,
+  recorder : @trace.TraceRecorder,
   label~ : String,
   payload_digest~ : Int,
   time_ns~ : Int64,
-  seed~ : Int,
 ) -> Unit {
-  log.append(
-    @trace.TraceEvent::make(
-      event_id~,
+  let blob_digest = try! recorder.record_text_blob(payload_digest.to_string())
+  ignore(
+    try! recorder.record(
       parent_id=None,
-      vtime=@core.VTime::from_ns(time_ns),
-      clock_domain="sim",
-      raw_ns=time_ns,
-      node_id="can-bus",
-      medium_id=canopen_medium_id(),
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=time_ns,
+      ),
+      kind=@trace.ScenarioTransition,
+      backend_mode=@core.SimulationMode,
+      lease_id=None,
+      blob_digest=Some(blob_digest),
+      source="can-bus",
+      medium=canopen_medium_id(),
       channel_id=None,
-      direction=@trace.Probe,
-      payload_digest=Some(payload_digest),
-      rng_step=event_id,
-      seed~,
-      backend=@core.SimNative,
-      label~,
+      direction=@trace.ProbeDirection,
+      observed_ns=Some(time_ns),
+      detail=label,
     ),
   )
 }
@@ -529,12 +529,3 @@ fn sdo_payload_digest(
 }
 
 ///|
-fn replay_count(log : @trace.TraceLog) -> Int {
-  let replay = @trace.Replay::from_log(log)
-  let mut count = 0
-  while !replay.is_exhausted() {
-    ignore(replay.next_event())
-    count += 1
-  }
-  count
-}

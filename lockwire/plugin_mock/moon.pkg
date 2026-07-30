@@ -1,7 +1,0 @@
-import {
-  "mokomoking2501/lockwire/plugin_vocab",
-}
-
-options(
-  implement: "mokomoking2501/lockwire/plugin_slot",
-)

@@ -352,6 +352,12 @@ test "runtime provenance and malformed trace are rejected without mutation" {
       raw_ns="9",
       parent_id=99,
     ),
+    {
+      ..trace_input(2, "axis.actual_position.signal", "rx"),
+      clock_domain: "other-clock",
+      backend: "native",
+      seed: 43,
+    },
   ])
   let invalid = store.ingest(malformed, runtime)
   assert_true(monitor_response_has_issue(invalid, "duplicate-event"))
@@ -359,6 +365,9 @@ test "runtime provenance and malformed trace are rejected without mutation" {
   assert_true(monitor_response_has_issue(invalid, "invalid-raw-ns"))
   assert_true(monitor_response_has_issue(invalid, "raw-ns-precedes-vtime"))
   assert_true(monitor_response_has_issue(invalid, "parent-must-reference"))
+  assert_true(monitor_response_has_issue(invalid, "mixed-clock-domain"))
+  assert_true(monitor_response_has_issue(invalid, "mixed-backend-mode"))
+  assert_true(monitor_response_has_issue(invalid, "mixed-seed"))
   assert_eq(store.resource().monitor_sequence, 0)
 }
 

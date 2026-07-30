@@ -3,6 +3,7 @@ import {
   "mokomoking2501/isoproject/workbench_shared" @shared,
   "mokomoking2501/isoproject/workbench_runtime" @runtime,
   "mokomoking2501/isocontract" @contract,
+  "mokomoking2501/lockwire/clock",
   "mokomoking2501/lockwire/core",
   "mokomoking2501/lockwire/trace",
   "moonbitlang/core/encoding/utf8",

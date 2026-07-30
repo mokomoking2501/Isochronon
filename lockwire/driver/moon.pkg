@@ -1,7 +1,0 @@
-import {
-  "mokomoking2501/lockwire/core",
-  "mokomoking2501/lockwire/hal",
-  "mokomoking2501/lockwire/os",
-  "mokomoking2501/lockwire/reactor",
-  "mokomoking2501/lockwire/trace",
-}

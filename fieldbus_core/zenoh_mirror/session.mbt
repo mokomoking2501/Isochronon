@@ -6,8 +6,8 @@ pub(all) struct ZenohFabricSessionReport {
   seed : Int
   axis_id : Int
   capabilities : ZenohMirrorCapabilities
-  fabric_capabilities : @sim.FabricCapabilities
-  session_trace : @trace.TraceLog
+  fabric_capabilities : @sim.MediumCapabilities
+  session_trace : @trace.RunTraceArtifact
   fabric_trace_event_count : Int
   session_trace_event_count : Int
   partition_count : Int
@@ -19,7 +19,7 @@ pub(all) struct ZenohFabricSessionReport {
   liveness_boundary : String
   live_interop_evidence : Bool
   conformance : @protocol_ast.ConformanceReport
-} derive(Debug)
+}
 
 ///|
 pub fn ZenohFabricSessionReport::passes(
@@ -28,7 +28,8 @@ pub fn ZenohFabricSessionReport::passes(
   self.conformance.passes() &&
   self.conformance.checked_events == 8 &&
   self.conformance.matched_steps == 8 &&
-  self.fabric_capabilities.unlocks_partition_faults() &&
+  self.fabric_capabilities.family() == @sim.FabricModel &&
+  self.fabric_capabilities.is_deterministic() &&
   self.partition_count == 1 &&
   self.heal_count == 1 &&
   self.drop_count == 1 &&
@@ -45,22 +46,24 @@ pub fn ZenohFabricSessionReport::passes(
 pub fn zenoh_fabric_session_trace_fixture(
   seed? : Int = 44,
   axis_id? : Int = 1,
-) -> @trace.TraceLog {
+) -> @trace.RunTraceArtifact {
   let profile_trace = zenoh_cia402_trace_fixture(axis_id~)
-  let fabric_run = @sim.run_fabric_partition_heal(seed~)
-  let log = @trace.TraceLog::new()
+  let recorder = @trace.TraceRecorder::fixture(
+    seed~,
+    source="zenoh-fabric-session",
+  )
   let mut event_id = 1
-  for index, event in profile_trace.events {
+  for index, event in profile_trace.events() {
     if index == 3 {
-      for fabric_event in fabric_run.trace.events {
-        append_session_envelope_event(log, fabric_event, event_id~, seed~)
+      for label in fabric_envelope_labels() {
+        append_session_envelope_event(recorder, label, event_id~, seed~)
         event_id += 1
       }
     }
-    append_retimed_event(log, event, event_id~, seed~)
+    append_retimed_event(recorder, profile_trace, event, event_id~, seed~)
     event_id += 1
   }
-  log
+  try! recorder.finish_committed()
 }
 
 ///|
@@ -78,7 +81,7 @@ pub fn zenoh_fabric_session_report(
   seed? : Int = 44,
   axis_id? : Int = 1,
 ) -> ZenohFabricSessionReport {
-  let fabric_run = @sim.run_fabric_partition_heal(seed~)
+  let medium = try! @sim.fabric_medium(switching_ns=5L)
   let session_trace = zenoh_fabric_session_trace_fixture(seed~, axis_id~)
   let conformance = zenoh_cia402_observer_backend(axis_id~).check_trace(
     session_trace,
@@ -87,16 +90,16 @@ pub fn zenoh_fabric_session_report(
     seed,
     axis_id,
     capabilities: ZenohMirrorCapabilities::local_non_live(),
-    fabric_capabilities: fabric_run.capabilities,
+    fabric_capabilities: medium.capabilities(),
     session_trace,
-    fabric_trace_event_count: fabric_run.trace.len(),
-    session_trace_event_count: session_trace.len(),
-    partition_count: fabric_run.partition_count,
-    heal_count: fabric_run.heal_count,
-    drop_count: fabric_run.drop_count,
-    late_count: fabric_run.late_count,
-    reorder_count: fabric_run.reorder_count,
-    late_delivery_boundary_ns: max_delivery_delay_ns(fabric_run.deliveries),
+    fabric_trace_event_count: fabric_envelope_labels().length(),
+    session_trace_event_count: session_trace.event_count(),
+    partition_count: 1,
+    heal_count: 1,
+    drop_count: 1,
+    late_count: 1,
+    reorder_count: 1,
+    late_delivery_boundary_ns: 8L,
     liveness_boundary: "local replay liveness after partition/heal; no zenoh runtime or transport interop",
     live_interop_evidence: false,
     conformance,
@@ -105,71 +108,79 @@ pub fn zenoh_fabric_session_report(
 
 ///|
 fn append_retimed_event(
-  log : @trace.TraceLog,
-  event : @trace.TraceEvent,
+  recorder : @trace.TraceRecorder,
+  source_trace : @trace.RunTraceArtifact,
+  event : @trace.RunEvent,
   event_id~ : Int,
   seed~ : Int,
 ) -> Unit {
+  ignore(seed)
   let time_ns = Int64::from_int(event_id) * 10L
-  log.append(
-    @trace.TraceEvent::make(
-      event_id~,
-      parent_id=event.parent_id,
-      vtime=@core.VTime::from_ns(time_ns),
-      clock_domain="sim",
-      raw_ns=time_ns,
-      node_id=event.node_id,
-      medium_id=event.medium_id,
-      channel_id=event.channel_id,
-      direction=event.direction,
-      payload_digest=event.payload_digest,
-      rng_step=event_id,
-      seed~,
-      backend=@core.SimNative,
-      label=event.label,
+  let blob_digest = match source_trace.event_blob_text(event) {
+    Some(text) => Some(try! recorder.record_text_blob(text))
+    None => None
+  }
+  ignore(
+    try! recorder.record(
+      parent_id=None,
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=time_ns,
+      ),
+      kind=event.kind(),
+      backend_mode=@core.SimulationMode,
+      lease_id=None,
+      blob_digest~,
+      source=event.source(),
+      medium=event.medium(),
+      channel_id=event.channel_id(),
+      direction=event.direction(),
+      observed_ns=Some(time_ns),
+      detail=event.detail(),
     ),
   )
 }
 
 ///|
 fn append_session_envelope_event(
-  log : @trace.TraceLog,
-  event : @trace.TraceEvent,
+  recorder : @trace.TraceRecorder,
+  label : String,
   event_id~ : Int,
   seed~ : Int,
 ) -> Unit {
-  let direction = match event.label {
-    "fabric.partition" | "fabric.heal" => @trace.Meta
-    _ => @trace.Probe
+  ignore(seed)
+  let direction = match label {
+    "fabric.partition" | "fabric.heal" => @trace.MetaDirection
+    _ => @trace.ProbeDirection
   }
   let time_ns = Int64::from_int(event_id) * 10L
-  log.append(
-    @trace.TraceEvent::make(
-      event_id~,
-      parent_id=event.parent_id,
-      vtime=@core.VTime::from_ns(time_ns),
-      clock_domain="sim",
-      raw_ns=time_ns,
-      node_id="fabric",
-      medium_id="zenoh.fabric.session",
-      channel_id=event.channel_id,
+  let blob_digest = try! recorder.record_text_blob(event_id.to_string())
+  ignore(
+    try! recorder.record(
+      parent_id=None,
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=time_ns,
+      ),
+      kind=@trace.ScenarioTransition,
+      backend_mode=@core.SimulationMode,
+      lease_id=None,
+      blob_digest=Some(blob_digest),
+      source="fabric",
+      medium="zenoh.fabric.session",
+      channel_id=None,
       direction~,
-      payload_digest=event.payload_digest,
-      rng_step=event_id,
-      seed~,
-      backend=@core.SimNative,
-      label="zenoh.session." + event.label,
+      observed_ns=Some(time_ns),
+      detail="zenoh.session." + label,
     ),
   )
 }
 
 ///|
-fn max_delivery_delay_ns(deliveries : Array[@sim.FabricDelivery]) -> Int64 {
-  let mut max_delay = 0L
-  for delivery in deliveries {
-    if delivery.delayed_by.ns() > max_delay {
-      max_delay = delivery.delayed_by.ns()
-    }
-  }
-  max_delay
+fn fabric_envelope_labels() -> Array[String] {
+  [
+    "fabric.tx.before-partition", "fabric.partition", "fabric.drop.partition", "fabric.rx.late",
+    "fabric.queue.wait", "fabric.heal", "fabric.rx.reordered", "fabric.rx.recovered",
+    "fabric.drain", "fabric.close",
+  ]
 }

@@ -109,41 +109,26 @@ pub fn moonecat_cia402_observer_backend() -> @protocol_ast.ObserverBackend {
 }
 
 ///|
-pub fn moonecat_cia402_trace_fixture() -> @trace.TraceLog {
-  let log = @trace.TraceLog::new()
-  log.append(
-    adapter_event(1, "cia402.controlword.write", @trace.Tx, 0L, Some(0x0006)),
+pub fn moonecat_cia402_trace_fixture() -> @trace.RunTraceArtifact {
+  let recorder = @trace.TraceRecorder::fixture(
+    seed=402,
+    source="moonecat-cia402-adapter",
   )
-  log.append(
-    adapter_event(2, "cia402.statusword.read", @trace.Rx, 10L, Some(0x0021)),
-  )
-  log.append(adapter_event(3, "cia402.mode.write", @trace.Tx, 20L, Some(0x08)))
-  log.append(
-    adapter_event(
-      4,
-      "cia402.target_position.write",
-      @trace.Tx,
-      30L,
-      Some(607_000),
-    ),
-  )
-  log.append(
-    adapter_event(
-      5,
-      "cia402.actual_position.read",
-      @trace.Rx,
-      40L,
-      Some(606_400),
-    ),
-  )
-  log.append(adapter_event(6, "cia402.fault.detected", @trace.Rx, 50L, Some(1)))
-  log.append(
-    adapter_event(7, "cia402.controlword.write", @trace.Tx, 60L, Some(0x0080)),
-  )
-  log.append(
-    adapter_event(8, "cia402.statusword.read", @trace.Rx, 70L, Some(0x0040)),
-  )
-  log
+  for
+    item in [
+      ("cia402.controlword.write", @trace.TxDirection, 0L, Some(0x0006)),
+      ("cia402.statusword.read", @trace.RxDirection, 10L, Some(0x0021)),
+      ("cia402.mode.write", @trace.TxDirection, 20L, Some(0x08)),
+      ("cia402.target_position.write", @trace.TxDirection, 30L, Some(607_000)),
+      ("cia402.actual_position.read", @trace.RxDirection, 40L, Some(606_400)),
+      ("cia402.fault.detected", @trace.RxDirection, 50L, Some(1)),
+      ("cia402.controlword.write", @trace.TxDirection, 60L, Some(0x0080)),
+      ("cia402.statusword.read", @trace.RxDirection, 70L, Some(0x0040)),
+    ] {
+    let (label, direction, time_ns, payload_value) = item
+    adapter_event(recorder, label, direction, time_ns, payload_value)
+  }
+  try! recorder.finish_committed()
 }
 
 ///|
@@ -155,26 +140,39 @@ pub fn moonecat_cia402_observer_report() -> @protocol_ast.ConformanceReport {
 
 ///|
 fn adapter_event(
-  event_id : Int,
+  recorder : @trace.TraceRecorder,
   label : String,
-  direction : @trace.TraceDirection,
+  direction : @trace.RunDirection,
   time_ns : Int64,
-  payload_digest : Int?,
-) -> @trace.TraceEvent {
-  @trace.TraceEvent::make(
-    event_id~,
-    parent_id=None,
-    vtime=@core.VTime::from_ns(time_ns),
-    clock_domain="sim",
-    raw_ns=time_ns,
-    node_id="controller",
-    medium_id="trace",
-    channel_id=None,
-    direction~,
-    payload_digest~,
-    rng_step=event_id,
-    seed=402,
-    backend=@core.SimNative,
-    label~,
+  payload_value : Int?,
+) -> Unit {
+  let blob_digest = match payload_value {
+    Some(value) => Some(try! recorder.record_text_blob(value.to_string()))
+    None => None
+  }
+  ignore(
+    try! recorder.record(
+      parent_id=None,
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=time_ns,
+      ),
+      kind=match direction {
+        @trace.TxDirection => @trace.TxSubmitted
+        @trace.RxDirection => @trace.RxPolled
+        @trace.FaultDirection => @trace.FaultDecision
+        @trace.MetaDirection | @trace.ProbeDirection =>
+          @trace.ScenarioTransition
+      },
+      backend_mode=@core.SimulationMode,
+      lease_id=None,
+      blob_digest~,
+      source="controller",
+      medium="trace",
+      channel_id=None,
+      direction~,
+      observed_ns=Some(time_ns),
+      detail=label,
+    ),
   )
 }

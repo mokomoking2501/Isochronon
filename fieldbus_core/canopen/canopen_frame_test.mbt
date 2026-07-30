@@ -44,8 +44,8 @@ test "canopen pdo fixtures expose mapped cia402 objects" {
   assert_true(tpdo.valid())
   assert_eq(rpdo.channel, "rpdo1")
   assert_eq(tpdo.channel, "tpdo1")
-  assert_true(rpdo.direction == @trace.Tx)
-  assert_true(tpdo.direction == @trace.Rx)
+  assert_true(rpdo.direction == @trace.TxDirection)
+  assert_true(tpdo.direction == @trace.RxDirection)
   assert_eq(rpdo.mapped_objects.length(), 2)
   assert_eq(tpdo.mapped_objects.length(), 2)
   assert_eq(rpdo.mapped_objects[0], "axis.controlword")
@@ -79,7 +79,7 @@ test "canopen arbitration and error state skeletons are deterministic" {
 ///|
 test "canopen frame medium trace replays and preserves cia402 monitors" {
   let trace = @canopen.canopen_frame_medium_trace_fixture(node_id=1, seed=401)
-  assert_eq(trace.len(), 16)
+  assert_eq(trace.event_count(), 16)
   assert_true(
     canopen_frame_trace_has_label(trace, "canopen.frame.sdo.download.expedited"),
   )
@@ -94,21 +94,17 @@ test "canopen frame medium trace replays and preserves cia402 monitors" {
   assert_true(
     canopen_frame_trace_has_label(trace, "canopen.error_state.error_passive"),
   )
-  let replay = @trace.Replay::from_log(trace)
-  for _ in 0..<trace.len() {
-    assert_true(replay.next_event() is Some(_))
-  }
-  assert_true(replay.is_exhausted())
+  assert_true(@trace.TraceChecker::new(trace).passes())
   let observer = @canopen.canopen_cia402_observer_backend(node_id=1).check_trace(
     trace,
   )
   assert_true(observer.passes())
   assert_eq(observer.checked_events, 8)
   assert_eq(observer.matched_steps, 8)
-  let left = trace.portable_digest(seed=401)
-  let right = @canopen.canopen_frame_medium_trace_fixture(node_id=1, seed=401).portable_digest(
-    seed=401,
-  )
+  let left = trace.digest().to_hex()
+  let right = @canopen.canopen_frame_medium_trace_fixture(node_id=1, seed=401)
+    .digest()
+    .to_hex()
   assert_true(left == right)
 }
 
@@ -129,12 +125,12 @@ test "canopen frame medium report passes without live can evidence" {
 
 ///|
 fn canopen_frame_trace_has_label(
-  trace : @trace.TraceLog,
+  trace : @trace.RunTraceArtifact,
   label : String,
 ) -> Bool {
   let mut found = false
-  for event in trace.events {
-    if event.label == label {
+  for event in trace.events() {
+    if event.detail() == label {
       found = true
     }
   }

@@ -1,123 +1,123 @@
 ///|
 fn trace_event(
-  id : Int,
+  recorder : @trace.TraceRecorder,
   label : String,
   node_id : String,
-  direction : @trace.TraceDirection,
+  direction : @trace.RunDirection,
   vtime_ns : Int64,
-  raw_ns : Int64,
+  observed_ns : Int64,
   payload_digest : Int?,
-) -> @trace.TraceEvent {
-  @trace.TraceEvent::make(
-    event_id=id,
-    parent_id=None,
-    vtime=@core.VTime::from_ns(vtime_ns),
-    clock_domain="sim",
-    raw_ns~,
-    node_id~,
-    medium_id="trace",
-    channel_id=None,
-    direction~,
-    payload_digest~,
-    rng_step=id,
-    seed=402,
-    backend=@core.SimNative,
-    label~,
+) -> Unit {
+  let blob_digest = match payload_digest {
+    Some(value) => Some(try! recorder.record_text_blob(value.to_string()))
+    None => None
+  }
+  ignore(
+    try! recorder.record(
+      parent_id=None,
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=vtime_ns,
+      ),
+      kind=match direction {
+        @trace.TxDirection => @trace.TxSubmitted
+        @trace.RxDirection => @trace.RxPolled
+        @trace.FaultDirection => @trace.FaultDecision
+        @trace.MetaDirection | @trace.ProbeDirection =>
+          @trace.ScenarioTransition
+      },
+      backend_mode=@core.SimulationMode,
+      lease_id=None,
+      blob_digest~,
+      source=node_id,
+      medium="trace",
+      channel_id=None,
+      direction~,
+      observed_ns=Some(observed_ns),
+      detail=label,
+    ),
   )
 }
 
 ///|
-fn cia402_trace() -> @trace.TraceLog {
-  let log = @trace.TraceLog::new()
-  log.append(
-    trace_event(
-      1,
-      "cia402.controlword.write",
-      "controller",
-      @trace.Tx,
-      0L,
-      0L,
-      Some(0x0006),
-    ),
+fn cia402_trace() -> @trace.RunTraceArtifact {
+  let recorder = @trace.TraceRecorder::fixture(
+    seed=402,
+    source="profile-cia402",
   )
-  log.append(
-    trace_event(
-      2,
-      "cia402.statusword.read",
-      "controller",
-      @trace.Rx,
-      10L,
-      10L,
-      Some(0x0021),
-    ),
+  trace_event(
+    recorder,
+    "cia402.controlword.write",
+    "controller",
+    @trace.TxDirection,
+    0L,
+    0L,
+    Some(0x0006),
   )
-  log.append(
-    trace_event(
-      3,
-      "cia402.mode.write",
-      "controller",
-      @trace.Tx,
-      20L,
-      20L,
-      Some(8),
-    ),
+  trace_event(
+    recorder,
+    "cia402.statusword.read",
+    "controller",
+    @trace.RxDirection,
+    10L,
+    10L,
+    Some(0x0021),
   )
-  log.append(
-    trace_event(
-      4,
-      "cia402.target_position.write",
-      "controller",
-      @trace.Tx,
-      30L,
-      30L,
-      Some(607_000),
-    ),
+  trace_event(
+    recorder,
+    "cia402.mode.write",
+    "controller",
+    @trace.TxDirection,
+    20L,
+    20L,
+    Some(8),
   )
-  log.append(
-    trace_event(
-      5,
-      "cia402.actual_position.read",
-      "controller",
-      @trace.Rx,
-      40L,
-      40L,
-      Some(606_400),
-    ),
+  trace_event(
+    recorder,
+    "cia402.target_position.write",
+    "controller",
+    @trace.TxDirection,
+    30L,
+    30L,
+    Some(607_000),
   )
-  log.append(
-    trace_event(
-      6,
-      "cia402.fault.detected",
-      "controller",
-      @trace.Rx,
-      50L,
-      50L,
-      Some(1),
-    ),
+  trace_event(
+    recorder,
+    "cia402.actual_position.read",
+    "controller",
+    @trace.RxDirection,
+    40L,
+    40L,
+    Some(606_400),
   )
-  log.append(
-    trace_event(
-      7,
-      "cia402.controlword.write",
-      "controller",
-      @trace.Tx,
-      60L,
-      60L,
-      Some(0x0080),
-    ),
+  trace_event(
+    recorder,
+    "cia402.fault.detected",
+    "controller",
+    @trace.RxDirection,
+    50L,
+    50L,
+    Some(1),
   )
-  log.append(
-    trace_event(
-      8,
-      "cia402.statusword.read",
-      "controller",
-      @trace.Rx,
-      70L,
-      70L,
-      Some(0x0040),
-    ),
+  trace_event(
+    recorder,
+    "cia402.controlword.write",
+    "controller",
+    @trace.TxDirection,
+    60L,
+    60L,
+    Some(0x0080),
   )
-  log
+  trace_event(
+    recorder,
+    "cia402.statusword.read",
+    "controller",
+    @trace.RxDirection,
+    70L,
+    70L,
+    Some(0x0040),
+  )
+  try! recorder.finish_committed()
 }
 
 ///|
@@ -202,18 +202,20 @@ test "cia402 trace passes object and protocol monitors" {
 
 ///|
 test "cia402 object monitor rejects stale controlword" {
-  let log = @trace.TraceLog::new()
-  log.append(
-    trace_event(
-      100,
-      "cia402.controlword.write",
-      "controller",
-      @trace.Tx,
-      0L,
-      2_000_001L,
-      Some(0x0006),
-    ),
+  let recorder = @trace.TraceRecorder::fixture(
+    seed=403,
+    source="profile-cia402-stale",
   )
+  trace_event(
+    recorder,
+    "cia402.controlword.write",
+    "controller",
+    @trace.TxDirection,
+    0L,
+    2_000_001L,
+    Some(0x0006),
+  )
+  let log = try! recorder.finish_committed()
   let report = @isocontract.ObjectMonitor::new(
     registry=@profile_cia402.cia402_object_contracts(),
   ).check_trace(log)

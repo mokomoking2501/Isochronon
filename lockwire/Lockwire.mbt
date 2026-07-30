@@ -1,9 +1,8 @@
 ///|
 /// Stable protocol-neutral Lockwire facade.
 ///
-/// Concrete simulation models, driver/native backends, OS/HAL/reactor
-/// descriptors, manual smoke runners, and provider fixtures are imported from
-/// their explicit child packages.
+/// Target-specific native and embedded registrations remain in their explicit
+/// child packages and are selected by the composition root before a run.
 
 ///|
 pub let project_name : String = "Lockwire"
@@ -21,40 +20,27 @@ pub fn package_ids() -> Array[String] {
   [
     @core.package_id(),
     @clock.package_id(),
-    @scenario.package_id(),
+    @runtime.package_id(),
     @trace.package_id(),
     @fault.package_id(),
+    @sim.package_id(),
+    @scenario.package_id(),
     @resource.package_id(),
-    @observe.package_id(),
+    @backends.package_id(),
   ]
 }
 
 ///|
 pub using @core {
+  type BackendMode,
   type ChannelId,
-  type Channel,
   type Duration,
-  type EndpointId,
-  type Frame,
-  type FrameState,
-  type PortId,
-  type RxEvent,
-  type SimDigest,
-  type TransportError,
-  type TxEvent,
-  type VTime,
-  type BackendProfile,
-  type MvpStage,
-  backend_profile_label,
-  backend_profiles,
-  check_rx_invariants,
-  mvp_stage_label,
-  mvp_stages,
-  tx_event_precedes,
+  type SimulationFingerprint,
 }
 
 ///|
 pub using @clock {
+  type ClockError,
   type ClockRelation,
   type CrossStamp,
   type DcDomain,
@@ -65,97 +51,106 @@ pub using @clock {
   type SimInstant,
   type SimTruth,
   type Uncertain,
-  type VirtualClock,
-  type VirtualCrossStamper,
   type WallDomain,
-  deterministic_sequence,
-  ghost_domain_status,
 }
 
 ///|
-pub using @scenario {
-  type AnyResult,
-  type CancelReason,
-  type Event,
-  type EventState,
-  type ProcessHandle,
-  type SimEnv,
-  type StepResult,
-  type Timeout,
-  all_of,
-  any_of,
-  cancel,
-  event,
-  fail,
-  spawn,
-  succeed,
-  timeout,
+pub using @runtime {
+  type BackendCapabilities,
+  type BackendCatalog,
+  type BackendCatalogDomain,
+  type BackendDriver,
+  type BackendError,
+  type BackendEvidenceLevel,
+  type BackendId,
+  type BackendRegistration,
+  type BufferCopyCapability,
+  type LeaseState,
+  type LinkBackend,
+  type LinkBackendState,
+  type LinkSession,
+  type LinkSessionState,
+  type RunConfiguration,
+  type RxLease,
+  type TxLease,
 }
 
 ///|
 pub using @trace {
-  type BenchmarkMetric,
-  type BenchmarkMetricStatus,
-  type Recording,
-  type Replay,
-  type RuntimeBenchmarkReport,
-  type TraceArtifact,
-  type TraceArtifactError,
-  type TraceArtifactFormat,
-  type TraceArtifactSidecar,
-  type TraceDirection,
-  type TraceEvent,
-  type TraceLog,
-  parse_trace_artifact_text,
-  parse_trace_pcapng,
-  pcapng_custom_block_type,
-  pcapng_linktype_ethernet,
-  parse_trace_log_text,
-  payload_digest_placeholder,
-  rx_event_to_trace,
-  tx_event_to_trace,
+  type JournalProjection,
+  type MetricProjection,
+  type RunConfigurationDomain,
+  type RunDirection,
+  type RunEvent,
+  type RunEventKind,
+  type RunTerminalKind,
+  type RunTrace,
+  type RunTraceArtifact,
+  type RunTraceArtifactDomain,
+  type RunTraceBlobDomain,
+  type RunTraceError,
+  type RunTraceHeader,
+  type RunTraceTerminal,
+  type TraceChecker,
+  type TraceDecoratorStage,
+  type TraceRecorder,
+  fixed_trace_decorator_order,
+  run_configuration_digest,
 }
 
 ///|
-pub using @observe {type MetricPoint, type TimelineProbe}
-
-///|
 pub using @fault {
-  type BranchLabelCoverage,
-  type BuggifyGate,
-  type FaultCampaignCoverageReport,
-  type FaultCampaignCase,
-  type FaultCampaignReport,
-  type FaultHit,
-  type FaultPointCoverage,
+  type FaultEngine,
+  type FaultEngineError,
   type FaultKind,
+  type FaultLane,
   type FaultOutcome,
+  type FaultPermit,
   type FaultPlan,
-  type FaultReport,
+  type FaultProgram,
+  type FaultProgramDomain,
   type FaultRule,
   type FaultSchedule,
-  type SeedFailureHistogramBucket,
-  type SwarmSeedPool,
-  type TopologyFaultHit,
-  type TopologyFaultKind,
-  default_buggify_gates,
-  default_swarm_seed_pool,
-  fault_campaign_coverage_report,
-  run_buggify_swarm_seed_pool,
+}
+
+///|
+pub using @sim {
+  type KernelEvent,
+  type MediumCapabilities,
+  type MediumFamily,
+  type MediumModel,
+  type MediumOutcome,
+  type MediumSubmission,
+  type SimulationError,
+  type SimulationKernel,
+  arbitrated_bus_medium,
+  fabric_medium,
+  segment_medium,
+}
+
+///|
+pub using @scenario {
+  type ScenarioError,
+  type ScenarioPoll,
+  type ScenarioProcess,
+  type ScenarioWait,
 }
 
 ///|
 pub using @resource {
-  type Container,
-  type PreemptiveResource,
-  type PreemptiveResourceEvent,
-  type PreemptiveResourceEventKind,
-  type PreemptiveResourceReport,
-  type PriorityResource,
-  type PriorityResourceLease,
-  type PriorityResourceRequest,
-  type Resource,
-  type ResourceLease,
-  type ResourceSnapshot,
-  type Store,
+  type BoundedQueue,
+  type CapacityLease,
+  type CapacityPool,
+  type QueuePushResult,
+  type ResourceDecision,
+  type ResourceError,
+  type TokenBucket,
+  type TokenDecision,
+}
+
+///|
+pub using @backends {
+  native_contract_backend_registration,
+  replay_backend_registration,
+  simulation_backend_registration,
 }

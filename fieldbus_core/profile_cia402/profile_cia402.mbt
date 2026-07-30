@@ -7,11 +7,6 @@ pub fn package_id() -> String {
 }
 
 ///|
-pub fn cia402_profile_epoch() -> @core.VTime {
-  @core.VTime::from_ns(0L)
-}
-
-///|
 pub let cia402_controlword_index : UInt = 0x6040U
 
 ///|
@@ -257,7 +252,7 @@ pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding] {
       binding_id="coe." + cia402_controlword_index.to_string() + ".write",
       medium_id="trace",
       label="cia402.controlword.write",
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       kind=@isocontract.CoeSdo,
       index=cia402_controlword_index,
       subindex=b'\x00',
@@ -269,7 +264,7 @@ pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding] {
       binding_id="coe." + cia402_statusword_index.to_string() + ".read",
       medium_id="trace",
       label="cia402.statusword.read",
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       kind=@isocontract.CoeSdo,
       index=cia402_statusword_index,
       subindex=b'\x00',
@@ -281,7 +276,7 @@ pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding] {
       binding_id="coe." + cia402_mode_of_operation_index.to_string() + ".write",
       medium_id="trace",
       label="cia402.mode.write",
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       kind=@isocontract.CoeSdo,
       index=cia402_mode_of_operation_index,
       subindex=b'\x00',
@@ -293,7 +288,7 @@ pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding] {
       binding_id="coe." + cia402_target_position_index.to_string() + ".write",
       medium_id="trace",
       label="cia402.target_position.write",
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       kind=@isocontract.EtherCatPdo,
       index=cia402_target_position_index,
       subindex=b'\x00',
@@ -305,7 +300,7 @@ pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding] {
       binding_id="coe." + cia402_actual_position_index.to_string() + ".read",
       medium_id="trace",
       label="cia402.actual_position.read",
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       kind=@isocontract.EtherCatPdo,
       index=cia402_actual_position_index,
       subindex=b'\x00',
@@ -317,7 +312,7 @@ pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding] {
       binding_id="coe." + cia402_fault_index.to_string() + ".detected",
       medium_id="trace",
       label="cia402.fault.detected",
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       kind=@isocontract.CoeSdo,
       index=cia402_fault_index,
       subindex=b'\x00',

@@ -36,13 +36,11 @@ fn main {
       "native-handoff" => run_native_handoff_oracle(args)
       "native-stub-catalog" => run_native_stub_catalog_oracle(args)
       "native-preflight-manifest" => run_native_preflight_manifest_oracle(args)
-      "threadx-board-evidence" => run_threadx_board_evidence_oracle(args)
       "target-handoff" => run_target_handoff_oracle(args)
       "verification-kit" => run_verification_kit_oracle(args)
       "intake-closeout" => run_intake_closeout_oracle(args)
       "live-request" => run_live_request_oracle(args)
       "live-transcript" => run_live_transcript_oracle(args)
-      "threadx-handoff" => run_threadx_handoff_oracle(args)
       "live-completion" => run_live_completion_oracle(args)
       "multitarget-suite" => run_multitarget_suite_oracle(args)
       "package-boundaries" => run_package_boundary_oracle(args)
@@ -54,7 +52,7 @@ fn main {
     "usage: moon run lockwire/test/cmd/main -- oracle-check --oracle <name> ...",
   )
   println(
-    "oracles: tshark-fields, pcap-artifact, native-bundle, native-session, native-guarded-run, native-live-plan, native-handoff, native-stub-catalog, native-preflight-manifest, threadx-board-evidence, target-handoff, verification-kit, intake-closeout, live-request, live-transcript, threadx-handoff, live-completion, multitarget-suite, package-boundaries",
+    "oracles: tshark-fields, pcap-artifact, native-bundle, native-session, native-guarded-run, native-live-plan, native-handoff, native-stub-catalog, native-preflight-manifest, target-handoff, verification-kit, intake-closeout, live-request, live-transcript, live-completion, multitarget-suite, package-boundaries",
   )
 }
 
@@ -399,28 +397,6 @@ fn build_native_preflight_manifest_requirement(
 }
 
 ///|
-fn run_threadx_board_evidence_oracle(args : Array[String]) -> Unit {
-  let json = match read_json_arg(args, "threadx-board-evidence") {
-    Some(j) => j
-    None => return
-  }
-  let req : @threadx_board.ThreadxBoardEvidencePolicyRequirement = {
-    require_blocked_plan: has_flag(args, "--require-blocked-plan"),
-    require_complete_evidence: has_flag(args, "--require-complete-evidence"),
-    require_no_live_evidence: has_flag(args, "--require-no-live-evidence"),
-  }
-  let report = @threadx_board.threadx_board_evidence_policy_report_from_json(
-    json,
-    requirement=req,
-  )
-  finish_json_oracle(
-    "threadx-board-evidence",
-    @threadx_board.threadx_board_evidence_policy_schema(),
-    report.passes(),
-  )
-}
-
-///|
 /// target-handoff digest-fact oracle: ps1 reads the plan JSON + computes the
 /// commands-text SHA256 (external actions), then passes both here. The oracle
 /// applies schema/status/policy validation via
@@ -665,67 +641,6 @@ fn run_live_transcript_oracle(args : Array[String]) -> Unit {
   )
   println(
     "summary_policy_pass=\{policy_report.passes()} command_slot_count=\{policy_report.command_slot_count} request_policy_failure_count=\{policy_report.request_policy_failure_count} slot_shape_failure_count=\{policy_report.slot_shape_failure_count}",
-  )
-  if !passes {
-    @sys.exit(1)
-  }
-}
-
-///|
-fn run_threadx_handoff_oracle(args : Array[String]) -> Unit {
-  let json = match read_json_arg(args, "threadx-handoff") {
-    Some(j) => j
-    None => return
-  }
-  let facts : @threadx_handoff.ThreadxBoardEvidenceHandoffDigestFacts = {
-    commands_text_sha256: parse_fact_option(
-      args,
-      "--commands-text-sha256",
-      default="",
-    ),
-    source_summary_sha256: parse_fact_option(
-      args,
-      "--source-summary-sha256",
-      default="",
-    ),
-    source_summary_digest: parse_fact_option(
-      args,
-      "--source-summary-digest",
-      default="",
-    ),
-    template_stdout_sha256: parse_fact_option(
-      args,
-      "--template-stdout-sha256",
-      default="",
-    ),
-    blocked_check_stdout_sha256: parse_fact_option(
-      args,
-      "--blocked-check-stdout-sha256",
-      default="",
-    ),
-  }
-  let req : @threadx_handoff.ThreadxBoardEvidenceHandoffPolicyRequirement = {
-    require_blocked_template: has_flag(args, "--require-blocked-template"),
-    require_no_live_execution: has_flag(args, "--require-no-live"),
-  }
-  let digest_report = @threadx_handoff.threadx_board_evidence_handoff_digest_fact_policy_report_from_json(
-    json, facts,
-  )
-  let policy_report = @threadx_handoff.threadx_board_evidence_handoff_policy_report_from_json(
-    json,
-    requirement=req,
-  )
-  let passes = digest_report.passes() && policy_report.passes()
-  let status = if passes { "PASS" } else { "FAIL" }
-  println(
-    "oracle_check=\{status} oracle=threadx-handoff schema=\{@threadx_handoff.threadx_board_evidence_handoff_digest_fact_policy_schema()}",
-  )
-  println("target=\{policy_report.target} status=\{policy_report.status}")
-  println(
-    "digest_source_line_count=\{digest_report.digest_source_line_count} digest_source_shape_failure_count=\{digest_report.digest_source_shape_failure_count} digest_source_mismatch_count=\{digest_report.digest_source_mismatch_count} cross_file_fact_mismatch_count=\{digest_report.cross_file_fact_mismatch_count} parse_error_count=\{digest_report.parse_error_count}",
-  )
-  println(
-    "summary_policy_pass=\{policy_report.passes()} command_count=\{policy_report.command_count} check_count=\{policy_report.check_count} artifact_count=\{policy_report.artifact_count}",
   )
   if !passes {
     @sys.exit(1)

@@ -32,25 +32,21 @@ test "modbus rtu boundary models t35 silent intervals" {
 ///|
 test "modbus p2p framing trace is replayable and deterministic" {
   let trace = @modbus.modbus_p2p_framing_trace(seed=52)
-  assert_eq(trace.len(), 6)
+  assert_eq(trace.event_count(), 6)
   assert_true(framing_trace_has_label(trace, "modbus.tcp.mbap.tx"))
   assert_true(framing_trace_has_label(trace, "modbus.tcp.mbap.rx"))
   assert_true(framing_trace_has_label(trace, "modbus.rtu.t35.silent-before"))
   assert_true(framing_trace_has_label(trace, "modbus.rtu.frame.rx"))
-  let replay = @trace.Replay::from_log(trace)
-  for _ in 0..<trace.len() {
-    assert_true(replay.next_event() is Some(_))
-  }
-  assert_true(replay.is_exhausted())
-  let left = trace.portable_digest(seed=52)
-  let right = @modbus.modbus_p2p_framing_trace(seed=52).portable_digest(seed=52)
+  assert_true(@trace.TraceChecker::new(trace).passes())
+  let left = trace.digest().to_hex()
+  let right = @modbus.modbus_p2p_framing_trace(seed=52).digest().to_hex()
   assert_true(left == right)
 }
 
 ///|
 test "modbus fabric framing trace carries minimal fabric envelope" {
   let trace = @modbus.modbus_fabric_framing_trace(seed=53)
-  assert_true(trace.len() > 6)
+  assert_true(trace.event_count() > 6)
   assert_true(framing_trace_has_label(trace, "modbus.tcp.fabric.mbap.tx"))
   assert_true(framing_trace_has_label(trace, "modbus.tcp.fabric.mbap.rx"))
   assert_true(
@@ -77,10 +73,13 @@ test "modbus framing simulation report passes without live evidence" {
 }
 
 ///|
-fn framing_trace_has_label(trace : @trace.TraceLog, label : String) -> Bool {
+fn framing_trace_has_label(
+  trace : @trace.RunTraceArtifact,
+  label : String,
+) -> Bool {
   let mut found = false
-  for event in trace.events {
-    if event.label == label {
+  for event in trace.events() {
+    if event.detail() == label {
       found = true
     }
   }
@@ -88,10 +87,11 @@ fn framing_trace_has_label(trace : @trace.TraceLog, label : String) -> Bool {
 }
 
 ///|
-fn no_fabric_fault_direction(trace : @trace.TraceLog) -> Bool {
+fn no_fabric_fault_direction(trace : @trace.RunTraceArtifact) -> Bool {
   let mut ok = true
-  for event in trace.events {
-    if event.medium_id == "modbus.tcp.fabric" && event.direction == @trace.Fault {
+  for event in trace.events() {
+    if event.medium() == "modbus.tcp.fabric" &&
+      event.direction() == @trace.FaultDirection {
       ok = false
     }
   }

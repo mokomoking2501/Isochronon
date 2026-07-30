@@ -1,6 +1,10 @@
 import {
-  "mokomoking2501/lockwire/core",
+  "mokomoking2501/lockwire/clock",
   "mokomoking2501/lockwire/trace",
   "moonbitlang/core/json",
   "moonbitlang/core/string",
 }
+
+import {
+  "mokomoking2501/lockwire/core",
+} for "test"

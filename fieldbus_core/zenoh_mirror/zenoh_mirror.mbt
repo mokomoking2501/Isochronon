@@ -71,7 +71,7 @@ pub(all) struct ZenohCia402Mirror {
   label : String
   key : String
   mirror_kind : ZenohMirrorKind
-  direction : @trace.TraceDirection
+  direction : @trace.RunDirection
   source_medium_id : String
   behavior : String
 } derive(Eq, Debug)
@@ -107,7 +107,7 @@ pub fn zenoh_cia402_mirrors(axis_id? : Int = 1) -> Array[ZenohCia402Mirror] {
       label="cia402.controlword.write",
       key=axis_key(axis_id, "command/controlword"),
       mirror_kind=CommandBuffer,
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       behavior="soft command buffer for mirrored 0x6040 controlword; not a hard realtime PDO path",
     ),
     mirror_asset(
@@ -115,7 +115,7 @@ pub fn zenoh_cia402_mirrors(axis_id? : Int = 1) -> Array[ZenohCia402Mirror] {
       label="cia402.statusword.read",
       key=axis_key(axis_id, "state/statusword"),
       mirror_kind=SignalMirror,
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       behavior="drive statusword mirror for observation and diagnostics",
     ),
     mirror_asset(
@@ -123,7 +123,7 @@ pub fn zenoh_cia402_mirrors(axis_id? : Int = 1) -> Array[ZenohCia402Mirror] {
       label="cia402.mode.write",
       key=axis_key(axis_id, "command/mode"),
       mirror_kind=CommandBuffer,
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       behavior="soft command buffer for mirrored 0x6060 mode of operation",
     ),
     mirror_asset(
@@ -131,7 +131,7 @@ pub fn zenoh_cia402_mirrors(axis_id? : Int = 1) -> Array[ZenohCia402Mirror] {
       label="cia402.target_position.write",
       key=axis_key(axis_id, "command/target-position"),
       mirror_kind=CommandBuffer,
-      direction=@trace.Tx,
+      direction=@trace.TxDirection,
       behavior="soft setpoint mirror for supervision; bounded delay is intentionally false",
     ),
     mirror_asset(
@@ -139,7 +139,7 @@ pub fn zenoh_cia402_mirrors(axis_id? : Int = 1) -> Array[ZenohCia402Mirror] {
       label="cia402.actual_position.read",
       key=axis_key(axis_id, "state/actual-position"),
       mirror_kind=SignalMirror,
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       behavior="actual position state mirror for observer replay and dashboard use",
     ),
     mirror_asset(
@@ -147,7 +147,7 @@ pub fn zenoh_cia402_mirrors(axis_id? : Int = 1) -> Array[ZenohCia402Mirror] {
       label="cia402.fault.detected",
       key=axis_key(axis_id, "event/fault"),
       mirror_kind=EventStreamMirror,
-      direction=@trace.Rx,
+      direction=@trace.RxDirection,
       behavior="diagnostic fault event mirror; delivery order is not treated as realtime proof",
     ),
   ]
@@ -188,98 +188,102 @@ pub fn zenoh_cia402_observer_backend(
 }
 
 ///|
-pub fn zenoh_cia402_trace_fixture(axis_id? : Int = 1) -> @trace.TraceLog {
-  let log = @trace.TraceLog::new()
-  log.append(
-    zenoh_event(1, "zenoh.mirror.session.open", @trace.Meta, 0L, None, axis_id~),
+pub fn zenoh_cia402_trace_fixture(
+  axis_id? : Int = 1,
+) -> @trace.RunTraceArtifact {
+  let recorder = @trace.TraceRecorder::fixture(
+    seed=440 + axis_id,
+    source="zenoh-cia402-mirror",
   )
-  log.append(
-    zenoh_event(
-      2,
-      "cia402.controlword.write",
-      @trace.Tx,
-      10L,
-      Some(0x0006),
-      axis_id~,
-    ),
+  zenoh_event(
+    recorder,
+    "zenoh.mirror.session.open",
+    @trace.MetaDirection,
+    0L,
+    None,
+    axis_id~,
   )
-  log.append(
-    zenoh_event(
-      3,
-      "cia402.statusword.read",
-      @trace.Rx,
-      20L,
-      Some(0x0021),
-      axis_id~,
-    ),
+  zenoh_event(
+    recorder,
+    "cia402.controlword.write",
+    @trace.TxDirection,
+    10L,
+    Some(0x0006),
+    axis_id~,
   )
-  log.append(
-    zenoh_event(4, "cia402.mode.write", @trace.Tx, 30L, Some(0x08), axis_id~),
+  zenoh_event(
+    recorder,
+    "cia402.statusword.read",
+    @trace.RxDirection,
+    20L,
+    Some(0x0021),
+    axis_id~,
   )
-  log.append(
-    zenoh_event(
-      5,
-      "cia402.target_position.write",
-      @trace.Tx,
-      40L,
-      Some(607_000),
-      axis_id~,
-    ),
+  zenoh_event(
+    recorder,
+    "cia402.mode.write",
+    @trace.TxDirection,
+    30L,
+    Some(0x08),
+    axis_id~,
   )
-  log.append(
-    zenoh_event(
-      6,
-      "cia402.actual_position.read",
-      @trace.Rx,
-      50L,
-      Some(606_400),
-      axis_id~,
-    ),
+  zenoh_event(
+    recorder,
+    "cia402.target_position.write",
+    @trace.TxDirection,
+    40L,
+    Some(607_000),
+    axis_id~,
   )
-  log.append(
-    zenoh_event(
-      7,
-      "zenoh.mirror.diagnostic.partitionable",
-      @trace.Meta,
-      60L,
-      None,
-      axis_id~,
-    ),
+  zenoh_event(
+    recorder,
+    "cia402.actual_position.read",
+    @trace.RxDirection,
+    50L,
+    Some(606_400),
+    axis_id~,
   )
-  log.append(
-    zenoh_event(8, "cia402.fault.detected", @trace.Rx, 70L, Some(1), axis_id~),
+  zenoh_event(
+    recorder,
+    "zenoh.mirror.diagnostic.partitionable",
+    @trace.MetaDirection,
+    60L,
+    None,
+    axis_id~,
   )
-  log.append(
-    zenoh_event(
-      9,
-      "cia402.controlword.write",
-      @trace.Tx,
-      80L,
-      Some(0x0080),
-      axis_id~,
-    ),
+  zenoh_event(
+    recorder,
+    "cia402.fault.detected",
+    @trace.RxDirection,
+    70L,
+    Some(1),
+    axis_id~,
   )
-  log.append(
-    zenoh_event(
-      10,
-      "cia402.statusword.read",
-      @trace.Rx,
-      90L,
-      Some(0x0040),
-      axis_id~,
-    ),
+  zenoh_event(
+    recorder,
+    "cia402.controlword.write",
+    @trace.TxDirection,
+    80L,
+    Some(0x0080),
+    axis_id~,
   )
-  log.append(
-    zenoh_event(
-      11,
-      "zenoh.mirror.session.close",
-      @trace.Meta,
-      100L,
-      None,
-      axis_id~,
-    ),
+  zenoh_event(
+    recorder,
+    "cia402.statusword.read",
+    @trace.RxDirection,
+    90L,
+    Some(0x0040),
+    axis_id~,
   )
-  log
+  zenoh_event(
+    recorder,
+    "zenoh.mirror.session.close",
+    @trace.MetaDirection,
+    100L,
+    None,
+    axis_id~,
+  )
+  try! recorder.finish_committed()
 }
 
 ///|
@@ -302,7 +306,7 @@ pub fn zenoh_cia402_mirror_report(axis_id? : Int = 1) -> ZenohMirrorReport {
     capabilities,
     object_count: mirrors.length(),
     binding_count: bindings.length(),
-    trace_event_count: trace.len(),
+    trace_event_count: trace.event_count(),
     checked_events: conformance.checked_events,
     matched_steps: conformance.matched_steps,
     hard_realtime_evidence: capabilities.is_hard_realtime_evidence(),
@@ -316,7 +320,7 @@ fn mirror_asset(
   label~ : String,
   key~ : String,
   mirror_kind~ : ZenohMirrorKind,
-  direction~ : @trace.TraceDirection,
+  direction~ : @trace.RunDirection,
   behavior~ : String,
 ) -> ZenohCia402Mirror {
   {
@@ -354,27 +358,41 @@ fn axis_key(axis_id : Int, suffix : String) -> String {
 
 ///|
 fn zenoh_event(
-  event_id : Int,
+  recorder : @trace.TraceRecorder,
   label : String,
-  direction : @trace.TraceDirection,
+  direction : @trace.RunDirection,
   time_ns : Int64,
   payload_digest : Int?,
   axis_id~ : Int,
-) -> @trace.TraceEvent {
-  @trace.TraceEvent::make(
-    event_id~,
-    parent_id=None,
-    vtime=@core.VTime::from_ns(time_ns),
-    clock_domain="sim",
-    raw_ns=time_ns,
-    node_id="controller",
-    medium_id=zenoh_mirror_medium_id(),
-    channel_id=None,
-    direction~,
-    payload_digest~,
-    rng_step=event_id,
-    seed=440 + axis_id,
-    backend=@core.SimNative,
-    label~,
+) -> Unit {
+  ignore(axis_id)
+  let blob_digest = match payload_digest {
+    Some(value) => Some(try! recorder.record_text_blob(value.to_string()))
+    None => None
+  }
+  ignore(
+    try! recorder.record(
+      parent_id=None,
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=time_ns,
+      ),
+      kind=match direction {
+        @trace.TxDirection => @trace.TxSubmitted
+        @trace.RxDirection => @trace.RxPolled
+        @trace.FaultDirection => @trace.FaultDecision
+        @trace.MetaDirection | @trace.ProbeDirection =>
+          @trace.ScenarioTransition
+      },
+      backend_mode=@core.SimulationMode,
+      lease_id=None,
+      blob_digest~,
+      source="controller",
+      medium=zenoh_mirror_medium_id(),
+      channel_id=None,
+      direction~,
+      observed_ns=Some(time_ns),
+      detail=label,
+    ),
   )
 }

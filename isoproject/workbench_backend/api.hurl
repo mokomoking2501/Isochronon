@@ -811,7 +811,7 @@ root_id: cell-0
 provider: sim-provider, lockwire-sim
 provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop
 protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, 1916893670832332974:4829
-asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
+asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendMode, lockwire/Lockwire.mbt
 asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
 runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
@@ -839,7 +839,7 @@ root_id: cell-0
 provider: sim-provider, lockwire-sim
 provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop
 protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, 1916893670832332974:4829
-asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
+asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendMode, lockwire/Lockwire.mbt
 asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
 runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
@@ -885,7 +885,7 @@ root_id: cell-0
 provider: sim-provider, lockwire-sim
 provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop
 protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, 1916893670832332974:4829
-asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
+asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendMode, lockwire/Lockwire.mbt
 asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
 runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
@@ -932,7 +932,7 @@ root_id: cell-0
 provider: sim-provider, lockwire-sim
 provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop
 protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, stale-manifest-digest
-asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
+asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendMode, lockwire/Lockwire.mbt
 asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
 asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
 runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false

@@ -16,8 +16,8 @@ pub(all) struct MoonEcatMediumEvidenceMonitorInput {
   registry : @isocontract.ContractRegistry
   protocol : @protocol_ast.GlobalProtocol
   roles : Array[@protocol_ast.Role]
-  trace : @trace.TraceLog
-} derive(Debug)
+  trace : @trace.RunTraceArtifact
+}
 
 ///|
 pub(all) struct MoonEcatMediumEvidenceAdapterReport {
@@ -34,7 +34,7 @@ pub(all) struct MoonEcatMediumEvidenceAdapterReport {
   runtime_oracle_covers_mc1d : Bool
   runtime_envelope_artifact_ref : String
   oracle_artifact_ref : String
-  trace_digest : @core.SimDigest
+  trace_digest : String
 } derive(Eq, Debug)
 
 ///|
@@ -45,13 +45,17 @@ pub fn moonecat_runtime_envelope_oracle_report() -> @medium_envelope_oracle_evid
 ///|
 pub fn moonecat_medium_evidence_trace(
   report : @medium_evidence.MediumEvidenceReport,
-) -> @trace.TraceLog {
-  let log = @trace.TraceLog::new()
+) -> @trace.RunTraceArtifact {
+  let recorder = @trace.TraceRecorder::fixture(
+    seed=901,
+    backend_mode=@core.ReplayMode,
+    source="moonecat-medium-evidence",
+  )
   for index, section in report.sections {
     let event_id = index + 1
-    log.append(section_event(section, event_id))
+    section_event(recorder, section, event_id)
   }
-  log
+  try! recorder.finish_committed()
 }
 
 ///|
@@ -164,7 +168,7 @@ pub fn moonecat_medium_evidence_adapter_report(
     covers_sixpack: source.covers_sixpack(),
     live_claimed: source.live_claimed,
     read_only: true,
-    trace_event_count: monitor_input.trace.len(),
+    trace_event_count: monitor_input.trace.event_count(),
     object_checked_events: conformance.checked_events,
     protocol_matched_steps: conformance.matched_steps,
     monitor_passes: conformance.passes(),
@@ -177,7 +181,7 @@ pub fn moonecat_medium_evidence_adapter_report(
       source,
       @medium_evidence.OracleArtifact,
     ),
-    trace_digest: monitor_input.trace.portable_digest(seed=901),
+    trace_digest: monitor_input.trace.digest().to_hex(),
   }
 }
 
@@ -209,25 +213,32 @@ pub fn moonecat_medium_evidence_adapter_role() -> @protocol_ast.Role {
 
 ///|
 fn section_event(
+  recorder : @trace.TraceRecorder,
   section : @medium_evidence.MediumEvidenceSection,
   event_id : Int,
-) -> @trace.TraceEvent {
+) -> Unit {
   let time_ns = Int64::from_int(event_id) * 1_000_000L
-  @trace.TraceEvent::make(
-    event_id~,
-    parent_id=None,
-    vtime=@core.VTime::from_ns(time_ns),
-    clock_domain="sim",
-    raw_ns=time_ns,
-    node_id=moonecat_medium_evidence_adapter_role().label(),
-    medium_id=moonecat_medium_evidence_medium_id(),
-    channel_id=None,
-    direction=@trace.Rx,
-    payload_digest=Some(section_digest(section, event_id)),
-    rng_step=event_id,
-    seed=901,
-    backend=@core.Replay,
-    label=stage_label(section.stage),
+  let blob_digest = try! recorder.record_text_blob(
+    section_digest(section, event_id).to_string(),
+  )
+  ignore(
+    try! recorder.record(
+      parent_id=None,
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=time_ns,
+      ),
+      kind=@trace.RxPolled,
+      backend_mode=@core.ReplayMode,
+      lease_id=None,
+      blob_digest=Some(blob_digest),
+      source=moonecat_medium_evidence_adapter_role().label(),
+      medium=moonecat_medium_evidence_medium_id(),
+      channel_id=None,
+      direction=@trace.RxDirection,
+      observed_ns=Some(time_ns),
+      detail=stage_label(section.stage),
+    ),
   )
 }
 
@@ -253,7 +264,7 @@ fn stage_binding(
     binding_id="moonecat.medium.evidence." + stage_label(stage),
     medium_id=moonecat_medium_evidence_medium_id(),
     label=stage_label(stage),
-    direction=@trace.Rx,
+    direction=@trace.RxDirection,
   )
 }
 

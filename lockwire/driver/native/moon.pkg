@@ -1,8 +1,7 @@
 import {
-  "mokomoking2501/lockwire/live_transport" @live,
   "mokomoking2501/lockwire/clock",
-  "mokomoking2501/lockwire/link_session" @session,
-  "mokomoking2501/lockwire/link_session/adapters" @session_adapters,
+  "mokomoking2501/lockwire/core",
+  "mokomoking2501/lockwire/runtime",
   "moonbitlang/core/encoding/ascii",
   "moonbitlang/core/encoding/utf8",
 }

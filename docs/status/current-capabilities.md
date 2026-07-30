@@ -1,72 +1,104 @@
 # 当前能力基线
 
-本页记录 **AR0 开始前代码提交 `d88edb94d818515dc16bb0481ce102f45cf8b0c6`** 的能力事实。它描述迁移前实现，不描述 `docs/architecture/` 的目标已经完成。后续状态变化必须更新提交锚点和证据。
+本页记录 2026-07-30 `AR2-LOCKWIRE-RUNTIME-RESET` 完成后的代码事实。规范目标仍以
+`docs/architecture/` 为准；历史任务和早期计划不能覆盖当前代码、公开 `.mbti` 与
+`TASKS.md` 的证据。
 
 ## 总览
 
 | 区域 | 当前已有 | 仍未闭合 / 不得声称 |
 | --- | --- | --- |
-| workspace | `lockwire`、`isocontract`、`concord`、`fieldbus_core`、`isoproject`、Workbench frontend、MoonECAT、PROFINET members | 目标 module DAG；`isocontent`、`isoconformance`、provider release split |
-| Lockwire | clock/core/fault/link_session/sim/trace/scenario/resource；native/live C/FFI 与多目标 evidence tooling | 统一 `LinkBackend`；单一 `SimulationKernel`/`RunTrace`；删除 observe/os/hal/reactor/live_transport；真正端到端 zero-copy |
-| protocol runner | MoonECAT `count_slaves` 同一 runner 的 sim/replay/fault 测试纵切 | 通用 `RunnerAdapter`；同一真实协议栈跨 sim/replay/fault/native 的端到端闭环；设备 evidence |
-| object/protocol | `isocontract`、Concord protocol AST/choreo contract、多个 `ObserverBackend` consumer | 新封闭 GlobalProtocol AST；删除重复 contract steps；`isoconformance`；删除 ObserverBackend |
-| project/workbench | project document、validation、library registry、run plan、runtime journal/stream、report/artifact bundle、shared API/server/frontend | 单一 ProjectInspection/ActivatedProjectRevision；三个 storage ports；typed-only client；四 read models；composition root 移出 isoproject |
-| composition | E17 embedded manifest bundle catalog、project selection/provenance；provider harness descriptors | typed-first manifest；统一 BackendComposition；runner assignments；删除 text/source path/symbol identity |
-| providers/profiles | CIA402/CANopen/Modbus、MoonECAT/PROFINET adapters 和 evidence packages 集中于 `fieldbus_core` | provider/profile owner 拆分；删除 `fieldbus_core` |
-| live evidence | no-live readiness/plan/checker/handoff、Npcap interface inventory、host mock/descriptor | provider connected、runtime verified、真实 NIC/device timing、pcap/tshark、ThreadX board、互操作与认证 |
-| TSN/time sync | clock primitive、sim fabric/priority/IRT 相关离线模型与计划 | IEEE 802.1AS/gPTP protocol engine、BMCA/port state、hardware timestamp、servo、真实 sync measurement |
+| workspace | `isocontent`、终态 Lockwire runtime、`isocontract`、`concord`、`fieldbus_core`、`isoproject`、Workbench、两个本地 provider worktree | `isoconformance`、provider release split、目标 module DAG 全部完成 |
+| Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、native/embedded registration | 真实 NIC/device/timing/pcap/tshark/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy |
+| backend matrix | 同一协议无关 fixture 通过 simulation、replay、fault、native-contract；外部 workspace 只消费根 façade | 同一真实协议栈跨四后端的 provider 端到端闭环；真实 native backend |
+| object/protocol | `isocontract` 与 Concord 已消费 `RunTraceArtifact`；CANopen/Modbus/CIA402/MoonECAT/PROFINET 过渡 consumer 已迁移 | GlobalProtocol/Observer/Concord/Isocontract 后续收敛；`isoconformance` |
+| project/workbench | 工程文档、validation、library/manifest catalog、run plan、runner/stream、report/artifact、server/frontend | AR4 工程模型归一、AR5 provider/profile 拆分、最终 runner assignment/composition |
+| live evidence | native C/FFI 资产与显式 registration、no-live readiness/plan/checker/handoff | provider connected、runtime verified、真实 NIC/device timing、pcap/tshark、板级/互操作/认证 |
+| TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
 ## Lockwire 当前事实
 
-- `lockwire/link_session/session.mbt` 已实现 `LinkSession`、fault plan binding、recording authority 等 Frame-first seam。
-- `lockwire/link_session/adapters/adapters.mbt` 已有 recording/fault/replay 相关 adapter 组合，但尚未形成规范中的统一 lease-oriented `LinkBackend` trait 和固定 decorator pipeline。
-- `lockwire/trace/trace.mbt` 已有 `Recording`；`lockwire/fault/fault.mbt` 已有 `FaultPlan`。
-- `lockwire/observe`、`lockwire/os`、`lockwire/hal`、`lockwire/reactor`、`lockwire/live_transport` 和 plugin/smoke 包仍在 workspace，说明 breaking cleanup 尚未执行。
-- native FramePool/copied-slot、Npcap/raw socket/UDP/pcap 和 STM32/ThreadX descriptor/handoff 工作提供了接口与审计证据，但没有证明 DMA、AF_XDP、完整 hot-path zero-copy、真实板级运行或设备互操作。
+终态公开运行链为：
 
-因此当前可称为若干局部 `Architecture Closed` 纵切，不能整体称为新架构的 `ContractTested` 或 `DeviceVerified`。
+```text
+RunConfiguration
+  -> LinkSession
+  -> Recording
+  -> Fault
+  -> LinkBackend(simulation | replay | native-contract | target registration)
+  -> RunTraceArtifact
+```
 
-## 协议与 provider 当前事实
+- `lockwire/runtime` 独占 backend identity/capability/catalog、运行配置、lease ownership、
+  lifecycle 和一次 session 的 backend 绑定。catalog defensive copy、拒绝重复 identity，
+  digest 与声明顺序无关；registration 是 mode/clock domain 的唯一来源，
+  configuration 只按 exact backend identity 选择；session prepare 后不再解析或切换
+  backend。catalog/configuration identity 使用长度前缀 canonical 字段。lease 以物理
+  owner token 隔离同 generation 的不同 session；abort revoke 未释放 lease，并逐项
+  记录显式 loss。
+- `[Recording, Fault, Backend]` 固定顺序同时进入 `RunConfiguration` canonical digest
+  和 `RunTraceHeader`，composition root 不能重排。
+- `lockwire/trace` 的 `RunTrace` 是唯一 mutable runtime journal；artifact、journal、
+  metrics、conformance input 均是只读投影。持久 identity 使用 `isocontent` 的
+  domain-separated SHA-256，不再使用 simulation fingerprint。
+- `lockwire/sim` 的 `SimulationKernel` 独占 virtual time、稳定同刻排序、event id、
+  seeded choice 和 `SimulationFingerprint`；Segment/Fabric/ArbitratedBus 是
+  `MediumModel` concrete factory。
+- fault 只有 `FaultPlan -> FaultProgram -> FaultEngine -> FaultOutcome`；compiled
+  program digest 覆盖 seed、参数与 schedule，live permit 精确绑定一次 run 并只消费
+  一次；Delay 通过 backend time primitive 执行，Reorder 按 TX/RX lane 隔离。
+  未绑定 provider operator 的编译期扩展 fault kind 在规则构造时 fail closed。
+  scenario 只有 `ScenarioProcess::poll`；resource 只保留 `CapacityPool`、
+  `TokenBucket`、`BoundedQueue`。
+- `lockwire/core` 已缩为 `Duration`、`BackendMode`、`SimulationFingerprint` 和
+  `ChannelId`；不再拥有 Frame、Medium、Reactor、virtual clock 或 artifact digest。
+- target-specific native/embedded 包只提供显式 `BackendRegistration`；根 façade
+  不导出 Npcap/raw socket/STM32 具体入口。
 
-- `fieldbus_core/moonecat_link_session_adapter` 的 `run_count_slaves` 使用同一调用路径通过 sim、strict replay 和 fault tests，证明了一个有价值的组合纵切。
-- `fieldbus_core` 仍拥有 CIA402 profile、CANopen/Modbus、MoonECAT/PROFINET adapter、provider harness/evidence 和 manifest asset；这正是目标架构要求拆除的过渡层。
-- 多个 provider/profile 函数仍返回 `@protocol_ast.ObserverBackend`。
-- CIA402 runtime adapter manifest 仍提供 canonical text；manifest asset 仍持有 `text`、`source_package_id`、`source_symbol`。
-- live harness 明确把 `live_evidence_present` 保持为 false；这与 `TASKS.md` 的 Blocked evidence rows 一致。
+已删除旧 `lockwire/link_session`、`live_transport`、`observe`、生产
+`os/hal/reactor`、聚合 `driver`、plugin registry/smoke、平行 trace/transcript、
+fault executor、virtual-time owner 和旧 sim/scenario/resource 模型。没有 deprecated、
+Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import 这些退休入口。
 
-## IsoProject 与 Workbench 当前事实
+## Consumer 与过渡边界
 
-现有包已覆盖相当完整的离线/本地工作台表面：document preview/activate、project validation、library/manifest selection、run-profile read model、deterministic local runner、bounded stream、report/history、artifact bundle、typed response boundary、server 和 frontend。
-
-但它们仍有以下过渡结构：
-
-- library registry、protocol manifest text asset 和 provider-oriented selection 分散；
-- compile/inspection/read model 尚未收敛为单一 `ProjectInspection`；
-- runtime profile/backend placeholder 与最终 runner assignment 尚未按新模型替换；
-- report、artifact、operator evidence/handoff 包存在多条近似 artifact/evidence 真相；
-- composition/server/package ownership 尚未按目标 release boundary 拆分。
+- `isocontract`、Concord protocol AST、Workbench contract/protocol monitor 和 runner
+  已统一消费 `RunTraceArtifact`。
+- CANopen、Modbus、CIA402 scenario、MoonECAT adapter、PROFINET trace bridge 和 Zenoh
+  mirror 已迁移到 `RunTrace`/typed time/`BackendMode`。
+- provider harness descriptor 已上移到 `fieldbus_core/provider_harness_contract`；
+  `fieldbus_core` 仍是 AR5 才删除的协议/profile/provider 过渡 owner。
+- `isoproject/plan` 暂有 project-local `RunPlanFingerprint`，仅表示 AR4 前的运行计划
+  离线指纹；它不是 Lockwire runtime digest，也不是持久 artifact identity。
+- manifest bundle 的既有本地 digest 仍是 AR5 的迁移对象，不能解释为 Lockwire
+  backend catalog 或 `RunTrace` identity。
 
 ## 证据口径
 
-截至此基线：
+本阶段证明：
 
-- `Compiled`：部分包/目标有构建与接口证据；
-- `ContractTested`：部分 sim/replay/fault、codec、Hurl/lifecycle 纵切有自动测试；
-- `LoopbackVerified`：部分 UDP/native loopback 有受限证据；
-- `DeviceVerified`：Lockwire/MoonECAT/PROFINET 的统一 runner、真实 NIC/设备、802.1AS、ThreadX board 均未闭合。
+- 全 workspace、全 target 编译；
+- 同一协议无关 fixture 的 simulation/replay/fault/native-contract contract matrix；
+- 独立 nested workspace 通过根公开 façade 和 `.mbti` 使用 runtime；
+- target-specific registration、固定 decorator、lease lifecycle、稳定排序、故障、
+  bounded resource 和退休 package 边界自动测试。
 
-`TASKS.md` 中所有 live/device/pcap/timing/board rows 继续保持 `Blocked`，直到提供对应环境和可审计工件。
+`native-contract` 不打开 NIC，`Compiled`/`ContractTested` 不等于
+`LoopbackVerified`/`DeviceVerified`。所有真实 provider、NIC、设备、timing、
+pcap/tshark、ThreadX board、802.1AS 和互操作 evidence row 继续保持原
+`Blocked`/`Deferred` 状态。
 
 ## 状态来源
 
-- `moon.work`
-- 公开 `pkg.generated.mbti`
-- `lockwire/link_session/`
-- `lockwire/trace/`
-- `lockwire/fault/`
-- `fieldbus_core/moonecat_link_session_adapter/`
-- `fieldbus_core/cia402_scenario_loop/`
-- `fieldbus_core/protocol_adapter_manifest_asset/`
-- `fieldbus_core/moonecat_master_harness/`
-- `isoproject/workbench_*`
+- `lockwire/runtime/`
+- `lockwire/trace/run_trace.mbt`
+- `lockwire/sim/kernel.mbt`
+- `lockwire/fault/engine.mbt`
+- `lockwire/scenario/process.mbt`
+- `lockwire/resource/bounded.mbt`
+- `lockwire/backends/`
+- `lockwire/driver/native/backend_registration.mbt`
+- `lockwire/driver/embedded/`
+- `compat/lockwire_runtime_consumer/`
+- `docs/research/ar2-lockwire-runtime-reset.md`
 - `TASKS.md`

@@ -282,11 +282,13 @@ fn cia402_runtime_adapter_manifest_digest(
   manifest : Cia402RuntimeAdapterManifest,
 ) -> String {
   let text = cia402_runtime_adapter_manifest_canonical_text(manifest)
-  let mut digest = @core.SimDigest::empty(seed=5_510).mix(text.length())
+  let mut state = 5_510L * 131L + text.length().to_int64()
+  let mut component_count = 1
   for char in text {
-    digest = digest.mix(char.to_int())
+    state = state * 131L + char.to_int().to_int64()
+    component_count += 1
   }
-  digest.state_digest.to_string() + ":" + digest.event_count.to_string()
+  state.to_string() + ":" + component_count.to_string()
 }
 
 ///|

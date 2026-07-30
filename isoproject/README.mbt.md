@@ -371,7 +371,9 @@ E15 moves the production catalog source behind a provider-owned adapter
 manifest. `mokomoking2501/fieldbus_core/cia402_scenario_loop` owns and exports the
 default CIA402 declaration as typed JSON with
 schema/version, manifest/provider identity, mappings, exact rules, and a
-canonical `SimDigest`; declaration and rule order do not affect that digest.
+project-local canonical manifest fingerprint; declaration and rule order do not
+affect that fingerprint. This is transitional AR5 manifest identity, not a
+Lockwire runtime or persistent artifact digest.
 An in-memory defensive registry rejects malformed JSON, unsupported schema or
 version, digest mismatch, duplicate provider/manifest/mapping/adapter/rule/
 selector ownership, cross-manifest conflicts, incomplete terminal policy, and
@@ -407,10 +409,11 @@ descriptor/content identity, digest mismatch, multiple sources for one binding,
 and decoded mappings that are not consumed exactly once.
 
 The catalog is bounded to 64 assets, 64 KiB UTF-8 per asset, and 1 MiB total.
-Catalog and resolution digests are declaration-order-independent `SimDigest`
-content identities, and every public resource is a defensive copy that omits raw
-manifest text. Issues retain a stable maximum of 128 entries while reporting
-total/retained/dropped counts. Project preview and activation pin a positive
+Catalog and resolution fingerprints are declaration-order-independent
+transitional AR5 values, and every public resource is a defensive copy that
+omits raw manifest text. They are not Lockwire `SimulationFingerprint` or
+`RunTrace` content identity. Issues retain a stable maximum of 128 entries while
+reporting total/retained/dropped counts. Project preview and activation pin a positive
 `workbench_composition_generation` plus catalog and resolution digests; the
 production generation is 1 and composition may be replaced only before a run,
 never hot-switched inside an active session.

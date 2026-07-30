@@ -1,7 +1,7 @@
 ///|
 test "moonecat live scan report captures no-live contract on wasm fallback" {
   let report = moonecat_live_scan_report(
-    @native.NpcapKind,
+    @native.NativeSessionNpcap,
     "eth0",
     false,
     timeout_ns=10_000_000L,
@@ -22,7 +22,7 @@ test "moonecat live scan report captures no-live contract on wasm fallback" {
 ///|
 test "moonecat live scan report for linux raw socket backend" {
   let report = moonecat_live_scan_report(
-    @native.RawSocketKind,
+    @native.NativeSessionRawSocket,
     "eth1",
     false,
     timeout_ns=10_000_000L,
@@ -36,7 +36,7 @@ test "moonecat live scan report for linux raw socket backend" {
 ///|
 test "moonecat live scan report with allow-live still no-live on wasm fallback" {
   let report = moonecat_live_scan_report(
-    @native.NpcapKind,
+    @native.NativeSessionNpcap,
     "\\Device\\NPF_{test}",
     true,
     timeout_ns=10_000_000L,
@@ -50,7 +50,7 @@ test "moonecat live scan report with allow-live still no-live on wasm fallback" 
 ///|
 test "moonecat live scan report lines are stable and schema-versioned" {
   let report = moonecat_live_scan_report(
-    @native.RawSocketKind,
+    @native.NativeSessionRawSocket,
     "wlan0",
     false,
     timeout_ns=5_000_000L,
@@ -66,11 +66,8 @@ test "moonecat live scan report lines are stable and schema-versioned" {
 
 ///|
 test "moonecat live transport kind labels" {
-  assert_eq(@live.live_transport_kind_label(@native.NpcapKind), "npcap")
-  assert_eq(
-    @live.live_transport_kind_label(@native.RawSocketKind),
-    "raw-socket",
-  )
+  assert_eq(@native.NativeSessionNpcap.label(), "npcap")
+  assert_eq(@native.NativeSessionRawSocket.label(), "raw-socket")
 }
 
 ///|

@@ -80,7 +80,7 @@ fn axis_project_json_fixture() -> String {
     #|        "id": "lockwire-runtime-substrate",
     #|        "kind": "lockwire-backend",
     #|        "package_id": "mokomoking2501/lockwire",
-    #|        "symbol": "BackendProfile",
+    #|        "symbol": "BackendMode",
     #|        "source_path": "lockwire/Lockwire.mbt"
     #|      },
     #|      {
@@ -171,7 +171,7 @@ fn axis_project_yaml_fixture() -> String {
     #|provider: moonecat-provider, moonecat
     #|provider: cia402-scenario-provider, mokomoking2501/fieldbus_core/cia402_scenario_loop
     #|protocol_adapter_binding: axis-control-cia402-runtime-adapter, axis-control, cia402-enable-fault-reset, cia402-scenario-provider, cia402-deterministic-runtime-adapter, cia402-deterministic-runner, 1916893670832332974:4829
-    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendMode, lockwire/Lockwire.mbt
     #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
     #|asset: fieldbus-core-cia402, fieldbus-profile, mokomoking2501/fieldbus_core, cia402_object_contracts, fieldbus_core/FieldbusCore.mbt
@@ -324,7 +324,7 @@ test "isoproject ingest lint reports missing task" {
     #|provider: sim-provider, lockwire-sim
     #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
-    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendMode, lockwire/Lockwire.mbt
     #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
     #|device: cell, Cell, workcell, sim-provider, sim-wasm
     #|application: app, App, cell, missing-task, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
@@ -343,7 +343,7 @@ test "isoproject ingest lint reports missing runtime profile" {
     #|provider: sim-provider, lockwire-sim
     #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
-    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendMode, lockwire/Lockwire.mbt
     #|device: cell, Cell, workcell, sim-provider, sim-wasm
     #|task: fast-cycle, missing-runtime, 1000000, 5, 1000000, sim
     #|application: app, App, cell, fast-cycle, axis-object-contracts, cia402-enable-fault-reset, lockwire-runtime-substrate
@@ -362,7 +362,7 @@ test "isoproject ingest lint reports unknown library and provider" {
     #|provider: sim-provider, lockwire-sim
     #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
-    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendMode, lockwire/Lockwire.mbt
     #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
     #|device: cell, Cell, workcell, missing-provider, sim-wasm
     #|task: fast-cycle, sim-wasm, 1000000, 5, 1000000, sim
@@ -383,7 +383,7 @@ test "isoproject ingest lint reports illegal binding fields" {
     #|provider: sim-provider, lockwire-sim
     #|asset: axis-object-contracts, object-contract-set, mokomoking2501/isocontract, axis_authority_contracts, isocontract/contract.mbt
     #|asset: cia402-enable-fault-reset, protocol-contract, mokomoking2501/concord, axis_authority_protocol, concord/Concord.mbt
-    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendProfile, lockwire/Lockwire.mbt
+    #|asset: lockwire-runtime-substrate, lockwire-backend, mokomoking2501/lockwire, BackendMode, lockwire/Lockwire.mbt
     #|runtime: sim-wasm, sim-wasm, wasm-sim, trace.timeline, offline-only, false
     #|device: cell, Cell, workcell, sim-provider, sim-wasm
     #|task: fast-cycle, sim-wasm, -1, -1, 0, sim

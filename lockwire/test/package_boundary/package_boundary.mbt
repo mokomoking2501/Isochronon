@@ -29,6 +29,7 @@ pub(all) struct PackageBoundaryPolicyReport {
   wasm_zenoh_runtime_dependency_count : Int
   fieldbus_protocol_runtime_dependency_count : Int
   provider_harness_descriptor_dependency_count : Int
+  retired_lockwire_dependency_count : Int
   lockwire_core_dependency_count : Int
   native_stub_placement_count : Int
   native_ffi_target_placement_count : Int
@@ -61,6 +62,9 @@ pub fn package_boundary_policy_report(
       packages,
     ),
     provider_harness_descriptor_dependency_count: count_provider_harness_descriptor_deps(
+      packages,
+    ),
+    retired_lockwire_dependency_count: count_retired_lockwire_dependencies(
       packages,
     ),
     lockwire_core_dependency_count: count_lockwire_core_deps(packages),
@@ -197,6 +201,7 @@ pub fn PackageBoundaryPolicyReport::passes(
   self.wasm_zenoh_runtime_dependency_count == 0 &&
   self.fieldbus_protocol_runtime_dependency_count == 0 &&
   self.provider_harness_descriptor_dependency_count == 0 &&
+  self.retired_lockwire_dependency_count == 0 &&
   self.lockwire_core_dependency_count == 0 &&
   self.native_stub_placement_count == 0 &&
   self.native_ffi_target_placement_count == 0 &&
@@ -259,7 +264,8 @@ fn count_fieldbus_protocol_runtime_deps(
     fn(pkg) {
       starts_with(pkg.path, "fieldbus_core/") &&
       !is_fieldbus_harness_package(pkg.path) &&
-      !is_fieldbus_provider_evidence_package(pkg.path)
+      !is_fieldbus_provider_evidence_package(pkg.path) &&
+      !is_fieldbus_runtime_adapter_package(pkg.path)
     },
     fieldbus_protocol_forbidden_prefixes(),
   )
@@ -269,12 +275,32 @@ fn count_fieldbus_protocol_runtime_deps(
 fn count_provider_harness_descriptor_deps(
   packages : Array[PackageBoundaryDescriptor],
 ) -> Int {
-  count_import_violations(
+  count_provider_harness_disallowed_imports(packages) +
+  count_provider_evidence_disallowed_imports(packages)
+}
+
+///|
+fn count_provider_harness_disallowed_imports(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  let forbidden = provider_harness_forbidden_prefixes()
+  count_matching_imports(
     packages,
     fn(pkg) { is_fieldbus_harness_package(pkg.path) },
-    provider_harness_forbidden_prefixes(),
-  ) +
-  count_provider_evidence_disallowed_imports(packages)
+    fn(import_id) {
+      import_id != "mokomoking2501/fieldbus_core/provider_harness_contract" &&
+      starts_with_any(import_id, forbidden)
+    },
+  )
+}
+
+///|
+fn count_retired_lockwire_dependencies(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_matching_imports(packages, fn(_pkg) { true }, fn(import_id) {
+    is_retired_lockwire_import(import_id)
+  })
 }
 
 ///|
@@ -361,7 +387,6 @@ fn count_matching_imports(
 fn deterministic_forbidden_prefixes() -> Array[String] {
   let prefixes = Array::new()
   append_all(prefixes, real_only_lockwire_prefixes())
-  prefixes.push("mokomoking2501/lockwire/driver")
   append_all(prefixes, provider_prefixes())
   prefixes
 }
@@ -370,7 +395,6 @@ fn deterministic_forbidden_prefixes() -> Array[String] {
 fn fieldbus_protocol_forbidden_prefixes() -> Array[String] {
   let prefixes = Array::new()
   append_all(prefixes, real_only_lockwire_prefixes())
-  prefixes.push("mokomoking2501/lockwire/driver")
   prefixes
 }
 
@@ -386,7 +410,7 @@ fn provider_harness_forbidden_prefixes() -> Array[String] {
 fn provider_evidence_allowed_imports() -> Array[String] {
   [
     "mokomoking2501/fieldbus_core/moonecat_master_harness", "mokomoking2501/fieldbus_core/profinet_master_harness",
-    "mokomoking2501/lockwire/driver", "mokomoking2501/lockwire/hal", "moonbitlang/core/encoding/utf8",
+    "mokomoking2501/fieldbus_core/provider_harness_contract", "moonbitlang/core/encoding/utf8",
     "moonbitlang/core/json",
   ]
 }
@@ -406,9 +430,18 @@ fn count_provider_evidence_disallowed_imports(
 ///|
 fn real_only_lockwire_prefixes() -> Array[String] {
   [
-    "mokomoking2501/lockwire/driver/native", "mokomoking2501/lockwire/os", "mokomoking2501/lockwire/hal",
-    "mokomoking2501/lockwire/reactor",
+    "mokomoking2501/lockwire/driver/native", "mokomoking2501/lockwire/driver/embedded",
   ]
+}
+
+///|
+fn is_retired_lockwire_import(import_id : String) -> Bool {
+  import_id == "mokomoking2501/lockwire/driver" ||
+  starts_with_any(import_id, [
+    "mokomoking2501/lockwire/observe", "mokomoking2501/lockwire/live_transport",
+    "mokomoking2501/lockwire/os", "mokomoking2501/lockwire/hal", "mokomoking2501/lockwire/reactor",
+    "mokomoking2501/lockwire/plugin",
+  ])
 }
 
 ///|
@@ -421,12 +454,16 @@ fn provider_prefixes() -> Array[String] {
 
 ///|
 fn is_deterministic_lockwire_package(path : String) -> Bool {
+  path == "lockwire/backends/moon.pkg" ||
+  path == "lockwire/clock/moon.pkg" ||
+  path == "lockwire/core/moon.pkg" ||
   path == "lockwire/fault/moon.pkg" ||
-  path == "lockwire/observe/moon.pkg" ||
   path == "lockwire/resource/moon.pkg" ||
+  path == "lockwire/runtime/moon.pkg" ||
   path == "lockwire/scenario/moon.pkg" ||
   path == "lockwire/sim/moon.pkg" ||
-  path == "lockwire/trace/moon.pkg"
+  path == "lockwire/trace/moon.pkg" ||
+  path == "lockwire/wasm/moon.pkg"
 }
 
 ///|
@@ -437,6 +474,12 @@ fn is_fieldbus_harness_package(path : String) -> Bool {
 ///|
 fn is_fieldbus_provider_evidence_package(path : String) -> Bool {
   path == "fieldbus_core/provider_handoff_evidence/moon.pkg"
+}
+
+///|
+fn is_fieldbus_runtime_adapter_package(path : String) -> Bool {
+  path == "fieldbus_core/moonecat_live_adapter/moon.pkg" ||
+  path == "fieldbus_core/profinet_live_adapter/moon.pkg"
 }
 
 ///|

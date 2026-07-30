@@ -1,5 +1,5 @@
 import {
+  "mokomoking2501/lockwire/clock",
   "mokomoking2501/lockwire/core",
   "mokomoking2501/lockwire/sim",
-  "mokomoking2501/lockwire/trace",
 }
