@@ -18,7 +18,7 @@ pub(all) struct ZenohFabricSessionReport {
   late_delivery_boundary_ns : Int64
   liveness_boundary : String
   live_interop_evidence : Bool
-  conformance : @protocol_ast.ConformanceReport
+  conformance : @isoconformance.ConformanceVerdict
 }
 
 ///|
@@ -26,8 +26,8 @@ pub fn ZenohFabricSessionReport::passes(
   self : ZenohFabricSessionReport,
 ) -> Bool {
   self.conformance.passes() &&
-  self.conformance.checked_events == 8 &&
-  self.conformance.matched_steps == 8 &&
+  self.conformance.checked_object_fact_count() == 8 &&
+  self.conformance.matched_interaction_count() == 8 &&
   self.fabric_capabilities.family() == @sim.FabricModel &&
   self.fabric_capabilities.is_deterministic() &&
   self.partition_count == 1 &&
@@ -67,12 +67,13 @@ pub fn zenoh_fabric_session_trace_fixture(
 }
 
 ///|
-pub fn zenoh_fabric_session_observer_report(
+pub fn zenoh_fabric_session_conformance_verdict(
   seed? : Int = 44,
   axis_id? : Int = 1,
-) -> @protocol_ast.ConformanceReport {
-  zenoh_cia402_observer_backend(axis_id~).check_trace(
+) -> @isoconformance.ConformanceVerdict {
+  zenoh_cia402_check_trace(
     zenoh_fabric_session_trace_fixture(seed~, axis_id~),
+    axis_id~,
   )
 }
 
@@ -83,9 +84,7 @@ pub fn zenoh_fabric_session_report(
 ) -> ZenohFabricSessionReport {
   let medium = try! @sim.fabric_medium(switching_ns=5L)
   let session_trace = zenoh_fabric_session_trace_fixture(seed~, axis_id~)
-  let conformance = zenoh_cia402_observer_backend(axis_id~).check_trace(
-    session_trace,
-  )
+  let conformance = zenoh_cia402_check_trace(session_trace, axis_id~)
   {
     seed,
     axis_id,

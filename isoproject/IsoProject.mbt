@@ -423,7 +423,7 @@ pub(all) struct ProjectLintReport {
   missing_capability_count : Int
   invalid_binding_count : Int
   incompatible_capability_binding_count : Int
-  unresolved_object_contract_registry_count : Int
+  unresolved_object_contract_set_count : Int
   incompatible_object_contract_binding_count : Int
   unresolved_protocol_session_count : Int
   incompatible_protocol_edge_count : Int
@@ -629,7 +629,7 @@ pub fn IsoProject::lint(self : IsoProject) -> ProjectLintReport {
     missing_capability_count,
     invalid_binding_count,
     incompatible_capability_binding_count,
-    unresolved_object_contract_registry_count: 0,
+    unresolved_object_contract_set_count: 0,
     incompatible_object_contract_binding_count: 0,
     unresolved_protocol_session_count: 0,
     incompatible_protocol_edge_count: 0,

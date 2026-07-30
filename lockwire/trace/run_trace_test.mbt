@@ -32,6 +32,7 @@ test "RunTrace owns one ordered terminal journal" {
   assert_true(TraceChecker::new(artifact).passes())
   assert_eq(artifact.event_count(), 1)
   assert_eq(artifact.digest().to_hex().length(), 64)
+  assert_eq(artifact.digest_hex(), artifact.digest().to_hex())
   assert_eq(MetricProjection::new(artifact).count(TxSubmitted), 1)
 }
 

@@ -12,8 +12,9 @@ pub struct WorkbenchContractMonitorStore {
   priv project_id : String
   priv asset_id : String
   priv asset_configured : Bool
-  priv registry_lint_passes : Bool
-  priv registry : @contract.ContractRegistry
+  priv contracts : @contract.ContractSet
+  priv protocol : @protocol.GlobalProtocol
+  priv bindings : Array[@adapter.ResolvedProviderBinding]
   priv mut current : WorkbenchContractMonitorResource
 }
 
@@ -21,16 +22,18 @@ pub struct WorkbenchContractMonitorStore {
 pub fn WorkbenchContractMonitorStore::new(
   project : @project.IsoProject,
   asset_id~ : String,
-  registry~ : @contract.ContractRegistry,
+  contracts~ : @contract.ContractSet,
+  protocol~ : @protocol.GlobalProtocol,
+  bindings~ : Array[@adapter.ResolvedProviderBinding],
 ) -> WorkbenchContractMonitorStore {
-  let registry = copy_contract_registry(registry)
   {
     project_id: project.id,
     asset_id,
     asset_configured: project_has_contract_asset(project, asset_id),
-    registry_lint_passes: registry.lint().passes(),
-    registry,
-    current: initial_monitor_resource(project.id, asset_id, registry),
+    contracts,
+    protocol,
+    bindings: bindings.copy(),
+    current: initial_monitor_resource(project.id, asset_id, contracts, bindings),
   }
 }
 
@@ -41,7 +44,67 @@ pub fn workbench_axis_contract_monitor_store(
   WorkbenchContractMonitorStore::new(
     project,
     asset_id="axis-object-contracts",
-    registry=@contract.axis_authority_contracts(),
+    contracts=@contract.axis_authority_contracts(),
+    protocol=@protocol.axis_authority_protocol(),
+    bindings=workbench_axis_contract_bindings(),
+  )
+}
+
+///|
+fn workbench_axis_contract_bindings() -> Array[@adapter.ResolvedProviderBinding] {
+  let controller = try! @protocol.role(name="controller")
+  let drive = try! @protocol.role(name="drive")
+  [
+    workbench_contract_binding(
+      "axis.lifecycle",
+      "axis.lifecycle.enable",
+      @trace.TxDirection,
+      controller,
+      @adapter.FixedState("enabled"),
+    ),
+    workbench_contract_binding(
+      "axis.statusword",
+      "axis.statusword.ack",
+      @trace.RxDirection,
+      drive,
+      @adapter.BlobInteger,
+    ),
+    workbench_contract_binding(
+      "axis.target_position",
+      "axis.target_position.command",
+      @trace.TxDirection,
+      controller,
+      @adapter.BlobInteger,
+    ),
+    workbench_contract_binding(
+      "axis.actual_position",
+      "axis.actual_position.signal",
+      @trace.RxDirection,
+      drive,
+      @adapter.BlobInteger,
+    ),
+  ]
+}
+
+///|
+fn workbench_contract_binding(
+  contract_id : String,
+  label : String,
+  direction : @trace.RunDirection,
+  producer : @protocol.Role,
+  value_source : @adapter.ProviderValueSource,
+) -> @adapter.ResolvedProviderBinding {
+  try! @adapter.ResolvedProviderBinding::new(
+    contract_id=try! @contract.ContractId::new(contract_id),
+    binding_id="workbench." + label,
+    provider_id="provider.workbench-runner",
+    medium_id="trace",
+    label~,
+    direction~,
+    producer~,
+    address="normalized:" + contract_id,
+    codec="workbench.logical-value.v1",
+    value_source~,
   )
 }
 
@@ -83,17 +146,74 @@ pub fn WorkbenchContractMonitorStore::ingest(
     )
   }
   let log = trace_log_from_inputs(request.events)
-  let timeout_actions = request.timeout_actions.map(action => {
-    @contract.ObjectTimeoutActionObservation::make(
-      object_id=action.object_id,
-      trigger_event_id=action.trigger_event_id,
-      action=action.action,
-    )
-  })
-  let assessment = @contract.ObjectMonitor::new(registry=self.registry).assess_trace(
-    log, timeout_actions,
+  let normalized_base = @adapter.normalize_run(
+    trace=log,
+    contracts=self.contracts,
+    protocol=self.protocol,
+    bindings=self.bindings,
+  ) catch {
+    error =>
+      return monitor_ingest_response(
+        "normalization-error",
+        422,
+        self.current.monitor_sequence,
+        0,
+        ["provider normalization rejected input: \{Repr(error)}"],
+        false,
+      )
+  }
+  let timeout_action_facts = normalize_timeout_action_facts(
+    request.timeout_actions,
+  ) catch {
+    error =>
+      return monitor_ingest_response(
+        "normalization-error",
+        422,
+        self.current.monitor_sequence,
+        0,
+        ["timeout action normalization rejected input: \{Repr(error)}"],
+        false,
+      )
+  }
+  let normalized = @isoconformance.NormalizedRun::new(
+    trace=log,
+    objects=normalized_base.object_observations(),
+    interactions=normalized_base.interaction_observations(),
+    timeout_actions=timeout_action_facts,
+  ) catch {
+    error =>
+      return monitor_ingest_response(
+        "normalization-error",
+        422,
+        self.current.monitor_sequence,
+        0,
+        ["normalized conformance facts rejected input: \{Repr(error)}"],
+        false,
+      )
+  }
+  let checker = @isoconformance.ConformanceChecker::new(
+    contracts=self.contracts,
+    protocol=self.protocol,
+  ) catch {
+    error =>
+      return monitor_ingest_response(
+        "normalization-error",
+        422,
+        self.current.monitor_sequence,
+        0,
+        ["conformance specification rejected: \{Repr(error)}"],
+        false,
+      )
+  }
+  let verdict = checker.evaluate(normalized)
+  self.current = monitored_resource(
+    request,
+    self.contracts,
+    self.bindings,
+    log,
+    normalized,
+    verdict,
   )
-  self.current = monitored_resource(request, self.registry, log, assessment)
   monitor_ingest_response(
     "accepted",
     202,
@@ -158,9 +278,6 @@ fn validate_contract_trace_request(
   }
   if !store.asset_configured {
     issues.push("ObjectContractSet asset is not registered by the project")
-  }
-  if !store.registry_lint_passes {
-    issues.push("ObjectContract registry lint does not pass")
   }
   if !valid_atom(request.source_id, 128) {
     issues.push("source_id must be a non-empty bounded identifier")
@@ -319,6 +436,7 @@ fn validate_timeout_action_inputs(
   if actions.length() > TIMEOUT_ACTION_CAPACITY {
     issues.push("timeout-action-capacity-exceeded")
   }
+  let seen : Array[String] = []
   for action in actions {
     if !valid_atom(action.object_id, 256) {
       issues.push("invalid-timeout-action-object")
@@ -328,8 +446,66 @@ fn validate_timeout_action_inputs(
         "invalid-timeout-action-event:" + action.trigger_event_id.to_string(),
       )
     }
-    if !valid_atom(action.action, 128) {
+    if !valid_atom(action.action, 128) ||
+      timeout_policy_from_label(action.action) is None {
       issues.push("invalid-timeout-action-value:" + action.object_id)
+    }
+    let key = action.trigger_event_id.to_string() + "\u{0}" + action.object_id
+    if seen.contains(key) {
+      issues.push(
+        "duplicate-timeout-action:" +
+        action.trigger_event_id.to_string() +
+        ":" +
+        action.object_id,
+      )
+    } else {
+      seen.push(key)
+    }
+  }
+}
+
+///|
+fn normalize_timeout_action_facts(
+  actions : ArrayView[WorkbenchContractTimeoutActionInput],
+) -> Array[@isoconformance.TimeoutActionObservation] raise @isoconformance.ConformanceError {
+  actions.map(action => {
+    guard timeout_policy_from_label(action.action) is Some(policy) else {
+      raise @isoconformance.ConformanceError::InvalidFact(
+        "invalid timeout action policy",
+      )
+    }
+    @isoconformance.TimeoutActionObservation::new(
+      trigger_event_id=action.trigger_event_id.to_int64(),
+      contract_id=@contract.ContractId::new(action.object_id) catch {
+        _ =>
+          raise @isoconformance.ConformanceError::InvalidFact(
+            "invalid timeout action contract identity",
+          )
+      },
+      action=policy,
+    )
+  })
+}
+
+///|
+fn timeout_policy_from_label(value : String) -> @contract.TimeoutPolicy? {
+  match value {
+    "none" => Some(@contract.NoTimeoutAction)
+    "hold_last" => Some(@contract.HoldLast)
+    "reject" => Some(@contract.Reject)
+    _ => {
+      let prefix = "transition_to:"
+      if value.has_prefix(prefix) && value.length() > prefix.length() {
+        Some(
+          @contract.TimeoutPolicy::transition_to(
+            value[prefix.length():].to_owned(),
+          ),
+        ) catch {
+          _ => None
+        }
+      } else {
+        None
+      }
     }
   }
 }
@@ -415,31 +591,33 @@ fn trace_log_from_inputs(
 ///|
 fn monitored_resource(
   request : WorkbenchContractTraceRequest,
-  registry : @contract.ContractRegistry,
+  contracts : @contract.ContractSet,
+  bindings : ArrayView[@adapter.ResolvedProviderBinding],
   log : @trace.RunTraceArtifact,
-  assessment : @contract.ObjectMonitorAssessment,
+  normalized : @isoconformance.NormalizedRun,
+  verdict : @isoconformance.ConformanceVerdict,
 ) -> WorkbenchContractMonitorResource {
-  let objects = registry.objects.map(object => {
-    object_resource(
-      object,
-      log.events(),
-      assessment.object_report.violations,
-      assessment.timeout_action_evaluations,
-    )
-  })
-  let violations = assessment.object_report.violations.map(violation => {
+  let conformance_violations = verdict.violations()
+  let object_violations = conformance_violations.filter(is_object_violation)
+  let timeout_actions = timeout_action_resources(
+    verdict.timeout_action_evaluations(),
+  )
+  let objects = contracts
+    .contracts()
+    .map(object => {
+      object_resource(
+        object,
+        bindings,
+        normalized.object_observations(),
+        object_violations,
+        timeout_actions,
+      )
+    })
+  let violations = object_violations.map(violation => {
     kind: violation.kind.label(),
-    object_id: violation.object_id,
-    event_id: violation.event_id,
-    reason: violation.reason,
-  })
-  let timeout_actions = assessment.timeout_action_evaluations.map(evaluation => {
-    object_id: evaluation.object_id,
-    trigger_event_id: evaluation.trigger_event_id,
-    expected_action: evaluation.expected_action,
-    observed_action: evaluation.observed_action,
-    observation_count: evaluation.observation_count,
-    status: evaluation.status.label(),
+    object_id: violation.contract_id.unwrap_or(""),
+    event_id: violation.event_id.map(value => value.to_int()),
+    reason: violation.message,
   })
   let monitorable_object_count = objects
     .filter(object => object.binding_count > 0)
@@ -447,14 +625,26 @@ fn monitored_resource(
   let covered_object_count = objects
     .filter(object => object.binding_count > 0 && object.matched_event_count > 0)
     .length()
-  let matched_trace_event_count = count_matched_trace_events(
-    registry,
-    log.events(),
-  )
-  let action_issue_count = assessment.timeout_action_missing_count +
-    assessment.timeout_action_mismatch_count +
-    assessment.timeout_action_duplicate_count +
-    assessment.timeout_action_orphan_count
+  let matched_trace_event_count = normalized.object_observations().length()
+  let timeout_action_matched_count = timeout_actions
+    .filter(action => action.status == "matched")
+    .length()
+  let timeout_action_missing_count = timeout_actions
+    .filter(action => action.status == "missing")
+    .length()
+  let timeout_action_mismatch_count = timeout_actions
+    .filter(action => action.status == "mismatch")
+    .length()
+  let timeout_action_duplicate_count = timeout_actions
+    .filter(action => action.status == "duplicate")
+    .length()
+  let timeout_action_orphan_count = timeout_actions
+    .filter(action => action.status == "orphan")
+    .length()
+  let action_issue_count = timeout_action_missing_count +
+    timeout_action_mismatch_count +
+    timeout_action_duplicate_count +
+    timeout_action_orphan_count
   let status = if !violations.is_empty() || action_issue_count > 0 {
     "fail"
   } else if monitorable_object_count == 0 ||
@@ -481,15 +671,15 @@ fn monitored_resource(
     trace_event_count: log.event_count(),
     matched_trace_event_count,
     unmatched_trace_event_count: log.event_count() - matched_trace_event_count,
-    checked_event_count: assessment.object_report.checked_events,
+    checked_event_count: normalized.object_observations().length(),
     violation_count: violations.length(),
-    timeout_action_observation_count: assessment.timeout_action_observation_count,
+    timeout_action_observation_count: request.timeout_actions.length(),
     timeout_action_evaluation_count: timeout_actions.length(),
-    timeout_action_matched_count: assessment.timeout_action_matched_count,
-    timeout_action_missing_count: assessment.timeout_action_missing_count,
-    timeout_action_mismatch_count: assessment.timeout_action_mismatch_count,
-    timeout_action_duplicate_count: assessment.timeout_action_duplicate_count,
-    timeout_action_orphan_count: assessment.timeout_action_orphan_count,
+    timeout_action_matched_count,
+    timeout_action_missing_count,
+    timeout_action_mismatch_count,
+    timeout_action_duplicate_count,
+    timeout_action_orphan_count,
     runner_reported: true,
     evaluation_performed: true,
     trace_source_verified: false,
@@ -504,14 +694,19 @@ fn monitored_resource(
 fn initial_monitor_resource(
   project_id : String,
   asset_id : String,
-  registry : @contract.ContractRegistry,
+  contracts : @contract.ContractSet,
+  bindings : ArrayView[@adapter.ResolvedProviderBinding],
 ) -> WorkbenchContractMonitorResource {
-  let no_events : Array[@trace.RunEvent] = []
-  let no_violations : Array[@contract.ObjectViolation] = []
-  let no_actions : Array[@contract.ObjectTimeoutActionEvaluation] = []
-  let objects = registry.objects.map(object => {
-    object_resource(object, no_events, no_violations, no_actions)
-  })
+  let no_observations : Array[@isoconformance.ObjectObservation] = []
+  let no_violations : Array[@isoconformance.ConformanceViolation] = []
+  let no_actions : Array[WorkbenchContractTimeoutActionResource] = []
+  let objects = contracts
+    .contracts()
+    .map(object => {
+      object_resource(
+        object, bindings, no_observations, no_violations, no_actions,
+      )
+    })
   let monitorable_object_count = objects
     .filter(object => object.binding_count > 0)
     .length()
@@ -555,39 +750,43 @@ fn initial_monitor_resource(
 ///|
 fn object_resource(
   object : @contract.ObjectContract,
-  events : ArrayView[@trace.RunEvent],
-  violations : ArrayView[@contract.ObjectViolation],
-  timeout_actions : ArrayView[@contract.ObjectTimeoutActionEvaluation],
+  bindings : ArrayView[@adapter.ResolvedProviderBinding],
+  observations : ArrayView[@isoconformance.ObjectObservation],
+  violations : ArrayView[@isoconformance.ConformanceViolation],
+  timeout_actions : ArrayView[WorkbenchContractTimeoutActionResource],
 ) -> WorkbenchObjectContractResource {
-  let matched_event_count = events
-    .filter(event => object.bindings.any(binding => binding.matches(event)))
+  let object_bindings = bindings.filter(binding => {
+    binding.contract_id() == object.id()
+  })
+  let matched_event_count = observations
+    .filter(observation => observation.contract_id() == object.id())
     .length()
   let violation_count = violations
-    .filter(violation => violation.object_id == object.id)
+    .filter(violation => violation.contract_id == Some(object.id().value()))
     .length()
   let timeout_action_issue_count = timeout_actions
-    .filter(evaluation => {
-      evaluation.object_id == object.id &&
-      evaluation.status != @contract.TimeoutActionMatched
+    .filter(action => {
+      action.object_id == object.id().value() && action.status != "matched"
     })
     .length()
+  let temporal = object.temporal()
   {
-    id: object.id,
-    kind: object.kind.label(),
-    schema: object.schema.label(),
-    period_ns: optional_int64_text(object.timing.period_ns),
-    max_age_ns: optional_int64_text(object.timing.max_age_ns),
-    deadline_ns: optional_int64_text(object.timing.deadline_ns),
-    valid_for_ns: optional_int64_text(object.timing.valid_for_ns),
-    authority: object.safety.authority.label(),
-    min_payload_digest: object.safety.min_payload_digest,
-    max_payload_digest: object.safety.max_payload_digest,
-    timeout_action: object.safety.timeout_action,
-    binding_count: object.bindings.length(),
+    id: object.id().value(),
+    kind: object.kind().label(),
+    schema: object.schema().label(),
+    period_ns: None,
+    max_age_ns: optional_int64_text(temporal.freshness_ns()),
+    deadline_ns: optional_int64_text(temporal.timeout_ns()),
+    valid_for_ns: validity_ns_text(temporal.validity()),
+    authority: object.authority().label(),
+    min_payload_digest: None,
+    max_payload_digest: None,
+    timeout_action: temporal.timeout_action().label(),
+    binding_count: object_bindings.length(),
     matched_event_count,
     violation_count,
     timeout_action_issue_count,
-    status: if object.bindings.is_empty() {
+    status: if object_bindings.is_empty() {
       "unbound"
     } else if matched_event_count == 0 {
       "not-observed"
@@ -596,49 +795,72 @@ fn object_resource(
     } else {
       "pass"
     },
-    bindings: object.bindings.map(binding_resource),
+    bindings: object_bindings.map(binding_resource),
   }
 }
 
 ///|
 fn binding_resource(
-  binding : @contract.ObjectBinding,
+  binding : @adapter.ResolvedProviderBinding,
 ) -> WorkbenchContractBindingResource {
   {
-    binding_id: binding.binding_id,
-    kind: binding.kind.label(),
-    medium_id: binding.medium_id,
-    label: binding.label,
-    direction: match binding.direction {
+    binding_id: binding.binding_id(),
+    kind: "provider-binding",
+    medium_id: binding.medium_id(),
+    label: binding.label(),
+    direction: match binding.direction() {
       Some(direction) => direction.label()
       None => "any"
     },
-    index: match binding.index {
-      Some(index) => Some(index.to_string())
-      None => None
-    },
-    subindex: match binding.subindex {
-      Some(subindex) => Some(subindex.to_string())
-      None => None
-    },
-    channel: binding.channel,
-    key: binding.key,
-    authority: binding.authority.label(),
+    index: None,
+    subindex: None,
+    channel: binding.codec(),
+    key: binding.address(),
+    authority: binding.producer().label(),
   }
 }
 
 ///|
-fn count_matched_trace_events(
-  registry : @contract.ContractRegistry,
-  events : ArrayView[@trace.RunEvent],
-) -> Int {
-  events
-  .filter(event => {
-    registry.objects.any(object => {
-      object.bindings.any(binding => binding.matches(event))
-    })
+fn is_object_violation(
+  violation : @isoconformance.ConformanceViolation,
+) -> Bool {
+  match violation.kind {
+    @isoconformance.UnknownContract
+    | @isoconformance.ObjectSchema
+    | @isoconformance.ObjectConstraint
+    | @isoconformance.Authority
+    | @isoconformance.Freshness
+    | @isoconformance.Timeout
+    | @isoconformance.Validity => true
+    _ => false
+  }
+}
+
+///|
+fn timeout_action_resources(
+  evaluations : ArrayView[@isoconformance.TimeoutActionEvaluation],
+) -> Array[WorkbenchContractTimeoutActionResource] {
+  evaluations.map(evaluation => {
+    object_id: evaluation.contract_id,
+    trigger_event_id: evaluation.trigger_event_id.to_int(),
+    expected_action: evaluation.expected_action,
+    observed_action: evaluation.observed_action,
+    observation_count: if evaluation.status
+      is @isoconformance.TimeoutActionMissing {
+      0
+    } else {
+      1
+    },
+    status: evaluation.status.label(),
   })
-  .length()
+}
+
+///|
+fn validity_ns_text(value : @contract.ValidityPolicy) -> String? {
+  match value {
+    @contract.ValidFor(duration_ns) => Some(duration_ns.to_string())
+    @contract.AlwaysValid | @contract.UntilReplaced => None
+  }
 }
 
 ///|
@@ -753,27 +975,6 @@ fn optional_int64_text(value : Int64?) -> String? {
     Some(value) => Some(value.to_string())
     None => None
   }
-}
-
-///|
-fn copy_contract_registry(
-  registry : @contract.ContractRegistry,
-) -> @contract.ContractRegistry {
-  let mut copy = @contract.ContractRegistry::new()
-  for object in registry.objects {
-    let mut object_copy = @contract.ObjectContract::make(
-      id=object.id,
-      kind=object.kind,
-      schema=object.schema,
-      timing=object.timing,
-      safety=object.safety,
-    )
-    for binding in object.bindings {
-      object_copy = object_copy.with_binding(binding)
-    }
-    copy = copy.with_object(object_copy)
-  }
-  copy
 }
 
 ///|

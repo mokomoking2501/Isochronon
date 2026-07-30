@@ -11,8 +11,8 @@ test "moonecat medium evidence adapter consumes report and mc1d artifact" {
   assert_true(!report.live_claimed)
   assert_true(report.read_only)
   assert_eq(report.trace_event_count, 6)
-  assert_eq(report.object_checked_events, 6)
-  assert_eq(report.protocol_matched_steps, 6)
+  assert_eq(report.checked_object_facts, 6)
+  assert_eq(report.matched_interactions, 6)
   assert_eq(
     report.runtime_envelope_artifact_ref,
     "runtime-envelope-oracle-evidence-v1",
@@ -44,20 +44,18 @@ test "moonecat medium evidence report maps to stable trace labels" {
 }
 
 ///|
-test "moonecat medium evidence monitor input passes object and protocol monitors" {
+test "moonecat medium evidence input passes unified conformance" {
   let source = provider_style_report()
-  let input = @moonecat_medium_evidence_adapter.moonecat_medium_evidence_monitor_input(
+  let input = @moonecat_medium_evidence_adapter.moonecat_medium_evidence_conformance_input(
     source,
   )
-  assert_true(input.registry.lint().passes())
-  let object_report = input.object_report()
-  assert_true(object_report.passes())
-  assert_eq(object_report.checked_events, 6)
-  let conformance = input.conformance_report()
+  assert_eq(input.contracts.contract_count(), 6)
+  assert_eq(input.bindings.length(), 6)
+  let conformance = input.verdict()
   assert_true(conformance.passes())
-  assert_eq(conformance.checked_events, 6)
-  assert_eq(conformance.matched_steps, 6)
-  assert_true(conformance.first_failure is None)
+  assert_eq(conformance.checked_object_fact_count(), 6)
+  assert_eq(conformance.matched_interaction_count(), 6)
+  assert_eq(conformance.violations().length(), 0)
 }
 
 ///|

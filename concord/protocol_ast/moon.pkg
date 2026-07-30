@@ -1,10 +1,7 @@
 import {
+  "mokomoking2501/isocontent",
   "mokomoking2501/isocontract",
-  "mokomoking2501/lockwire/clock",
-  "mokomoking2501/lockwire/trace",
+  "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/json",
+  "moonbitlang/core/string",
 }
-
-import {
-  "mokomoking2501/lockwire/core",
-} for "test"

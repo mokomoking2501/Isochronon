@@ -12,10 +12,10 @@ pub fn moonecat_medium_evidence_medium_id() -> String {
 }
 
 ///|
-pub(all) struct MoonEcatMediumEvidenceMonitorInput {
-  registry : @isocontract.ContractRegistry
+pub(all) struct MoonEcatMediumEvidenceConformanceInput {
+  contracts : @isocontract.ContractSet
   protocol : @protocol_ast.GlobalProtocol
-  roles : Array[@protocol_ast.Role]
+  bindings : Array[@adapter.ResolvedProviderBinding]
   trace : @trace.RunTraceArtifact
 }
 
@@ -28,9 +28,9 @@ pub(all) struct MoonEcatMediumEvidenceAdapterReport {
   live_claimed : Bool
   read_only : Bool
   trace_event_count : Int
-  object_checked_events : Int
-  protocol_matched_steps : Int
-  monitor_passes : Bool
+  checked_object_facts : Int
+  matched_interactions : Int
+  conformance_passes : Bool
   runtime_oracle_covers_mc1d : Bool
   runtime_envelope_artifact_ref : String
   oracle_artifact_ref : String
@@ -59,107 +59,87 @@ pub fn moonecat_medium_evidence_trace(
 }
 
 ///|
-pub fn moonecat_medium_evidence_contracts() -> @isocontract.ContractRegistry {
-  let registry = @isocontract.ContractRegistry::new()
-  registry.register(stage_contract(@medium_evidence.MediumTransport))
-  registry.register(stage_contract(@medium_evidence.NodeModel))
-  registry.register(stage_contract(@medium_evidence.ObjectBinding))
-  registry.register(stage_contract(@medium_evidence.RuntimeEnvelope))
-  registry.register(stage_contract(@medium_evidence.OracleArtifact))
-  registry.register(stage_contract(@medium_evidence.ProfileProtocol))
-  registry
+pub fn moonecat_medium_evidence_contracts() -> @isocontract.ContractSet {
+  try! @isocontract.ContractSet::new([
+    stage_contract(@medium_evidence.MediumTransport),
+    stage_contract(@medium_evidence.NodeModel),
+    stage_contract(@medium_evidence.ObjectBinding),
+    stage_contract(@medium_evidence.RuntimeEnvelope),
+    stage_contract(@medium_evidence.OracleArtifact),
+    stage_contract(@medium_evidence.ProfileProtocol),
+  ])
+}
+
+///|
+pub fn moonecat_medium_evidence_bindings() -> Array[
+  @adapter.ResolvedProviderBinding,
+] {
+  [
+    @medium_evidence.MediumTransport,
+    @medium_evidence.NodeModel,
+    @medium_evidence.ObjectBinding,
+    @medium_evidence.RuntimeEnvelope,
+    @medium_evidence.OracleArtifact,
+    @medium_evidence.ProfileProtocol,
+  ].map(stage_binding)
 }
 
 ///|
 pub fn moonecat_medium_evidence_protocol() -> @protocol_ast.GlobalProtocol {
   let provider = moonecat_medium_evidence_provider_role()
   let adapter = moonecat_medium_evidence_adapter_role()
-  @protocol_ast.GlobalProtocol::new(
+  let stages = [
+    @medium_evidence.MediumTransport,
+    @medium_evidence.NodeModel,
+    @medium_evidence.ObjectBinding,
+    @medium_evidence.RuntimeEnvelope,
+    @medium_evidence.OracleArtifact,
+    @medium_evidence.ProfileProtocol,
+  ]
+  let interactions = stages.map(stage => {
+    try! @protocol_ast.Interaction::new(
+      from=provider,
+      to=adapter,
+      label=stage_label(stage),
+      contract_id=try! @isocontract.ContractId::new(stage_object_id(stage)),
+    )
+  })
+  try! @protocol_ast.GlobalProtocol::linear(
     protocol_id="MoonEcatMediumEvidenceReadOnly",
-  )
-  .send(
-    from=provider,
-    to=adapter,
-    label=stage_label(@medium_evidence.MediumTransport),
-    object_id=stage_object_id(@medium_evidence.MediumTransport),
-  )
-  .send(
-    from=provider,
-    to=adapter,
-    label=stage_label(@medium_evidence.NodeModel),
-    object_id=stage_object_id(@medium_evidence.NodeModel),
-  )
-  .send(
-    from=provider,
-    to=adapter,
-    label=stage_label(@medium_evidence.ObjectBinding),
-    object_id=stage_object_id(@medium_evidence.ObjectBinding),
-  )
-  .send(
-    from=provider,
-    to=adapter,
-    label=stage_label(@medium_evidence.RuntimeEnvelope),
-    object_id=stage_object_id(@medium_evidence.RuntimeEnvelope),
-  )
-  .send(
-    from=provider,
-    to=adapter,
-    label=stage_label(@medium_evidence.OracleArtifact),
-    object_id=stage_object_id(@medium_evidence.OracleArtifact),
-  )
-  .send(
-    from=provider,
-    to=adapter,
-    label=stage_label(@medium_evidence.ProfileProtocol),
-    object_id=stage_object_id(@medium_evidence.ProfileProtocol),
+    interactions~,
   )
 }
 
 ///|
-pub fn moonecat_medium_evidence_monitor_input(
+pub fn moonecat_medium_evidence_conformance_input(
   report : @medium_evidence.MediumEvidenceReport,
-) -> MoonEcatMediumEvidenceMonitorInput {
+) -> MoonEcatMediumEvidenceConformanceInput {
   {
-    registry: moonecat_medium_evidence_contracts(),
+    contracts: moonecat_medium_evidence_contracts(),
     protocol: moonecat_medium_evidence_protocol(),
-    roles: [moonecat_medium_evidence_adapter_role()],
+    bindings: moonecat_medium_evidence_bindings(),
     trace: moonecat_medium_evidence_trace(report),
   }
 }
 
 ///|
-pub fn MoonEcatMediumEvidenceMonitorInput::observer_backend(
-  self : MoonEcatMediumEvidenceMonitorInput,
-) -> @protocol_ast.ObserverBackend {
-  @protocol_ast.ObserverBackend::new(
-    registry=self.registry,
+pub fn MoonEcatMediumEvidenceConformanceInput::verdict(
+  self : MoonEcatMediumEvidenceConformanceInput,
+) -> @isoconformance.ConformanceVerdict {
+  try! @adapter.check_trace(
+    contracts=self.contracts,
     protocol=self.protocol,
-    roles=self.roles,
+    bindings=self.bindings,
+    trace=self.trace,
   )
-}
-
-///|
-pub fn MoonEcatMediumEvidenceMonitorInput::object_report(
-  self : MoonEcatMediumEvidenceMonitorInput,
-) -> @isocontract.ObjectMonitorReport {
-  @isocontract.ObjectMonitor::new(registry=self.registry).check_trace(
-    self.trace,
-  )
-}
-
-///|
-pub fn MoonEcatMediumEvidenceMonitorInput::conformance_report(
-  self : MoonEcatMediumEvidenceMonitorInput,
-) -> @protocol_ast.ConformanceReport {
-  self.observer_backend().check_trace(self.trace)
 }
 
 ///|
 pub fn moonecat_medium_evidence_adapter_report(
   source : @medium_evidence.MediumEvidenceReport,
 ) -> MoonEcatMediumEvidenceAdapterReport {
-  let monitor_input = moonecat_medium_evidence_monitor_input(source)
-  let conformance = monitor_input.conformance_report()
+  let conformance_input = moonecat_medium_evidence_conformance_input(source)
+  let conformance = conformance_input.verdict()
   let runtime_oracle = moonecat_runtime_envelope_oracle_report()
   {
     provider_id: source.provider_id,
@@ -168,10 +148,10 @@ pub fn moonecat_medium_evidence_adapter_report(
     covers_sixpack: source.covers_sixpack(),
     live_claimed: source.live_claimed,
     read_only: true,
-    trace_event_count: monitor_input.trace.event_count(),
-    object_checked_events: conformance.checked_events,
-    protocol_matched_steps: conformance.matched_steps,
-    monitor_passes: conformance.passes(),
+    trace_event_count: conformance_input.trace.event_count(),
+    checked_object_facts: conformance.checked_object_fact_count(),
+    matched_interactions: conformance.matched_interaction_count(),
+    conformance_passes: conformance.passes(),
     runtime_oracle_covers_mc1d: runtime_oracle.covers_required_mc1d(),
     runtime_envelope_artifact_ref: section_artifact_ref(
       source,
@@ -181,7 +161,7 @@ pub fn moonecat_medium_evidence_adapter_report(
       source,
       @medium_evidence.OracleArtifact,
     ),
-    trace_digest: monitor_input.trace.digest().to_hex(),
+    trace_digest: conformance_input.trace.digest().to_hex(),
   }
 }
 
@@ -193,9 +173,9 @@ pub fn MoonEcatMediumEvidenceAdapterReport::passes(
   self.covers_sixpack &&
   !self.live_claimed &&
   self.trace_event_count == 6 &&
-  self.object_checked_events == 6 &&
-  self.protocol_matched_steps == 6 &&
-  self.monitor_passes &&
+  self.checked_object_facts == 6 &&
+  self.matched_interactions == 6 &&
+  self.conformance_passes &&
   self.runtime_oracle_covers_mc1d &&
   self.runtime_envelope_artifact_ref != "" &&
   self.oracle_artifact_ref != ""
@@ -203,12 +183,12 @@ pub fn MoonEcatMediumEvidenceAdapterReport::passes(
 
 ///|
 pub fn moonecat_medium_evidence_provider_role() -> @protocol_ast.Role {
-  @protocol_ast.role(name="moonecat-provider")
+  try! @protocol_ast.role(name="moonecat-provider")
 }
 
 ///|
 pub fn moonecat_medium_evidence_adapter_role() -> @protocol_ast.Role {
-  @protocol_ast.role(name="isochronon-adapter")
+  try! @protocol_ast.role(name="isochronon-adapter")
 }
 
 ///|
@@ -246,25 +226,29 @@ fn section_event(
 fn stage_contract(
   stage : @medium_evidence.MediumEvidenceStage,
 ) -> @isocontract.ObjectContract {
-  @isocontract.ObjectContract::make(
-    id=stage_object_id(stage),
+  try! @isocontract.ObjectContract::new(
+    id=try! @isocontract.ContractId::new(stage_object_id(stage)),
     kind=@isocontract.Event,
-    schema=@isocontract.Text,
-    timing=@isocontract.TimingContract::make(max_age_ns=1_000_000L),
-    safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
-  ).with_binding(stage_binding(stage))
+    schema=@isocontract.TextValue,
+    authority=@isocontract.ReadOnly,
+  )
 }
 
 ///|
 fn stage_binding(
   stage : @medium_evidence.MediumEvidenceStage,
-) -> @isocontract.ObjectBinding {
-  @isocontract.ObjectBinding::make(
-    object_id=stage_object_id(stage),
+) -> @adapter.ResolvedProviderBinding {
+  try! @adapter.ResolvedProviderBinding::new(
+    contract_id=try! @isocontract.ContractId::new(stage_object_id(stage)),
     binding_id="moonecat.medium.evidence." + stage_label(stage),
+    provider_id="provider.moonecat",
     medium_id=moonecat_medium_evidence_medium_id(),
     label=stage_label(stage),
     direction=@trace.RxDirection,
+    producer=moonecat_medium_evidence_provider_role(),
+    address="medium-evidence:" + stage_label(stage),
+    codec="moonecat.medium-evidence-text.v1",
+    value_source=@adapter.BlobText,
   )
 }
 

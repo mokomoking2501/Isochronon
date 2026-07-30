@@ -312,11 +312,7 @@ fn validate_mapping_definition(
     role.application_id == definition.application_id &&
     role.asset_id == definition.asset_id
   })
-  let projections = assessment.projections.filter(projection => {
-    projection.application_id == definition.application_id &&
-    projection.asset_id == definition.asset_id
-  })
-  validate_mapping_rules(project, definition, edges, roles, projections, issues)
+  validate_mapping_rules(project, definition, edges, roles, issues)
 }
 
 ///|
@@ -325,7 +321,6 @@ fn validate_mapping_rules(
   definition : WorkbenchProtocolMappingDefinition,
   edges : ArrayView[@binding.ProtocolMessageEdgeCapability],
   roles : ArrayView[@binding.ProtocolRoleCapabilityBinding],
-  projections : ArrayView[@binding.ProtocolRoleProjectionAssessment],
   issues : Array[WorkbenchProtocolMappingCatalogIssue],
 ) -> Unit {
   let mapping_id = display_mapping_id(definition.id)
@@ -403,18 +398,6 @@ fn validate_mapping_rules(
           target_kind="mapping-rule",
           target_id=rule_target,
           message="terminal rule must only declare selector and terminal label",
-        )
-      }
-      if !projections.all(projection => {
-          projection.terminal_labels.contains(rule.terminal_label)
-        }) {
-        push_catalog_issue(
-          issues,
-          code="unknown-terminal-label",
-          mapping_id~,
-          target_kind="mapping-rule",
-          target_id=rule_target,
-          message="terminal label is not declared by every role projection",
         )
       }
     } else if rule.global_step_index != -1 ||

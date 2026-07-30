@@ -6,7 +6,7 @@ test "default catalog binds fixture Object Contracts to strict capability" {
   assert_true(assessment.passes_static_boundary())
   assert_eq(assessment.status, "valid")
   assert_eq(assessment.object_set_binding_count, 1)
-  assert_eq(assessment.resolved_registry_count, 1)
+  assert_eq(assessment.resolved_contract_set_count, 1)
   assert_eq(assessment.requirement_count, 4)
   assert_eq(assessment.bounded_requirement_count, 4)
   assert_eq(assessment.physical_clock_requirement_count, 0)
@@ -29,22 +29,24 @@ test "bounded and physical Object Contract requirements reject weak paths" {
       ),
     ),
   }
-  let existing = @contract.axis_authority_contracts().objects[0]
-  let physical_registry : @contract.ContractRegistry = {
-    objects: [
-      {
-        ..existing,
-        timing: @contract.TimingContract::make(
-          max_age_ns=1_000L,
-          clock_requirement=@contract.PhysicalClock,
-        ),
-      },
-    ],
-  }
-  let catalog = ObjectContractAssetCatalog::new().with_registry(
+  let existing = @contract.axis_authority_contracts().contracts()[0]
+  let physical_set = try! @contract.ContractSet::new([
+    try! @contract.ObjectContract::new(
+      id=existing.id(),
+      kind=existing.kind(),
+      schema=existing.schema(),
+      constraints=existing.constraints(),
+      authority=existing.authority(),
+      temporal=try! @contract.TemporalPolicy::new(
+        freshness_ns=1_000L,
+        clock_requirement=@contract.PhysicalClock,
+      ),
+    ),
+  ])
+  let catalog = ObjectContractAssetCatalog::new().with_contract_set(
     package_id="mokomoking2501/isocontract",
     symbol="axis_authority_contracts",
-    registry=physical_registry,
+    contract_set=physical_set,
   )
   let project = {
     ..base,
@@ -72,18 +74,18 @@ test "catalog and project asset resolution failures are explicit" {
     catalog=ObjectContractAssetCatalog::new(),
   )
   assert_true(missing_catalog.passes_static_boundary())
-  assert_true(has_issue(missing_catalog, "unresolved-object-contract-registry"))
-  let duplicated_catalog = default_object_contract_asset_catalog().with_registry(
+  assert_true(has_issue(missing_catalog, "unresolved-object-contract-set"))
+  let duplicated_catalog = default_object_contract_asset_catalog().with_contract_set(
     package_id="mokomoking2501/isocontract",
     symbol="axis_authority_contracts",
-    registry=@contract.axis_authority_contracts(),
+    contract_set=@contract.axis_authority_contracts(),
   )
   let ambiguous = assess_object_contract_capabilities(
     base,
     catalog=duplicated_catalog,
   )
   assert_true(ambiguous.passes_static_boundary())
-  assert_true(has_issue(ambiguous, "ambiguous-object-contract-registry"))
+  assert_true(has_issue(ambiguous, "ambiguous-object-contract-set"))
   let duplicate_asset = {
     ..base,
     libraries: @project.LibraryRegistry::make(
@@ -117,29 +119,18 @@ test "catalog and project asset resolution failures are explicit" {
   })
   assert_true(wrong_kind.passes_static_boundary())
   assert_true(has_issue(wrong_kind, "object-set-asset-kind-mismatch"))
-  let object = @contract.axis_authority_contracts().objects[0]
-  let invalid_catalog = ObjectContractAssetCatalog::new().with_registry(
-    package_id="mokomoking2501/isocontract",
-    symbol="axis_authority_contracts",
-    registry={ objects: [object, object] },
-  )
-  let invalid = assess_object_contract_capabilities(
-    base,
-    catalog=invalid_catalog,
-  )
-  assert_true(invalid.passes_static_boundary())
-  assert_true(has_issue(invalid, "invalid-object-contract-registry"))
 }
 
 ///|
-test "catalog owns defensive registry copies" {
+test "catalog owns defensive contract set views" {
   let source = @contract.axis_authority_contracts()
-  let catalog = ObjectContractAssetCatalog::new().with_registry(
+  let catalog = ObjectContractAssetCatalog::new().with_contract_set(
     package_id="mokomoking2501/isocontract",
     symbol="axis_authority_contracts",
-    registry=source,
+    contract_set=source,
   )
-  source.objects.clear()
+  let source_view = source.contracts()
+  source_view.clear()
   let first = assess_object_contract_capabilities(
     @project.iso_project_fixture(),
     catalog~,
@@ -153,22 +144,23 @@ test "catalog owns defensive registry copies" {
     catalog~,
   )
   assert_eq(second.requirement_count, 4)
-  guard catalog.registry_for(
+  guard catalog.contract_set_for(
       package_id="mokomoking2501/isocontract",
       symbol="axis_authority_contracts",
     )
     is Some(resolved) else {
-    abort("catalog registry missing")
+    abort("catalog contract set missing")
   }
-  resolved.objects.clear()
-  guard catalog.registry_for(
+  let resolved_view = resolved.contracts()
+  resolved_view.clear()
+  guard catalog.contract_set_for(
       package_id="mokomoking2501/isocontract",
       symbol="axis_authority_contracts",
     )
     is Some(resolved_again) else {
-    abort("catalog registry missing after mutation")
+    abort("catalog contract set missing after mutation")
   }
-  assert_eq(resolved_again.objects.length(), 4)
+  assert_eq(resolved_again.contract_count(), 4)
 }
 
 ///|

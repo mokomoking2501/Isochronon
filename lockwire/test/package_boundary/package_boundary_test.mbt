@@ -2,7 +2,7 @@
 test "package boundary policy accepts architecture fixture" {
   let report = package_boundary_policy_report(valid_packages())
   assert_true(report.passes())
-  assert_eq(report.package_count, 10)
+  assert_eq(report.package_count, 12)
   assert_true(!report.replaces_git_discovery)
   assert_true(!report.replaces_moon_pkg_parsing)
   assert_true(!report.replaces_shell_execution)
@@ -165,6 +165,74 @@ test "package boundary policy rejects lockwire core imports" {
   )
   assert_true(!report.passes())
   assert_eq(report.lockwire_core_dependency_count, 1)
+}
+
+///|
+test "package boundary policy rejects isocontract runtime dependencies" {
+  let report = package_boundary_policy_report(
+    valid_packages_with({
+      path: "isocontract/moon.pkg",
+      imports: [
+        "mokomoking2501/isocontent", "mokomoking2501/lockwire/trace", "moonbitlang/core/encoding/utf8",
+        "moonbitlang/core/json", "moonbitlang/core/string",
+      ],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    }),
+  )
+  assert_false(report.passes())
+  assert_eq(report.isocontract_dependency_count, 1)
+}
+
+///|
+test "package boundary policy rejects Concord runtime dependencies" {
+  let report = package_boundary_policy_report(
+    valid_packages_with({
+      path: "concord/protocol_ast/moon.pkg",
+      imports: ["mokomoking2501/isocontract", "mokomoking2501/lockwire/trace"],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    }),
+  )
+  assert_false(report.passes())
+  assert_eq(report.concord_runtime_dependency_count, 1)
+}
+
+///|
+test "package boundary policy requires pure isoconformance dependency shape" {
+  let report = package_boundary_policy_report(
+    valid_packages_with({
+      path: "isoconformance/moon.pkg",
+      imports: [
+        "mokomoking2501/concord/protocol_ast", "mokomoking2501/isocontract", "mokomoking2501/lockwire/clock",
+      ],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    }),
+  )
+  assert_false(report.passes())
+  assert_eq(report.isoconformance_dependency_shape_count, 1)
+}
+
+///|
+test "package boundary policy rejects extra isoconformance dependency" {
+  let report = package_boundary_policy_report(
+    valid_packages_with({
+      path: "isoconformance/moon.pkg",
+      imports: [
+        "mokomoking2501/concord/protocol_ast", "mokomoking2501/isocontract", "mokomoking2501/lockwire/clock",
+        "mokomoking2501/lockwire/trace", "moonbitlang/core/json",
+      ],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    }),
+  )
+  assert_false(report.passes())
+  assert_eq(report.isoconformance_dependency_shape_count, 1)
 }
 
 ///|
@@ -402,7 +470,30 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
     },
     {
       path: "isocontract/moon.pkg",
-      imports: [],
+      imports: [
+        "mokomoking2501/isocontent", "moonbitlang/core/encoding/utf8", "moonbitlang/core/json",
+        "moonbitlang/core/string",
+      ],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    },
+    {
+      path: "concord/protocol_ast/moon.pkg",
+      imports: [
+        "mokomoking2501/isocontent", "mokomoking2501/isocontract", "moonbitlang/core/encoding/utf8",
+        "moonbitlang/core/json", "moonbitlang/core/string",
+      ],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    },
+    {
+      path: "isoconformance/moon.pkg",
+      imports: [
+        "mokomoking2501/concord/protocol_ast", "mokomoking2501/isocontract", "mokomoking2501/lockwire/clock",
+        "mokomoking2501/lockwire/trace",
+      ],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],

@@ -22,16 +22,14 @@ test "fixture protocol session resolves roles and Object Contract edges" {
   assert_eq(assessment.projection_count, 2)
   assert_eq(assessment.ready_projection_count, 2)
   assert_eq(assessment.projected_step_count, 8)
-  assert_eq(assessment.monitor_ready_step_count, 8)
+  assert_eq(assessment.ready_local_step_count, 8)
   assert_true(assessment.projection_generated)
-  assert_false(assessment.monitor_executed)
   assert_false(assessment.trace_source_verified)
   assert_true(
     assessment.projections.all(projection => {
       projection.trace_node_id == projection.device_id &&
-      projection.monitor_binding_ready &&
-      projection.step_count == 4 &&
-      projection.terminal_labels == ["axis.lifecycle.fault"]
+      projection.status == "ready" &&
+      projection.step_count == 4
     }),
   )
   assert_true(
@@ -71,7 +69,7 @@ test "missing duplicate and unknown protocol role bindings are explicit" {
   assert_eq(missing_assessment.projection_count, 2)
   assert_eq(missing_assessment.ready_projection_count, 0)
   assert_eq(missing_assessment.unresolved_projection_count, 2)
-  assert_eq(missing_assessment.unresolved_monitor_step_count, 8)
+  assert_eq(missing_assessment.unresolved_local_step_count, 8)
   let duplicate = {
     ..base,
     applications: [
@@ -152,11 +150,16 @@ test "weak protocol role path makes every bounded message edge incompatible" {
 ///|
 test "message Object Contract authority constrains protocol sender role" {
   let base = @project.iso_project_fixture()
-  let bad_protocol = @protocol.GlobalProtocol::new(protocol_id="BadAuthority").send(
-    from=@protocol.role(name="drive"),
-    to=@protocol.role(name="controller"),
-    label="axis.target_position.command",
-    object_id="axis.target_position",
+  let bad_protocol = try! @protocol.GlobalProtocol::linear(
+    protocol_id="BadAuthority",
+    interactions=[
+      try! @protocol.Interaction::new(
+        from=try! @protocol.role(name="drive"),
+        to=try! @protocol.role(name="controller"),
+        label="axis.target_position.command",
+        contract_id=try! @contract.ContractId::new("axis.target_position"),
+      ),
+    ],
   )
   let catalog = ProtocolContractAssetCatalog::new().with_protocol(
     package_id="mokomoking2501/concord",
@@ -200,7 +203,8 @@ test "protocol catalog resolution, defensive copy and invalid shape are explicit
     symbol="axis_authority_protocol",
     protocol=source,
   )
-  source.messages.clear()
+  let source_view = source.interactions()
+  source_view.clear()
   let copied = assess_protocol_session_capabilities(
     base,
     protocol_catalog=copied_catalog,
@@ -209,7 +213,10 @@ test "protocol catalog resolution, defensive copy and invalid shape are explicit
   let invalid_catalog = ProtocolContractAssetCatalog::new().with_protocol(
     package_id="mokomoking2501/concord",
     symbol="axis_authority_protocol",
-    protocol=@protocol.GlobalProtocol::new(protocol_id="empty"),
+    protocol=try! @protocol.GlobalProtocol::new(
+      protocol_id="empty",
+      body=@protocol.ProtocolNode::end(),
+    ),
   )
   let invalid = assess_protocol_session_capabilities(
     base,
@@ -273,13 +280,16 @@ test "project protocol asset missing ambiguous and wrong kind are explicit" {
 ///|
 test "message object missing and cross-registry ambiguity are explicit" {
   let base = @project.iso_project_fixture()
-  let missing_protocol = @protocol.GlobalProtocol::new(
+  let missing_protocol = try! @protocol.GlobalProtocol::linear(
     protocol_id="MissingObject",
-  ).send(
-    from=@protocol.role(name="controller"),
-    to=@protocol.role(name="drive"),
-    label="missing.object",
-    object_id="missing.object",
+    interactions=[
+      try! @protocol.Interaction::new(
+        from=try! @protocol.role(name="controller"),
+        to=try! @protocol.role(name="drive"),
+        label="missing.object",
+        contract_id=try! @contract.ContractId::new("missing.object"),
+      ),
+    ],
   )
   let missing = assess_protocol_session_capabilities(
     base,
@@ -311,10 +321,10 @@ test "message object missing and cross-registry ambiguity are explicit" {
       provider_slots=base.libraries.provider_slots,
     ),
   }
-  let object_catalog = @object_binding.default_object_contract_asset_catalog().with_registry(
+  let object_catalog = @object_binding.default_object_contract_asset_catalog().with_contract_set(
     package_id="mokomoking2501/isocontract-copy",
     symbol="axis_authority_contracts_copy",
-    registry=@contract.axis_authority_contracts(),
+    contract_set=@contract.axis_authority_contracts(),
   )
   let ambiguous = assess_protocol_session_capabilities(
     ambiguous_project,
@@ -329,15 +339,28 @@ test "message object missing and cross-registry ambiguity are explicit" {
 ///|
 test "physical message requirement checks sender and receiver clocks" {
   let base = @project.iso_project_fixture()
-  let objects = @contract.axis_authority_contracts().objects.map(object => {
-    ..object,
-    timing: { ..object.timing, clock_requirement: @contract.PhysicalClock },
-    bindings: object.bindings.copy(),
-  })
-  let object_catalog = @object_binding.ObjectContractAssetCatalog::new().with_registry(
+  let objects = @contract.axis_authority_contracts()
+    .contracts()
+    .map(object => {
+      try! @contract.ObjectContract::new(
+        id=object.id(),
+        kind=object.kind(),
+        schema=object.schema(),
+        constraints=object.constraints(),
+        authority=object.authority(),
+        temporal=try! @contract.TemporalPolicy::new(
+          freshness_ns=object.temporal().freshness_ns().unwrap_or(1L),
+          timeout_ns=object.temporal().timeout_ns().unwrap_or(1L),
+          validity=object.temporal().validity(),
+          timeout_action=object.temporal().timeout_action(),
+          clock_requirement=@contract.PhysicalClock,
+        ),
+      )
+    })
+  let object_catalog = @object_binding.ObjectContractAssetCatalog::new().with_contract_set(
     package_id="mokomoking2501/isocontract",
     symbol="axis_authority_contracts",
-    registry={ objects, },
+    contract_set=try! @contract.ContractSet::new(objects),
   )
   let causal = {
     ..base.device_tree.devices[0],
@@ -444,7 +467,6 @@ test "assessment is order independent and rejects derived or live flips" {
   assert_eq(first.to_json_text(), second.to_json_text())
   assert_false({ ..first, compatible_edge_count: 99 }.passes_static_boundary())
   assert_false({ ..first, protocol_executed: true }.passes_static_boundary())
-  assert_false({ ..first, monitor_executed: true }.passes_static_boundary())
   assert_false(
     { ..first, trace_source_verified: true }.passes_static_boundary(),
   )
@@ -463,13 +485,11 @@ test "assessment is order independent and rejects derived or live flips" {
 }
 
 ///|
-test "projection terminal labels and local steps are defensive across assessments" {
+test "derived local steps are defensive across assessments" {
   let project = @project.iso_project_fixture()
   let first = assess_protocol_session_capabilities(project)
-  first.projections[0].terminal_labels.clear()
   first.local_steps.clear()
   let second = assess_protocol_session_capabilities(project)
-  assert_eq(second.projections[0].terminal_labels.length(), 1)
   assert_eq(second.local_steps.length(), 8)
   assert_true(second.passes_static_boundary())
 }

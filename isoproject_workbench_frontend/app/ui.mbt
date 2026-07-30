@@ -1815,7 +1815,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|
   #|function applyContractRequirements(resource) {
   #|  const assessment = resource.assessment;
-  #|  if (!resource.declaration_checked || resource.source_files_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim || assessment.registry_source_verified || assessment.provider_runtime_verified || assessment.capability_observed || assessment.capability_verified || assessment.server_executes_live_io_now || assessment.server_opens_nic_now || assessment.live_evidence_claim) {
+  #|  if (!resource.declaration_checked || resource.source_files_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim || assessment.contract_source_verified || assessment.provider_runtime_verified || assessment.capability_observed || assessment.capability_verified || assessment.server_executes_live_io_now || assessment.server_opens_nic_now || assessment.live_evidence_claim) {
   #|    throw new Error("Object Contract requirement declaration boundary mismatch");
   #|  }
   #|  state.contractRequirements = resource;
@@ -1826,8 +1826,8 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  const resource = state.contractRequirements;
   #|  if (!resource) return;
   #|  const assessment = resource.assessment;
-  #|  setText("contract-requirement-binding-count", `${assessment.resolved_registry_count} / ${assessment.object_set_binding_count}`);
-  #|  setText("contract-requirement-binding-status", `${assessment.status} / revision ${resource.project_revision} / ${assessment.unresolved_registry_count} unresolved`);
+  #|  setText("contract-requirement-binding-count", `${assessment.resolved_contract_set_count} / ${assessment.object_set_binding_count}`);
+  #|  setText("contract-requirement-binding-status", `${assessment.status} / revision ${resource.project_revision} / ${assessment.unresolved_contract_set_count} unresolved`);
   #|  setText("contract-requirement-count", assessment.requirement_count);
   #|  setText("contract-requirement-status", `${assessment.compatible_requirement_count} compatible / ${assessment.incompatible_requirement_count} incompatible / ${assessment.unresolved_requirement_count} unresolved`);
   #|  setText("contract-requirement-bounded-count", assessment.bounded_requirement_count);
@@ -1865,7 +1865,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    const owner = document.createElement("td");
   #|    addCellCopy(owner, requirement.application_id, requirement.device_id);
   #|    row.appendChild(owner);
-  #|    const timing = [requirement.max_age_ns ? `max age ${requirement.max_age_ns} ns` : "", requirement.deadline_ns ? `deadline ${requirement.deadline_ns} ns` : "", requirement.clock_requirement === "physical" ? "physical clock" : "any clock"].filter(Boolean).join(" / ");
+  #|    const timing = [requirement.freshness_ns ? `freshness ${requirement.freshness_ns} ns` : "", requirement.timeout_ns ? `timeout ${requirement.timeout_ns} ns` : "", requirement.clock_requirement === "physical" ? "physical clock" : "any clock"].filter(Boolean).join(" / ");
   #|    row.appendChild(make("td", "", timing || "no bounded timing requirement"));
   #|    row.appendChild(make("td", "", requirement.device_capability_declared ? `${requirement.device_bounded_delay ? "bounded" : "unbounded"} / ${requirement.device_clock_sync}` : "capability missing"));
   #|    const status = document.createElement("td");
@@ -1894,7 +1894,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|
   #|function applyProtocolSessions(resource) {
   #|  const assessment = resource.assessment;
-  #|  if (!resource.declaration_checked || resource.source_files_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim || assessment.protocol_source_verified || assessment.object_source_verified || assessment.provider_runtime_verified || assessment.capability_observed || assessment.capability_verified || assessment.protocol_executed || !assessment.projection_generated || assessment.monitor_executed || assessment.trace_source_verified || assessment.server_executes_live_io_now || assessment.server_opens_nic_now || assessment.live_evidence_claim) {
+  #|  if (!resource.declaration_checked || resource.source_files_verified || resource.provider_runtime_verified || resource.server_executes_live_io_now || resource.server_opens_nic_now || resource.live_evidence_claim || assessment.protocol_source_verified || assessment.object_source_verified || assessment.provider_runtime_verified || assessment.capability_observed || assessment.capability_verified || assessment.protocol_executed || !assessment.projection_generated || assessment.trace_source_verified || assessment.server_executes_live_io_now || assessment.server_opens_nic_now || assessment.live_evidence_claim) {
   #|    throw new Error("Protocol Contract session boundary mismatch");
   #|  }
   #|  state.protocolSessions = resource;
@@ -1908,11 +1908,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|  setText("protocol-session-count", assessment.session_binding_count);
   #|  setText("protocol-session-status", `${assessment.status} / revision ${resource.project_revision} / ${assessment.unresolved_session_count} unresolved`);
   #|  setText("protocol-role-count", `${assessment.resolved_role_count} / ${assessment.declared_role_count}`);
-  #|  setText("protocol-role-status", `${assessment.unresolved_role_count} unresolved / ${assessment.ready_projection_count} monitor plans ready`);
+  #|  setText("protocol-role-status", `${assessment.unresolved_role_count} unresolved / ${assessment.ready_projection_count} projections ready`);
   #|  setText("protocol-edge-count", assessment.message_edge_count);
   #|  setText("protocol-edge-status", `${assessment.compatible_edge_count} compatible / ${assessment.incompatible_edge_count} incompatible / ${assessment.projected_step_count} local steps`);
   #|  setText("protocol-issue-count", assessment.issue_count);
-  #|  setText("protocol-boundary-status", "projection generated / monitor not executed / trace unverified");
+  #|  setText("protocol-boundary-status", "projection generated / conformance not evaluated / trace unverified");
   #|
   #|  const sessionBody = byId("protocol-session-body");
   #|  sessionBody.replaceChildren();
@@ -1964,11 +1964,11 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    addCellCopy(traceIdentity, projection.device_id || "unresolved device", projection.trace_node_id || "unresolved trace node");
   #|    row.appendChild(traceIdentity);
   #|    const shape = document.createElement("td");
-  #|    addCellCopy(shape, `${projection.step_count} steps (${projection.send_step_count} send / ${projection.receive_step_count} receive)`, `terminal ${projection.terminal_labels.join(", ") || "none"}`);
+  #|    addCellCopy(shape, `${projection.step_count} steps (${projection.send_step_count} send / ${projection.receive_step_count} receive)`, "derived from global protocol");
   #|    row.appendChild(shape);
   #|    const status = document.createElement("td");
-  #|    status.appendChild(make("span", `badge ${projection.monitor_binding_ready ? "valid" : "unresolved"}`, projection.status));
-  #|    status.appendChild(make("span", "cell-secondary", projection.monitor_binding_ready ? "device-bound plan" : "binding incomplete"));
+  #|    status.appendChild(make("span", `badge ${projection.status === "ready" ? "valid" : "unresolved"}`, projection.status));
+  #|    status.appendChild(make("span", "cell-secondary", projection.status === "ready" ? "device-bound projection" : "binding incomplete"));
   #|    row.appendChild(status);
   #|    projectionBody.appendChild(row);
   #|  }
@@ -1988,7 +1988,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    addCellCopy(message, `${step.global_step_index}. ${step.label}`, step.object_id);
   #|    row.appendChild(message);
   #|    const status = document.createElement("td");
-  #|    status.appendChild(make("span", `badge ${step.monitor_binding_ready ? "valid" : "unresolved"}`, step.status));
+  #|    status.appendChild(make("span", `badge ${step.status === "ready" ? "valid" : "unresolved"}`, step.status));
   #|    row.appendChild(status);
   #|    localStepBody.appendChild(row);
   #|  }
@@ -2004,7 +2004,7 @@ extern "js" fn install_workbench_behavior() -> Unit =
   #|    const route = document.createElement("td");
   #|    addCellCopy(route, `${edge.from_role} -> ${edge.to_role}`, `${edge.from_device_id || "unresolved"} -> ${edge.to_device_id || "unresolved"}`);
   #|    row.appendChild(route);
-  #|    const timing = [edge.max_age_ns ? `max age ${edge.max_age_ns} ns` : "", edge.deadline_ns ? `deadline ${edge.deadline_ns} ns` : ""].filter(Boolean).join(", ");
+  #|    const timing = [edge.freshness_ns ? `freshness ${edge.freshness_ns} ns` : "", edge.timeout_ns ? `timeout ${edge.timeout_ns} ns` : ""].filter(Boolean).join(", ");
   #|    const requirements = [edge.requires_bounded_delay ? timing : "no bounded timing", edge.requires_physical_clock ? "physical clock" : "any clock", `${edge.from_bounded_delay ? "bounded" : "unbounded"}/${edge.from_clock_sync} -> ${edge.to_bounded_delay ? "bounded" : "unbounded"}/${edge.to_clock_sync}`].join(" / ");
   #|    row.appendChild(make("td", "", requirements));
   #|    const status = document.createElement("td");

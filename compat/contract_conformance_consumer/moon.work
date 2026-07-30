@@ -1,0 +1,8 @@
+members = [
+  "../../isocontent",
+  "../../lockwire",
+  "../../isocontract",
+  "../../concord",
+  "../../isoconformance",
+  ".",
+]

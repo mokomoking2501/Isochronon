@@ -324,7 +324,7 @@ test "contract requirements are revision-bound static declaration evidence" {
   assert_true(text.contains("\"object_set_binding_count\":1"))
   assert_true(text.contains("\"requirement_count\":4"))
   assert_true(text.contains("\"compatible_requirement_count\":4"))
-  assert_true(text.contains("\"registry_source_verified\":false"))
+  assert_true(text.contains("\"contract_source_verified\":false"))
   assert_true(text.contains("\"provider_runtime_verified\":false"))
   assert_true(text.contains("\"server_opens_nic_now\":false"))
 }
@@ -345,10 +345,10 @@ test "protocol sessions are revision-bound static capability evidence" {
   assert_true(text.contains("\"projection_count\":2"))
   assert_true(text.contains("\"ready_projection_count\":2"))
   assert_true(text.contains("\"projected_step_count\":8"))
-  assert_true(text.contains("\"monitor_ready_step_count\":8"))
+  assert_true(text.contains("\"ready_local_step_count\":8"))
   assert_true(text.contains("\"trace_node_id\":\"cell-0\""))
   assert_true(text.contains("\"projection_generated\":true"))
-  assert_true(text.contains("\"monitor_executed\":false"))
+  assert_true(text.contains("\"protocol_executed\":false"))
   assert_true(text.contains("\"trace_source_verified\":false"))
   assert_true(text.contains("\"provider_runtime_verified\":false"))
   assert_true(text.contains("\"server_opens_nic_now\":false"))
@@ -383,7 +383,7 @@ test "contract monitor starts configured not observed and unverified" {
   assert_eq(resource.project_id, "iso.demo.axis")
   assert_eq(resource.asset_id, "axis-object-contracts")
   assert_eq(resource.object_count, 4)
-  assert_eq(resource.binding_count, 5)
+  assert_eq(resource.binding_count, 4)
   assert_eq(resource.covered_object_count, 0)
   assert_true(
     resource.objects.any(object => {
@@ -655,7 +655,7 @@ test "contract monitor handler binds runtime and preserves accepted state" {
   assert_eq(evaluated.http_status, 202)
   let resource = monitor_store.resource()
   assert_eq(resource.status, "fail")
-  assert_eq(resource.violation_count, 4)
+  assert_eq(resource.violation_count, 1)
   assert_eq(resource.timeout_action_matched_count, 1)
   assert_true(resource.passes_no_live_boundary())
 }

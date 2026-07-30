@@ -31,6 +31,9 @@ pub(all) struct PackageBoundaryPolicyReport {
   provider_harness_descriptor_dependency_count : Int
   retired_lockwire_dependency_count : Int
   lockwire_core_dependency_count : Int
+  isocontract_dependency_count : Int
+  concord_runtime_dependency_count : Int
+  isoconformance_dependency_shape_count : Int
   native_stub_placement_count : Int
   native_ffi_target_placement_count : Int
   /// Total `for "test"` import count across all packages (visibility only —
@@ -68,6 +71,13 @@ pub fn package_boundary_policy_report(
       packages,
     ),
     lockwire_core_dependency_count: count_lockwire_core_deps(packages),
+    isocontract_dependency_count: count_isocontract_dependencies(packages),
+    concord_runtime_dependency_count: count_concord_runtime_dependencies(
+      packages,
+    ),
+    isoconformance_dependency_shape_count: count_isoconformance_dependency_shape(
+      packages,
+    ),
     native_stub_placement_count: count_native_stub_placement(packages),
     native_ffi_target_placement_count: count_native_ffi_target_placement(
       packages,
@@ -203,6 +213,9 @@ pub fn PackageBoundaryPolicyReport::passes(
   self.provider_harness_descriptor_dependency_count == 0 &&
   self.retired_lockwire_dependency_count == 0 &&
   self.lockwire_core_dependency_count == 0 &&
+  self.isocontract_dependency_count == 0 &&
+  self.concord_runtime_dependency_count == 0 &&
+  self.isoconformance_dependency_shape_count == 0 &&
   self.native_stub_placement_count == 0 &&
   self.native_ffi_target_placement_count == 0 &&
   !self.replaces_git_discovery &&
@@ -309,6 +322,67 @@ fn count_lockwire_core_deps(packages : Array[PackageBoundaryDescriptor]) -> Int 
   for pkg in packages {
     if pkg.path == "lockwire/core/moon.pkg" {
       count += pkg.imports.length()
+    }
+  }
+  count
+}
+
+///|
+fn count_isocontract_dependencies(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  let allowed = [
+    "mokomoking2501/isocontent", "moonbitlang/core/encoding/utf8", "moonbitlang/core/json",
+    "moonbitlang/core/string",
+  ]
+  count_matching_imports(
+    packages,
+    fn(pkg) { pkg.path == "isocontract/moon.pkg" },
+    fn(import_id) { !allowed.contains(import_id) },
+  )
+}
+
+///|
+fn count_concord_runtime_dependencies(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_matching_imports(
+    packages,
+    fn(pkg) { starts_with(pkg.path, "concord/") },
+    fn(import_id) {
+      starts_with_any(import_id, [
+        "mokomoking2501/fieldbus_core", "mokomoking2501/isoconformance", "mokomoking2501/isoproject",
+        "mokomoking2501/lockwire", "mokomoking2501/MoonECAT", "mokomoking2501/profinet_master",
+      ])
+    },
+  )
+}
+
+///|
+fn count_isoconformance_dependency_shape(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  let matches = packages.filter(pkg => pkg.path == "isoconformance/moon.pkg")
+  if matches.is_empty() {
+    return 0
+  }
+  if matches.length() > 1 {
+    return 1
+  }
+  let imports = matches[0].imports
+  let required = [
+    "mokomoking2501/concord/protocol_ast", "mokomoking2501/isocontract", "mokomoking2501/lockwire/clock",
+    "mokomoking2501/lockwire/trace",
+  ]
+  let mut count = 0
+  for item in required {
+    if !imports.contains(item) {
+      count += 1
+    }
+  }
+  for item in imports {
+    if !required.contains(item) {
+      count += 1
     }
   }
   count

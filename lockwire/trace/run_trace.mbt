@@ -633,6 +633,13 @@ pub fn RunTraceArtifact::digest(
 }
 
 ///|
+/// Returns the canonical artifact digest without exposing the content module to
+/// trace consumers that only need stable provenance text.
+pub fn RunTraceArtifact::digest_hex(self : RunTraceArtifact) -> String {
+  self.digest.to_hex()
+}
+
+///|
 pub fn RunTraceArtifact::event_blob(
   self : RunTraceArtifact,
   event : RunEvent,

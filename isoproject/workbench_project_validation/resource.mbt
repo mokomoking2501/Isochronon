@@ -50,7 +50,7 @@ pub(all) struct WorkbenchProjectValidationResource {
   missing_capability_count : Int
   invalid_binding_count : Int
   incompatible_capability_binding_count : Int
-  unresolved_object_contract_registry_count : Int
+  unresolved_object_contract_set_count : Int
   incompatible_object_contract_binding_count : Int
   unresolved_protocol_session_count : Int
   incompatible_protocol_edge_count : Int
@@ -111,7 +111,7 @@ pub fn WorkbenchProjectValidationResource::passes_no_live_boundary(
   self.missing_capability_count >= 0 &&
   self.invalid_binding_count >= 0 &&
   self.incompatible_capability_binding_count >= 0 &&
-  self.unresolved_object_contract_registry_count >= 0 &&
+  self.unresolved_object_contract_set_count >= 0 &&
   self.incompatible_object_contract_binding_count >= 0 &&
   self.unresolved_protocol_session_count >= 0 &&
   self.incompatible_protocol_edge_count >= 0 &&
@@ -200,7 +200,7 @@ pub fn workbench_project_validation_resource(
     missing_capability_count: lint.missing_capability_count,
     invalid_binding_count: lint.invalid_binding_count,
     incompatible_capability_binding_count: lint.incompatible_capability_binding_count,
-    unresolved_object_contract_registry_count: lint.unresolved_object_contract_registry_count,
+    unresolved_object_contract_set_count: lint.unresolved_object_contract_set_count,
     incompatible_object_contract_binding_count: lint.incompatible_object_contract_binding_count,
     unresolved_protocol_session_count: lint.unresolved_protocol_session_count,
     incompatible_protocol_edge_count: lint.incompatible_protocol_edge_count,
@@ -635,7 +635,7 @@ fn valid_model_issue_code(code : String) -> Bool {
   code == "missing-object-set-asset" ||
   code == "ambiguous-object-set-asset" ||
   code == "object-set-asset-kind-mismatch" ||
-  code == "unresolved-object-contract-registry" ||
+  code == "unresolved-object-contract-set" ||
   code == "ambiguous-object-contract-registry" ||
   code == "invalid-object-contract-registry" ||
   code == "missing-object-requirement-device" ||
@@ -717,7 +717,7 @@ fn model_issue_target_kind(code : String) -> String {
     code == "missing-object-set-asset" ||
     code == "ambiguous-object-set-asset" ||
     code == "object-set-asset-kind-mismatch" ||
-    code == "unresolved-object-contract-registry" ||
+    code == "unresolved-object-contract-set" ||
     code == "ambiguous-object-contract-registry" ||
     code == "invalid-object-contract-registry" ||
     code == "missing-object-requirement-device" ||

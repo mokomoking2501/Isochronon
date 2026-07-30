@@ -8,7 +8,7 @@ pub(all) struct MoonEcatMediumEvidenceAdapterSmokeReport {
   source_covers_sixpack : Bool
   adapter_passes : Bool
   trace_event_count : Int
-  monitor_passes : Bool
+  conformance_passes : Bool
   live_claimed : Bool
 } derive(Eq, Debug)
 
@@ -24,7 +24,7 @@ pub fn run_moonecat_medium_evidence_adapter_smoke() -> MoonEcatMediumEvidenceAda
     source_covers_sixpack: source.covers_sixpack(),
     adapter_passes: adapter.passes(),
     trace_event_count: adapter.trace_event_count,
-    monitor_passes: adapter.monitor_passes,
+    conformance_passes: adapter.conformance_passes,
     live_claimed: source.live_claimed || adapter.live_claimed,
   }
 }

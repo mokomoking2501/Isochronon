@@ -158,7 +158,7 @@ test "typed response boundary accepts protocol sessions and rejects assessment f
     200,
     {
       ..resource,
-      assessment: { ..resource.assessment, monitor_executed: true },
+      assessment: { ..resource.assessment, protocol_executed: true },
     }.to_json_text(),
   )
   assert_false(executed_rejected.accepted)

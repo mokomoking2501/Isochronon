@@ -245,235 +245,207 @@ pub fn DriveFault::fault_reset(self : DriveFault) -> DriveSwitchOnDisabled {
 }
 
 ///|
-pub fn cia402_coe_bindings() -> Array[@isocontract.ObjectBinding] {
+pub fn cia402_coe_bindings() -> Array[@adapter.ResolvedProviderBinding] {
+  let controller = try! @protocol_ast.role(name="controller")
+  let drive = try! @protocol_ast.role(name="drive")
   [
-    @isocontract.ObjectBinding::make(
-      object_id="axis.controlword",
+    cia402_binding(
+      contract_id="axis.controlword",
       binding_id="coe." + cia402_controlword_index.to_string() + ".write",
-      medium_id="trace",
       label="cia402.controlword.write",
       direction=@trace.TxDirection,
-      kind=@isocontract.CoeSdo,
-      index=cia402_controlword_index,
-      subindex=b'\x00',
-      channel="sdo",
-      authority=@isocontract.Role("controller"),
+      producer=controller,
+      address="coe:0x6040:0",
+      value_source=@adapter.BlobInteger,
     ),
-    @isocontract.ObjectBinding::make(
-      object_id="axis.statusword",
+    cia402_binding(
+      contract_id="axis.statusword",
       binding_id="coe." + cia402_statusword_index.to_string() + ".read",
-      medium_id="trace",
       label="cia402.statusword.read",
       direction=@trace.RxDirection,
-      kind=@isocontract.CoeSdo,
-      index=cia402_statusword_index,
-      subindex=b'\x00',
-      channel="sdo",
-      authority=@isocontract.Role("controller"),
+      producer=drive,
+      address="coe:0x6041:0",
+      value_source=@adapter.BlobInteger,
     ),
-    @isocontract.ObjectBinding::make(
-      object_id="axis.mode",
+    cia402_binding(
+      contract_id="axis.mode",
       binding_id="coe." + cia402_mode_of_operation_index.to_string() + ".write",
-      medium_id="trace",
       label="cia402.mode.write",
       direction=@trace.TxDirection,
-      kind=@isocontract.CoeSdo,
-      index=cia402_mode_of_operation_index,
-      subindex=b'\x00',
-      channel="sdo",
-      authority=@isocontract.Role("controller"),
+      producer=controller,
+      address="coe:0x6060:0",
+      value_source=@adapter.BlobInteger,
     ),
-    @isocontract.ObjectBinding::make(
-      object_id="axis.target_position",
+    cia402_binding(
+      contract_id="axis.target_position",
       binding_id="coe." + cia402_target_position_index.to_string() + ".write",
-      medium_id="trace",
       label="cia402.target_position.write",
       direction=@trace.TxDirection,
-      kind=@isocontract.EtherCatPdo,
-      index=cia402_target_position_index,
-      subindex=b'\x00',
-      channel="rxpdo",
-      authority=@isocontract.Role("controller"),
+      producer=controller,
+      address="rxpdo:0x607a:0",
+      value_source=@adapter.BlobInteger,
     ),
-    @isocontract.ObjectBinding::make(
-      object_id="axis.actual_position",
+    cia402_binding(
+      contract_id="axis.actual_position",
       binding_id="coe." + cia402_actual_position_index.to_string() + ".read",
-      medium_id="trace",
       label="cia402.actual_position.read",
       direction=@trace.RxDirection,
-      kind=@isocontract.EtherCatPdo,
-      index=cia402_actual_position_index,
-      subindex=b'\x00',
-      channel="txpdo",
-      authority=@isocontract.Role("controller"),
+      producer=drive,
+      address="txpdo:0x6064:0",
+      value_source=@adapter.BlobInteger,
     ),
-    @isocontract.ObjectBinding::make(
-      object_id="axis.fault",
+    cia402_binding(
+      contract_id="axis.fault",
       binding_id="coe." + cia402_fault_index.to_string() + ".detected",
-      medium_id="trace",
       label="cia402.fault.detected",
       direction=@trace.RxDirection,
-      kind=@isocontract.CoeSdo,
-      index=cia402_fault_index,
-      subindex=b'\x00',
-      channel="sdo",
-      authority=@isocontract.Role("controller"),
+      producer=drive,
+      address="coe:0x603f:0",
+      value_source=@adapter.BlobBoolean,
     ),
   ]
 }
 
 ///|
-pub fn cia402_object_contracts() -> @isocontract.ContractRegistry {
-  cia402_contracts_for_bindings(cia402_coe_bindings())
+fn cia402_binding(
+  contract_id~ : String,
+  binding_id~ : String,
+  label~ : String,
+  direction~ : @trace.RunDirection,
+  producer~ : @protocol_ast.Role,
+  address~ : String,
+  value_source~ : @adapter.ProviderValueSource,
+) -> @adapter.ResolvedProviderBinding {
+  try! @adapter.ResolvedProviderBinding::new(
+    contract_id=try! @isocontract.ContractId::new(contract_id),
+    binding_id~,
+    provider_id="provider.moonecat",
+    medium_id="trace",
+    label~,
+    direction~,
+    producer~,
+    address~,
+    codec="cia402.logical-value.v1",
+    value_source~,
+  )
 }
 
 ///|
-pub fn cia402_contracts_for_bindings(
-  bindings : Array[@isocontract.ObjectBinding],
-) -> @isocontract.ContractRegistry {
-  let registry = @isocontract.ContractRegistry::new()
-  for binding in bindings {
-    registry.register(contract_for_binding(binding))
-  }
-  registry
+pub fn cia402_object_contracts() -> @isocontract.ContractSet {
+  let controller = try! @isocontract.AuthorityPolicy::producer_role(
+    "controller",
+  )
+  try! @isocontract.ContractSet::new([
+    cia402_command_contract(
+      "axis.controlword",
+      @isocontract.U16Value,
+      controller,
+      freshness_ns=1_000_000L,
+      validity_ns=1_000_000L,
+    ),
+    cia402_signal_contract(
+      "axis.statusword",
+      @isocontract.U16Value,
+      freshness_ns=2_000_000L,
+    ),
+    cia402_command_contract(
+      "axis.mode",
+      @isocontract.I8Value,
+      controller,
+      freshness_ns=10_000_000L,
+      validity_ns=10_000_000L,
+    ),
+    cia402_command_contract(
+      "axis.target_position",
+      @isocontract.I32Value,
+      controller,
+      freshness_ns=1_000_000L,
+      validity_ns=1_000_000L,
+    ),
+    cia402_signal_contract(
+      "axis.actual_position",
+      @isocontract.I32Value,
+      freshness_ns=2_000_000L,
+    ),
+    try! @isocontract.ObjectContract::new(
+      id=try! @isocontract.ContractId::new("axis.fault"),
+      kind=@isocontract.Event,
+      schema=@isocontract.BoolValue,
+      authority=@isocontract.ReadOnly,
+      temporal=try! @isocontract.TemporalPolicy::new(
+        timeout_ns=5_000_000L,
+        timeout_action=@isocontract.HoldLast,
+      ),
+    ),
+  ])
 }
 
 ///|
-fn contract_for_binding(
-  binding : @isocontract.ObjectBinding,
+fn cia402_command_contract(
+  id : String,
+  schema : @isocontract.ValueSchema,
+  authority : @isocontract.AuthorityPolicy,
+  freshness_ns~ : Int64,
+  validity_ns~ : Int64,
 ) -> @isocontract.ObjectContract {
-  match binding.object_id {
-    "axis.controlword" =>
-      command_contract(
-        binding,
-        schema=@isocontract.U16,
-        max_age_ns=1_000_000L,
-        valid_for_ns=1_000_000L,
-      )
-    "axis.mode" =>
-      command_contract(
-        binding,
-        schema=@isocontract.I8,
-        max_age_ns=10_000_000L,
-        valid_for_ns=10_000_000L,
-      )
-    "axis.target_position" =>
-      command_contract(
-        binding,
-        schema=@isocontract.I32,
-        max_age_ns=1_000_000L,
-        valid_for_ns=1_000_000L,
-      )
-    "axis.statusword" =>
-      signal_contract(binding, schema=@isocontract.U16, max_age_ns=2_000_000L)
-    "axis.actual_position" =>
-      signal_contract(binding, schema=@isocontract.I32, max_age_ns=2_000_000L)
-    "axis.fault" =>
-      @isocontract.ObjectContract::make(
-        id=binding.object_id,
-        kind=@isocontract.Event,
-        schema=@isocontract.Bool,
-        timing=@isocontract.TimingContract::make(max_age_ns=5_000_000L),
-        safety=@isocontract.SafetyContract::make(
-          authority=@isocontract.ReadOnly,
-        ),
-      ).with_binding(binding)
-    _ =>
-      @isocontract.ObjectContract::make(
-        id=binding.object_id,
-        kind=@isocontract.Query,
-        schema=@isocontract.Text,
-        timing=@isocontract.TimingContract::empty(),
-        safety=@isocontract.SafetyContract::make(),
-      ).with_binding(binding)
-  }
-}
-
-///|
-fn command_contract(
-  binding : @isocontract.ObjectBinding,
-  schema~ : @isocontract.Schema,
-  max_age_ns~ : Int64,
-  valid_for_ns~ : Int64,
-) -> @isocontract.ObjectContract {
-  @isocontract.ObjectContract::make(
-    id=binding.object_id,
+  try! @isocontract.ObjectContract::new(
+    id=try! @isocontract.ContractId::new(id),
     kind=@isocontract.Command,
     schema~,
-    timing=@isocontract.TimingContract::make(max_age_ns~, valid_for_ns~),
-    safety=@isocontract.SafetyContract::make(
-      authority=@isocontract.Role("controller"),
-      timeout_action="hold_last",
+    authority~,
+    temporal=try! @isocontract.TemporalPolicy::new(
+      freshness_ns~,
+      timeout_ns=freshness_ns,
+      validity=try! @isocontract.ValidityPolicy::valid_for(validity_ns),
+      timeout_action=@isocontract.HoldLast,
     ),
-  ).with_binding(binding)
+  )
 }
 
 ///|
-fn signal_contract(
-  binding : @isocontract.ObjectBinding,
-  schema~ : @isocontract.Schema,
-  max_age_ns~ : Int64,
+fn cia402_signal_contract(
+  id : String,
+  schema : @isocontract.ValueSchema,
+  freshness_ns~ : Int64,
 ) -> @isocontract.ObjectContract {
-  @isocontract.ObjectContract::make(
-    id=binding.object_id,
+  try! @isocontract.ObjectContract::new(
+    id=try! @isocontract.ContractId::new(id),
     kind=@isocontract.Signal,
     schema~,
-    timing=@isocontract.TimingContract::make(period_ns=1_000_000L, max_age_ns~),
-    safety=@isocontract.SafetyContract::make(authority=@isocontract.ReadOnly),
-  ).with_binding(binding)
+    authority=@isocontract.ReadOnly,
+    temporal=try! @isocontract.TemporalPolicy::new(
+      freshness_ns~,
+      timeout_ns=freshness_ns,
+      timeout_action=@isocontract.HoldLast,
+    ),
+  )
 }
 
 ///|
 pub fn cia402_enable_fault_reset_protocol() -> @protocol_ast.GlobalProtocol {
-  let controller = @protocol_ast.role(name="controller")
-  let drive = @protocol_ast.role(name="drive")
-  @protocol_ast.GlobalProtocol::new(protocol_id="CiA402EnableFaultReset")
-  .send(
-    from=controller,
-    to=drive,
-    label="cia402.controlword.write",
-    object_id="axis.controlword",
-  )
-  .send(
-    from=drive,
-    to=controller,
-    label="cia402.statusword.read",
-    object_id="axis.statusword",
-  )
-  .send(
-    from=controller,
-    to=drive,
-    label="cia402.mode.write",
-    object_id="axis.mode",
-  )
-  .send(
-    from=controller,
-    to=drive,
-    label="cia402.target_position.write",
-    object_id="axis.target_position",
-  )
-  .send(
-    from=drive,
-    to=controller,
-    label="cia402.actual_position.read",
-    object_id="axis.actual_position",
-  )
-  .send(
-    from=drive,
-    to=controller,
-    label="cia402.fault.detected",
-    object_id="axis.fault",
-  )
-  .send(
-    from=controller,
-    to=drive,
-    label="cia402.controlword.write",
-    object_id="axis.controlword",
-  )
-  .send(
-    from=drive,
-    to=controller,
-    label="cia402.statusword.read",
-    object_id="axis.statusword",
+  let controller = try! @protocol_ast.role(name="controller")
+  let drive = try! @protocol_ast.role(name="drive")
+  let specs = [
+    (controller, drive, "cia402.controlword.write", "axis.controlword"),
+    (drive, controller, "cia402.statusword.read", "axis.statusword"),
+    (controller, drive, "cia402.mode.write", "axis.mode"),
+    (controller, drive, "cia402.target_position.write", "axis.target_position"),
+    (drive, controller, "cia402.actual_position.read", "axis.actual_position"),
+    (drive, controller, "cia402.fault.detected", "axis.fault"),
+    (controller, drive, "cia402.controlword.write", "axis.controlword"),
+    (drive, controller, "cia402.statusword.read", "axis.statusword"),
+  ]
+  let interactions = specs.map(spec => {
+    let (from, to, label, id) = spec
+    try! @protocol_ast.Interaction::new(
+      from~,
+      to~,
+      label~,
+      contract_id=try! @isocontract.ContractId::new(id),
+    )
+  })
+  try! @protocol_ast.GlobalProtocol::linear(
+    protocol_id="CiA402EnableFaultReset",
+    interactions~,
   )
 }

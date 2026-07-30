@@ -27,6 +27,12 @@
 | 6 | `AR6-WORKBENCH-APPLICATION-RESET` | workbench_api/server/frontend release split、四 read models、typed client、composition root 外移 | runtime endpoint schema/manifest、generic decode、重复 report/evidence aggregate | Hurl/lifecycle/browser bundle gates |
 | 7 | `AR7-REAL-BACKEND-AND-ASSURANCE` | target-specific native/embedded backends、802.1AS/gPTP、真实设备/evidence 与外部 assurance | production smoke/policy/source scan/self-proof API | DeviceVerified evidence，不接受 descriptor/mock 替代 |
 
+截至 2026-07-30，Phase 0–3 已完成。Phase 3 已用纯 `ContractSet`、封闭
+`GlobalProtocol`/derived `LocalProtocol` 和单一 `isoconformance` verdict
+替换旧 `ObjectMonitor`、`ProtocolMonitor`、`ObserverBackend` 与
+`choreo_contract`；provider normalization 暂留 `fieldbus_core`，由 Phase 5
+按 provider owner 拆出。
+
 ## 阶段依赖
 
 ```text

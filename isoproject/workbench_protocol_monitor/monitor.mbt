@@ -13,8 +13,15 @@ pub struct WorkbenchProtocolMonitorStore {
   priv manifest_assessment : WorkbenchProtocolAdapterManifestRegistryAssessment?
   priv catalog_assessment : WorkbenchProtocolMappingCatalogAssessment
   priv plans : Array[WorkbenchProtocolMappingPlanResource]
+  priv conformance_specs : Array[WorkbenchConformanceSpec?]
   priv mut currents : Array[WorkbenchProtocolMonitorResource]
   priv mut current_index : Int
+}
+
+///|
+priv struct WorkbenchConformanceSpec {
+  contracts : @contract.ContractSet
+  protocol : @protocol.GlobalProtocol
 }
 
 ///|
@@ -69,6 +76,7 @@ fn make_protocol_monitor_store(
 ) -> WorkbenchProtocolMonitorStore {
   let assessment = @binding.assess_protocol_session_capabilities(project)
   let plans = catalog_assessment.plans.map(plan => plan.copy())
+  let conformance_specs = resolve_conformance_specs(project, plans)
   let registry_ready = match manifest_assessment {
     Some(value) => value.status == "valid"
     None => true
@@ -78,7 +86,9 @@ fn make_protocol_monitor_store(
     None => true
   }
   let manifest_ready = registry_ready && bundle_ready
-  let currents = if manifest_ready && catalog_assessment.status == "valid" {
+  let currents = if manifest_ready &&
+    catalog_assessment.status == "valid" &&
+    conformance_specs.all(spec => spec is Some(_)) {
     plans.map(plan => {
       initial_protocol_monitor_resource(
         project.id,
@@ -98,6 +108,7 @@ fn make_protocol_monitor_store(
     manifest_assessment,
     catalog_assessment,
     plans,
+    conformance_specs,
     currents,
     current_index: 0,
   }
@@ -132,7 +143,8 @@ pub fn WorkbenchProtocolMonitorStore::is_ready(
 ) -> Bool {
   self.execution_ready() &&
   !self.plans.is_empty() &&
-  self.plans.all(plan => plan.status == "ready")
+  self.plans.all(plan => plan.status == "ready") &&
+  self.conformance_specs.all(spec => spec is Some(_))
 }
 
 ///|
@@ -279,16 +291,20 @@ pub fn WorkbenchProtocolMonitorStore::evaluate(
     plan.rules,
     plan.projection_count,
   )
-  let local_logs = build_role_local_logs(
+  guard self.conformance_specs[index] is Some(spec) else {
+    return {
+      status: "validation-error",
+      applied: false,
+      issues: ["project conformance specification is not resolved"],
+      resource: self.resource(),
+    }
+  }
+  let (role_monitors, violations) = evaluate_global_conformance(
     self.assessment,
     plan,
+    spec,
     trace,
     source_events,
-  )
-  let (role_monitors, violations) = evaluate_role_local_logs(
-    self.assessment,
-    plan,
-    local_logs,
   )
   self.currents[index] = evaluated_protocol_monitor_resource(
     self, plan, source_id, source_session_id, runtime_sequence, monitor_sequence,
@@ -303,6 +319,8 @@ fn WorkbenchProtocolMonitorStore::execution_ready(
   self : WorkbenchProtocolMonitorStore,
 ) -> Bool {
   self.catalog_assessment.status == "valid" &&
+  self.conformance_specs.length() == self.plans.length() &&
+  self.conformance_specs.all(spec => spec is Some(_)) &&
   (match self.manifest_assessment {
     Some(value) => value.status == "valid"
     None => true
@@ -490,157 +508,174 @@ fn source_event_matches_rule(
 }
 
 ///|
-fn build_role_local_logs(
+fn resolve_conformance_specs(
+  project : @project.IsoProject,
+  plans : ArrayView[WorkbenchProtocolMappingPlanResource],
+) -> Array[WorkbenchConformanceSpec?] {
+  let protocol_catalog = @binding.default_protocol_contract_asset_catalog()
+  let object_catalog = @object_binding.default_object_contract_asset_catalog()
+  plans.map(plan => {
+    resolve_conformance_spec(project, plan, protocol_catalog, object_catalog)
+  })
+}
+
+///|
+fn resolve_conformance_spec(
+  project : @project.IsoProject,
+  plan : WorkbenchProtocolMappingPlanResource,
+  protocol_catalog : @binding.ProtocolContractAssetCatalog,
+  object_catalog : @object_binding.ObjectContractAssetCatalog,
+) -> WorkbenchConformanceSpec? {
+  let protocol_assets = project.libraries.assets.filter(asset => {
+    asset.id == plan.asset_id && asset.kind == @project.ProtocolContract
+  })
+  guard protocol_assets is [protocol_asset] else { return None }
+  guard protocol_catalog.protocol_for(
+      package_id=protocol_asset.package_id,
+      symbol=protocol_asset.symbol,
+    )
+    is Some(protocol) else {
+    return None
+  }
+  if protocol.protocol_id() != plan.protocol_id {
+    return None
+  }
+  let applications = project.applications.filter(application => {
+    application.id == plan.application_id
+  })
+  guard applications is [application] else { return None }
+  let objects : Array[@contract.ObjectContract] = []
+  for asset_id in application.object_set_assets {
+    let assets = project.libraries.assets.filter(asset => {
+      asset.id == asset_id && asset.kind == @project.ObjectContractSet
+    })
+    guard assets is [asset] else { return None }
+    guard object_catalog.contract_set_for(
+        package_id=asset.package_id,
+        symbol=asset.symbol,
+      )
+      is Some(contract_set) else {
+      return None
+    }
+    for object in contract_set.contracts() {
+      objects.push(object)
+    }
+  }
+  let contracts = @contract.ContractSet::new(objects) catch { _ => return None }
+  let checker = @isoconformance.ConformanceChecker::new(contracts~, protocol~) catch {
+    _ => return None
+  }
+  ignore(checker)
+  Some({ contracts, protocol })
+}
+
+///|
+fn evaluate_global_conformance(
   assessment : @binding.ProtocolSessionCapabilityAssessment,
   plan : WorkbenchProtocolMappingPlanResource,
-  source_trace : @trace.RunTraceArtifact,
+  spec : WorkbenchConformanceSpec,
+  trace : @trace.RunTraceArtifact,
   source_events : ArrayView[WorkbenchProtocolSourceEventResource],
-) -> Array[@trace.RunTraceArtifact] {
-  let projections = assessment.projections.filter(projection => {
-    projection.application_id == plan.application_id &&
-    projection.asset_id == plan.asset_id
-  })
-  let edges = assessment.edges.filter(edge => {
-    edge.application_id == plan.application_id && edge.asset_id == plan.asset_id
-  })
-  let recorders : Array[@trace.TraceRecorder] = []
-  for index in 0..<projections.length() {
-    recorders.push(
-      @trace.TraceRecorder::fixture(
-        seed=9_000 + index,
-        backend_mode=source_trace.header().backend_mode(),
-        source="protocol-role-projection",
-      ),
-    )
-  }
-  for source_index, mapped in source_events {
-    guard source_trace.event_at(source_index) is Some(source) else { continue }
+) -> (
+  Array[WorkbenchProtocolRoleMonitorResource],
+  Array[WorkbenchProtocolViolationResource],
+) {
+  let object_facts : Array[@isoconformance.ObjectObservation] = []
+  let interaction_facts : Array[@isoconformance.InteractionObservation] = []
+  let interactions = spec.protocol.interactions()
+  for mapped in source_events {
     if mapped.classification == "exchange" {
-      guard find_edge_by_index(edges, mapped.global_step_index) is Some(edge) else {
+      guard trace.event_at(mapped.source_index) is Some(source) else {
         continue
       }
-      append_projected_exchange(
-        projections,
-        recorders,
-        source_trace,
-        source,
-        edge.from_role,
-        edge.from_device_id,
-        @trace.TxDirection,
-        edge.to_role,
-        edge.to_device_id,
-        @trace.RxDirection,
-        edge.label,
-      )
-    } else if mapped.classification == "terminal" {
-      for index, projection in projections {
-        project_trace_event(
-          recorders[index],
-          source_trace,
-          source,
-          node_id=projection.trace_node_id,
-          direction=@trace.FaultDirection,
-          label=mapped.protocol_label,
-        )
+      guard interactions.get(mapped.global_step_index) is Some(interaction) else {
+        continue
       }
-    }
-  }
-  recorders.map(recorder => try! recorder.finish_committed())
-}
-
-///|
-fn find_edge_by_index(
-  edges : ArrayView[@binding.ProtocolMessageEdgeCapability],
-  step_index : Int,
-) -> @binding.ProtocolMessageEdgeCapability? {
-  for edge in edges {
-    if edge.step_index == step_index {
-      return Some(edge)
-    }
-  }
-  None
-}
-
-///|
-fn append_projected_exchange(
-  projections : ArrayView[@binding.ProtocolRoleProjectionAssessment],
-  recorders : Array[@trace.TraceRecorder],
-  source_trace : @trace.RunTraceArtifact,
-  source : @trace.RunEvent,
-  sender_role : String,
-  sender_device : String,
-  sender_direction : @trace.RunDirection,
-  receiver_role : String,
-  receiver_device : String,
-  receiver_direction : @trace.RunDirection,
-  label : String,
-) -> Unit {
-  for index, projection in projections {
-    if projection.role == sender_role && projection.device_id == sender_device {
-      project_trace_event(
-        recorders[index],
-        source_trace,
+      guard spec.contracts.resolve(interaction.contract_id()) is Some(object) else {
+        continue
+      }
+      let value = normalize_mapped_value(
+        trace,
         source,
-        node_id=sender_device,
-        direction=sender_direction,
-        label~,
+        mapped.protocol_label,
+        object.schema(),
       )
-    } else if projection.role == receiver_role &&
-      projection.device_id == receiver_device {
-      project_trace_event(
-        recorders[index],
-        source_trace,
-        source,
-        node_id=receiver_device,
-        direction=receiver_direction,
-        label~,
+      match value {
+        Some(value) =>
+          object_facts.push(
+            try! @isoconformance.ObjectObservation::new(
+              event_id=source.event_id(),
+              at=source.at(),
+              contract_id=interaction.contract_id(),
+              producer=interaction.from(),
+              value~,
+              observed_ns=source.observed_ns(),
+            ),
+          )
+        None => ()
+      }
+      interaction_facts.push(
+        try! @isoconformance.InteractionObservation::message(
+          event_id=source.event_id(),
+          at=source.at(),
+          interaction~,
+        ),
       )
     }
   }
-}
-
-///|
-fn project_trace_event(
-  recorder : @trace.TraceRecorder,
-  source_trace : @trace.RunTraceArtifact,
-  source : @trace.RunEvent,
-  node_id~ : String,
-  direction~ : @trace.RunDirection,
-  label~ : String,
-) -> Unit {
-  let blob_digest = match source_trace.event_blob_text(source) {
-    Some(text) => Some(try! recorder.record_text_blob(text))
-    None => None
-  }
-  ignore(
-    try! recorder.record(
-      parent_id=None,
-      at=source.at(),
-      kind=match direction {
-        @trace.TxDirection => @trace.TxSubmitted
-        @trace.RxDirection => @trace.RxPolled
-        @trace.FaultDirection => @trace.FaultDecision
-        @trace.MetaDirection | @trace.ProbeDirection =>
-          @trace.ScenarioTransition
-      },
-      backend_mode=source.backend_mode(),
-      lease_id=None,
-      blob_digest~,
-      source=node_id,
-      medium=source.medium(),
-      channel_id=source.channel_id(),
-      direction~,
-      observed_ns=source.observed_ns(),
-      detail=label,
-    ),
+  let run = try! @isoconformance.NormalizedRun::new(
+    trace~,
+    objects=object_facts,
+    interactions=interaction_facts,
   )
+  let verdict = try! @isoconformance.ConformanceChecker::new(
+    contracts=spec.contracts,
+    protocol=spec.protocol,
+  ).evaluate(run)
+  project_conformance_verdict(assessment, plan, source_events, run, verdict)
 }
 
 ///|
-fn evaluate_role_local_logs(
+fn normalize_mapped_value(
+  trace : @trace.RunTraceArtifact,
+  event : @trace.RunEvent,
+  protocol_label : String,
+  schema : @contract.ValueSchema,
+) -> @contract.ContractValue? {
+  match schema {
+    @contract.BoolValue =>
+      trace.event_blob_int(event).map(value => @contract.Bool(value != 0))
+    @contract.I8Value | @contract.I32Value | @contract.U16Value =>
+      trace
+      .event_blob_int(event)
+      .map(value => @contract.Integer(value.to_int64()))
+    @contract.TextValue =>
+      trace.event_blob_text(event).map(value => @contract.Text(value))
+    @contract.StateValue =>
+      Some(
+        @contract.State(
+          if protocol_label == "axis.lifecycle.enable" {
+            "enabled"
+          } else if protocol_label == "axis.lifecycle.fault" {
+            "fault"
+          } else {
+            match trace.event_blob_text(event) {
+              Some(value) => value
+              None => return None
+            }
+          },
+        ),
+      )
+  }
+}
+
+///|
+fn project_conformance_verdict(
   assessment : @binding.ProtocolSessionCapabilityAssessment,
   plan : WorkbenchProtocolMappingPlanResource,
-  logs : ArrayView[@trace.RunTraceArtifact],
+  source_events : ArrayView[WorkbenchProtocolSourceEventResource],
+  run : @isoconformance.NormalizedRun,
+  verdict : @isoconformance.ConformanceVerdict,
 ) -> (
   Array[WorkbenchProtocolRoleMonitorResource],
   Array[WorkbenchProtocolViolationResource],
@@ -651,24 +686,58 @@ fn evaluate_role_local_logs(
     projection.application_id == plan.application_id &&
     projection.asset_id == plan.asset_id
   })
-  for index, projection in projections {
-    let local_protocol = local_protocol_from_assessment(assessment, projection)
-    let report = @protocol.ProtocolMonitor::new(local_protocol~)
-      .bind_trace_node_id(projection.trace_node_id)
-      .check_trace(logs[index])
-    for violation in report.violations {
+  let matched = run.interaction_observations()[:verdict.matched_interaction_count()]
+  let terminal_count = source_events
+    .filter(event => event.classification == "terminal")
+    .length()
+  for projection in projections {
+    let local_violations = verdict
+      .violations()
+      .filter(violation => {
+        match violation.role {
+          Some(role) => role == projection.role
+          None => true
+        }
+      })
+    for violation in local_violations {
       violations.push({
         application_id: projection.application_id,
         asset_id: projection.asset_id,
         protocol_id: projection.protocol_id,
         role: projection.role,
         device_id: projection.device_id,
-        event_id: violation.event_id,
-        expected_label: violation.expected_label.unwrap_or(""),
-        observed_label: violation.observed_label,
-        reason: violation.reason,
+        event_id: violation.event_id.map(id => id.to_int()),
+        expected_label: "",
+        observed_label: observed_source_label(source_events, violation.event_id),
+        reason: if violation.kind == @isoconformance.UnexpectedInteraction {
+          "unexpected protocol message: " + violation.message
+        } else {
+          violation.message
+        },
       })
     }
+    let matched_steps = matched
+      .filter(observation => {
+        match observation.interaction() {
+          Some(interaction) =>
+            interaction.from().label() == projection.role ||
+            interaction.to().label() == projection.role
+          None => false
+        }
+      })
+      .length()
+    let observation_count = run
+      .interaction_observations()
+      .filter(observation => {
+        match observation.interaction() {
+          Some(interaction) =>
+            interaction.from().label() == projection.role ||
+            interaction.to().label() == projection.role
+          None => false
+        }
+      })
+      .length() +
+      terminal_count
     monitors.push({
       application_id: projection.application_id,
       asset_id: projection.asset_id,
@@ -677,14 +746,11 @@ fn evaluate_role_local_logs(
       device_id: projection.device_id,
       trace_node_id: projection.trace_node_id,
       expected_step_count: projection.step_count,
-      matched_step_count: report.matched_steps,
-      observation_count: logs[index].event_count(),
-      terminal_observation_count: count_terminal_observations(
-        logs[index],
-        projection.terminal_labels,
-      ),
-      violation_count: report.violations.length(),
-      status: if report.passes() {
+      matched_step_count: matched_steps,
+      observation_count,
+      terminal_observation_count: terminal_count,
+      violation_count: local_violations.length(),
+      status: if verdict.passes() && local_violations.is_empty() {
         "pass"
       } else {
         "fail"
@@ -695,46 +761,21 @@ fn evaluate_role_local_logs(
 }
 
 ///|
-fn local_protocol_from_assessment(
-  assessment : @binding.ProtocolSessionCapabilityAssessment,
-  projection : @binding.ProtocolRoleProjectionAssessment,
-) -> @protocol.LocalProtocol {
-  let local_steps = assessment.local_steps.filter(step => {
-    step.application_id == projection.application_id &&
-    step.asset_id == projection.asset_id &&
-    step.protocol_id == projection.protocol_id &&
-    step.role == projection.role
-  })
-  local_steps.sort_by((left, right) => {
-    left.local_step_index.compare(right.local_step_index)
-  })
-  {
-    protocol_id: projection.protocol_id,
-    role: @protocol.role(name=projection.role),
-    steps: local_steps.map(step => {
-      index: step.global_step_index,
-      direction: if step.direction == "send" {
-        @protocol.Send
-      } else {
-        @protocol.Receive
-      },
-      label: step.label,
-      peer: @protocol.role(name=step.peer_role),
-      object_id: step.object_id,
-    }),
-    terminal_labels: projection.terminal_labels.copy(),
+fn observed_source_label(
+  source_events : ArrayView[WorkbenchProtocolSourceEventResource],
+  event_id : Int64?,
+) -> String {
+  match event_id {
+    None => ""
+    Some(id) => {
+      for event in source_events {
+        if event.event_id == id.to_int() {
+          return event.source_label
+        }
+      }
+      ""
+    }
   }
-}
-
-///|
-fn count_terminal_observations(
-  log : @trace.RunTraceArtifact,
-  terminal_labels : ArrayView[String],
-) -> Int {
-  log
-  .events()
-  .filter(event => terminal_labels.contains(event.detail()))
-  .length()
 }
 
 ///|

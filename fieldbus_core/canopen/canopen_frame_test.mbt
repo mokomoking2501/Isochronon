@@ -95,12 +95,15 @@ test "canopen frame medium trace replays and preserves cia402 monitors" {
     canopen_frame_trace_has_label(trace, "canopen.error_state.error_passive"),
   )
   assert_true(@trace.TraceChecker::new(trace).passes())
-  let observer = @canopen.canopen_cia402_observer_backend(node_id=1).check_trace(
-    trace,
+  let verdict = try! @adapter.check_trace(
+    contracts=@canopen.canopen_cia402_contracts(node_id=1),
+    protocol=@canopen.canopen_cia402_protocol(),
+    bindings=@canopen.canopen_cia402_bindings(node_id=1),
+    trace~,
   )
-  assert_true(observer.passes())
-  assert_eq(observer.checked_events, 8)
-  assert_eq(observer.matched_steps, 8)
+  assert_true(verdict.passes())
+  assert_eq(verdict.checked_object_fact_count(), 8)
+  assert_eq(verdict.matched_interaction_count(), 8)
   let left = trace.digest().to_hex()
   let right = @canopen.canopen_frame_medium_trace_fixture(node_id=1, seed=401)
     .digest()
@@ -118,8 +121,8 @@ test "canopen frame medium report passes without live can evidence" {
   assert_true(report.error_state_valid)
   assert_eq(report.trace_event_count, 16)
   assert_eq(report.replay_count, report.trace_event_count)
-  assert_eq(report.observer_checked_events, 8)
-  assert_eq(report.protocol_matched_steps, 8)
+  assert_eq(report.checked_object_facts, 8)
+  assert_eq(report.matched_interactions, 8)
   assert_true(!report.live_can_evidence)
 }
 

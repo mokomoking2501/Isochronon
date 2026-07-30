@@ -82,10 +82,10 @@ pub(all) struct ZenohMirrorReport {
   object_count : Int
   binding_count : Int
   trace_event_count : Int
-  checked_events : Int
-  matched_steps : Int
+  checked_object_facts : Int
+  matched_interactions : Int
   hard_realtime_evidence : Bool
-  conformance : @protocol_ast.ConformanceReport
+  conformance : @isoconformance.ConformanceVerdict
 } derive(Debug)
 
 ///|
@@ -94,8 +94,8 @@ pub fn ZenohMirrorReport::passes(self : ZenohMirrorReport) -> Bool {
   self.object_count == 6 &&
   self.binding_count == 6 &&
   self.trace_event_count == 11 &&
-  self.checked_events == 8 &&
-  self.matched_steps == 8 &&
+  self.checked_object_facts == 8 &&
+  self.matched_interactions == 8 &&
   !self.hard_realtime_evidence
 }
 
@@ -156,8 +156,8 @@ pub fn zenoh_cia402_mirrors(axis_id? : Int = 1) -> Array[ZenohCia402Mirror] {
 ///|
 pub fn zenoh_cia402_bindings(
   axis_id? : Int = 1,
-) -> Array[@isocontract.ObjectBinding] {
-  let bindings : Array[@isocontract.ObjectBinding] = []
+) -> Array[@adapter.ResolvedProviderBinding] {
+  let bindings : Array[@adapter.ResolvedProviderBinding] = []
   for mirror in zenoh_cia402_mirrors(axis_id~) {
     bindings.push(zenoh_binding(mirror, axis_id))
   }
@@ -165,26 +165,14 @@ pub fn zenoh_cia402_bindings(
 }
 
 ///|
-pub fn zenoh_cia402_contracts(
-  axis_id? : Int = 1,
-) -> @isocontract.ContractRegistry {
-  @profile_cia402.cia402_contracts_for_bindings(zenoh_cia402_bindings(axis_id~))
+pub fn zenoh_cia402_contracts(axis_id? : Int = 1) -> @isocontract.ContractSet {
+  ignore(axis_id)
+  @profile_cia402.cia402_object_contracts()
 }
 
 ///|
 pub fn zenoh_cia402_protocol() -> @protocol_ast.GlobalProtocol {
   @profile_cia402.cia402_enable_fault_reset_protocol()
-}
-
-///|
-pub fn zenoh_cia402_observer_backend(
-  axis_id? : Int = 1,
-) -> @protocol_ast.ObserverBackend {
-  @protocol_ast.ObserverBackend::new(
-    registry=zenoh_cia402_contracts(axis_id~),
-    protocol=zenoh_cia402_protocol(),
-    roles=[@protocol_ast.role(name="controller")],
-  )
 }
 
 ///|
@@ -287,12 +275,23 @@ pub fn zenoh_cia402_trace_fixture(
 }
 
 ///|
-pub fn zenoh_cia402_observer_report(
+pub fn zenoh_cia402_check_trace(
+  trace : @trace.RunTraceArtifact,
   axis_id? : Int = 1,
-) -> @protocol_ast.ConformanceReport {
-  zenoh_cia402_observer_backend(axis_id~).check_trace(
-    zenoh_cia402_trace_fixture(axis_id~),
+) -> @isoconformance.ConformanceVerdict {
+  try! @adapter.check_trace(
+    contracts=zenoh_cia402_contracts(axis_id~),
+    protocol=zenoh_cia402_protocol(),
+    bindings=zenoh_cia402_bindings(axis_id~),
+    trace~,
   )
+}
+
+///|
+pub fn zenoh_cia402_conformance_verdict(
+  axis_id? : Int = 1,
+) -> @isoconformance.ConformanceVerdict {
+  zenoh_cia402_check_trace(zenoh_cia402_trace_fixture(axis_id~), axis_id~)
 }
 
 ///|
@@ -301,14 +300,14 @@ pub fn zenoh_cia402_mirror_report(axis_id? : Int = 1) -> ZenohMirrorReport {
   let mirrors = zenoh_cia402_mirrors(axis_id~)
   let bindings = zenoh_cia402_bindings(axis_id~)
   let trace = zenoh_cia402_trace_fixture(axis_id~)
-  let conformance = zenoh_cia402_observer_backend(axis_id~).check_trace(trace)
+  let conformance = zenoh_cia402_check_trace(trace, axis_id~)
   {
     capabilities,
     object_count: mirrors.length(),
     binding_count: bindings.length(),
     trace_event_count: trace.event_count(),
-    checked_events: conformance.checked_events,
-    matched_steps: conformance.matched_steps,
+    checked_object_facts: conformance.checked_object_fact_count(),
+    matched_interactions: conformance.matched_interaction_count(),
     hard_realtime_evidence: capabilities.is_hard_realtime_evidence(),
     conformance,
   }
@@ -338,16 +337,29 @@ fn mirror_asset(
 fn zenoh_binding(
   mirror : ZenohCia402Mirror,
   axis_id : Int,
-) -> @isocontract.ObjectBinding {
-  @isocontract.ObjectBinding::make(
-    object_id=mirror.object_id,
+) -> @adapter.ResolvedProviderBinding {
+  let producer = try! @protocol_ast.role(
+    name=if mirror.direction == @trace.TxDirection {
+      "controller"
+    } else {
+      "drive"
+    },
+  )
+  try! @adapter.ResolvedProviderBinding::new(
+    contract_id=try! @isocontract.ContractId::new(mirror.object_id),
     binding_id="zenoh.axis" + axis_id.to_string() + "." + mirror.object_id,
+    provider_id="provider.zenoh",
     medium_id=zenoh_mirror_medium_id(),
     label=mirror.label,
     direction=mirror.direction,
-    kind=@isocontract.ZenohKey,
-    key=mirror.key,
-    authority=@isocontract.Role("controller"),
+    producer~,
+    address=mirror.key,
+    codec="zenoh.logical-value.v1",
+    value_source=if mirror.object_id == "axis.fault" {
+      @adapter.BlobBoolean
+    } else {
+      @adapter.BlobInteger
+    },
   )
 }
 

@@ -193,9 +193,9 @@ pub(all) struct CanopenFrameMediumReport {
   trace_event_count : Int
   replay_count : Int
   trace_digest : String
-  observer_passes : Bool
-  observer_checked_events : Int
-  protocol_matched_steps : Int
+  conformance_passes : Bool
+  checked_object_facts : Int
+  matched_interactions : Int
   live_can_evidence : Bool
 } derive(Eq, Debug)
 
@@ -208,9 +208,9 @@ pub fn CanopenFrameMediumReport::passes(
   self.arbitration_valid &&
   self.error_state_valid &&
   self.replay_count == self.trace_event_count &&
-  self.observer_passes &&
-  self.observer_checked_events == 8 &&
-  self.protocol_matched_steps == 8 &&
+  self.conformance_passes &&
+  self.checked_object_facts == 8 &&
+  self.matched_interactions == 8 &&
   !self.live_can_evidence
 }
 
@@ -401,7 +401,12 @@ pub fn canopen_frame_medium_report(
   seed? : Int = 401,
 ) -> CanopenFrameMediumReport {
   let trace = canopen_frame_medium_trace_fixture(node_id~, seed~)
-  let observer = canopen_cia402_observer_backend(node_id~).check_trace(trace)
+  let verdict = try! @adapter.check_trace(
+    contracts=canopen_cia402_contracts(node_id~),
+    protocol=canopen_cia402_protocol(),
+    bindings=canopen_cia402_bindings(node_id~),
+    trace~,
+  )
   let sdo_download = canopen_sdo_expedited_download_fixture(node_id~)
   let sdo_upload = canopen_sdo_expedited_upload_fixture(node_id~)
   let rpdo1 = canopen_rpdo1_frame_fixture(node_id~)
@@ -414,9 +419,9 @@ pub fn canopen_frame_medium_report(
     trace_event_count: trace.event_count(),
     replay_count: trace.event_count(),
     trace_digest: trace.digest().to_hex(),
-    observer_passes: observer.passes(),
-    observer_checked_events: observer.checked_events,
-    protocol_matched_steps: observer.matched_steps,
+    conformance_passes: verdict.passes(),
+    checked_object_facts: verdict.checked_object_fact_count(),
+    matched_interactions: verdict.matched_interaction_count(),
     live_can_evidence: false,
   }
 }

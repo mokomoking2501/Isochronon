@@ -854,6 +854,9 @@ fn run_package_boundary_oracle(args : Array[String]) -> Unit {
     "native_stub_placement_count=\{report.native_stub_placement_count} native_ffi_target_placement_count=\{report.native_ffi_target_placement_count} test_import_count=\{report.test_import_count} replaces_git_discovery=\{report.replaces_git_discovery} replaces_moon_pkg_parsing=\{report.replaces_moon_pkg_parsing}",
   )
   println(
+    "isocontract_dependency_count=\{report.isocontract_dependency_count} concord_runtime_dependency_count=\{report.concord_runtime_dependency_count} isoconformance_dependency_shape_count=\{report.isoconformance_dependency_shape_count}",
+  )
+  println(
     "lockwire_source_count=\{vocabulary.source_count} lockwire_production_source_count=\{vocabulary.production_source_count} lockwire_vocabulary_exempt_source_count=\{vocabulary.exempt_source_count} lockwire_production_vocabulary_violation_count=\{vocabulary.violation_count}",
   )
   println(

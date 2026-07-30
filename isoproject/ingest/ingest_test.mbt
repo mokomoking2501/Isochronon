@@ -203,7 +203,7 @@ fn lint_has_code(report : @project.ProjectLintReport, code : String) -> Bool {
 test "isoproject ingest loads JSON fixture equivalent to typed builder" {
   let loaded = parse_iso_project_json(axis_project_json_fixture()) catch {
     ProjectIngestError::MissingField(field) => fail("missing field: " + field)
-    error => fail(to_repr(error).to_string())
+    error => fail("\{Repr(error)}")
   }
   assert_true(loaded == @project.iso_project_fixture())
   assert_true(lint_ingested_project(loaded).passes())
@@ -266,7 +266,7 @@ test "isoproject full lint rejects bounded object contracts on unbounded link" {
     )
   let report = lint_ingested_project(parse_iso_project_yaml(text))
   assert_false(report.passes())
-  assert_eq(report.unresolved_object_contract_registry_count, 0)
+  assert_eq(report.unresolved_object_contract_set_count, 0)
   assert_eq(report.incompatible_object_contract_binding_count, 4)
   assert_true(lint_has_code(report, "object-bounded-timing-on-unbounded-link"))
   assert_false(lint_has_code(report, "hard-deadline-on-unbounded-link"))

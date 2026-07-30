@@ -75,8 +75,8 @@ pub(all) struct ProfinetOfflineTraceBridgeReport {
   stage_count : Int
   trace_event_count : Int
   replay_count : Int
-  protocol_matched_steps : Int
-  protocol_passes : Bool
+  matched_interactions : Int
+  conformance_passes : Bool
   trace_digest : String
   source_scenario_count : Int
   live_rawnet_evidence : Bool
@@ -90,8 +90,8 @@ pub fn ProfinetOfflineTraceBridgeReport::passes(
   self.stage_count == 9 &&
   self.trace_event_count > self.stage_count &&
   self.replay_count == self.trace_event_count &&
-  self.protocol_passes &&
-  self.protocol_matched_steps == self.trace_event_count &&
+  self.conformance_passes &&
+  self.matched_interactions == self.trace_event_count &&
   self.source_scenario_count >= 5 &&
   !self.live_rawnet_evidence &&
   !self.root_reexported
@@ -277,40 +277,94 @@ pub fn profinet_offline_trace_fixture(
 
 ///|
 pub fn profinet_offline_protocol() -> @protocol_ast.GlobalProtocol {
-  let controller = @protocol_ast.role(name="controller")
-  let device = @protocol_ast.role(name="device")
-  let mut protocol = @protocol_ast.GlobalProtocol::new(
-    protocol_id="ProfinetOfflineStageTrace",
-  )
+  let controller = try! @protocol_ast.role(name="controller")
+  let device = try! @protocol_ast.role(name="device")
+  let interactions : Array[@protocol_ast.Interaction] = []
   for step in profinet_offline_steps() {
-    if step.direction == @trace.TxDirection {
-      protocol = protocol.send(
-        from=controller,
-        to=device,
-        label=step.label,
-        object_id=step.stage.label(),
-      )
+    let (from, to) = if step.direction == @trace.TxDirection {
+      (controller, device)
     } else {
-      protocol = protocol.send(
-        from=device,
-        to=controller,
-        label=step.label,
-        object_id=step.stage.label(),
-      )
+      (device, controller)
     }
+    interactions.push(
+      try! @protocol_ast.Interaction::new(
+        from~,
+        to~,
+        label=step.label,
+        contract_id=try! @isocontract.ContractId::new(step.stage.label()),
+      ),
+    )
   }
-  protocol
+  try! @protocol_ast.GlobalProtocol::linear(
+    protocol_id="ProfinetOfflineStageTrace",
+    interactions~,
+  )
 }
 
 ///|
-pub fn profinet_offline_protocol_report(
+pub fn profinet_offline_contracts() -> @isocontract.ContractSet {
+  let contracts : Array[@isocontract.ObjectContract] = []
+  for summary in profinet_offline_stage_summaries() {
+    contracts.push(
+      try! @isocontract.ObjectContract::new(
+        id=try! @isocontract.ContractId::new(summary.stage.label()),
+        kind=@isocontract.Event,
+        schema=@isocontract.I32Value,
+        authority=@isocontract.AnyProducer,
+      ),
+    )
+  }
+  try! @isocontract.ContractSet::new(contracts)
+}
+
+///|
+pub fn profinet_offline_bindings() -> Array[@adapter.ResolvedProviderBinding] {
+  let controller = try! @protocol_ast.role(name="controller")
+  let device = try! @protocol_ast.role(name="device")
+  let bindings : Array[@adapter.ResolvedProviderBinding] = []
+  for step in profinet_offline_steps() {
+    let duplicate = bindings.any(binding => {
+      binding.label() == step.label &&
+      binding.direction() == Some(step.direction) &&
+      binding.contract_id().value() == step.stage.label()
+    })
+    if !duplicate {
+      bindings.push(
+        try! @adapter.ResolvedProviderBinding::new(
+          contract_id=try! @isocontract.ContractId::new(step.stage.label()),
+          binding_id="profinet.offline." +
+            bindings.length().to_string() +
+            "." +
+            step.label,
+          provider_id="provider.profinet-master",
+          medium_id="profinet.offline",
+          label=step.label,
+          direction=step.direction,
+          producer=if step.direction == @trace.TxDirection {
+            controller
+          } else {
+            device
+          },
+          address="offline-stage:" + step.stage.label(),
+          codec="profinet.offline-stage-value.v1",
+          value_source=@adapter.BlobInteger,
+        ),
+      )
+    }
+  }
+  bindings
+}
+
+///|
+pub fn profinet_offline_conformance_verdict(
   seed? : Int = 501,
-) -> @protocol_ast.ProtocolMonitorReport {
-  @protocol_ast.ProtocolMonitor::new(
-    local_protocol=profinet_offline_protocol().project(
-      @protocol_ast.role(name="controller"),
-    ),
-  ).check_trace(profinet_offline_trace_fixture(seed~))
+) -> @isoconformance.ConformanceVerdict {
+  try! @adapter.check_trace(
+    contracts=profinet_offline_contracts(),
+    protocol=profinet_offline_protocol(),
+    bindings=profinet_offline_bindings(),
+    trace=profinet_offline_trace_fixture(seed~),
+  )
 }
 
 ///|
@@ -318,13 +372,13 @@ pub fn profinet_offline_trace_bridge_report(
   seed? : Int = 501,
 ) -> ProfinetOfflineTraceBridgeReport {
   let trace = profinet_offline_trace_fixture(seed~)
-  let protocol_report = profinet_offline_protocol_report(seed~)
+  let verdict = profinet_offline_conformance_verdict(seed~)
   {
     stage_count: profinet_offline_stage_summaries().length(),
     trace_event_count: trace.event_count(),
     replay_count: trace.event_count(),
-    protocol_matched_steps: protocol_report.matched_steps,
-    protocol_passes: protocol_report.passes(),
+    matched_interactions: verdict.matched_interaction_count(),
+    conformance_passes: verdict.passes(),
     trace_digest: trace.digest().to_hex(),
     source_scenario_count: 5,
     live_rawnet_evidence: false,

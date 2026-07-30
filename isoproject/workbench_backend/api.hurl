@@ -226,15 +226,14 @@ jsonpath "$.assessment.incompatible_edge_count" == 0
 jsonpath "$.assessment.projection_count" == 2
 jsonpath "$.assessment.ready_projection_count" == 2
 jsonpath "$.assessment.projected_step_count" == 8
-jsonpath "$.assessment.monitor_ready_step_count" == 8
+jsonpath "$.assessment.ready_local_step_count" == 8
 jsonpath "$.assessment.projections[0].role" == "drive"
 jsonpath "$.assessment.projections[0].trace_node_id" == "axis-1"
-jsonpath "$.assessment.projections[0].terminal_labels[0]" == "axis.lifecycle.fault"
+jsonpath "$.assessment.projections[0].status" == "ready"
 jsonpath "$.assessment.local_steps[0].direction" == "send"
 jsonpath "$.assessment.local_steps[0].peer_role" == "controller"
 jsonpath "$.assessment.local_steps[0].peer_device_id" == "cell-0"
 jsonpath "$.assessment.projection_generated" == true
-jsonpath "$.assessment.monitor_executed" == false
 jsonpath "$.assessment.trace_source_verified" == false
 jsonpath "$.assessment.issue_count" == 0
 jsonpath "$.assessment.protocol_source_verified" == false
@@ -306,15 +305,15 @@ jsonpath "$.project_id" == "iso.demo.axis"
 jsonpath "$.project_revision" == 1
 jsonpath "$.declaration_checked" == true
 jsonpath "$.assessment.object_set_binding_count" == 1
-jsonpath "$.assessment.resolved_registry_count" == 1
-jsonpath "$.assessment.unresolved_registry_count" == 0
+jsonpath "$.assessment.resolved_contract_set_count" == 1
+jsonpath "$.assessment.unresolved_contract_set_count" == 0
 jsonpath "$.assessment.requirement_count" == 4
 jsonpath "$.assessment.bounded_requirement_count" == 4
 jsonpath "$.assessment.physical_clock_requirement_count" == 0
 jsonpath "$.assessment.compatible_requirement_count" == 4
 jsonpath "$.assessment.incompatible_requirement_count" == 0
 jsonpath "$.assessment.issue_count" == 0
-jsonpath "$.assessment.registry_source_verified" == false
+jsonpath "$.assessment.contract_source_verified" == false
 jsonpath "$.assessment.provider_runtime_verified" == false
 jsonpath "$.assessment.capability_observed" == false
 jsonpath "$.assessment.capability_verified" == false
@@ -356,7 +355,7 @@ jsonpath "$.incompatible_protocol_edge_count" == 0
 jsonpath "$.protocol_projection_count" == 2
 jsonpath "$.ready_protocol_projection_count" == 2
 jsonpath "$.protocol_projected_step_count" == 8
-jsonpath "$.protocol_monitor_ready_step_count" == 8
+jsonpath "$.protocol_projection_ready_step_count" == 8
 jsonpath "$.protocol_session_issue_count" == 0
 jsonpath "$.artifact_count" == 9
 jsonpath "$.offline_artifact_count" == 9
@@ -857,7 +856,7 @@ contract_mismatch_digest: jsonpath "$.document_digest"
 [Asserts]
 jsonpath "$.status" == "lint-invalid"
 jsonpath "$.activation_ready" == false
-jsonpath "$.summary.unresolved_object_contract_registry_count" == 0
+jsonpath "$.summary.unresolved_object_contract_set_count" == 0
 jsonpath "$.summary.incompatible_object_contract_binding_count" == 4
 body contains "object-bounded-timing-on-unbounded-link"
 jsonpath "$.live_evidence_claim" == false
@@ -1091,7 +1090,7 @@ jsonpath "$.status" == "valid"
 jsonpath "$.project_id" == "iso.demo.axis"
 jsonpath "$.project_revision" == 2
 jsonpath "$.assessment.object_set_binding_count" == 1
-jsonpath "$.assessment.resolved_registry_count" == 1
+jsonpath "$.assessment.resolved_contract_set_count" == 1
 jsonpath "$.assessment.requirement_count" == 4
 jsonpath "$.assessment.compatible_requirement_count" == 4
 jsonpath "$.assessment.issue_count" == 0
@@ -1113,9 +1112,8 @@ jsonpath "$.assessment.compatible_edge_count" == 4
 jsonpath "$.assessment.projection_count" == 2
 jsonpath "$.assessment.ready_projection_count" == 2
 jsonpath "$.assessment.projected_step_count" == 8
-jsonpath "$.assessment.monitor_ready_step_count" == 8
+jsonpath "$.assessment.ready_local_step_count" == 8
 jsonpath "$.assessment.projection_generated" == true
-jsonpath "$.assessment.monitor_executed" == false
 jsonpath "$.assessment.trace_source_verified" == false
 jsonpath "$.assessment.issue_count" == 0
 jsonpath "$.assessment.capability_verified" == false

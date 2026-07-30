@@ -11,7 +11,7 @@ test "run plan fixture covers four offline runtime profiles" {
   assert_eq(plan.protocol_session_assessment.message_edge_count, 4)
   assert_eq(plan.protocol_session_assessment.projection_count, 2)
   assert_eq(plan.protocol_session_assessment.projected_step_count, 8)
-  assert_eq(plan.protocol_session_assessment.monitor_ready_step_count, 8)
+  assert_eq(plan.protocol_session_assessment.ready_local_step_count, 8)
   assert_eq(plan.protocol_session_assessment.issue_count, 0)
   assert_true(plan.passes_offline_boundary())
   assert_eq(plan.live_profile_count, 0)
@@ -157,7 +157,7 @@ test "run plan digest records unresolved Object Contract catalog requirements" {
   assert_true(valid.to_text() != unresolved.to_text())
   assert_eq(unresolved.object_contract_assessment.status, "invalid")
   assert_true(
-    unresolved.to_text().contains("unresolved-object-contract-registry"),
+    unresolved.to_text().contains("unresolved-object-contract-set"),
   )
   assert_true(unresolved.passes_offline_boundary())
 }

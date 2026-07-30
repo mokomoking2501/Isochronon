@@ -24,26 +24,12 @@ test "moonecat cia402 bindings reuse profile canonical bindings" {
 }
 
 ///|
-test "moonecat cia402 fixture passes object protocol and observer monitors" {
+test "moonecat cia402 fixture passes unified conformance" {
   let trace = @moonecat_cia402_adapter.moonecat_cia402_trace_fixture()
   assert_eq(trace.event_count(), 8)
-  let registry = @moonecat_cia402_adapter.moonecat_cia402_contracts()
-  let object_report = @isocontract.ObjectMonitor::new(registry~).check_trace(
-    trace,
-  )
-  assert_true(object_report.passes())
-  assert_eq(object_report.checked_events, 8)
-  let projection = @moonecat_cia402_adapter.moonecat_cia402_protocol().project(
-    @protocol_ast.role(name="controller"),
-  )
-  let protocol_report = @protocol_ast.ProtocolMonitor::new(
-    local_protocol=projection,
-  ).check_trace(trace)
-  assert_true(protocol_report.passes())
-  assert_eq(protocol_report.matched_steps, 8)
-  let combined = @moonecat_cia402_adapter.moonecat_cia402_observer_report()
-  assert_true(combined.passes())
-  assert_eq(combined.checked_events, 8)
-  assert_eq(combined.matched_steps, 8)
-  assert_true(combined.first_failure is None)
+  let verdict = @moonecat_cia402_adapter.moonecat_cia402_conformance_verdict()
+  assert_true(verdict.passes())
+  assert_eq(verdict.checked_object_fact_count(), 8)
+  assert_eq(verdict.matched_interaction_count(), 8)
+  assert_eq(verdict.violations().length(), 0)
 }

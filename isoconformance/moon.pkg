@@ -1,0 +1,10 @@
+import {
+  "mokomoking2501/concord/protocol_ast" @protocol,
+  "mokomoking2501/isocontract" @contract,
+  "mokomoking2501/lockwire/clock",
+  "mokomoking2501/lockwire/trace",
+}
+
+import {
+  "mokomoking2501/lockwire/core",
+} for "test"

@@ -2,10 +2,6 @@ name = "mokomoking2501/isocontract"
 
 version = "0.1.0"
 
-import {
-  "mokomoking2501/lockwire@0.1.0",
-}
-
 readme = "README.mbt.md"
 
 repository = ""
@@ -17,3 +13,7 @@ keywords = [ "contract", "fieldbus", "moonbit" ]
 description = "Object contract kernel for Isochronon"
 
 preferred_target = "wasm-gc"
+
+import {
+  "mokomoking2501/isocontent@0.1.0",
+}

@@ -35,7 +35,7 @@ pub(all) struct Cia402ScenarioReport {
   trace : @trace.RunTraceArtifact
   scenario_fingerprint : @core.SimulationFingerprint
   fault_report : @fault.FaultReport
-  conformance : @protocol_ast.ConformanceReport
+  conformance : @isoconformance.ConformanceVerdict
 }
 
 ///|
@@ -65,10 +65,10 @@ pub fn Cia402ScenarioReport::conformance_summary(
   bool_text(self.passes()) +
   "|event_count=" +
   self.trace.event_count().to_string() +
-  "|matched_steps=" +
-  self.conformance.matched_steps.to_string() +
+  "|matched_interactions=" +
+  self.conformance.matched_interaction_count().to_string() +
   "|first_failure=" +
-  conformance_failure_text(self.conformance.first_failure)
+  conformance_failure_text(self.conformance.violations().get(0))
 }
 
 ///|
@@ -250,7 +250,7 @@ pub fn run_cia402_scenario(
     trace,
     scenario_fingerprint: kernel.fingerprint(),
     fault_report: fault_engine.report(),
-    conformance: @moonecat_cia402_adapter.moonecat_cia402_observer_backend().check_trace(
+    conformance: @moonecat_cia402_adapter.moonecat_cia402_conformance_verdict_for_trace(
       trace,
     ),
   }
@@ -321,23 +321,23 @@ fn bool_text(value : Bool) -> String {
 
 ///|
 fn conformance_failure_text(
-  failure : @protocol_ast.ConformanceFailure?,
+  failure : @isoconformance.ConformanceViolation?,
 ) -> String {
   match failure {
     None => "none"
     Some(failure) =>
-      failure.source.label() +
+      failure.kind.label() +
       ":" +
       event_option_text(failure.event_id) +
       ":" +
-      role_option_text(failure.role) +
+      string_option_text(failure.role) +
       ":" +
-      failure.reason
+      failure.message
   }
 }
 
 ///|
-fn event_option_text(value : Int?) -> String {
+fn event_option_text(value : Int64?) -> String {
   match value {
     Some(event_id) => event_id.to_string()
     None => "none"
@@ -345,9 +345,9 @@ fn event_option_text(value : Int?) -> String {
 }
 
 ///|
-fn role_option_text(value : @protocol_ast.Role?) -> String {
+fn string_option_text(value : String?) -> String {
   match value {
-    Some(role) => role.label()
+    Some(value) => value
     None => "none"
   }
 }

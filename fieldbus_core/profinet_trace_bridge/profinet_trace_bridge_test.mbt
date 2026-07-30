@@ -46,12 +46,14 @@ test "profinet offline trace fixture replays with stage labels" {
 }
 
 ///|
-test "profinet offline protocol monitor consumes the bridge trace" {
+test "profinet offline conformance consumes the bridge trace" {
   let trace = @profinet_trace_bridge.profinet_offline_trace_fixture(seed=502)
-  let report = @profinet_trace_bridge.profinet_offline_protocol_report(seed=502)
+  let report = @profinet_trace_bridge.profinet_offline_conformance_verdict(
+    seed=502,
+  )
   assert_true(report.passes())
-  assert_eq(report.matched_steps, trace.event_count())
-  assert_true(report.last_event_time is Some(_))
+  assert_eq(report.matched_interaction_count(), trace.event_count())
+  assert_eq(report.checked_object_fact_count(), trace.event_count())
 }
 
 ///|
@@ -62,7 +64,7 @@ test "profinet offline bridge report stays non-live and root-isolated" {
   assert_true(report.passes())
   assert_eq(report.stage_count, 9)
   assert_eq(report.replay_count, report.trace_event_count)
-  assert_eq(report.protocol_matched_steps, report.trace_event_count)
+  assert_eq(report.matched_interactions, report.trace_event_count)
   assert_true(report.source_scenario_count >= 5)
   assert_true(!report.live_rawnet_evidence)
   assert_true(!report.root_reexported)

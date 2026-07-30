@@ -33,30 +33,18 @@ test "canopen cia402 assets cover canonical profile objects" {
 test "canopen cia402 contracts reuse profile semantics with different bindings" {
   let coe = @profile_cia402.cia402_object_contracts()
   let canopen = @canopen.canopen_cia402_contracts(node_id=1)
-  assert_true(canopen.lint().passes())
-  assert_eq(canopen.objects.length(), coe.objects.length())
-  for index in 0..<coe.objects.length() {
-    let expected = coe.objects[index]
-    let actual = canopen.objects[index]
-    assert_eq(actual.id, expected.id)
-    assert_true(actual.kind == expected.kind)
-    assert_true(actual.schema == expected.schema)
-    assert_true(actual.timing == expected.timing)
-    assert_true(actual.safety == expected.safety)
-    assert_eq(actual.bindings.length(), 1)
-    assert_eq(actual.bindings[0].medium_id, @canopen.canopen_medium_id())
-    assert_eq(actual.bindings[0].object_id, expected.bindings[0].object_id)
-    assert_eq(actual.bindings[0].label, expected.bindings[0].label)
-  }
-  assert_true(canopen.objects[0].bindings[0].kind == @isocontract.CanopenPdo)
-  assert_true(canopen.objects[2].bindings[0].kind == @isocontract.CanopenSdo)
-  assert_true(
-    canopen.objects[0].bindings[0].kind != coe.objects[0].bindings[0].kind,
-  )
+  assert_eq(canopen.contract_count(), coe.contract_count())
+  assert_true(canopen.contracts() == coe.contracts())
+  let bindings = @canopen.canopen_cia402_bindings(node_id=1)
+  assert_eq(bindings.length(), 6)
+  assert_eq(bindings[0].medium_id(), @canopen.canopen_medium_id())
+  assert_eq(bindings[0].address(), "rpdo1:index=24640:subindex=0")
+  assert_eq(bindings[2].address(), "sdo-download:index=24672:subindex=0")
+  assert_eq(bindings[0].provider_id(), "provider.canopen")
 }
 
 ///|
-test "canopen cia402 fixture carries nmt sdo pdo and passes monitors" {
+test "canopen cia402 fixture carries nmt sdo pdo and passes conformance" {
   let trace = @canopen.canopen_cia402_trace_fixture(node_id=1)
   assert_eq(trace.event_count(), 10)
   assert_eq(trace.events()[0].detail(), "canopen.nmt.enter_operational")
@@ -64,25 +52,11 @@ test "canopen cia402 fixture carries nmt sdo pdo and passes monitors" {
   assert_true(trace_has_label(trace, "cia402.mode.write"))
   assert_true(trace_has_label(trace, "cia402.target_position.write"))
   assert_true(trace_has_label(trace, "cia402.actual_position.read"))
-  let registry = @canopen.canopen_cia402_contracts(node_id=1)
-  let object_report = @isocontract.ObjectMonitor::new(registry~).check_trace(
-    trace,
-  )
-  assert_true(object_report.passes())
-  assert_eq(object_report.checked_events, 8)
-  let projection = @canopen.canopen_cia402_protocol().project(
-    @protocol_ast.role(name="controller"),
-  )
-  let protocol_report = @protocol_ast.ProtocolMonitor::new(
-    local_protocol=projection,
-  ).check_trace(trace)
-  assert_true(protocol_report.passes())
-  assert_eq(protocol_report.matched_steps, 8)
-  let combined = @canopen.canopen_cia402_observer_report(node_id=1)
+  let combined = @canopen.canopen_cia402_conformance_verdict(node_id=1)
   assert_true(combined.passes())
-  assert_eq(combined.checked_events, 8)
-  assert_eq(combined.matched_steps, 8)
-  assert_true(combined.first_failure is None)
+  assert_eq(combined.checked_object_fact_count(), 8)
+  assert_eq(combined.matched_interaction_count(), 8)
+  assert_eq(combined.violations().length(), 0)
 }
 
 ///|

@@ -1,7 +1,7 @@
 ///|
 /// Static Object Contract requirement binding for engineering projects.
 ///
-/// Registries are resolved only through an explicit package/symbol catalog.
+/// Contract sets are resolved only through an explicit package/symbol catalog.
 /// This package never reads source files, executes symbols, connects providers,
 /// observes links, or promotes declarations to live evidence.
 
@@ -9,7 +9,7 @@
 priv struct ObjectContractAssetCatalogEntry {
   package_id : String
   symbol : String
-  registry : @contract.ContractRegistry
+  contract_set : @contract.ContractSet
 }
 
 ///|
@@ -23,38 +23,35 @@ pub fn ObjectContractAssetCatalog::new() -> ObjectContractAssetCatalog {
 }
 
 ///|
-pub fn ObjectContractAssetCatalog::with_registry(
+pub fn ObjectContractAssetCatalog::with_contract_set(
   self : ObjectContractAssetCatalog,
   package_id~ : String,
   symbol~ : String,
-  registry~ : @contract.ContractRegistry,
+  contract_set~ : @contract.ContractSet,
 ) -> ObjectContractAssetCatalog {
-  let entries = self.entries.map(entry => {
-    ..entry,
-    registry: entry.registry.copy(),
-  })
-  entries.push({ package_id, symbol, registry: registry.copy() })
+  let entries = self.entries.copy()
+  entries.push({ package_id, symbol, contract_set })
   { entries, }
 }
 
 ///|
-pub fn ObjectContractAssetCatalog::registry_for(
+pub fn ObjectContractAssetCatalog::contract_set_for(
   self : ObjectContractAssetCatalog,
   package_id~ : String,
   symbol~ : String,
-) -> @contract.ContractRegistry? {
+) -> @contract.ContractSet? {
   match self.resolve(package_id, symbol) {
-    RegistryResolved(registry) => Some(registry)
-    RegistryMissing | RegistryAmbiguous => None
+    ContractSetResolved(contract_set) => Some(contract_set)
+    ContractSetMissing | ContractSetAmbiguous => None
   }
 }
 
 ///|
 pub fn default_object_contract_asset_catalog() -> ObjectContractAssetCatalog {
-  ObjectContractAssetCatalog::new().with_registry(
+  ObjectContractAssetCatalog::new().with_contract_set(
     package_id="mokomoking2501/isocontract",
     symbol="axis_authority_contracts",
-    registry=@contract.axis_authority_contracts(),
+    contract_set=@contract.axis_authority_contracts(),
   )
 }
 
@@ -89,10 +86,9 @@ pub(all) struct ObjectContractCapabilityRequirement {
   symbol : String
   object_id : String
   object_kind : String
-  period_ns : String
-  max_age_ns : String
-  deadline_ns : String
-  valid_for_ns : String
+  freshness_ns : String
+  timeout_ns : String
+  validity_ns : String
   clock_requirement : String
   requires_bounded_delay : Bool
   requires_physical_clock : Bool
@@ -109,8 +105,8 @@ pub(all) struct ObjectContractCapabilityAssessment {
   status : String
   declaration_checked : Bool
   object_set_binding_count : Int
-  resolved_registry_count : Int
-  unresolved_registry_count : Int
+  resolved_contract_set_count : Int
+  unresolved_contract_set_count : Int
   requirement_count : Int
   bounded_requirement_count : Int
   physical_clock_requirement_count : Int
@@ -118,7 +114,7 @@ pub(all) struct ObjectContractCapabilityAssessment {
   incompatible_requirement_count : Int
   unresolved_requirement_count : Int
   issue_count : Int
-  registry_source_verified : Bool
+  contract_source_verified : Bool
   provider_runtime_verified : Bool
   capability_observed : Bool
   capability_verified : Bool
@@ -160,10 +156,10 @@ pub fn ObjectContractCapabilityAssessment::passes_static_boundary(
   self.declaration_checked &&
   self.status == expected_status &&
   self.object_set_binding_count == self.bindings.length() &&
-  self.resolved_registry_count ==
+  self.resolved_contract_set_count ==
   self.bindings.filter(binding => binding.status == "resolved").length() &&
-  self.unresolved_registry_count ==
-  self.object_set_binding_count - self.resolved_registry_count &&
+  self.unresolved_contract_set_count ==
+  self.object_set_binding_count - self.resolved_contract_set_count &&
   self.requirement_count == self.requirements.length() &&
   self.bounded_requirement_count ==
   self.requirements
@@ -194,7 +190,7 @@ pub fn ObjectContractCapabilityAssessment::passes_static_boundary(
   self.requirements.all(requirement => requirement_valid(self, requirement)) &&
   self.issues.all(issue => issue_valid(issue)) &&
   arrays_are_sorted(self) &&
-  !self.registry_source_verified &&
+  !self.contract_source_verified &&
   !self.provider_runtime_verified &&
   !self.capability_observed &&
   !self.capability_verified &&
@@ -265,40 +261,28 @@ pub fn assess_object_contract_capabilities(
             continue
           }
           match catalog.resolve(asset.package_id, asset.symbol) {
-            RegistryMissing => {
+            ContractSetMissing => {
               push_issue(
                 issues,
-                code="unresolved-object-contract-registry",
+                code="unresolved-object-contract-set",
                 target_kind="object-set-binding",
                 target_id=binding_target,
-                message="no explicit Object Contract catalog entry matches package and symbol",
+                message="no explicit Object Contract set matches package and symbol",
               )
               bindings.push(unresolved_binding_with_asset(application, asset))
             }
-            RegistryAmbiguous => {
+            ContractSetAmbiguous => {
               push_issue(
                 issues,
-                code="ambiguous-object-contract-registry",
+                code="ambiguous-object-contract-set",
                 target_kind="object-set-binding",
                 target_id=binding_target,
-                message="multiple Object Contract catalog entries match package and symbol",
+                message="multiple Object Contract sets match package and symbol",
               )
               bindings.push(unresolved_binding_with_asset(application, asset))
             }
-            RegistryResolved(registry) => {
-              let registry_lint = registry.lint()
-              if registry.objects.is_empty() || !registry_lint.passes() {
-                push_issue(
-                  issues,
-                  code="invalid-object-contract-registry",
-                  target_kind="object-set-binding",
-                  target_id=binding_target,
-                  message="resolved Object Contract registry must be non-empty and lint-clean",
-                )
-                bindings.push(unresolved_binding_with_asset(application, asset))
-                continue
-              }
-              let objects = registry.objects.copy()
+            ContractSetResolved(contract_set) => {
+              let objects = contract_set.contracts()
               objects.sort_by((left, right) => {
                 object_key(left).compare(object_key(right))
               })
@@ -355,10 +339,10 @@ pub fn assess_object_contract_capabilities(
     status,
     declaration_checked: true,
     object_set_binding_count: bindings.length(),
-    resolved_registry_count: bindings
+    resolved_contract_set_count: bindings
     .filter(binding => binding.status == "resolved")
     .length(),
-    unresolved_registry_count: bindings
+    unresolved_contract_set_count: bindings
     .filter(binding => binding.status != "resolved")
     .length(),
     requirement_count: requirements.length(),
@@ -378,7 +362,7 @@ pub fn assess_object_contract_capabilities(
     .filter(requirement => requirement.status == "unresolved")
     .length(),
     issue_count: issues.length(),
-    registry_source_verified: false,
+    contract_source_verified: false,
     provider_runtime_verified: false,
     capability_observed: false,
     capability_verified: false,
@@ -399,15 +383,16 @@ fn build_requirement(
   object : @contract.ObjectContract,
   issues : Array[ObjectContractCapabilityIssue],
 ) -> ObjectContractCapabilityRequirement {
-  let requires_bounded_delay = positive(object.timing.max_age_ns) ||
-    positive(object.timing.deadline_ns)
-  let requires_physical_clock = object.timing.clock_requirement ==
+  let temporal = object.temporal()
+  let requires_bounded_delay = positive(temporal.freshness_ns()) ||
+    positive(temporal.timeout_ns())
+  let requires_physical_clock = temporal.clock_requirement() ==
     @contract.PhysicalClock
   let target = requirement_target_from_values(
     application.id,
     application.device_id,
     asset.id,
-    object.id,
+    object.id().value(),
   )
   let mut capability_declared = false
   let mut bounded_delay = false
@@ -449,7 +434,7 @@ fn build_requirement(
               code="object-bounded-timing-on-unbounded-link",
               target_kind="object-requirement",
               target_id=target,
-              message="positive max_age_ns or deadline_ns requires bounded delay",
+              message="positive freshness_ns or timeout_ns requires bounded delay",
             )
           }
           if requires_physical_clock && !capability.absolute_time_allowed() {
@@ -470,13 +455,12 @@ fn build_requirement(
     asset_id: asset.id,
     package_id: asset.package_id,
     symbol: asset.symbol,
-    object_id: object.id,
-    object_kind: object.kind.label(),
-    period_ns: optional_int64_text(object.timing.period_ns),
-    max_age_ns: optional_int64_text(object.timing.max_age_ns),
-    deadline_ns: optional_int64_text(object.timing.deadline_ns),
-    valid_for_ns: optional_int64_text(object.timing.valid_for_ns),
-    clock_requirement: object.timing.clock_requirement.label(),
+    object_id: object.id().value(),
+    object_kind: object.kind().label(),
+    freshness_ns: optional_int64_text(temporal.freshness_ns()),
+    timeout_ns: optional_int64_text(temporal.timeout_ns()),
+    validity_ns: validity_ns_text(temporal.validity()),
+    clock_requirement: temporal.clock_requirement().label(),
     requires_bounded_delay,
     requires_physical_clock,
     device_capability_declared: capability_declared,
@@ -488,10 +472,10 @@ fn build_requirement(
 }
 
 ///|
-priv enum RegistryResolution {
-  RegistryMissing
-  RegistryAmbiguous
-  RegistryResolved(@contract.ContractRegistry)
+priv enum ContractSetResolution {
+  ContractSetMissing
+  ContractSetAmbiguous
+  ContractSetResolved(@contract.ContractSet)
 }
 
 ///|
@@ -499,16 +483,16 @@ fn ObjectContractAssetCatalog::resolve(
   self : ObjectContractAssetCatalog,
   package_id : String,
   symbol : String,
-) -> RegistryResolution {
+) -> ContractSetResolution {
   let matches = self.entries.filter(entry => {
     entry.package_id == package_id && entry.symbol == symbol
   })
   if matches.length() == 0 {
-    RegistryMissing
+    ContractSetMissing
   } else if matches.length() > 1 {
-    RegistryAmbiguous
+    ContractSetAmbiguous
   } else {
-    RegistryResolved(matches[0].registry.copy())
+    ContractSetResolved(matches[0].contract_set)
   }
 }
 
@@ -642,19 +626,18 @@ fn requirement_valid(
   )
   requirement.issue_count == issue_count &&
   requirement.status == requirement_status(assessment.issues, target) &&
-  valid_optional_positive_int64(requirement.period_ns) &&
-  valid_optional_positive_int64(requirement.max_age_ns) &&
-  valid_optional_positive_int64(requirement.deadline_ns) &&
-  valid_optional_positive_int64(requirement.valid_for_ns) &&
+  valid_optional_positive_int64(requirement.freshness_ns) &&
+  valid_optional_positive_int64(requirement.timeout_ns) &&
+  valid_optional_positive_int64(requirement.validity_ns) &&
   requirement.requires_bounded_delay ==
   (
-    positive_decimal(requirement.max_age_ns) ||
-    positive_decimal(requirement.deadline_ns)
+    positive_decimal(requirement.freshness_ns) ||
+    positive_decimal(requirement.timeout_ns)
   ) &&
   requirement.requires_physical_clock ==
   (requirement.clock_requirement == "physical") &&
   (
-    requirement.clock_requirement == "any" ||
+    requirement.clock_requirement == "logical" ||
     requirement.clock_requirement == "physical"
   ) &&
   (if requirement.device_capability_declared {
@@ -686,9 +669,8 @@ fn valid_issue_code(code : String) -> Bool {
   code == "missing-object-set-asset" ||
   code == "ambiguous-object-set-asset" ||
   code == "object-set-asset-kind-mismatch" ||
-  code == "unresolved-object-contract-registry" ||
-  code == "ambiguous-object-contract-registry" ||
-  code == "invalid-object-contract-registry" ||
+  code == "unresolved-object-contract-set" ||
+  code == "ambiguous-object-contract-set" ||
   code == "missing-object-requirement-device" ||
   code == "ambiguous-object-requirement-device" ||
   code == "missing-object-requirement-capability" ||
@@ -780,14 +762,14 @@ fn application_key(application : @project.Application) -> String {
 
 ///|
 fn object_key(object : @contract.ObjectContract) -> String {
-  key_part(object.id) +
-  key_part(object.kind.label()) +
-  key_part(object.schema.label()) +
-  key_part(optional_int64_text(object.timing.period_ns)) +
-  key_part(optional_int64_text(object.timing.max_age_ns)) +
-  key_part(optional_int64_text(object.timing.deadline_ns)) +
-  key_part(optional_int64_text(object.timing.valid_for_ns)) +
-  key_part(object.timing.clock_requirement.label())
+  let temporal = object.temporal()
+  key_part(object.id().value()) +
+  key_part(object.kind().label()) +
+  key_part(object.schema().label()) +
+  key_part(optional_int64_text(temporal.freshness_ns())) +
+  key_part(optional_int64_text(temporal.timeout_ns())) +
+  key_part(validity_ns_text(temporal.validity())) +
+  key_part(temporal.clock_requirement().label())
 }
 
 ///|
@@ -811,10 +793,9 @@ fn requirement_key(requirement : ObjectContractCapabilityRequirement) -> String 
   key_part(requirement.symbol) +
   key_part(requirement.object_id) +
   key_part(requirement.object_kind) +
-  key_part(requirement.period_ns) +
-  key_part(requirement.max_age_ns) +
-  key_part(requirement.deadline_ns) +
-  key_part(requirement.valid_for_ns) +
+  key_part(requirement.freshness_ns) +
+  key_part(requirement.timeout_ns) +
+  key_part(requirement.validity_ns) +
   key_part(requirement.clock_requirement) +
   key_part(bool_text(requirement.requires_bounded_delay)) +
   key_part(bool_text(requirement.requires_physical_clock)) +
@@ -884,6 +865,14 @@ fn optional_int64_text(value : Int64?) -> String {
   match value {
     Some(number) => number.to_string()
     None => ""
+  }
+}
+
+///|
+fn validity_ns_text(value : @contract.ValidityPolicy) -> String {
+  match value {
+    @contract.ValidFor(duration_ns) => duration_ns.to_string()
+    @contract.AlwaysValid | @contract.UntilReplaced => ""
   }
 }
 

@@ -108,7 +108,7 @@ pub fn lint_ingested_project(
     object_contracts.issue_count +
     protocol_sessions.issue_count,
     incompatible_capability_binding_count: base.incompatible_capability_binding_count,
-    unresolved_object_contract_registry_count: object_contracts.unresolved_registry_count,
+    unresolved_object_contract_set_count: object_contracts.unresolved_contract_set_count,
     incompatible_object_contract_binding_count: object_contracts.incompatible_requirement_count,
     unresolved_protocol_session_count: protocol_sessions.unresolved_session_count,
     incompatible_protocol_edge_count: protocol_sessions.incompatible_edge_count,

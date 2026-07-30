@@ -479,7 +479,7 @@ fn project_summary(
     .length(),
     missing_capability_count: lint.missing_capability_count,
     incompatible_capability_binding_count: lint.incompatible_capability_binding_count,
-    unresolved_object_contract_registry_count: lint.unresolved_object_contract_registry_count,
+    unresolved_object_contract_set_count: lint.unresolved_object_contract_set_count,
     incompatible_object_contract_binding_count: lint.incompatible_object_contract_binding_count,
     unresolved_protocol_session_count: lint.unresolved_protocol_session_count,
     incompatible_protocol_edge_count: lint.incompatible_protocol_edge_count,

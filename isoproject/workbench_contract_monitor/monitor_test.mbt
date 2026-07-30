@@ -1,10 +1,6 @@
 ///|
 fn contract_monitor_store_fixture() -> WorkbenchContractMonitorStore {
-  WorkbenchContractMonitorStore::new(
-    @project.iso_project_fixture(),
-    asset_id="axis-object-contracts",
-    registry=@contract.axis_authority_contracts(),
-  )
+  workbench_axis_contract_monitor_store(@project.iso_project_fixture())
 }
 
 ///|
@@ -156,14 +152,14 @@ test "contract monitor starts with configured not observed inventory" {
   assert_eq(resource.object_count, 4)
   assert_eq(resource.monitorable_object_count, 4)
   assert_eq(resource.covered_object_count, 0)
-  assert_eq(resource.binding_count, 5)
+  assert_eq(resource.binding_count, 4)
   assert_true(!resource.runner_reported)
   assert_true(resource.passes_no_live_boundary())
   guard object_by_id(resource, "axis.target_position") is Some(target) else {
     abort("target_position contract missing")
   }
-  assert_eq(target.kind, "Command")
-  assert_eq(target.authority, "controller")
+  assert_eq(target.kind, "command")
+  assert_eq(target.authority, "producer-role:controller")
   assert_eq(target.timeout_action, "hold_last")
   assert_true(target.max_age_ns == Some("1000000"))
   assert_eq(target.binding_count, 1)
@@ -214,11 +210,13 @@ test "partial trace never becomes a vacuous pass" {
 }
 
 ///|
-test "empty registry never becomes a vacuous pass" {
+test "unbound contract set never becomes a vacuous pass" {
   let store = WorkbenchContractMonitorStore::new(
     @project.iso_project_fixture(),
     asset_id="axis-object-contracts",
-    registry=@contract.ContractRegistry::new(),
+    contracts=@contract.axis_authority_contracts(),
+    protocol=@protocol.axis_authority_protocol(),
+    bindings=[],
   )
   let request = contract_trace_request(1, [
     trace_input(1, "unmatched.event", "meta"),
@@ -235,7 +233,7 @@ test "empty registry never becomes a vacuous pass" {
 }
 
 ///|
-test "violating trace preserves authority timing range and matched action" {
+test "arrival-age violation preserves matched timeout action" {
   let store = contract_monitor_store_fixture()
   let request = contract_trace_request(
     1,
@@ -263,13 +261,9 @@ test "violating trace preserves authority timing range and matched action" {
   )
   let resource = store.resource()
   assert_eq(resource.status, "fail")
-  assert_eq(resource.violation_count, 4)
+  assert_eq(resource.violation_count, 1)
   assert_true(
-    resource.violations.any(violation => violation.kind == "authority"),
-  )
-  assert_true(resource.violations.any(violation => violation.kind == "timing"))
-  assert_true(
-    resource.violations.any(violation => violation.kind == "payload-range"),
+    resource.violations.any(violation => violation.kind == "freshness"),
   )
   assert_eq(resource.timeout_action_matched_count, 1)
   assert_eq(resource.timeout_action_missing_count, 0)
@@ -279,7 +273,7 @@ test "violating trace preserves authority timing range and matched action" {
 }
 
 ///|
-test "monitor maps missing orphan and terminal fault violations" {
+test "contract view maps missing and orphan actions but not protocol faults" {
   let missing_store = contract_monitor_store_fixture()
   let stale = contract_trace_request(1, [
     trace_input(
@@ -323,11 +317,7 @@ test "monitor maps missing orphan and terminal fault violations" {
     fault_store.ingest(after_fault, runtime_snapshot_fixture()).status,
     "accepted",
   )
-  assert_true(
-    fault_store.resource().violations.any(violation => {
-      violation.kind == "terminal-fault"
-    }),
-  )
+  assert_eq(fault_store.resource().violation_count, 0)
 }
 
 ///|
@@ -368,6 +358,33 @@ test "runtime provenance and malformed trace are rejected without mutation" {
   assert_true(monitor_response_has_issue(invalid, "mixed-clock-domain"))
   assert_true(monitor_response_has_issue(invalid, "mixed-backend-mode"))
   assert_true(monitor_response_has_issue(invalid, "mixed-seed"))
+  let duplicate_action = WorkbenchContractTimeoutActionInput::make(
+    object_id="axis.target_position",
+    trigger_event_id=3,
+    action="hold_last",
+  )
+  let invalid_actions = store.ingest(
+    contract_trace_request(1, positive_trace_inputs(), timeout_actions=[
+      duplicate_action, duplicate_action,
+    ]),
+    runtime,
+  )
+  assert_true(
+    monitor_response_has_issue(invalid_actions, "duplicate-timeout-action"),
+  )
+  assert_eq(store.resource().monitor_sequence, 0)
+}
+
+///|
+test "provider normalization failure is typed and preserves monitor state" {
+  let store = contract_monitor_store_fixture()
+  let missing_payload = contract_trace_request(1, [
+    trace_input(1, "axis.target_position.command", "tx"),
+  ])
+  let response = store.ingest(missing_payload, runtime_snapshot_fixture())
+  assert_eq(response.status, "normalization-error")
+  assert_eq(response.http_status, 422)
+  assert_true(monitor_response_has_issue(response, "MissingValue"))
   assert_eq(store.resource().monitor_sequence, 0)
 }
 

@@ -123,13 +123,17 @@ artifact files, verify hashes, execute a runtime, or open a network interface.
 read model and trace ingest store. It projects the configured
 `axis_authority_contracts()` registry, binds every trace batch to the current
 project, contract asset, runner source/session, and runtime sequence, then runs
-the real `isocontract.ObjectMonitor`. A `pass` verdict requires a non-empty
-trace that covers every bound object and has no contract or timeout-action
-issues; partial coverage remains `partial`. Timing checks compare event age
-(`raw_ns - vtime_ns`) with max-age, validity, and deadline limits. Expected
-timeout actions are evaluated as matched, missing, mismatch, duplicate, or
-orphan, and a matched action never removes the timing violation that triggered
-it. The store is deterministic but not a trust boundary: accepted input remains
+the transitional provider normalizer and pure `isoconformance` checker. The
+read model projects object-related facts from one typed `ConformanceVerdict`;
+it does not own an `ObjectMonitor`. A `pass` verdict requires a non-empty trace
+that covers every bound object and has no contract or timeout-action issues;
+partial coverage remains `partial`. Timing checks compare event age
+(`raw_ns - vtime_ns`) with freshness, validity, and timeout limits. Timeout
+actions are normalized as exact trigger-event/contract facts and the same
+verdict evaluates matched, missing, mismatch, or orphan; duplicate action facts
+are rejected before evaluation. A matched action never removes the timing
+violation that triggered it. The store is deterministic but not a trust
+boundary: accepted input remains
 `runner_reported=true`, `trace_source_verified=false`, and
 `live_evidence_claim=false`.
 
@@ -321,26 +325,28 @@ issues. Both catalogs are static: they do not load source files, connect a
 provider, execute the protocol, observe capability, open a NIC, or claim live
 evidence.
 
-E12 projects every declared protocol role through the real
+E12 projects every declared protocol role through
 `GlobalProtocol::project()` implementation. The protocol-session assessment
-publishes one canonical local projection per role, preserves terminal labels,
+publishes one derived local projection per role,
 and proves that every global message has exactly one sender `send` step and one
 receiver `receive` step with matching label, object, peer role/device, and
 global index. Each resolved projection carries an explicit device
-`trace_node_id` and a ready `ProtocolMonitor` binding plan. E3 plan text/digest,
+`trace_node_id`; readiness counts describe static projection resolution, not a
+runtime monitor instance. E3 plan text/digest,
 the typed run-plan summary, and the existing revision-bound Protocols resource
 and view expose these projections and local steps without adding endpoints or
-state resources. This is a static engineering projection only:
-`monitor_executed=false` and `trace_source_verified=false`; translating actual
-provider/runner events into sender and receiver local observations and executing
-the monitors remains a separate runtime binding task.
+state resources. This is a static engineering projection only; translating
+actual provider/runner events into normalized facts remains a separate runtime
+binding task.
 
 E13 adds that runtime binding for the deterministic CIA402 runner. A typed,
 revision-bound mapping store classifies each source event by exact label,
 direction, and optional payload digest; four exchange rules project every
-global edge into one sender `Tx` plus one receiver `Rx`, while terminal, mode,
-fault metadata, and reset events follow explicit terminal/recovery epoch rules.
-Both device-bound role monitors execute the real `ProtocolMonitor`, and
+global edge into one normalized interaction/object fact, while terminal, mode,
+fault metadata, and reset events follow explicit terminal/recovery epoch rules
+outside the protocol AST. One global `ConformanceChecker` evaluates the run;
+device-bound role rows are projections of that verdict, not separately executed
+local monitors.
 `GET /api/runtime/protocols` exposes mapping coverage, source classifications,
 role verdicts, violations, and runtime/monitor provenance. The runner,
 Protocols view, typed response decoder, commissioning report, and offline

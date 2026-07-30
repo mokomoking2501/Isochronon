@@ -194,7 +194,7 @@ test "object contract capability mismatch blocks preview activation" {
   assert_eq(candidate.http_status, 422)
   assert_false(candidate.activation_ready)
   guard candidate.summary is Some(summary) else { abort("summary missing") }
-  assert_eq(summary.unresolved_object_contract_registry_count, 0)
+  assert_eq(summary.unresolved_object_contract_set_count, 0)
   assert_eq(summary.incompatible_object_contract_binding_count, 4)
   assert_true(
     candidate.issues.any(fn(issue) {

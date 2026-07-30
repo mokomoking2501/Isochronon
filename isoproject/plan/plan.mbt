@@ -217,8 +217,8 @@ pub fn RunTestPlan::to_text(self : RunTestPlan) -> String {
     "\n",
   )
   buf.write_string(
-    "protocol_monitor_ready_step_count=" +
-    self.protocol_session_assessment.monitor_ready_step_count.to_string() +
+    "protocol_projection_ready_step_count=" +
+    self.protocol_session_assessment.ready_local_step_count.to_string() +
     "\n",
   )
   buf.write_string("profile_count=" + self.profile_count().to_string() + "\n")

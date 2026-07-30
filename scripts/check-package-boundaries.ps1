@@ -36,7 +36,12 @@ function GetWorkspaceMoonPackages($Root) {
     throw 'git ls-files failed while discovering workspace moon.pkg files'
   }
 
-  @($paths | ForEach-Object { NormalizePath $_ } | Sort-Object)
+  @($paths |
+    ForEach-Object { NormalizePath $_ } |
+    Where-Object {
+      Test-Path -LiteralPath (Join-Path $Root ($_ -replace '/', '\')) -PathType Leaf
+    } |
+    Sort-Object)
 }
 
 function GetLockwireSourcePaths($Root) {

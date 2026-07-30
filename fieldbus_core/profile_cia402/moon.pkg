@@ -1,5 +1,6 @@
 import {
   "mokomoking2501/concord/protocol_ast",
+  "mokomoking2501/fieldbus_core/conformance_adapter" @adapter,
   "mokomoking2501/isocontract",
   "mokomoking2501/lockwire/trace",
 }
@@ -7,4 +8,5 @@ import {
 import {
   "mokomoking2501/lockwire/clock",
   "mokomoking2501/lockwire/core",
+  "mokomoking2501/isoconformance",
 } for "test"

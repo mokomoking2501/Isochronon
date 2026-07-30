@@ -1,14 +1,14 @@
 ///|
 fn assert_first_failure(
-  report : @protocol_ast.ConformanceReport,
-  source : @protocol_ast.ConformanceFailureSource,
-  reason : String,
+  report : @isoconformance.ConformanceVerdict,
+  kind : @isoconformance.ConformanceViolationKind,
+  reason_fragment : String,
 ) -> Unit raise {
-  guard report.first_failure is Some(failure) else {
+  guard report.violations().get(0) is Some(failure) else {
     fail("expected first conformance failure")
   }
-  assert_true(failure.source == source)
-  assert_eq(failure.reason, reason)
+  assert_true(failure.kind == kind)
+  assert_true(failure.message.contains(reason_fragment))
 }
 
 ///|
@@ -17,9 +17,9 @@ test "cia402 nominal scenario produces a valid canonical run trace" {
   assert_true(report.passes())
   assert_true(report.variant == @cia402_scenario_loop.Nominal)
   assert_eq(report.trace.event_count(), 8)
-  assert_eq(report.conformance.checked_events, 8)
-  assert_eq(report.conformance.matched_steps, 8)
-  assert_true(report.conformance.first_failure is None)
+  assert_eq(report.conformance.checked_object_fact_count(), 8)
+  assert_eq(report.conformance.matched_interaction_count(), 8)
+  assert_eq(report.conformance.violations().length(), 0)
   assert_true(@trace.TraceChecker::new(report.trace).passes())
   assert_eq(report.scenario_fingerprint.event_count, 8)
   assert_eq(report.fault_report.hits.length(), 0)
@@ -48,8 +48,8 @@ test "cia402 stale command scenario fails object monitor" {
   assert_true(!report.passes())
   assert_first_failure(
     report.conformance,
-    @protocol_ast.ObjectContractFailure,
-    "max_age_ns exceeded",
+    @isoconformance.Freshness,
+    "arrival age exceeded",
   )
   assert_true(@trace.TraceChecker::new(report.trace).passes())
 }
@@ -63,8 +63,8 @@ test "cia402 out of order status scenario fails protocol monitor" {
   assert_true(!report.passes())
   assert_first_failure(
     report.conformance,
-    @protocol_ast.ProtocolContractFailure,
-    "unexpected protocol message",
+    @isoconformance.UnexpectedInteraction,
+    "unexpected interaction",
   )
   assert_true(@trace.TraceChecker::new(report.trace).passes())
 }
@@ -80,8 +80,8 @@ test "cia402 injected terminal fault scenario fails command after fault" {
   assert_eq(report.fault_report.hits.length(), 1)
   assert_first_failure(
     report.conformance,
-    @protocol_ast.ObjectContractFailure,
-    "command observed after terminal fault",
+    @isoconformance.UnexpectedInteraction,
+    "unexpected interaction",
   )
   assert_true(@trace.TraceChecker::new(report.trace).passes())
 }
@@ -108,8 +108,10 @@ test "cia402 conformance artifact records failing summary" {
   )
   assert_true(!artifact.passes())
   assert_true(artifact.summary.contains("|passes=false|"))
-  assert_true(artifact.summary.contains("|first_failure=object:1:none:"))
-  assert_true(artifact.summary.contains("max_age_ns exceeded"))
+  assert_true(
+    artifact.summary.contains("|first_failure=freshness:1:controller:"),
+  )
+  assert_true(artifact.summary.contains("arrival age exceeded"))
 }
 
 ///|

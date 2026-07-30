@@ -60,11 +60,11 @@ pub(all) struct ModbusRegisterProfileReport {
   object_count : Int
   binding_count : Int
   trace_event_count : Int
-  checked_events : Int
-  matched_steps : Int
+  checked_object_facts : Int
+  matched_interactions : Int
   eventless_lifecycle : Bool
   live_device_evidence : Bool
-  conformance : @protocol_ast.ConformanceReport
+  conformance : @isoconformance.ConformanceVerdict
 } derive(Debug)
 
 ///|
@@ -75,8 +75,8 @@ pub fn ModbusRegisterProfileReport::passes(
   self.object_count == 6 &&
   self.binding_count == 6 &&
   self.trace_event_count == 6 &&
-  self.checked_events == 5 &&
-  self.matched_steps == 5 &&
+  self.checked_object_facts == 5 &&
+  self.matched_interactions == 5 &&
   self.eventless_lifecycle &&
   !self.live_device_evidence
 }
@@ -158,8 +158,8 @@ pub fn modbus_register_profiles(
 ///|
 pub fn modbus_register_bindings(
   unit_id? : Int = 1,
-) -> Array[@isocontract.ObjectBinding] {
-  let bindings : Array[@isocontract.ObjectBinding] = []
+) -> Array[@adapter.ResolvedProviderBinding] {
+  let bindings : Array[@adapter.ResolvedProviderBinding] = []
   for profile in modbus_register_profiles(unit_id~) {
     bindings.push(modbus_binding(profile, unit_id~))
   }
@@ -169,60 +169,52 @@ pub fn modbus_register_bindings(
 ///|
 pub fn modbus_register_contracts(
   unit_id? : Int = 1,
-) -> @isocontract.ContractRegistry {
-  let registry = @isocontract.ContractRegistry::new()
+) -> @isocontract.ContractSet {
+  let contracts : Array[@isocontract.ObjectContract] = []
   for profile in modbus_register_profiles(unit_id~) {
-    registry.register(contract_for_profile(profile, unit_id~))
+    contracts.push(contract_for_profile(profile))
   }
-  registry
+  try! @isocontract.ContractSet::new(contracts)
 }
 
 ///|
 pub fn modbus_register_protocol() -> @protocol_ast.GlobalProtocol {
-  let controller = @protocol_ast.role(name="controller")
-  let device = @protocol_ast.role(name="modbus-device")
-  @protocol_ast.GlobalProtocol::new(protocol_id="ModbusRegisterProfile")
-  .send(
-    from=controller,
-    to=device,
-    label="modbus.holding.lifecycle.write",
-    object_id="modbus.lifecycle",
-  )
-  .send(
-    from=controller,
-    to=device,
-    label="modbus.holding.command.write",
-    object_id="modbus.command",
-  )
-  .send(
-    from=controller,
-    to=device,
-    label="modbus.holding.setpoint.write",
-    object_id="modbus.setpoint",
-  )
-  .send(
-    from=device,
-    to=controller,
-    label="modbus.input.status.read",
-    object_id="modbus.status",
-  )
-  .send(
-    from=device,
-    to=controller,
-    label="modbus.input.actual.read",
-    object_id="modbus.actual_value",
+  let controller = try! @protocol_ast.role(name="controller")
+  let device = try! @protocol_ast.role(name="modbus-device")
+  let specs = [
+    (controller, device, "modbus.holding.lifecycle.write", "modbus.lifecycle"),
+    (controller, device, "modbus.holding.command.write", "modbus.command"),
+    (controller, device, "modbus.holding.setpoint.write", "modbus.setpoint"),
+    (device, controller, "modbus.input.status.read", "modbus.status"),
+    (device, controller, "modbus.input.actual.read", "modbus.actual_value"),
+  ]
+  let interactions = specs.map(spec => {
+    let (from, to, label, id) = spec
+    try! @protocol_ast.Interaction::new(
+      from~,
+      to~,
+      label~,
+      contract_id=try! @isocontract.ContractId::new(id),
+    )
+  })
+  try! @protocol_ast.GlobalProtocol::linear(
+    protocol_id="ModbusRegisterProfile",
+    interactions~,
   )
 }
 
 ///|
-pub fn modbus_register_observer_backend(
-  unit_id? : Int = 1,
-) -> @protocol_ast.ObserverBackend {
-  @protocol_ast.ObserverBackend::new(
-    registry=modbus_register_contracts(unit_id~),
-    protocol=modbus_register_protocol(),
-    roles=[@protocol_ast.role(name="controller")],
-  )
+pub fn modbus_query_protocol() -> @protocol_ast.GlobalProtocol {
+  let controller = try! @protocol_ast.role(name="controller")
+  let device = try! @protocol_ast.role(name="modbus-device")
+  try! @protocol_ast.GlobalProtocol::linear(protocol_id="ModbusRegisterQuery", interactions=[
+    try! @protocol_ast.Interaction::new(
+      from=device,
+      to=controller,
+      label="modbus.holding.parameter.query",
+      contract_id=try! @isocontract.ContractId::new("modbus.parameter"),
+    ),
+  ])
 }
 
 ///|
@@ -297,11 +289,26 @@ pub fn modbus_query_trace_fixture(
 }
 
 ///|
-pub fn modbus_register_observer_report(
+pub fn modbus_register_conformance_verdict(
   unit_id? : Int = 1,
-) -> @protocol_ast.ConformanceReport {
-  modbus_register_observer_backend(unit_id~).check_trace(
-    modbus_register_trace_fixture(unit_id~),
+) -> @isoconformance.ConformanceVerdict {
+  try! @adapter.check_trace(
+    contracts=modbus_register_contracts(unit_id~),
+    protocol=modbus_register_protocol(),
+    bindings=modbus_register_bindings(unit_id~),
+    trace=modbus_register_trace_fixture(unit_id~),
+  )
+}
+
+///|
+pub fn modbus_query_conformance_verdict(
+  unit_id? : Int = 1,
+) -> @isoconformance.ConformanceVerdict {
+  try! @adapter.check_trace(
+    contracts=modbus_register_contracts(unit_id~),
+    protocol=modbus_query_protocol(),
+    bindings=modbus_register_bindings(unit_id~),
+    trace=modbus_query_trace_fixture(unit_id~),
   )
 }
 
@@ -312,15 +319,18 @@ pub fn modbus_register_profile_report(
   let profiles = modbus_register_profiles(unit_id~)
   let bindings = modbus_register_bindings(unit_id~)
   let trace = modbus_register_trace_fixture(unit_id~)
-  let conformance = modbus_register_observer_backend(unit_id~).check_trace(
-    trace,
+  let conformance = try! @adapter.check_trace(
+    contracts=modbus_register_contracts(unit_id~),
+    protocol=modbus_register_protocol(),
+    bindings~,
+    trace~,
   )
   {
     object_count: profiles.length(),
     binding_count: bindings.length(),
     trace_event_count: trace.event_count(),
-    checked_events: conformance.checked_events,
-    matched_steps: conformance.matched_steps,
+    checked_object_facts: conformance.checked_object_fact_count(),
+    matched_interactions: conformance.matched_interaction_count(),
     eventless_lifecycle: true,
     live_device_evidence: false,
     conformance,
@@ -355,75 +365,75 @@ fn register_profile(
 ///|
 fn contract_for_profile(
   profile : ModbusRegisterProfile,
-  unit_id~ : Int,
 ) -> @isocontract.ObjectContract {
-  let binding = modbus_binding(profile, unit_id~)
+  let controller = try! @isocontract.AuthorityPolicy::producer_role(
+    "controller",
+  )
   match profile.object_kind {
     @isocontract.Command =>
-      @isocontract.ObjectContract::make(
-        id=profile.object_id,
+      try! @isocontract.ObjectContract::new(
+        id=try! @isocontract.ContractId::new(profile.object_id),
         kind=@isocontract.Command,
         schema=if profile.word_count == 1 {
-          @isocontract.U16
+          @isocontract.U16Value
         } else {
-          @isocontract.I32
+          @isocontract.I32Value
         },
-        timing=@isocontract.TimingContract::make(
-          max_age_ns=1_000_000L,
-          valid_for_ns=1_000_000L,
+        authority=controller,
+        temporal=try! @isocontract.TemporalPolicy::new(
+          freshness_ns=1_000_000L,
+          timeout_ns=1_000_000L,
+          validity=try! @isocontract.ValidityPolicy::valid_for(1_000_000L),
+          timeout_action=@isocontract.HoldLast,
         ),
-        safety=@isocontract.SafetyContract::make(
-          authority=@isocontract.Role("controller"),
-          timeout_action="hold_last",
-        ),
-      ).with_binding(binding)
+      )
     @isocontract.Signal =>
-      @isocontract.ObjectContract::make(
-        id=profile.object_id,
+      try! @isocontract.ObjectContract::new(
+        id=try! @isocontract.ContractId::new(profile.object_id),
         kind=@isocontract.Signal,
         schema=if profile.word_count == 1 {
-          @isocontract.U16
+          @isocontract.U16Value
         } else {
-          @isocontract.I32
+          @isocontract.I32Value
         },
-        timing=@isocontract.TimingContract::make(
-          period_ns=10_000_000L,
-          max_age_ns=20_000_000L,
+        authority=@isocontract.ReadOnly,
+        temporal=try! @isocontract.TemporalPolicy::new(
+          freshness_ns=20_000_000L,
+          timeout_ns=20_000_000L,
+          timeout_action=@isocontract.HoldLast,
         ),
-        safety=@isocontract.SafetyContract::make(
-          authority=@isocontract.ReadOnly,
-        ),
-      ).with_binding(binding)
+      )
     @isocontract.Query =>
-      @isocontract.ObjectContract::make(
-        id=profile.object_id,
+      try! @isocontract.ObjectContract::new(
+        id=try! @isocontract.ContractId::new(profile.object_id),
         kind=@isocontract.Query,
-        schema=@isocontract.U16,
-        timing=@isocontract.TimingContract::empty(),
-        safety=@isocontract.SafetyContract::make(
-          authority=@isocontract.ReadOnly,
-        ),
-      ).with_binding(binding)
+        schema=@isocontract.U16Value,
+        authority=@isocontract.ReadOnly,
+      )
     @isocontract.Lifecycle =>
-      @isocontract.ObjectContract::make(
-        id=profile.object_id,
+      try! @isocontract.ObjectContract::new(
+        id=try! @isocontract.ContractId::new(profile.object_id),
         kind=@isocontract.Lifecycle,
-        schema=@isocontract.State,
-        timing=@isocontract.TimingContract::make(max_age_ns=20_000_000L),
-        safety=@isocontract.SafetyContract::make(
-          authority=@isocontract.Role("controller"),
+        schema=@isocontract.StateValue,
+        authority=controller,
+        temporal=try! @isocontract.TemporalPolicy::new(
+          freshness_ns=20_000_000L,
+          timeout_ns=20_000_000L,
+          timeout_action=@isocontract.HoldLast,
         ),
-      ).with_binding(binding)
+      )
     @isocontract.Event =>
-      @isocontract.ObjectContract::make(
-        id=profile.object_id,
+      try! @isocontract.ObjectContract::new(
+        id=try! @isocontract.ContractId::new(profile.object_id),
         kind=@isocontract.Event,
-        schema=@isocontract.Bool,
-        timing=@isocontract.TimingContract::make(max_age_ns=20_000_000L),
-        safety=@isocontract.SafetyContract::make(
-          authority=@isocontract.ReadOnly,
+        schema=@isocontract.BoolValue,
+        authority=@isocontract.ReadOnly,
+        temporal=try! @isocontract.TemporalPolicy::new(
+          freshness_ns=20_000_000L,
+          timeout_ns=20_000_000L,
+          timeout_action=@isocontract.HoldLast,
         ),
-      ).with_binding(binding)
+      )
   }
 }
 
@@ -431,22 +441,38 @@ fn contract_for_profile(
 fn modbus_binding(
   profile : ModbusRegisterProfile,
   unit_id~ : Int,
-) -> @isocontract.ObjectBinding {
-  @isocontract.ObjectBinding::make(
-    object_id=profile.object_id,
+) -> @adapter.ResolvedProviderBinding {
+  let producer = try! @protocol_ast.role(
+    name=if profile.direction == @trace.TxDirection {
+      "controller"
+    } else {
+      "modbus-device"
+    },
+  )
+  try! @adapter.ResolvedProviderBinding::new(
+    contract_id=try! @isocontract.ContractId::new(profile.object_id),
     binding_id="modbus.unit" +
       unit_id.to_string() +
       "." +
       profile.area.channel() +
       "." +
       profile.address.to_string(),
+    provider_id="provider.modbus",
     medium_id=modbus_medium_id(),
     label=profile.label,
     direction=profile.direction,
-    kind=@isocontract.ModbusRegister,
-    index=profile.address,
-    channel=profile.area.channel(),
-    authority=@isocontract.Role("controller"),
+    producer~,
+    address=profile.area.channel() +
+      ":address=" +
+      profile.address.to_string() +
+      ":words=" +
+      profile.word_count.to_string(),
+    codec="modbus.logical-value.v1",
+    value_source=if profile.object_kind == @isocontract.Lifecycle {
+      @adapter.FixedState("active")
+    } else {
+      @adapter.BlobInteger
+    },
   )
 }
 

@@ -29,12 +29,21 @@ pub fn ProtocolContractAssetCatalog::with_protocol(
   symbol~ : String,
   protocol~ : @protocol.GlobalProtocol,
 ) -> ProtocolContractAssetCatalog {
-  let entries = self.entries.map(entry => {
-    ..entry,
-    protocol: entry.protocol.copy(),
-  })
-  entries.push({ package_id, symbol, protocol: protocol.copy() })
+  let entries = self.entries.copy()
+  entries.push({ package_id, symbol, protocol })
   { entries, }
+}
+
+///|
+pub fn ProtocolContractAssetCatalog::protocol_for(
+  self : ProtocolContractAssetCatalog,
+  package_id~ : String,
+  symbol~ : String,
+) -> @protocol.GlobalProtocol? {
+  match self.resolve(package_id, symbol) {
+    ProtocolResolved(protocol) => Some(protocol)
+    ProtocolMissing | ProtocolAmbiguous => None
+  }
 }
 
 ///|
@@ -94,8 +103,8 @@ pub(all) struct ProtocolMessageEdgeCapability {
   object_id : String
   object_kind : String
   object_authority : String
-  max_age_ns : String
-  deadline_ns : String
+  freshness_ns : String
+  timeout_ns : String
   clock_requirement : String
   requires_bounded_delay : Bool
   requires_physical_clock : Bool
@@ -124,8 +133,6 @@ pub(all) struct ProtocolRoleProjectionAssessment {
   step_count : Int
   send_step_count : Int
   receive_step_count : Int
-  terminal_labels : Array[String]
-  monitor_binding_ready : Bool
   status : String
 } derive(Eq, Debug, ToJson, FromJson)
 
@@ -144,7 +151,6 @@ pub(all) struct ProtocolLocalStepProjection {
   peer_device_id : String
   label : String
   object_id : String
-  monitor_binding_ready : Bool
   status : String
 } derive(Eq, Debug, ToJson, FromJson)
 
@@ -167,11 +173,10 @@ pub(all) struct ProtocolSessionCapabilityAssessment {
   ready_projection_count : Int
   unresolved_projection_count : Int
   projected_step_count : Int
-  monitor_ready_step_count : Int
-  unresolved_monitor_step_count : Int
+  ready_local_step_count : Int
+  unresolved_local_step_count : Int
   issue_count : Int
   projection_generated : Bool
-  monitor_executed : Bool
   trace_source_verified : Bool
   protocol_source_verified : Bool
   object_source_verified : Bool
@@ -262,10 +267,10 @@ pub fn ProtocolSessionCapabilityAssessment::passes_static_boundary(
   self.projection_count - self.ready_projection_count &&
   self.projected_step_count == self.local_steps.length() &&
   self.projected_step_count == self.message_edge_count * 2 &&
-  self.monitor_ready_step_count ==
+  self.ready_local_step_count ==
   self.local_steps.filter(step => step.status == "ready").length() &&
-  self.unresolved_monitor_step_count ==
-  self.projected_step_count - self.monitor_ready_step_count &&
+  self.unresolved_local_step_count ==
+  self.projected_step_count - self.ready_local_step_count &&
   self.issue_count == self.issues.length() &&
   self.sessions.all(session => session_valid(self, session)) &&
   self.roles.all(role => role_valid(self, role)) &&
@@ -276,7 +281,6 @@ pub fn ProtocolSessionCapabilityAssessment::passes_static_boundary(
   self.issues.all(issue => issue_valid(issue)) &&
   arrays_are_sorted(self) &&
   self.projection_generated &&
-  !self.monitor_executed &&
   !self.trace_source_verified &&
   !self.protocol_source_verified &&
   !self.object_source_verified &&
@@ -388,7 +392,7 @@ pub fn assess_protocol_session_capabilities(
                 sessions.push(unresolved_session_with_asset(application, asset))
                 continue
               }
-              let object_registry = application_object_registry(
+              let object_contracts = application_object_contracts(
                 project, application, object_catalog,
               )
               let protocol_roles = protocol_roles(protocol)
@@ -398,7 +402,7 @@ pub fn assess_protocol_session_capabilities(
                     project,
                     application,
                     asset,
-                    protocol.protocol_id,
+                    protocol.protocol_id(),
                     role,
                     issues,
                   ),
@@ -412,19 +416,20 @@ pub fn assess_protocol_session_capabilities(
               append_unknown_role_binding_issues(
                 application,
                 asset.id,
-                protocol.protocol_id,
+                protocol.protocol_id(),
                 protocol_roles,
                 issues,
               )
-              for index, message in protocol.messages {
+              let interactions = protocol.interactions()
+              for index, message in interactions {
                 edges.push(
                   build_message_edge(
                     application,
                     asset,
-                    protocol.protocol_id,
+                    protocol.protocol_id(),
                     index,
                     message,
-                    object_registry,
+                    object_contracts,
                     roles,
                     issues,
                   ),
@@ -436,13 +441,13 @@ pub fn assess_protocol_session_capabilities(
                 asset_id: asset.id,
                 package_id: asset.package_id,
                 symbol: asset.symbol,
-                protocol_id: protocol.protocol_id,
+                protocol_id: protocol.protocol_id(),
                 status: "pending",
                 declared_role_count: protocol_roles.length(),
                 role_binding_count: application.protocol_role_bindings
                 .filter(binding => binding.protocol_asset_id == asset.id)
                 .length(),
-                message_count: protocol.messages.length(),
+                message_count: interactions.length(),
                 issue_count: 0,
               })
             }
@@ -531,15 +536,14 @@ pub fn assess_protocol_session_capabilities(
     .filter(projection => projection.status != "ready")
     .length(),
     projected_step_count: local_steps.length(),
-    monitor_ready_step_count: local_steps
+    ready_local_step_count: local_steps
     .filter(step => step.status == "ready")
     .length(),
-    unresolved_monitor_step_count: local_steps
+    unresolved_local_step_count: local_steps
     .filter(step => step.status != "ready")
     .length(),
     issue_count: issues.length(),
     projection_generated: true,
-    monitor_executed: false,
     trace_source_verified: false,
     protocol_source_verified: false,
     object_source_verified: false,
@@ -580,7 +584,7 @@ fn ProtocolContractAssetCatalog::resolve(
   } else if matches.length() > 1 {
     ProtocolAmbiguous
   } else {
-    ProtocolResolved(matches[0].protocol.copy())
+    ProtocolResolved(matches[0].protocol)
   }
 }
 
@@ -632,29 +636,26 @@ fn resolve_device(
 
 ///|
 fn protocol_structurally_valid(protocol : @protocol.GlobalProtocol) -> Bool {
-  protocol.protocol_id.length() > 0 &&
-  !protocol.messages.is_empty() &&
-  protocol.messages.all(message => {
-    message.from.label().length() > 0 &&
-    message.to.label().length() > 0 &&
-    message.from != message.to &&
-    message.label.length() > 0 &&
-    message.object_id.length() > 0
-  }) &&
-  protocol.terminal_labels.all(label => label.length() > 0)
+  protocol.protocol_id().length() > 0 &&
+  !protocol.interactions().is_empty() &&
+  protocol
+  .interactions()
+  .all(interaction => {
+    interaction.from().label().length() > 0 &&
+    interaction.to().label().length() > 0 &&
+    interaction.from() != interaction.to() &&
+    interaction.label().length() > 0 &&
+    interaction.contract_id().value().length() > 0
+  })
 }
 
 ///|
 fn protocol_roles(protocol : @protocol.GlobalProtocol) -> Array[String] {
   let roles : Array[String] = []
-  for message in protocol.messages {
-    let from = message.from.label()
-    let to = message.to.label()
-    if !roles.contains(from) {
-      roles.push(from)
-    }
-    if !roles.contains(to) {
-      roles.push(to)
+  for role in protocol.roles() {
+    let label = role.label()
+    if !roles.contains(label) {
+      roles.push(label)
     }
   }
   roles.sort_by((left, right) => left.compare(right))
@@ -662,30 +663,31 @@ fn protocol_roles(protocol : @protocol.GlobalProtocol) -> Array[String] {
 }
 
 ///|
-fn application_object_registry(
+fn application_object_contracts(
   project : @project.IsoProject,
   application : @project.Application,
   catalog : @object_binding.ObjectContractAssetCatalog,
-) -> @contract.ContractRegistry {
+) -> Array[@contract.ObjectContract] {
   let objects : Array[@contract.ObjectContract] = []
   let asset_ids = unique_strings_sorted(application.object_set_assets)
   for asset_id in asset_ids {
     match resolve_project_asset(project, asset_id) {
       ProjectAssetFound(asset) if asset.kind == @project.ObjectContractSet =>
         match
-          catalog.registry_for(package_id=asset.package_id, symbol=asset.symbol) {
-          Some(registry) =>
-            if registry.lint().passes() {
-              for object in registry.objects {
-                objects.push({ ..object, bindings: object.bindings.copy() })
-              }
+          catalog.contract_set_for(
+            package_id=asset.package_id,
+            symbol=asset.symbol,
+          ) {
+          Some(contract_set) =>
+            for object in contract_set.contracts() {
+              objects.push(object)
             }
           None => ()
         }
       _ => ()
     }
   }
-  { objects, }
+  objects
 }
 
 ///|
@@ -782,15 +784,22 @@ fn append_role_projection(
   projections : Array[ProtocolRoleProjectionAssessment],
   local_steps : Array[ProtocolLocalStepProjection],
 ) -> Unit {
-  let projection = protocol.project(@protocol.role(name=role))
+  let projection = try! protocol.project(try! @protocol.role(name=role))
   let binding = find_role_binding(roles, application.id, asset.id, role)
   let device_id = binding.map(item => item.device_id).unwrap_or("")
   let own_ready = binding.map(item => item.capability_declared).unwrap_or(false)
-  let mut monitor_binding_ready = own_ready
+  let mut projection_ready = own_ready
   let mut send_step_count = 0
   let mut receive_step_count = 0
-  for local_step_index, step in projection.steps {
-    let peer_role = step.peer.label()
+  let mut local_step_index = 0
+  for global_step_index, interaction in protocol.interactions() {
+    let (direction, peer_role) = if interaction.from().label() == role {
+      ("send", interaction.to().label())
+    } else if interaction.to().label() == role {
+      ("receive", interaction.from().label())
+    } else {
+      continue
+    }
     let peer_binding = find_role_binding(
       roles,
       application.id,
@@ -801,9 +810,9 @@ fn append_role_projection(
     let step_ready = own_ready &&
       peer_binding.map(item => item.capability_declared).unwrap_or(false)
     if !step_ready {
-      monitor_binding_ready = false
+      projection_ready = false
     }
-    match step.direction.label() {
+    match direction {
       "send" => send_step_count += 1
       "receive" => receive_step_count += 1
       _ => ()
@@ -811,38 +820,36 @@ fn append_role_projection(
     local_steps.push({
       application_id: application.id,
       asset_id: asset.id,
-      protocol_id: projection.protocol_id,
+      protocol_id: projection.protocol_id(),
       role,
       device_id,
       trace_node_id: device_id,
       local_step_index,
-      global_step_index: step.index,
-      direction: step.direction.label(),
+      global_step_index,
+      direction,
       peer_role,
       peer_device_id,
-      label: step.label,
-      object_id: step.object_id,
-      monitor_binding_ready: step_ready,
+      label: interaction.label(),
+      object_id: interaction.contract_id().value(),
       status: if step_ready {
         "ready"
       } else {
         "unresolved"
       },
     })
+    local_step_index += 1
   }
   projections.push({
     application_id: application.id,
     asset_id: asset.id,
-    protocol_id: projection.protocol_id,
+    protocol_id: projection.protocol_id(),
     role,
     device_id,
     trace_node_id: device_id,
-    step_count: projection.steps.length(),
+    step_count: local_step_index,
     send_step_count,
     receive_step_count,
-    terminal_labels: projection.terminal_labels.copy(),
-    monitor_binding_ready,
-    status: if monitor_binding_ready {
+    status: if projection_ready {
       "ready"
     } else {
       "unresolved"
@@ -856,13 +863,13 @@ fn build_message_edge(
   asset : @project.ProjectAssetRef,
   protocol_id : String,
   step_index : Int,
-  message : @protocol.ProtocolMessage,
-  registry : @contract.ContractRegistry,
+  message : @protocol.Interaction,
+  contracts : ArrayView[@contract.ObjectContract],
   roles : ArrayView[ProtocolRoleCapabilityBinding],
   issues : Array[ProtocolSessionCapabilityIssue],
 ) -> ProtocolMessageEdgeCapability {
-  let from_role = message.from.label()
-  let to_role = message.to.label()
+  let from_role = message.from().label()
+  let to_role = message.to().label()
   let target = edge_target_id(application.id, asset.id, step_index)
   let from_binding = find_role_binding(
     roles,
@@ -905,12 +912,12 @@ fn build_message_edge(
       message="protocol message receiver role has no resolved capability binding",
     )
   }
-  let objects = registry.objects.filter(object => object.id == message.object_id)
+  let objects = contracts.filter(object => object.id() == message.contract_id())
   let mut object_kind = "unresolved"
   let mut object_authority = "unresolved"
-  let mut max_age_ns = ""
-  let mut deadline_ns = ""
-  let mut clock_requirement = "any"
+  let mut freshness_ns = ""
+  let mut timeout_ns = ""
+  let mut clock_requirement = "logical"
   let mut requires_bounded_delay = false
   let mut requires_physical_clock = false
   if objects.is_empty() {
@@ -931,17 +938,18 @@ fn build_message_edge(
     )
   } else {
     let object = objects[0]
-    object_kind = object.kind.label()
-    object_authority = object.safety.authority.label()
-    max_age_ns = optional_int64_text(object.timing.max_age_ns)
-    deadline_ns = optional_int64_text(object.timing.deadline_ns)
-    clock_requirement = object.timing.clock_requirement.label()
-    requires_bounded_delay = positive(object.timing.max_age_ns) ||
-      positive(object.timing.deadline_ns)
-    requires_physical_clock = object.timing.clock_requirement ==
+    let temporal = object.temporal()
+    object_kind = object.kind().label()
+    object_authority = object.authority().label()
+    freshness_ns = optional_int64_text(temporal.freshness_ns())
+    timeout_ns = optional_int64_text(temporal.timeout_ns())
+    clock_requirement = temporal.clock_requirement().label()
+    requires_bounded_delay = positive(temporal.freshness_ns()) ||
+      positive(temporal.timeout_ns())
+    requires_physical_clock = temporal.clock_requirement() ==
       @contract.PhysicalClock
-    match object.safety.authority {
-      @contract.Role(expected) =>
+    match object.authority() {
+      @contract.ProducerRole(expected) =>
         if expected != from_role {
           push_issue(
             issues,
@@ -995,12 +1003,12 @@ fn build_message_edge(
     asset_id: asset.id,
     protocol_id,
     step_index,
-    label: message.label,
-    object_id: message.object_id,
+    label: message.label(),
+    object_id: message.contract_id().value(),
     object_kind,
     object_authority,
-    max_age_ns,
-    deadline_ns,
+    freshness_ns,
+    timeout_ns,
     clock_requirement,
     requires_bounded_delay,
     requires_physical_clock,
@@ -1199,12 +1207,12 @@ fn edge_valid(
   edge.issue_count ==
   target_issue_count(assessment.issues, "protocol-edge", target) &&
   edge.status == edge_status(assessment.issues, target) &&
-  valid_optional_positive_int64(edge.max_age_ns) &&
-  valid_optional_positive_int64(edge.deadline_ns) &&
+  valid_optional_positive_int64(edge.freshness_ns) &&
+  valid_optional_positive_int64(edge.timeout_ns) &&
   edge.requires_bounded_delay ==
-  (positive_decimal(edge.max_age_ns) || positive_decimal(edge.deadline_ns)) &&
+  (positive_decimal(edge.freshness_ns) || positive_decimal(edge.timeout_ns)) &&
   edge.requires_physical_clock == (edge.clock_requirement == "physical") &&
-  (edge.clock_requirement == "any" || edge.clock_requirement == "physical") &&
+  (edge.clock_requirement == "logical" || edge.clock_requirement == "physical") &&
   endpoint_fields_valid(
     edge.from_device_id,
     edge.from_capability_declared,
@@ -1239,7 +1247,7 @@ fn projection_valid(
   guard linked_roles.length() == 1 else { return false }
   let role = linked_roles[0]
   let expected_ready = role.status == "resolved" &&
-    linked_steps.all(step => step.monitor_binding_ready)
+    linked_steps.all(step => step.status == "ready")
   projection.application_id.length() > 0 &&
   projection.asset_id.length() > 0 &&
   projection.protocol_id.length() > 0 &&
@@ -1254,8 +1262,6 @@ fn projection_valid(
   linked_steps.filter(step => step.direction == "receive").length() &&
   projection.step_count ==
   projection.send_step_count + projection.receive_step_count &&
-  projection.terminal_labels.all(label => label.length() > 0) &&
-  projection.monitor_binding_ready == expected_ready &&
   projection.status == (if expected_ready { "ready" } else { "unresolved" }) &&
   local_indexes_are_contiguous(linked_steps)
 }
@@ -1311,7 +1317,6 @@ fn local_step_valid(
   step.trace_node_id == step.device_id &&
   step.device_id == projection.device_id &&
   direction_matches &&
-  step.monitor_binding_ready == expected_ready &&
   step.status == (if expected_ready { "ready" } else { "unresolved" })
 }
 
@@ -1567,8 +1572,8 @@ fn edge_key(edge : ProtocolMessageEdgeCapability) -> String {
   key_part(edge.object_id) +
   key_part(edge.object_kind) +
   key_part(edge.object_authority) +
-  key_part(edge.max_age_ns) +
-  key_part(edge.deadline_ns) +
+  key_part(edge.freshness_ns) +
+  key_part(edge.timeout_ns) +
   key_part(edge.clock_requirement) +
   key_part(bool_text(edge.requires_bounded_delay)) +
   key_part(bool_text(edge.requires_physical_clock)) +
@@ -1596,8 +1601,6 @@ fn projection_key(projection : ProtocolRoleProjectionAssessment) -> String {
   key_part(projection.step_count.to_string()) +
   key_part(projection.send_step_count.to_string()) +
   key_part(projection.receive_step_count.to_string()) +
-  key_part(strings_in_order_key(projection.terminal_labels)) +
-  key_part(bool_text(projection.monitor_binding_ready)) +
   key_part(projection.status)
 }
 
@@ -1616,7 +1619,6 @@ fn local_step_key(step : ProtocolLocalStepProjection) -> String {
   key_part(step.peer_device_id) +
   key_part(step.label) +
   key_part(step.object_id) +
-  key_part(bool_text(step.monitor_binding_ready)) +
   key_part(step.status)
 }
 
@@ -1670,15 +1672,6 @@ fn sorted_strings_key(values : ArrayView[String]) -> String {
   sorted.sort_by((left, right) => left.compare(right))
   let mut out = ""
   for value in sorted {
-    out += key_part(value)
-  }
-  out
-}
-
-///|
-fn strings_in_order_key(values : ArrayView[String]) -> String {
-  let mut out = ""
-  for value in values {
     out += key_part(value)
   }
   out

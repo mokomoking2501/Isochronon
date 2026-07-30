@@ -26,25 +26,34 @@ test "zenoh cia402 mirrors expose stable key expressions" {
 
 ///|
 test "zenoh key bindings lint and reuse cia402 contracts" {
-  let registry = @zenoh_mirror.zenoh_cia402_contracts(axis_id=1)
-  let report = registry.lint()
-  assert_true(report.passes())
-  assert_eq(registry.objects.length(), 6)
-  for object in registry.objects {
-    assert_eq(object.bindings.length(), 1)
-    let binding = object.bindings[0]
-    assert_eq(binding.medium_id, @zenoh_mirror.zenoh_mirror_medium_id())
-    assert_true(binding.kind == @isocontract.ZenohKey)
-    assert_true(binding.key.length() > 0)
+  let contracts = @zenoh_mirror.zenoh_cia402_contracts(axis_id=1)
+  assert_eq(contracts.contract_count(), 6)
+  let bindings = @zenoh_mirror.zenoh_cia402_bindings(axis_id=1)
+  assert_eq(bindings.length(), 6)
+  for binding in bindings {
+    assert_eq(binding.medium_id(), @zenoh_mirror.zenoh_mirror_medium_id())
+    assert_eq(binding.provider_id(), "provider.zenoh")
+    assert_true(binding.address().length() > 0)
   }
-  assert_eq(registry.objects[0].id, "axis.controlword")
-  assert_true(registry.objects[0].kind == @isocontract.Command)
-  assert_true(registry.objects[1].kind == @isocontract.Signal)
-  assert_true(registry.objects[5].kind == @isocontract.Event)
+  assert_true(
+    contracts.resolve(try! @isocontract.ContractId::new("axis.controlword"))
+    is Some(object) &&
+    object.kind() == @isocontract.Command,
+  )
+  assert_true(
+    contracts.resolve(try! @isocontract.ContractId::new("axis.statusword"))
+    is Some(object) &&
+    object.kind() == @isocontract.Signal,
+  )
+  assert_true(
+    contracts.resolve(try! @isocontract.ContractId::new("axis.fault"))
+    is Some(object) &&
+    object.kind() == @isocontract.Event,
+  )
 }
 
 ///|
-test "zenoh mirror fixture is monitor compatible and keeps meta separate" {
+test "zenoh mirror fixture is conformance compatible and keeps meta separate" {
   let trace = @zenoh_mirror.zenoh_cia402_trace_fixture(axis_id=1)
   assert_eq(trace.event_count(), 11)
   let events = trace.events()
@@ -54,23 +63,10 @@ test "zenoh mirror fixture is monitor compatible and keeps meta separate" {
   assert_true(events[0].direction() == @trace.MetaDirection)
   assert_true(events[6].direction() == @trace.MetaDirection)
   assert_true(events[10].direction() == @trace.MetaDirection)
-  let object_report = @isocontract.ObjectMonitor::new(
-    registry=@zenoh_mirror.zenoh_cia402_contracts(axis_id=1),
-  ).check_trace(trace)
-  assert_true(object_report.passes())
-  assert_eq(object_report.checked_events, 8)
-  let projection = @zenoh_mirror.zenoh_cia402_protocol().project(
-    @protocol_ast.role(name="controller"),
-  )
-  let protocol_report = @protocol_ast.ProtocolMonitor::new(
-    local_protocol=projection,
-  ).check_trace(trace)
-  assert_true(protocol_report.passes())
-  assert_eq(protocol_report.matched_steps, 8)
-  let combined = @zenoh_mirror.zenoh_cia402_observer_report(axis_id=1)
+  let combined = @zenoh_mirror.zenoh_cia402_check_trace(trace, axis_id=1)
   assert_true(combined.passes())
-  assert_eq(combined.checked_events, 8)
-  assert_eq(combined.matched_steps, 8)
+  assert_eq(combined.checked_object_fact_count(), 8)
+  assert_eq(combined.matched_interaction_count(), 8)
 }
 
 ///|
@@ -80,8 +76,8 @@ test "zenoh mirror report passes without hard realtime evidence" {
   assert_eq(report.object_count, 6)
   assert_eq(report.binding_count, 6)
   assert_eq(report.trace_event_count, 11)
-  assert_eq(report.checked_events, 8)
-  assert_eq(report.matched_steps, 8)
+  assert_eq(report.checked_object_facts, 8)
+  assert_eq(report.matched_interactions, 8)
   assert_true(!report.hard_realtime_evidence)
   assert_true(!report.capabilities.bounded_delay)
 }

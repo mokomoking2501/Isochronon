@@ -402,11 +402,11 @@ pub fn WorkbenchRunnerStore::mark_executed(
   } else {
     "fail"
   }
-  match execution.report.conformance.first_failure {
+  match execution.report.conformance.violations().get(0) {
     Some(failure) => {
-      self.scenario_failure_source = failure.source.label()
-      self.scenario_failure_event_id = failure.event_id
-      self.scenario_failure_reason = failure.reason
+      self.scenario_failure_source = failure.kind.label()
+      self.scenario_failure_event_id = failure.event_id.map(id => id.to_int())
+      self.scenario_failure_reason = failure.message
     }
     None => {
       self.scenario_failure_source = ""

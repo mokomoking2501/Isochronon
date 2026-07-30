@@ -13,7 +13,7 @@
 | D07 | Accepted | 持久和跨边界状态使用封闭 enum/newtype。 | [domain model](domain-model.md) |
 | D08 | Accepted | provider-owned generic `RunnerAdapter` 驱动 protocol-neutral session core。 | [runtime](runtime-and-link.md) |
 | D09 | Accepted | 删除 `fieldbus_core`，profile/provider 内容迁回 owner，不保留 re-export。 | [module DAG](module-dag.md) |
-| D10 | Accepted | object semantics 与 provider/protocol binding 分离，用 `ResolvedObjectBinding` 连接。 | [conformance](conformance.md) |
+| D10 | Accepted | object semantics 与 provider/protocol binding 分离，用 provider-owned `ResolvedProviderBinding` 连接。 | [conformance](conformance.md) |
 | D11 | Accepted | `isocontract` 管单对象语义；Concord 管多角色 conversation/control flow。 | [conformance](conformance.md) |
 | D12 | Accepted | `GlobalProtocol` 是持久真相，moonchor 只是执行实现，删除重复 choreography contract steps。 | [conformance](conformance.md) |
 | D13 | Accepted | `isocontract`/Concord 保持纯；新 `isoconformance` 消费二者和 Lockwire trace；删除 `ObserverBackend`。 | [conformance](conformance.md) |

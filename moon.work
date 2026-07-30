@@ -3,6 +3,7 @@ members = [
   "./lockwire",
   "./isocontract",
   "./concord",
+  "./isoconformance",
   "./fieldbus_core",
   "./isoproject",
   "./isoproject_workbench_frontend",

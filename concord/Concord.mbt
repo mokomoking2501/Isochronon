@@ -1,5 +1,5 @@
 ///|
-/// Concord root package.
+/// Concord root façade for persistent Global Protocol truth and projection.
 
 ///|
 pub fn package_id() -> String {
@@ -7,34 +7,29 @@ pub fn package_id() -> String {
 }
 
 ///|
-pub using @choreo_contract {
-  type ChoreographyAlignmentIssue,
-  type ChoreographyAlignmentIssueKind,
-  type ChoreographyAlignmentReport,
-  type ChoreographyContract,
-  type ChoreographyStep,
-  type LocationRoleBinding,
-  axis_authority_choreography_contract,
+pub fn interface_version() -> Int {
+  @protocol_ast.interface_version()
 }
 
 ///|
 pub using @protocol_ast {
-  type ConformanceFailure,
-  type ConformanceFailureSource,
-  type ConformanceReport,
   type GlobalProtocol,
+  type GlobalProtocolContentDomain,
+  type Interaction,
+  type LocalBranch,
   type LocalDirection,
+  type LocalInteraction,
+  type LocalNode,
   type LocalProtocol,
-  type LocalStep,
-  type ObserverBackend,
+  type ProtocolBranch,
+  type ProtocolCodecError,
+  type ProtocolError,
+  type ProtocolIssueKind,
   type ProtocolLintIssue,
   type ProtocolLintReport,
-  type ProtocolMessage,
-  type ProtocolMonitor,
-  type ProtocolMonitorReport,
-  type ProtocolViolation,
-  type RoleProtocolReport,
+  type ProtocolNode,
   type Role,
   axis_authority_protocol,
+  global_protocol_from_canonical_json,
   role,
 }

@@ -85,27 +85,18 @@ pub fn moonecat_cia402_assets() -> Array[MoonEcatCia402Asset] {
 }
 
 ///|
-pub fn moonecat_cia402_bindings() -> Array[@isocontract.ObjectBinding] {
+pub fn moonecat_cia402_bindings() -> Array[@adapter.ResolvedProviderBinding] {
   @profile_cia402.cia402_coe_bindings()
 }
 
 ///|
-pub fn moonecat_cia402_contracts() -> @isocontract.ContractRegistry {
+pub fn moonecat_cia402_contracts() -> @isocontract.ContractSet {
   @profile_cia402.cia402_object_contracts()
 }
 
 ///|
 pub fn moonecat_cia402_protocol() -> @protocol_ast.GlobalProtocol {
   @profile_cia402.cia402_enable_fault_reset_protocol()
-}
-
-///|
-pub fn moonecat_cia402_observer_backend() -> @protocol_ast.ObserverBackend {
-  @protocol_ast.ObserverBackend::new(
-    registry=moonecat_cia402_contracts(),
-    protocol=moonecat_cia402_protocol(),
-    roles=[@protocol_ast.role(name="controller")],
-  )
 }
 
 ///|
@@ -132,9 +123,19 @@ pub fn moonecat_cia402_trace_fixture() -> @trace.RunTraceArtifact {
 }
 
 ///|
-pub fn moonecat_cia402_observer_report() -> @protocol_ast.ConformanceReport {
-  moonecat_cia402_observer_backend().check_trace(
-    moonecat_cia402_trace_fixture(),
+pub fn moonecat_cia402_conformance_verdict() -> @isoconformance.ConformanceVerdict {
+  moonecat_cia402_conformance_verdict_for_trace(moonecat_cia402_trace_fixture())
+}
+
+///|
+pub fn moonecat_cia402_conformance_verdict_for_trace(
+  trace : @trace.RunTraceArtifact,
+) -> @isoconformance.ConformanceVerdict {
+  try! @adapter.check_trace(
+    contracts=moonecat_cia402_contracts(),
+    protocol=moonecat_cia402_protocol(),
+    bindings=moonecat_cia402_bindings(),
+    trace~,
   )
 }
 

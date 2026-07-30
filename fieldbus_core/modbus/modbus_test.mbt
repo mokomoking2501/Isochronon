@@ -15,29 +15,42 @@ test "modbus register profiles cover holding input command query lifecycle" {
 
 ///|
 test "modbus register bindings lint with explicit register addresses" {
-  let registry = @modbus.modbus_register_contracts(unit_id=1)
-  let report = registry.lint()
-  assert_true(report.passes())
-  assert_eq(registry.objects.length(), 6)
-  for object in registry.objects {
-    assert_eq(object.bindings.length(), 1)
-    let binding = object.bindings[0]
-    assert_eq(binding.medium_id, @modbus.modbus_medium_id())
-    assert_true(binding.kind == @isocontract.ModbusRegister)
-    assert_true(binding.index is Some(_))
+  let contracts = @modbus.modbus_register_contracts(unit_id=1)
+  assert_eq(contracts.contract_count(), 6)
+  let bindings = @modbus.modbus_register_bindings(unit_id=1)
+  assert_eq(bindings.length(), 6)
+  for binding in bindings {
+    assert_eq(binding.medium_id(), @modbus.modbus_medium_id())
+    assert_eq(binding.provider_id(), "provider.modbus")
     assert_true(
-      binding.channel == "holding_register" ||
-      binding.channel == "input_register",
+      binding.address().has_prefix("holding_register:") ||
+      binding.address().has_prefix("input_register:"),
     )
   }
-  assert_true(registry.objects[0].kind == @isocontract.Lifecycle)
-  assert_true(registry.objects[1].kind == @isocontract.Command)
-  assert_true(registry.objects[3].kind == @isocontract.Signal)
-  assert_true(registry.objects[5].kind == @isocontract.Query)
+  assert_true(
+    contracts.resolve(try! @isocontract.ContractId::new("modbus.lifecycle"))
+    is Some(object) &&
+    object.kind() == @isocontract.Lifecycle,
+  )
+  assert_true(
+    contracts.resolve(try! @isocontract.ContractId::new("modbus.command"))
+    is Some(object) &&
+    object.kind() == @isocontract.Command,
+  )
+  assert_true(
+    contracts.resolve(try! @isocontract.ContractId::new("modbus.status"))
+    is Some(object) &&
+    object.kind() == @isocontract.Signal,
+  )
+  assert_true(
+    contracts.resolve(try! @isocontract.ContractId::new("modbus.parameter"))
+    is Some(object) &&
+    object.kind() == @isocontract.Query,
+  )
 }
 
 ///|
-test "modbus register trace passes object protocol and observer monitors" {
+test "modbus register trace passes unified conformance" {
   let trace = @modbus.modbus_register_trace_fixture(unit_id=1)
   assert_eq(trace.event_count(), 6)
   assert_eq(
@@ -47,35 +60,20 @@ test "modbus register trace passes object protocol and observer monitors" {
   assert_true(trace_has_label(trace, "modbus.holding.lifecycle.write"))
   assert_true(trace_has_label(trace, "modbus.holding.setpoint.write"))
   assert_true(trace_has_label(trace, "modbus.input.actual.read"))
-  let registry = @modbus.modbus_register_contracts(unit_id=1)
-  let object_report = @isocontract.ObjectMonitor::new(registry~).check_trace(
-    trace,
-  )
-  assert_true(object_report.passes())
-  assert_eq(object_report.checked_events, 5)
-  let projection = @modbus.modbus_register_protocol().project(
-    @protocol_ast.role(name="controller"),
-  )
-  let protocol_report = @protocol_ast.ProtocolMonitor::new(
-    local_protocol=projection,
-  ).check_trace(trace)
-  assert_true(protocol_report.passes())
-  assert_eq(protocol_report.matched_steps, 5)
-  let combined = @modbus.modbus_register_observer_report(unit_id=1)
+  let combined = @modbus.modbus_register_conformance_verdict(unit_id=1)
   assert_true(combined.passes())
-  assert_eq(combined.checked_events, 5)
-  assert_eq(combined.matched_steps, 5)
+  assert_eq(combined.checked_object_fact_count(), 5)
+  assert_eq(combined.matched_interaction_count(), 5)
 }
 
 ///|
 test "modbus query fixture validates protocol-less query contract path" {
   let trace = @modbus.modbus_query_trace_fixture(unit_id=2)
-  let registry = @modbus.modbus_register_contracts(unit_id=2)
-  let object_report = @isocontract.ObjectMonitor::new(registry~).check_trace(
-    trace,
-  )
-  assert_true(object_report.passes())
-  assert_eq(object_report.checked_events, 1)
+  assert_eq(trace.event_count(), 1)
+  let verdict = @modbus.modbus_query_conformance_verdict(unit_id=2)
+  assert_true(verdict.passes())
+  assert_eq(verdict.checked_object_fact_count(), 1)
+  assert_eq(verdict.matched_interaction_count(), 1)
 }
 
 ///|
@@ -86,8 +84,8 @@ test "modbus register profile report stays local and eventless" {
   assert_true(!report.live_device_evidence)
   assert_eq(report.object_count, 6)
   assert_eq(report.binding_count, 6)
-  assert_eq(report.checked_events, 5)
-  assert_eq(report.matched_steps, 5)
+  assert_eq(report.checked_object_facts, 5)
+  assert_eq(report.matched_interactions, 5)
 }
 
 ///|

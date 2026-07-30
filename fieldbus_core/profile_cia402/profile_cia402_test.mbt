@@ -169,39 +169,40 @@ test "statusword decode and controlword constants match cia402 assets" {
 
 ///|
 test "cia402 object contracts and protocol lint" {
-  let registry = @profile_cia402.cia402_object_contracts()
-  assert_eq(registry.objects.length(), 6)
-  assert_true(registry.lint().passes())
-  assert_true(registry.objects[0].bindings[0].index is Some(0x6040U))
-  assert_true(registry.objects[0].bindings[0].subindex is Some(b'\x00'))
-  assert_eq(registry.objects[0].bindings[0].channel, "sdo")
+  let contracts = @profile_cia402.cia402_object_contracts()
+  assert_eq(contracts.contract_count(), 6)
+  assert_true(
+    contracts.contains(try! @isocontract.ContractId::new("axis.controlword")),
+  )
+  let bindings = @profile_cia402.cia402_coe_bindings()
+  assert_eq(bindings.length(), 6)
+  assert_eq(bindings[0].address(), "coe:0x6040:0")
+  assert_eq(bindings[0].provider_id(), "provider.moonecat")
   let protocol = @profile_cia402.cia402_enable_fault_reset_protocol()
-  assert_true(protocol.lint(registry).passes())
-  let projection = protocol.project(@protocol_ast.role(name="controller"))
-  assert_eq(projection.steps.length(), 8)
+  assert_true(protocol.lint(contracts).passes())
+  assert_eq(protocol.interactions().length(), 8)
+  let projection = try! protocol.project(
+    try! @protocol_ast.role(name="controller"),
+  )
+  assert_eq(projection.protocol_id(), "CiA402EnableFaultReset")
 }
 
 ///|
-test "cia402 trace passes object and protocol monitors" {
+test "cia402 trace passes unified conformance checker" {
   let trace = cia402_trace()
-  let registry = @profile_cia402.cia402_object_contracts()
-  let object_report = @isocontract.ObjectMonitor::new(registry~).check_trace(
-    trace,
+  let verdict = try! @adapter.check_trace(
+    contracts=@profile_cia402.cia402_object_contracts(),
+    protocol=@profile_cia402.cia402_enable_fault_reset_protocol(),
+    bindings=@profile_cia402.cia402_coe_bindings(),
+    trace~,
   )
-  assert_true(object_report.passes())
-  assert_eq(object_report.checked_events, 8)
-  let projection = @profile_cia402.cia402_enable_fault_reset_protocol().project(
-    @protocol_ast.role(name="controller"),
-  )
-  let protocol_report = @protocol_ast.ProtocolMonitor::new(
-    local_protocol=projection,
-  ).check_trace(trace)
-  assert_true(protocol_report.passes())
-  assert_eq(protocol_report.matched_steps, 8)
+  assert_true(verdict.status() == @isoconformance.Pass)
+  assert_eq(verdict.checked_object_fact_count(), 8)
+  assert_eq(verdict.matched_interaction_count(), 8)
 }
 
 ///|
-test "cia402 object monitor rejects stale controlword" {
+test "cia402 conformance checker rejects stale controlword" {
   let recorder = @trace.TraceRecorder::fixture(
     seed=403,
     source="profile-cia402-stale",
@@ -216,149 +217,11 @@ test "cia402 object monitor rejects stale controlword" {
     Some(0x0006),
   )
   let log = try! recorder.finish_committed()
-  let report = @isocontract.ObjectMonitor::new(
-    registry=@profile_cia402.cia402_object_contracts(),
-  ).check_trace(log)
-  assert_true(!report.passes())
-}
-
-///|
-fn cia402_contracts_yaml_fixture() -> String {
-  let text =
-    #|object: axis.controlword
-    #|kind: command
-    #|schema: u16
-    #|max_age_ns: 1000000
-    #|valid_for_ns: 1000000
-    #|authority: controller
-    #|timeout_action: hold_last
-    #|binding: coe.24640.write,cia402.controlword.write,trace,tx,controller,coe_sdo,index=24640,subindex=0,channel=sdo
-    #|---
-    #|object: axis.statusword
-    #|kind: signal
-    #|schema: u16
-    #|period_ns: 1000000
-    #|max_age_ns: 2000000
-    #|authority: read_only
-    #|binding: coe.24641.read,cia402.statusword.read,trace,rx,controller,coe_sdo,index=24641,subindex=0,channel=sdo
-    #|---
-    #|object: axis.mode
-    #|kind: command
-    #|schema: i8
-    #|max_age_ns: 10000000
-    #|valid_for_ns: 10000000
-    #|authority: controller
-    #|timeout_action: hold_last
-    #|binding: coe.24672.write,cia402.mode.write,trace,tx,controller,coe_sdo,index=24672,subindex=0,channel=sdo
-    #|---
-    #|object: axis.target_position
-    #|kind: command
-    #|schema: i32
-    #|max_age_ns: 1000000
-    #|valid_for_ns: 1000000
-    #|authority: controller
-    #|timeout_action: hold_last
-    #|binding: coe.24698.write,cia402.target_position.write,trace,tx,controller,ethercat_pdo,index=24698,subindex=0,channel=rxpdo
-    #|---
-    #|object: axis.actual_position
-    #|kind: signal
-    #|schema: i32
-    #|period_ns: 1000000
-    #|max_age_ns: 2000000
-    #|authority: read_only
-    #|binding: coe.24676.read,cia402.actual_position.read,trace,rx,controller,ethercat_pdo,index=24676,subindex=0,channel=txpdo
-    #|---
-    #|object: axis.fault
-    #|kind: event
-    #|schema: bool
-    #|max_age_ns: 5000000
-    #|authority: read_only
-    #|binding: coe.24639.detected,cia402.fault.detected,trace,rx,controller,coe_sdo,index=24639,subindex=0,channel=sdo
-  text
-}
-
-///|
-fn cia402_protocol_json_fixture() -> String {
-  let text =
-    #|{
-    #|  "protocol_id": "CiA402EnableFaultReset",
-    #|  "messages": [
-    #|    {
-    #|      "from": "controller",
-    #|      "to": "drive",
-    #|      "label": "cia402.controlword.write",
-    #|      "object_id": "axis.controlword"
-    #|    },
-    #|    {
-    #|      "from": "drive",
-    #|      "to": "controller",
-    #|      "label": "cia402.statusword.read",
-    #|      "object_id": "axis.statusword"
-    #|    },
-    #|    {
-    #|      "from": "controller",
-    #|      "to": "drive",
-    #|      "label": "cia402.mode.write",
-    #|      "object_id": "axis.mode"
-    #|    },
-    #|    {
-    #|      "from": "controller",
-    #|      "to": "drive",
-    #|      "label": "cia402.target_position.write",
-    #|      "object_id": "axis.target_position"
-    #|    },
-    #|    {
-    #|      "from": "drive",
-    #|      "to": "controller",
-    #|      "label": "cia402.actual_position.read",
-    #|      "object_id": "axis.actual_position"
-    #|    },
-    #|    {
-    #|      "from": "drive",
-    #|      "to": "controller",
-    #|      "label": "cia402.fault.detected",
-    #|      "object_id": "axis.fault"
-    #|    },
-    #|    {
-    #|      "from": "controller",
-    #|      "to": "drive",
-    #|      "label": "cia402.controlword.write",
-    #|      "object_id": "axis.controlword"
-    #|    },
-    #|    {
-    #|      "from": "drive",
-    #|      "to": "controller",
-    #|      "label": "cia402.statusword.read",
-    #|      "object_id": "axis.statusword"
-    #|    }
-    #|  ]
-    #|}
-  text
-}
-
-///|
-test "cia402 contract ingest fixture matches typed builder" {
-  let loaded = @isocontract.parse_contract_registry_text(
-    cia402_contracts_yaml_fixture(),
+  let verdict = try! @adapter.check_trace(
+    contracts=@profile_cia402.cia402_object_contracts(),
+    protocol=@profile_cia402.cia402_enable_fault_reset_protocol(),
+    bindings=@profile_cia402.cia402_coe_bindings(),
+    trace=log,
   )
-  let expected = @profile_cia402.cia402_object_contracts()
-  assert_eq(loaded.objects.length(), expected.objects.length())
-  for index in 0..<expected.objects.length() {
-    assert_true(loaded.objects[index] == expected.objects[index])
-  }
-  assert_true(loaded.lint().passes())
-}
-
-///|
-test "cia402 protocol ingest fixture matches typed builder" {
-  let loaded = @protocol_ast.parse_global_protocol_text(
-    cia402_protocol_json_fixture(),
-  )
-  let expected = @profile_cia402.cia402_enable_fault_reset_protocol()
-  assert_eq(loaded.protocol_id, expected.protocol_id)
-  assert_eq(loaded.messages.length(), expected.messages.length())
-  for index in 0..<expected.messages.length() {
-    assert_true(loaded.messages[index] == expected.messages[index])
-  }
-  assert_true(loaded.lint(@profile_cia402.cia402_object_contracts()).passes())
+  assert_true(verdict.status() == @isoconformance.Fail)
 }

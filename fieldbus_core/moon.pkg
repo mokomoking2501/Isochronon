@@ -6,3 +6,7 @@ import {
   "mokomoking2501/fieldbus_core/profile_cia402",
   "mokomoking2501/fieldbus_core/zenoh_mirror",
 }
+
+import {
+  "mokomoking2501/isoconformance",
+} for "test"

@@ -6,6 +6,6 @@ test "moonecat medium evidence adapter smoke consumes selected provider" {
   assert_true(report.source_covers_sixpack)
   assert_true(report.adapter_passes)
   assert_eq(report.trace_event_count, 6)
-  assert_true(report.monitor_passes)
+  assert_true(report.conformance_passes)
   assert_true(!report.live_claimed)
 }

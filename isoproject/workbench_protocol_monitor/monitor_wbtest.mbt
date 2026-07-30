@@ -142,7 +142,7 @@ test "nominal source trace projects two observations per exchange and passes rol
 }
 
 ///|
-test "out of order source exchange reaches real ProtocolMonitor violations" {
+test "out of order source exchange reaches unified conformance violations" {
   let store = WorkbenchProtocolMonitorStore::new(@project.iso_project_fixture())
   let scenario = @scenario.run_cia402_scenario(
     seed=42,

@@ -27,32 +27,26 @@ test "zenoh fabric session trace keeps fabric envelope out of object fault path"
   assert_true(trace_has_label(trace, "zenoh.session.fabric.rx.late"))
   assert_true(trace_has_label(trace, "zenoh.session.fabric.rx.reordered"))
   assert_true(no_fabric_session_fault_direction(trace))
-  let object_report = @isocontract.ObjectMonitor::new(
-    registry=@zenoh_mirror.zenoh_cia402_contracts(axis_id=2),
-  ).check_trace(trace)
-  assert_true(object_report.passes())
-  assert_eq(object_report.checked_events, 8)
+  let verdict = @zenoh_mirror.zenoh_cia402_check_trace(trace, axis_id=2)
+  assert_true(verdict.passes())
+  assert_eq(verdict.checked_object_fact_count(), 8)
 }
 
 ///|
-test "zenoh fabric session still passes protocol and observer monitors" {
-  let report = @zenoh_mirror.zenoh_fabric_session_observer_report(
+test "zenoh fabric session still passes unified conformance" {
+  let report = @zenoh_mirror.zenoh_fabric_session_conformance_verdict(
     seed=46,
     axis_id=1,
   )
   assert_true(report.passes())
-  assert_eq(report.checked_events, 8)
-  assert_eq(report.matched_steps, 8)
-  let projection = @zenoh_mirror.zenoh_cia402_protocol().project(
-    @protocol_ast.role(name="controller"),
-  )
-  let protocol_report = @protocol_ast.ProtocolMonitor::new(
-    local_protocol=projection,
-  ).check_trace(
+  assert_eq(report.checked_object_fact_count(), 8)
+  assert_eq(report.matched_interaction_count(), 8)
+  let verdict = @zenoh_mirror.zenoh_cia402_check_trace(
     @zenoh_mirror.zenoh_fabric_session_trace_fixture(seed=46, axis_id=1),
+    axis_id=1,
   )
-  assert_true(protocol_report.passes())
-  assert_eq(protocol_report.matched_steps, 8)
+  assert_true(verdict.passes())
+  assert_eq(verdict.matched_interaction_count(), 8)
 }
 
 ///|
