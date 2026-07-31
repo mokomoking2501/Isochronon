@@ -1,6 +1,6 @@
 # 当前能力基线
 
-本页记录 2026-07-30 `AR3-CONTRACT-CONCORD-CONFORMANCE` 完成后的代码事实。规范目标仍以
+本页记录 2026-07-31 `AR4-ISOPROJECT-ACTIVATION` 完成后的代码事实。规范目标仍以
 `docs/architecture/` 为准；历史任务和早期计划不能覆盖当前代码、公开 `.mbti` 与
 `TASKS.md` 的证据。
 
@@ -8,11 +8,11 @@
 
 | 区域 | 当前已有 | 仍未闭合 / 不得声称 |
 | --- | --- | --- |
-| workspace | `isocontent`、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、`fieldbus_core`、`isoproject`、Workbench、两个本地 provider worktree | provider release split、AR4–AR7 目标 module DAG 全部完成 |
+| workspace | `isocontent`、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、重置后的 headless `isoproject`、`fieldbus_core` 过渡模块、两个本地 provider worktree | provider release split、AR5–AR7 目标 module DAG；可用 Workbench application |
 | Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、native/embedded registration | 真实 NIC/device/timing/pcap/tshark/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy |
 | backend matrix | 同一协议无关 fixture 通过 simulation、replay、fault、native-contract；外部 workspace 只消费根 façade | 同一真实协议栈跨四后端的 provider 端到端闭环；真实 native backend |
 | object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol` 并派生 local view；`isoconformance` 对 exact trace-backed normalized facts 给出 typed verdict；旧 monitor/observer/choreography truth 已删除 | moonchor 执行 adapter、provider-owned normalization/release split、真实运行事实 |
-| project/workbench | 工程文档、validation、library/manifest catalog、run plan、runner/stream、report/artifact、server/frontend | AR4 工程模型归一、AR5 provider/profile 拆分、最终 runner assignment/composition |
+| project/workbench | validated protocol-neutral `ProjectDocument`、strict canonical codec、单一 `ProjectInspection`、Activated/Runnable revision、exact pre-run runner assignment、三个 persistent storage ports、薄 read-model projection | AR5 provider/profile/runner adapter 拆分；AR6 API/server/frontend、report/evidence application 重建；真实 provider runtime |
 | live evidence | native C/FFI 资产与显式 registration、no-live readiness/plan/checker/handoff | provider connected、runtime verified、真实 NIC/device timing、pcap/tshark、板级/互操作/认证 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
@@ -71,17 +71,27 @@ Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import �
   object/interaction/timeout-action fact 必须绑定 exact trace provenance；
   timeout action 的 matched/missing/mismatch/orphan 也由同一 verdict 输出，
   最终给出 `Pass`/`Fail`/`Incomplete`、typed violations 和 evidence refs。
-- Workbench contract/protocol read model 和 runner 已迁移为消费或投影
-  `ConformanceVerdict`；不再构造 ObjectMonitor/ProtocolMonitor。
+- AR4 已删除旧 Workbench server、frontend UI、runner/stream、report/artifact 和各
+  endpoint compiler。当前只保留独立 frontend module 的编译消费者，以及把已编译
+  `ProjectInspection`/`ActivatedProjectRevision` 投影为 read model 的薄 package；
+  可用 application 由 AR6 重建。
 - CANopen、Modbus、CIA402 scenario、MoonECAT adapter、PROFINET trace bridge 和 Zenoh
   mirror 已迁移到 `RunTrace`/typed time/`BackendMode`，通过
   `fieldbus_core/conformance_adapter` 临时完成 provider normalization。
 - provider harness descriptor 已上移到 `fieldbus_core/provider_harness_contract`；
   `fieldbus_core` 仍是 AR5 才删除的协议/profile/provider 过渡 owner。
-- `isoproject/plan` 暂有 project-local `RunPlanFingerprint`，仅表示 AR4 前的运行计划
-  离线指纹；它不是 Lockwire runtime digest，也不是持久 artifact identity。
-- manifest bundle 的既有本地 digest 仍是 AR5 的迁移对象，不能解释为 Lockwire
-  backend catalog 或 `RunTrace` identity。
+- `isoproject` 不依赖 `fieldbus_core`、Lockwire 或 `isoconformance`。validated
+  `ProjectDocument` 不保存 backend/path/symbol；单一 compiler 在不可变
+  `BackendCompositionPin` 下解析 dependency、link、plan 和 exact runner
+  assignment。`RunnerOffer` 是注册能力，`RunnerAssignmentOffer` 是 exact
+  per-revision 选择，terminal `RunnerAssignment` 固定 activated pin、plan digest
+  与 resolved link；`RunProfilePlan` 不复制 runner identity。旧
+  `observation_source_id` 未被 compiler 消费，已随 observer 设计一并从 persistent
+  project schema 删除。
+- `ProjectActivationSlot` 只负责进程内原子 replacement，不是 persistent port；
+  persistent boundary 恰好是 `ProjectRevisionStore`、`RunJournalStore` 和
+  `ArtifactStore`。provider manifest/profile 的终态 owner 和 runner adapter 仍由
+  AR5 完成。
 
 ## 证据口径
 
@@ -94,6 +104,11 @@ Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import �
   interleaving、terminal/incomplete typed conformance；
 - 同一协议无关 fixture 的 simulation/replay/fault/native-contract contract matrix；
 - 独立 nested workspace 通过根公开 façade 和 `.mbti` 使用 runtime；
+- 独立 nested workspace 通过 IsoProject 根 façade 完成 canonical document →
+  inspection → activation → runnable，并验证三个 storage port lifecycle；
+- project graph/identity、application-local contract/protocol、composition pin、
+  assignment registration/selection、budget/evidence/permit 与原子 replacement 的
+  fail-closed 测试；
 - target-specific registration、固定 decorator、lease lifecycle、稳定排序、故障、
   bounded resource 和退休 package 边界自动测试。
 
@@ -118,6 +133,12 @@ pcap/tshark、ThreadX board、802.1AS 和互操作 evidence row 继续保持原
 - `concord/protocol_ast/`
 - `isoconformance/`
 - `compat/contract_conformance_consumer/`
+- `isoproject/model/`
+- `isoproject/document/`
+- `isoproject/activation/`
+- `isoproject/storage/`
+- `compat/isoproject_activation_consumer/`
 - `docs/research/ar2-lockwire-runtime-reset.md`
 - `docs/research/ar3-contract-concord-conformance.md`
+- `docs/research/ar4-isoproject-activation.md`
 - `TASKS.md`

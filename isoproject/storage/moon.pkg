@@ -1,0 +1,6 @@
+import {
+  "mokomoking2501/isocontent",
+  "mokomoking2501/isoproject/activation",
+  "mokomoking2501/isoproject/document",
+  "mokomoking2501/isoproject/model",
+}

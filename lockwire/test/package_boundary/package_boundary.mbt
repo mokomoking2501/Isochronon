@@ -34,6 +34,8 @@ pub(all) struct PackageBoundaryPolicyReport {
   isocontract_dependency_count : Int
   concord_runtime_dependency_count : Int
   isoconformance_dependency_shape_count : Int
+  isoproject_dependency_shape_count : Int
+  retired_isoproject_dependency_count : Int
   native_stub_placement_count : Int
   native_ffi_target_placement_count : Int
   /// Total `for "test"` import count across all packages (visibility only —
@@ -76,6 +78,12 @@ pub fn package_boundary_policy_report(
       packages,
     ),
     isoconformance_dependency_shape_count: count_isoconformance_dependency_shape(
+      packages,
+    ),
+    isoproject_dependency_shape_count: count_isoproject_dependency_shape(
+      packages,
+    ),
+    retired_isoproject_dependency_count: count_retired_isoproject_dependencies(
       packages,
     ),
     native_stub_placement_count: count_native_stub_placement(packages),
@@ -216,6 +224,8 @@ pub fn PackageBoundaryPolicyReport::passes(
   self.isocontract_dependency_count == 0 &&
   self.concord_runtime_dependency_count == 0 &&
   self.isoconformance_dependency_shape_count == 0 &&
+  self.isoproject_dependency_shape_count == 0 &&
+  self.retired_isoproject_dependency_count == 0 &&
   self.native_stub_placement_count == 0 &&
   self.native_ffi_target_placement_count == 0 &&
   !self.replaces_git_discovery &&
@@ -386,6 +396,87 @@ fn count_isoconformance_dependency_shape(
     }
   }
   count
+}
+
+///|
+fn count_isoproject_dependency_shape(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  if !packages.any(pkg => starts_with(pkg.path, "isoproject/")) {
+    return 0
+  }
+  count_exact_package_import_shape(packages, "isoproject/model/moon.pkg", [
+    "mokomoking2501/isocontent",
+  ]) +
+  count_exact_package_import_shape(packages, "isoproject/document/moon.pkg", [
+    "mokomoking2501/isocontent", "mokomoking2501/isoproject/model", "moonbitlang/core/encoding/utf8",
+    "moonbitlang/core/json", "moonbitlang/core/string",
+  ]) +
+  count_exact_package_import_shape(packages, "isoproject/activation/moon.pkg", [
+    "mokomoking2501/concord", "mokomoking2501/isocontent", "mokomoking2501/isocontract",
+    "mokomoking2501/isoproject/document", "mokomoking2501/isoproject/model", "moonbitlang/core/encoding/utf8",
+  ]) +
+  count_exact_package_import_shape(packages, "isoproject/storage/moon.pkg", [
+    "mokomoking2501/isocontent", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
+    "mokomoking2501/isoproject/model",
+  ]) +
+  count_exact_package_import_shape(packages, "isoproject/moon.pkg", [
+    "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
+    "mokomoking2501/isoproject/model",
+  ])
+}
+
+///|
+fn count_exact_package_import_shape(
+  packages : Array[PackageBoundaryDescriptor],
+  path : String,
+  required : Array[String],
+) -> Int {
+  let matches = packages.filter(pkg => pkg.path == path)
+  if matches.length() != 1 {
+    return 1
+  }
+  let imports = matches[0].imports
+  let mut violations = 0
+  for item in required {
+    if !imports.contains(item) {
+      violations += 1
+    }
+  }
+  for item in imports {
+    if !required.contains(item) {
+      violations += 1
+    }
+  }
+  violations
+}
+
+///|
+fn count_retired_isoproject_dependencies(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_matching_imports(packages, fn(_package) { true }, fn(import_id) {
+    retired_isoproject_imports().contains(import_id)
+  })
+}
+
+///|
+fn retired_isoproject_imports() -> Array[String] {
+  [
+    "mokomoking2501/isoproject/bottom_layer_operator_acceptance", "mokomoking2501/isoproject/commissioning",
+    "mokomoking2501/isoproject/ingest", "mokomoking2501/isoproject/object_contract_binding",
+    "mokomoking2501/isoproject/operator_evidence_package", "mokomoking2501/isoproject/operator_handoff_report",
+    "mokomoking2501/isoproject/plan", "mokomoking2501/isoproject/protocol_session_binding",
+    "mokomoking2501/isoproject/workbench_artifact_bundle", "mokomoking2501/isoproject/workbench_backend",
+    "mokomoking2501/isoproject/workbench_capability_matrix", "mokomoking2501/isoproject/workbench_contract_monitor",
+    "mokomoking2501/isoproject/workbench_contract_requirements", "mokomoking2501/isoproject/workbench_interface_discovery",
+    "mokomoking2501/isoproject/workbench_library_registry", "mokomoking2501/isoproject/workbench_project_validation",
+    "mokomoking2501/isoproject/workbench_protocol_monitor", "mokomoking2501/isoproject/workbench_protocol_sessions",
+    "mokomoking2501/isoproject/workbench_report", "mokomoking2501/isoproject/workbench_response_boundary",
+    "mokomoking2501/isoproject/workbench_run_plan", "mokomoking2501/isoproject/workbench_runner",
+    "mokomoking2501/isoproject/workbench_runtime", "mokomoking2501/isoproject/workbench_server",
+    "mokomoking2501/isoproject/workbench_shared", "mokomoking2501/isoproject/workbench_view",
+  ]
 }
 
 ///|

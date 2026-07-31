@@ -15,10 +15,19 @@ headless `isoproject/activation` 拥有 project compiler。Workbench 只调用 p
 - selected `RunPreset` 产生的 `RunProfilePlan`；
 - `ResolvedLinkPlan`；
 - runner assignment requirements；
+- exact project revision/preset/deployment/task/protocol role 对应的
+  `ResolvedRunnerAssignment`；
 - typed rejection 列表；
 - 可用于 read model 的稳定 provenance。
 
 Project、Validation、Libraries、Protocols、Profiles 等 endpoint 只能投影此结果，禁止分别解析同一个工程。
+
+`RunnerOffer` 只表示某个 runner registration 的能力集合；
+`RunnerAssignmentOffer` 才表示 composition root 对 exact
+`ProjectRevisionPin + preset + deployment + task binding + protocol role` 的显式选择。
+`RunProfilePlan` 只保存工程自身的 mode、target、backend、deployment、task、budget
+与 evidence 计划，不复制 runner identity。未选择、重复选择、选择未注册 runner，或
+同一 revision/preset 下存在未消费 assignment 时，inspection 必须 fail closed。
 
 ## ActivatedProjectRevision
 
@@ -30,9 +39,15 @@ Project、Validation、Libraries、Protocols、Profiles 等 endpoint 只能投�
 - resolved object/protocol/link plans；
 - manifest/provider/runner identities；
 - selected `RunProfilePlan`；
+- 每个 terminal `RunnerAssignment` 绑定的 `ActivatedRevisionPin`、plan digest 与
+  exact `ResolvedLinkPlan`；
 - 所有适用的 protocol/service/run budgets。
 
 同一 project revision 不允许因 endpoint、UI session 或调用顺序得到不同计划。激活替换是原子操作；旧 revision 的 running session 不被热切换，新运行只可使用新的 active revision。
+
+`ProjectActivationSlot` 只是 composition root 的进程内原子替换单元，不是第四个
+persistent storage port。候选 revision 必须先完整检查并激活，失败不能改变旧 active
+revision。
 
 ## RunnableRevision
 

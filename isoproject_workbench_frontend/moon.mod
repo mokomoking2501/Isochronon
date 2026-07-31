@@ -8,6 +8,6 @@ import {
 
 license = "Apache-2.0"
 
-description = "JS contract consumer for the IsoProject engineering workbench"
+description = "Temporary JS consumer of the headless IsoProject facade during the architecture reset"
 
 preferred_target = "js"

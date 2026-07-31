@@ -150,6 +150,154 @@ pub fn lockwire_production_vocabulary_report_from_json(
 }
 
 ///|
+pub(all) struct IsoProjectProductionVocabularyReport {
+  source_count : Int
+  production_source_count : Int
+  retired_surface_violation_count : Int
+  violation_paths : Array[String]
+  root_facade_interface_count : Int
+  root_facade_required_surface_missing_count : Int
+  persistent_trait_count : Int
+  persistent_trait_shape_violation_count : Int
+  live_io_evidence : Bool
+} derive(Eq, Debug)
+
+///|
+pub fn IsoProjectProductionVocabularyReport::passes(
+  self : IsoProjectProductionVocabularyReport,
+) -> Bool {
+  self.source_count > 0 &&
+  self.production_source_count > 0 &&
+  self.retired_surface_violation_count == 0 &&
+  self.violation_paths.is_empty() &&
+  self.root_facade_interface_count == 1 &&
+  self.root_facade_required_surface_missing_count == 0 &&
+  self.persistent_trait_count == 3 &&
+  self.persistent_trait_shape_violation_count == 0 &&
+  !self.live_io_evidence
+}
+
+///|
+pub fn isoproject_production_vocabulary_report(
+  sources : Array[LockwireProductionSource],
+) -> IsoProjectProductionVocabularyReport {
+  let violation_paths : Array[String] = []
+  let mut production_source_count = 0
+  let mut retired_surface_violation_count = 0
+  let mut root_facade_interface_count = 0
+  let mut root_facade_required_surface_missing_count = 0
+  let mut persistent_trait_count = 0
+  let mut persistent_trait_shape_violation_count = 0
+  for source in sources {
+    if is_isoproject_production_source(source.path) {
+      production_source_count += 1
+      let mut source_has_violation = false
+      for term in isoproject_retired_surface_terms() {
+        if source.content.contains(term) {
+          retired_surface_violation_count += 1
+          source_has_violation = true
+        }
+      }
+      if source.path == "isoproject/pkg.generated.mbti" {
+        root_facade_interface_count += 1
+        for term in isoproject_required_root_surface_terms() {
+          if !source.content.contains(term) {
+            root_facade_required_surface_missing_count += 1
+            source_has_violation = true
+          }
+        }
+      }
+      if source.path == "isoproject/storage/storage.mbt" {
+        let expected = [
+          "pub(open) trait ProjectRevisionStore", "pub(open) trait RunJournalStore",
+          "pub(open) trait ArtifactStore",
+        ]
+        for term in expected {
+          let count = count_text_occurrences(source.content, term)
+          persistent_trait_count += count
+          if count != 1 {
+            persistent_trait_shape_violation_count += 1
+            source_has_violation = true
+          }
+        }
+        let total = count_text_occurrences(source.content, "pub(open) trait ")
+        if total != expected.length() {
+          persistent_trait_shape_violation_count += 1
+          source_has_violation = true
+        }
+      }
+      if source_has_violation {
+        violation_paths.push(source.path)
+      }
+    }
+  }
+  {
+    source_count: sources.length(),
+    production_source_count,
+    retired_surface_violation_count,
+    violation_paths,
+    root_facade_interface_count,
+    root_facade_required_surface_missing_count,
+    persistent_trait_count,
+    persistent_trait_shape_violation_count,
+    live_io_evidence: false,
+  }
+}
+
+///|
+pub fn isoproject_production_vocabulary_report_from_json(
+  text : String,
+) -> IsoProjectProductionVocabularyReport {
+  let parsed = @json.parse(text[:]) catch {
+    _ => return isoproject_production_vocabulary_report([])
+  }
+  let sources = match parsed {
+    Array(items) => {
+      let out : Array[LockwireProductionSource] = []
+      for item in items {
+        out.push(lockwire_production_source_from_json(item))
+      }
+      out
+    }
+    _ => []
+  }
+  isoproject_production_vocabulary_report(sources)
+}
+
+///|
+fn is_isoproject_production_source(path : String) -> Bool {
+  starts_with(path, "isoproject/") &&
+  !path.contains("_test.mbt") &&
+  !path.contains("_wbtest.mbt") &&
+  (path.has_suffix(".mbt") || path.has_suffix(".mbti"))
+}
+
+///|
+fn isoproject_retired_surface_terms() -> Array[String] {
+  [
+    "pub struct IsoProject", "type IsoProject", "RuntimeProfile", "LibraryRegistry",
+    "ProjectAssetRef", "ProjectAssetKind", "ProviderSlot", "ProtocolAdapterBinding",
+    "RunTestPlan", "lockwire_backend", "source_path", "source_symbol", "observation_source_id",
+  ]
+}
+
+///|
+fn isoproject_required_root_surface_terms() -> Array[String] {
+  [
+    "ProjectDocument", "ProjectInspection", "ActivatedProjectRevision", "RunnableRevision",
+    "RunProfilePlan", "RunnerAssignment",
+  ]
+}
+
+///|
+fn count_text_occurrences(text : String, needle : String) -> Int {
+  if needle.is_empty() {
+    return 0
+  }
+  text.split(needle).length() - 1
+}
+
+///|
 fn lockwire_production_source_from_json(
   json : Json,
 ) -> LockwireProductionSource {

@@ -1,5 +1,0 @@
-import {
-  "mokomoking2501/isoproject/bottom_layer_operator_acceptance" @operator,
-  "mokomoking2501/isoproject" @project,
-  "mokomoking2501/isoproject/plan",
-}

@@ -1,4 +1,0 @@
-import {
-  "mokomoking2501/fieldbus_core/provider_handoff_evidence" @provider,
-  "mokomoking2501/lockwire/test/bottom_layer_acceptance" @bottom,
-}

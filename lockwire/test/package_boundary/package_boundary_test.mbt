@@ -2,7 +2,7 @@
 test "package boundary policy accepts architecture fixture" {
   let report = package_boundary_policy_report(valid_packages())
   assert_true(report.passes())
-  assert_eq(report.package_count, 12)
+  assert_eq(report.package_count, 16)
   assert_true(!report.replaces_git_discovery)
   assert_true(!report.replaces_moon_pkg_parsing)
   assert_true(!report.replaces_shell_execution)
@@ -233,6 +233,40 @@ test "package boundary policy rejects extra isoconformance dependency" {
   )
   assert_false(report.passes())
   assert_eq(report.isoconformance_dependency_shape_count, 1)
+}
+
+///|
+test "package boundary policy fixes IsoProject core dependency shape" {
+  let report = package_boundary_policy_report(
+    valid_packages_with({
+      path: "isoproject/activation/moon.pkg",
+      imports: [
+        "mokomoking2501/concord", "mokomoking2501/isocontent", "mokomoking2501/isocontract",
+        "mokomoking2501/isoproject/document", "mokomoking2501/isoproject/model",
+        "mokomoking2501/fieldbus_core", "moonbitlang/core/encoding/utf8",
+      ],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    }),
+  )
+  assert_false(report.passes())
+  assert_eq(report.isoproject_dependency_shape_count, 1)
+}
+
+///|
+test "package boundary policy rejects retired IsoProject compiler imports" {
+  let report = package_boundary_policy_report(
+    valid_packages_with({
+      path: "consumer/moon.pkg",
+      imports: ["mokomoking2501/isoproject/plan"],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    }),
+  )
+  assert_false(report.passes())
+  assert_eq(report.retired_isoproject_dependency_count, 1)
 }
 
 ///|
@@ -500,7 +534,48 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
     },
     {
       path: "isoproject/moon.pkg",
-      imports: ["mokomoking2501/lockwire/trace"],
+      imports: [
+        "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
+        "mokomoking2501/isoproject/model",
+      ],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    },
+    {
+      path: "isoproject/model/moon.pkg",
+      imports: ["mokomoking2501/isocontent"],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    },
+    {
+      path: "isoproject/document/moon.pkg",
+      imports: [
+        "mokomoking2501/isocontent", "mokomoking2501/isoproject/model", "moonbitlang/core/encoding/utf8",
+        "moonbitlang/core/json", "moonbitlang/core/string",
+      ],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    },
+    {
+      path: "isoproject/activation/moon.pkg",
+      imports: [
+        "mokomoking2501/concord", "mokomoking2501/isocontent", "mokomoking2501/isocontract",
+        "mokomoking2501/isoproject/document", "mokomoking2501/isoproject/model",
+        "moonbitlang/core/encoding/utf8",
+      ],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    },
+    {
+      path: "isoproject/storage/moon.pkg",
+      imports: [
+        "mokomoking2501/isocontent", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
+        "mokomoking2501/isoproject/model",
+      ],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],

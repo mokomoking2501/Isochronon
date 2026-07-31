@@ -22,9 +22,12 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   `RunTrace` 与 `SimulationKernel` 组成的协议无关 run-test substrate；
 - `isocontract`：对象契约；
 - `concord`：协议 AST/choreography contract；
+- `isoconformance`：对 exact `RunTrace` provenance 上的 normalized facts 给出唯一
+  动态判定；
 - `fieldbus_core`：待拆除的 profile/provider 过渡模块；
-- `isoproject`：工程和 Workbench headless/server 实现；
-- `isoproject_workbench_frontend`：Workbench frontend；
+- `isoproject`：canonical 工程文档、检查、激活、运行许可与三个持久化端口；
+- `isoproject_workbench_frontend`：AR4 期间保留的独立 module 消费者；可用
+  Workbench application 将由 AR6 重建；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 
 目标模块 DAG、删除项和发布边界见 [module DAG](docs/architecture/module-dag.md)。当前存在某个 package、descriptor、CLI 或 mock 不代表目标架构已闭合，也不代表真实设备 evidence。

@@ -841,7 +841,12 @@ fn run_package_boundary_oracle(args : Array[String]) -> Unit {
   let vocabulary = @package_boundary.lockwire_production_vocabulary_report_from_json(
     source_text,
   )
-  let passes = report.passes() && vocabulary.passes()
+  let isoproject_vocabulary = @package_boundary.isoproject_production_vocabulary_report_from_json(
+    source_text,
+  )
+  let passes = report.passes() &&
+    vocabulary.passes() &&
+    isoproject_vocabulary.passes()
   let status = if passes { "PASS" } else { "FAIL" }
   println("oracle_check=\{status} oracle=package-boundaries")
   println(
@@ -857,6 +862,9 @@ fn run_package_boundary_oracle(args : Array[String]) -> Unit {
     "isocontract_dependency_count=\{report.isocontract_dependency_count} concord_runtime_dependency_count=\{report.concord_runtime_dependency_count} isoconformance_dependency_shape_count=\{report.isoconformance_dependency_shape_count}",
   )
   println(
+    "isoproject_dependency_shape_count=\{report.isoproject_dependency_shape_count} retired_isoproject_dependency_count=\{report.retired_isoproject_dependency_count}",
+  )
+  println(
     "lockwire_source_count=\{vocabulary.source_count} lockwire_production_source_count=\{vocabulary.production_source_count} lockwire_vocabulary_exempt_source_count=\{vocabulary.exempt_source_count} lockwire_production_vocabulary_violation_count=\{vocabulary.violation_count}",
   )
   println(
@@ -867,6 +875,12 @@ fn run_package_boundary_oracle(args : Array[String]) -> Unit {
   }
   for path in vocabulary.root_facade_structural_violation_paths {
     println("lockwire_root_facade_structural_violation_path=\{path}")
+  }
+  println(
+    "isoproject_source_count=\{isoproject_vocabulary.source_count} isoproject_production_source_count=\{isoproject_vocabulary.production_source_count} isoproject_retired_surface_violation_count=\{isoproject_vocabulary.retired_surface_violation_count} isoproject_root_facade_interface_count=\{isoproject_vocabulary.root_facade_interface_count} isoproject_root_facade_required_surface_missing_count=\{isoproject_vocabulary.root_facade_required_surface_missing_count} isoproject_persistent_trait_count=\{isoproject_vocabulary.persistent_trait_count} isoproject_persistent_trait_shape_violation_count=\{isoproject_vocabulary.persistent_trait_shape_violation_count}",
+  )
+  for path in isoproject_vocabulary.violation_paths {
+    println("isoproject_production_vocabulary_violation_path=\{path}")
   }
   if !passes {
     @sys.exit(1)

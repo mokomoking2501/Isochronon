@@ -144,6 +144,69 @@ test "production vocabulary json parser fails closed" {
 }
 
 ///|
+fn valid_isoproject_vocabulary_sources() -> Array[LockwireProductionSource] {
+  [
+    {
+      path: "isoproject/pkg.generated.mbti",
+      content: "ProjectDocument ProjectInspection ActivatedProjectRevision RunnableRevision RunProfilePlan RunnerAssignment",
+      generated_interface_required: true,
+      generated_interface_present: true,
+    },
+    {
+      path: "isoproject/storage/storage.mbt",
+      content: "pub(open) trait ProjectRevisionStore\n" +
+      "pub(open) trait RunJournalStore\n" +
+      "pub(open) trait ArtifactStore\n",
+      generated_interface_required: false,
+      generated_interface_present: true,
+    },
+    {
+      path: "isoproject/model/model.mbt",
+      content: "pub struct ProjectDocument { priv name : String }",
+      generated_interface_required: false,
+      generated_interface_present: true,
+    },
+  ]
+}
+
+///|
+test "IsoProject vocabulary fixes root facade and exactly three persistent ports" {
+  let report = @package_boundary.isoproject_production_vocabulary_report(
+    valid_isoproject_vocabulary_sources(),
+  )
+  assert_true(report.passes())
+  assert_eq(report.root_facade_interface_count, 1)
+  assert_eq(report.persistent_trait_count, 3)
+  assert_eq(report.persistent_trait_shape_violation_count, 0)
+}
+
+///|
+test "IsoProject vocabulary rejects retired model and a fourth persistent port" {
+  let sources = valid_isoproject_vocabulary_sources()
+  sources[1] = {
+    path: "isoproject/storage/storage.mbt",
+    content: "pub(open) trait ProjectRevisionStore\n" +
+    "pub(open) trait RunJournalStore\n" +
+    "pub(open) trait ArtifactStore\n" +
+    "pub(open) trait ExtraStore\n",
+    generated_interface_required: false,
+    generated_interface_present: true,
+  }
+  sources.push({
+    path: "isoproject/model/retired.mbt",
+    content: "pub struct RuntimeProfile { lockwire_backend : String, observation_source_id : String }",
+    generated_interface_required: false,
+    generated_interface_present: true,
+  })
+  let report = @package_boundary.isoproject_production_vocabulary_report(
+    sources,
+  )
+  assert_false(report.passes())
+  assert_eq(report.persistent_trait_shape_violation_count, 1)
+  assert_eq(report.retired_surface_violation_count, 3)
+}
+
+///|
 fn neutral_root_interface() -> String {
   "package \"mokomoking2501/lockwire\"\n" +
   "import {\n" +

@@ -1,0 +1,8 @@
+import {
+  "mokomoking2501/concord",
+  "mokomoking2501/isocontent",
+  "mokomoking2501/isocontract",
+  "mokomoking2501/isoproject/document",
+  "mokomoking2501/isoproject/model",
+  "moonbitlang/core/encoding/utf8",
+}

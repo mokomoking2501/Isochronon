@@ -1,6 +1,5 @@
 import {
-  "mokomoking2501/isoproject/workbench_response_boundary" @response_boundary,
-  "mokomoking2501/isoproject/workbench_shared" @shared,
+  "mokomoking2501/isoproject" @project,
 }
 
 supported_targets = "+js"

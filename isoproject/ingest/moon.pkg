@@ -1,7 +1,0 @@
-import {
-  "mokomoking2501/isoproject" @project,
-  "mokomoking2501/isoproject/object_contract_binding" @object_binding,
-  "mokomoking2501/isoproject/protocol_session_binding" @protocol_binding,
-  "moonbitlang/core/json",
-  "moonbitlang/core/string",
-}

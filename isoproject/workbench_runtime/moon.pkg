@@ -1,6 +1,0 @@
-import {
-  "mokomoking2501/isoproject" @project,
-  "mokomoking2501/isoproject/workbench_shared" @shared,
-  "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/json",
-}

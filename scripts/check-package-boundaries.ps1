@@ -44,16 +44,19 @@ function GetWorkspaceMoonPackages($Root) {
     Sort-Object)
 }
 
-function GetLockwireSourcePaths($Root) {
-  $paths = @(& git -C $Root ls-files --cached --others --exclude-standard -- lockwire)
+function GetArchitectureSourcePaths($Root) {
+  $paths = @(& git -C $Root ls-files --cached --others --exclude-standard -- lockwire isoproject)
 
   if ($LASTEXITCODE -ne 0) {
-    throw 'git ls-files failed while discovering workspace Lockwire sources'
+    throw 'git ls-files failed while discovering architecture sources'
   }
 
   @($paths |
     ForEach-Object { NormalizePath $_ } |
-    Where-Object { $_ -match '\.mbt$' })
+    Where-Object {
+      $_ -match '\.mbt$' -and
+      (Test-Path -LiteralPath (Join-Path $Root ($_ -replace '/', '\')) -PathType Leaf)
+    })
 }
 
 function GetUniqueSortedPaths($Paths) {
@@ -69,11 +72,14 @@ function Test-MoonPackageRequiresGeneratedInterface([string]$Text) {
   -not ($Text -match '"virtual"\s*:')
 }
 
-function GetLockwireInterfaceFacts($Root, $PackagePaths) {
+function GetArchitectureInterfaceFacts($Root, $PackagePaths) {
   $facts = @()
   foreach ($packagePath in $PackagePaths) {
-    if (-not $packagePath.StartsWith('lockwire/', [System.StringComparison]::OrdinalIgnoreCase) -and
-        $packagePath -ne 'lockwire/moon.pkg') {
+    $isLockwire = $packagePath.StartsWith('lockwire/', [System.StringComparison]::OrdinalIgnoreCase) -or
+      $packagePath -eq 'lockwire/moon.pkg'
+    $isIsoProject = $packagePath.StartsWith('isoproject/', [System.StringComparison]::OrdinalIgnoreCase) -or
+      $packagePath -eq 'isoproject/moon.pkg'
+    if (-not $isLockwire -and -not $isIsoProject) {
       continue
     }
     $packageFile = Join-Path $Root ($packagePath -replace '/', '\')
@@ -158,7 +164,7 @@ $descriptorsPath = Join-Path $env:TEMP ("package-boundary-descriptors-{0}.json" 
   (ConvertTo-Json -InputObject $descriptors -Depth 8 -Compress),
   [System.Text.UTF8Encoding]::new($false))
 
-$sourcePaths = GetUniqueSortedPaths @(GetLockwireSourcePaths $RepoRoot)
+$sourcePaths = GetUniqueSortedPaths @(GetArchitectureSourcePaths $RepoRoot)
 $sources = @($sourcePaths | ForEach-Object {
   $fullPath = Join-Path $RepoRoot ($_ -replace '/', '\')
   [ordered]@{
@@ -168,7 +174,7 @@ $sources = @($sourcePaths | ForEach-Object {
     generated_interface_present = $true
   }
 })
-$sources += @(GetLockwireInterfaceFacts $RepoRoot $packagePaths)
+$sources += @(GetArchitectureInterfaceFacts $RepoRoot $packagePaths)
 $sourceFactPaths = GetUniqueSortedPaths @($sources | ForEach-Object { $_.path })
 $rootInterfaceFact = @($sources | Where-Object { $_.path -eq 'lockwire/pkg.generated.mbti' })
 if ($rootInterfaceFact.Count -ne 1) {
@@ -197,7 +203,7 @@ foreach ($line in @($oracleOutput)) {
 }
 
 Write-Output "scanned=$($packagePaths.Count) workspace moon.pkg files"
-Write-Output "scanned_sources=$($sourceFactPaths.Count) workspace MoonBit sources and required generated interfaces"
+Write-Output "scanned_sources=$($sourceFactPaths.Count) workspace Lockwire/IsoProject sources and required generated interfaces"
 Write-Output "root_generated_interface_content_length=$rootInterfaceContentLength"
 
 if ($oracleExitCode -ne 0) {

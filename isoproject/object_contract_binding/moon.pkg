@@ -1,7 +1,0 @@
-import {
-  "mokomoking2501/isocontract" @contract,
-  "mokomoking2501/isoproject" @project,
-  "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/json",
-  "moonbitlang/core/string",
-}
