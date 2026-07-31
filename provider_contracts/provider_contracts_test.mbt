@@ -46,6 +46,9 @@ fn test_bundle(
         stop_fn=() => {
           raise @provider_contracts.ProviderExecutionFailed("not executed")
         },
+        cancel_fn=_reason => {
+          raise @provider_contracts.ProviderExecutionFailed("not executed")
+        },
         cleanup_fn=fn() { () },
       )
     },
@@ -332,6 +335,9 @@ fn test_runner_registration(
         start_fn=fn() { () },
         poll_fn=fn() { false },
         stop_fn=() => {
+          raise @provider_contracts.ProviderExecutionFailed("not executed")
+        },
+        cancel_fn=_reason => {
           raise @provider_contracts.ProviderExecutionFailed("not executed")
         },
         cleanup_fn=fn() { () },

@@ -15,6 +15,15 @@
 
 report、timeline、pcap、metrics、download view 和 UI read model 都是 bundle projection。不得把 report 或 evidence package 作为第二个运行真相。
 
+AR6 的 canonical bundle 同时保存 Lockwire owner 产生并用于 typed trace digest 的
+canonical trace bytes，以及完整 trace header、event、含未被 event 引用项的
+content-addressed blob table、terminal/loss、conformance evidence、violation 和
+timeout-action evaluation；Workbench 不重新定义 trace canonical encoding，也不只
+保存摘要或 digest。正常完成走 provider `stop → cleanup`，cancel 走
+`cancel → cleanup` 并生成 `complete=false` 的唯一 terminal bundle。bundle 独立固定
+activated、runnable 与 composition digest，因而 project replacement 后仍可证明旧
+session 使用的运行身份。
+
 ## 存储端口
 
 headless application 只定义三个持久端口：
@@ -23,7 +32,14 @@ headless application 只定义三个持久端口：
 - `RunJournalStore`
 - `ArtifactStore`
 
-实现可使用文件、数据库或测试内存，但 storage choice 不进入领域对象。live session 不自动恢复；异常中断 journal 固化为 incomplete bundle。
+实现可使用文件、数据库或测试内存，但 storage choice 不进入领域对象。已持久的
+non-terminal events 只来自 `RunJournalStore`；唯一 terminal event 先作为同一
+unit-of-work 的 staged record 参与 bundle canonicalization，再与 content-addressed
+artifact 原子提交。提交后 journal 仍是 durable sequence/event truth，不能出现
+terminal journal 与 artifact 只成功一边的 partial pair。AR6 的 in-memory adapter 在
+既有两个 port 上提供该原子提交；真实数据库/文件 adapter 必须提供等价事务语义，
+不得增加第四个领域存储真相。live session 不自动恢复；异常中断 journal 固化为
+incomplete bundle。
 
 ## EvidenceEntry
 

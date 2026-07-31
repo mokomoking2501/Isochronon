@@ -27,7 +27,7 @@
 | 6 | `AR6-WORKBENCH-APPLICATION-RESET` | workbench_api/server/frontend release split、四 read models、typed client、composition root 外移 | runtime endpoint schema/manifest、generic decode、重复 report/evidence aggregate | Hurl/lifecycle/browser bundle gates |
 | 7 | `AR7-REAL-BACKEND-AND-ASSURANCE` | target-specific native/embedded backends、802.1AS/gPTP、真实设备/evidence 与外部 assurance | production smoke/policy/source scan/self-proof API | DeviceVerified evidence，不接受 descriptor/mock 替代 |
 
-截至 2026-07-31，Phase 0–5 已完成。Phase 4 已建立 validated
+截至 2026-07-31，Phase 0–6 已完成。Phase 4 已建立 validated
 `ProjectDocument`、strict canonical JSON/显式 YAML import、不可变
 `ProjectInspection`、`ActivatedProjectRevision`、`RunnableRevision` 和恰好三个
 persistent storage ports。runner registration 与 exact per-revision assignment
@@ -35,8 +35,12 @@ persistent storage ports。runner registration 与 exact per-revision assignment
 model、backend placeholder、重复 endpoint compiler、旧 Workbench server/frontend
 实现均已删除。Phase 5 已删除整个 `fieldbus_core`，建立独立 profile/provider
 release、typed provider bundle catalog、仅能从 activated manifest/profile pin
-选择的 runner/action，以及 workspace 外 multi-provider backend matrix。可用
-Workbench application 仍由 Phase 6 重建；真实 NIC/device/evidence 仍由 Phase 7
+选择的 runner/action，以及 workspace 外 multi-provider backend matrix。Phase 6
+已经以 `workbench_api`、`workbench_server` 和独立 frontend 重建四个顶层 read
+model、strict typed codec/client、fixed multi-provider session、bounded cursor
+stream、atomic project replacement 和唯一 terminal/incomplete
+`RunArtifactBundle`；composition root 位于 server，旧 endpoint manifest、generic
+decode 和临时 project projection 已删除。真实 NIC/device/evidence 仍由 Phase 7
 验收。
 
 ## 阶段依赖

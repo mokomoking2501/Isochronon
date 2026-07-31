@@ -10,7 +10,7 @@ pub(all) struct PackageBoundaryDescriptor {
 } derive(Eq, Debug)
 
 ///|
-/// AR5 package DAG report. Every count is a production-import violation count;
+/// Architecture-reset package DAG report. Every count is a production-import violation count;
 /// test-only imports are observed but do not define production architecture.
 pub(all) struct PackageBoundaryPolicyReport {
   package_count : Int
@@ -30,6 +30,9 @@ pub(all) struct PackageBoundaryPolicyReport {
   isoconformance_dependency_shape_count : Int
   isoproject_dependency_shape_count : Int
   retired_isoproject_dependency_count : Int
+  workbench_api_dependency_violation_count : Int
+  workbench_frontend_dependency_violation_count : Int
+  workbench_application_concrete_dependency_count : Int
   native_stub_placement_count : Int
   native_ffi_target_placement_count : Int
   test_import_count : Int
@@ -79,6 +82,15 @@ pub fn package_boundary_policy_report(
       packages,
     ),
     retired_isoproject_dependency_count: count_retired_isoproject_dependencies(
+      packages,
+    ),
+    workbench_api_dependency_violation_count: count_workbench_api_dependency_violations(
+      packages,
+    ),
+    workbench_frontend_dependency_violation_count: count_workbench_frontend_dependency_violations(
+      packages,
+    ),
+    workbench_application_concrete_dependency_count: count_workbench_application_concrete_dependencies(
       packages,
     ),
     native_stub_placement_count: count_native_stub_placement(packages),
@@ -134,6 +146,9 @@ pub fn PackageBoundaryPolicyReport::passes(
   self.isoconformance_dependency_shape_count == 0 &&
   self.isoproject_dependency_shape_count == 0 &&
   self.retired_isoproject_dependency_count == 0 &&
+  self.workbench_api_dependency_violation_count == 0 &&
+  self.workbench_frontend_dependency_violation_count == 0 &&
+  self.workbench_application_concrete_dependency_count == 0 &&
   self.native_stub_placement_count == 0 &&
   self.native_ffi_target_placement_count == 0 &&
   !self.replaces_git_discovery &&
@@ -353,6 +368,50 @@ fn count_isoproject_provider_dependencies(
 }
 
 ///|
+fn count_workbench_api_dependency_violations(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_matching_imports(
+    packages,
+    fn(pkg) { starts_with(pkg.path, "workbench_api/") },
+    fn(import_id) { starts_with(import_id, "mokomoking2501/") },
+  )
+}
+
+///|
+fn count_workbench_frontend_dependency_violations(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_matching_imports(
+    packages,
+    fn(pkg) { starts_with(pkg.path, "isoproject_workbench_frontend/") },
+    fn(import_id) {
+      starts_with(import_id, "mokomoking2501/") &&
+      !starts_with(import_id, "mokomoking2501/workbench_api")
+    },
+  )
+}
+
+///|
+fn count_workbench_application_concrete_dependencies(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_matching_imports(
+    packages,
+    fn(pkg) { starts_with(pkg.path, "workbench_server/application/") },
+    fn(import_id) {
+      (
+        starts_with(import_id, "mokomoking2501/provider_") &&
+        !starts_with(import_id, "mokomoking2501/provider_contracts")
+      ) ||
+      starts_with(import_id, "mokomoking2501/profile_") ||
+      starts_with(import_id, "mokomoking2501/MoonECAT") ||
+      starts_with(import_id, "mokomoking2501/profinet_master")
+    },
+  )
+}
+
+///|
 fn count_retired_lockwire_dependencies(
   packages : Array[PackageBoundaryDescriptor],
 ) -> Int {
@@ -503,6 +562,7 @@ fn retired_isoproject_imports() -> Array[String] {
     "mokomoking2501/isoproject/workbench_run_plan", "mokomoking2501/isoproject/workbench_runner",
     "mokomoking2501/isoproject/workbench_runtime", "mokomoking2501/isoproject/workbench_server",
     "mokomoking2501/isoproject/workbench_shared", "mokomoking2501/isoproject/workbench_view",
+    "mokomoking2501/isoproject/workbench_project_document",
   ]
 }
 

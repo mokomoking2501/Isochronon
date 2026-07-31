@@ -417,6 +417,30 @@ struct RunTraceBlob {
 }
 
 ///|
+/// Immutable defensive projection of one blob in a persistent RunTrace.
+pub struct RunTraceBlobEntry {
+  priv digest : @isocontent.ContentDigest[RunTraceBlobDomain]
+  priv bytes : Bytes
+}
+
+///|
+pub fn RunTraceBlobEntry::digest(
+  self : RunTraceBlobEntry,
+) -> @isocontent.ContentDigest[RunTraceBlobDomain] {
+  self.digest
+}
+
+///|
+pub fn RunTraceBlobEntry::digest_hex(self : RunTraceBlobEntry) -> String {
+  self.digest.to_hex()
+}
+
+///|
+pub fn RunTraceBlobEntry::bytes(self : RunTraceBlobEntry) -> Bytes {
+  copy_trace_bytes(self.bytes)
+}
+
+///|
 /// The only mutable runtime fact journal.
 pub struct RunTrace {
   priv header : RunTraceHeader
@@ -472,7 +496,7 @@ pub fn RunTrace::record_blob(
       return digest
     }
   }
-  self.blobs.push({ digest, bytes: payload })
+  self.blobs.push({ digest, bytes: copy_trace_bytes(payload) })
   digest
 }
 
@@ -483,7 +507,7 @@ pub fn RunTrace::blob(
 ) -> Bytes? {
   for blob in self.blobs {
     if blob.digest.to_hex() == digest.to_hex() {
-      return Some(blob.bytes)
+      return Some(copy_trace_bytes(blob.bytes))
     }
   }
   None
@@ -562,6 +586,7 @@ pub struct RunTraceArtifact {
   priv events : Array[RunEvent]
   priv blobs : Array[RunTraceBlob]
   priv terminal : RunTraceTerminal
+  priv canonical_bytes : Bytes
   priv digest : @isocontent.ContentDigest[RunTraceArtifactDomain]
 }
 
@@ -570,16 +595,26 @@ pub fn RunTrace::artifact(
   self : RunTrace,
 ) -> RunTraceArtifact raise RunTraceError {
   guard self.terminal is Some(terminal) else { raise NotTerminal }
+  let canonical_bytes = canonical_run_trace(
+    self.header,
+    self.events,
+    self.blobs,
+    terminal,
+  )
   let canonical = try! @isocontent.CanonicalBytes::new(
     RunTraceArtifactContent,
     schema_version=1,
-    canonical_run_trace(self.header, self.events, self.blobs, terminal),
+    canonical_bytes,
   )
   {
     header: self.header,
     events: self.events.copy(),
-    blobs: self.blobs.copy(),
+    blobs: self.blobs.map(blob => {
+      digest: blob.digest,
+      bytes: copy_trace_bytes(blob.bytes),
+    }),
     terminal,
+    canonical_bytes: copy_trace_bytes(canonical_bytes),
     digest: canonical.digest(),
   }
 }
@@ -614,10 +649,21 @@ pub fn RunTraceArtifact::blob(
 ) -> Bytes? {
   for blob in self.blobs {
     if blob.digest.to_hex() == digest.to_hex() {
-      return Some(blob.bytes)
+      return Some(copy_trace_bytes(blob.bytes))
     }
   }
   None
+}
+
+///|
+/// Return the complete blob table, including blobs not referenced by events.
+pub fn RunTraceArtifact::blobs(
+  self : RunTraceArtifact,
+) -> Array[RunTraceBlobEntry] {
+  self.blobs.map(blob => {
+    digest: blob.digest,
+    bytes: copy_trace_bytes(blob.bytes),
+  })
 }
 
 ///|
@@ -637,6 +683,13 @@ pub fn RunTraceArtifact::digest(
 /// trace consumers that only need stable provenance text.
 pub fn RunTraceArtifact::digest_hex(self : RunTraceArtifact) -> String {
   self.digest.to_hex()
+}
+
+///|
+/// Return the Lockwire-owned canonical payload used to derive this artifact's
+/// typed digest. Consumers may project it, but must not redefine its encoding.
+pub fn RunTraceArtifact::canonical_bytes(self : RunTraceArtifact) -> Bytes {
+  copy_trace_bytes(self.canonical_bytes)
 }
 
 ///|
@@ -678,6 +731,11 @@ pub fn RunTraceArtifact::event_blob_int(
     Some(text) => parse_decimal_int(text)
     None => None
   }
+}
+
+///|
+fn copy_trace_bytes(value : Bytes) -> Bytes {
+  Bytes::from_array(value.to_array())
 }
 
 ///|

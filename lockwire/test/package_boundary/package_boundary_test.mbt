@@ -1,11 +1,36 @@
 ///|
-test "AR5 package boundary accepts the provider profile DAG" {
+test "architecture reset package boundary accepts provider and Workbench DAG" {
   let report = package_boundary_policy_report(valid_packages())
   assert_true(report.passes())
-  assert_eq(report.package_count, 17)
+  assert_eq(report.package_count, 22)
   assert_eq(report.fieldbus_reference_count, 0)
   assert_eq(report.test_import_count, 1)
   assert_false(report.live_io_evidence)
+}
+
+///|
+test "Workbench API frontend and application keep their dependency directions" {
+  let packages = valid_packages()
+  packages.push(
+    descriptor("workbench_api/illegal.moon.pkg", [
+      "mokomoking2501/isoproject/model",
+    ]),
+  )
+  packages.push(
+    descriptor("isoproject_workbench_frontend/illegal.moon.pkg", [
+      "mokomoking2501/provider_moonecat",
+    ]),
+  )
+  packages.push(
+    descriptor("workbench_server/application/illegal.moon.pkg", [
+      "mokomoking2501/provider_profinet",
+    ]),
+  )
+  let report = package_boundary_policy_report(packages)
+  assert_false(report.passes())
+  assert_eq(report.workbench_api_dependency_violation_count, 1)
+  assert_eq(report.workbench_frontend_dependency_violation_count, 1)
+  assert_eq(report.workbench_application_concrete_dependency_count, 1)
 }
 
 ///|
@@ -205,6 +230,22 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
       "mokomoking2501/provider_contracts",
     ]),
     descriptor("provider_modbus/moon.pkg", ["mokomoking2501/provider_contracts"]),
+    descriptor("workbench_api/moon.pkg", []),
+    descriptor("workbench_server/application/moon.pkg", [
+      "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/storage",
+      "mokomoking2501/provider_contracts", "mokomoking2501/workbench_api",
+    ]),
+    descriptor("workbench_server/composition/moon.pkg", [
+      "mokomoking2501/workbench_server/application", "mokomoking2501/provider_moonecat",
+      "mokomoking2501/provider_profinet",
+    ]),
+    descriptor("workbench_server/cmd/main/moon.pkg", [
+      "mokomoking2501/workbench_api", "mokomoking2501/workbench_server/application",
+      "mokomoking2501/workbench_server/composition",
+    ]),
+    descriptor("isoproject_workbench_frontend/app/moon.pkg", [
+      "mokomoking2501/workbench_api",
+    ]),
   ]
 }
 

@@ -52,3 +52,31 @@ read model 不能重新编译 project、重新运行 conformance 或提升 evide
 composition root 不属于 `isoproject`。`workbench_server` 或专用 executable 显式导入 provider，构造 `BackendComposition` 和 storage adapters，然后注入 headless application。
 
 发布边界至少分为 `workbench_api`、`workbench_server` 和 frontend。前后端共享 typed contract，但不共享可变状态或 provider implementation。
+
+## AR6 当前实现
+
+- `workbench_api` 不依赖其他 `mokomoking2501/*` owner package，只公开 Project、
+  Run、Artifact、Host DTO 与逐 route codec；
+- `workbench_server/application` 依赖 owner contracts 和 provider-neutral
+  `provider_contracts`，不导入具体 provider/profile；
+- `workbench_server/composition` 显式注册 MoonECAT、PROFINET 和额外未选 Modbus
+  bundle，并为默认双协议工程构造 exact assignments、backend catalog 与
+  conformance evaluator；
+- `workbench_server/cmd/main` 只接受 `127.0.0.1`，拒绝 wildcard/remote bind，提供
+  localhost HTTP lifecycle 和确定性 gzip frontend；
+- `isoproject_workbench_frontend` 只依赖 `workbench_api`，response 先读 text，再由
+  route-specific typed decoder 写入状态。
+
+session start 后 composition、Runnable 和 selected adapters 都冻结。project
+replacement 可为下一次运行替换 active revision，但不能改变当前 session。Run stream
+保留 8 条 read projection 并返回 cursor/drop 事实；persistent journal 不因此截断。
+每条 adapter/configuration/contribution 都固定 deployment、task binding、protocol role
+和 collision-safe assignment session identity；同一 provider 可合法服务多条 exact
+assignment，不能用 provider id 代替 assignment identity。cancel 走 provider
+`cancel → cleanup` 并只生成一个 incomplete artifact。terminalization 是可重试的
+pending intent：已取得的 contribution、cleanup 和 provider lifecycle event 不重复；
+唯一 staged terminal event 与 artifact 在 storage adapter 内原子提交。
+
+Host 当前只投影 composition/provider 和 listener 事实，所有 NIC/device/pcap/tshark/
+802.1AS/live 字段为 false；host discovery 和 commissioning application 纵切仍是独立
+后续任务，不能由静态 registration 冒充。

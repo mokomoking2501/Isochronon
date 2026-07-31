@@ -205,7 +205,10 @@ pub fn InMemoryRunJournalStore::new() -> InMemoryRunJournalStore {
 }
 
 ///|
-pub impl RunJournalStore for InMemoryRunJournalStore with fn append(self, entry) -> Unit raise ProjectStorageError {
+fn InMemoryRunJournalStore::validate_append(
+  self : InMemoryRunJournalStore,
+  entry : RunJournalEntry,
+) -> Bool raise ProjectStorageError {
   let mut latest_sequence = 0L
   let mut terminal_seen = false
   for existing in self.values {
@@ -214,7 +217,7 @@ pub impl RunJournalStore for InMemoryRunJournalStore with fn append(self, entry)
       if existing.runnable_pin_digest() == entry.runnable_pin_digest() &&
         existing.is_terminal() == entry.is_terminal() &&
         existing.canonical_record() == entry.canonical_record() {
-        return
+        return false
       }
       raise JournalSequenceConflict(entry.session_id(), entry.sequence())
     }
@@ -238,7 +241,14 @@ pub impl RunJournalStore for InMemoryRunJournalStore with fn append(self, entry)
   if entry.sequence() != latest_sequence + 1L {
     raise JournalSequenceConflict(entry.session_id(), entry.sequence())
   }
-  self.values.push(copy_journal_entry(entry))
+  true
+}
+
+///|
+pub impl RunJournalStore for InMemoryRunJournalStore with fn append(self, entry) -> Unit raise ProjectStorageError {
+  if self.validate_append(entry) {
+    self.values.push(copy_journal_entry(entry))
+  }
 }
 
 ///|
@@ -275,17 +285,60 @@ pub fn InMemoryArtifactStore::new() -> InMemoryArtifactStore {
 }
 
 ///|
-pub impl ArtifactStore for InMemoryArtifactStore with fn put(self, artifact) -> Unit raise ProjectStorageError {
+fn InMemoryArtifactStore::validate_put(
+  self : InMemoryArtifactStore,
+  artifact : StoredArtifact,
+) -> Bool raise ProjectStorageError {
   for existing in self.values {
     if existing.artifact_digest() == artifact.artifact_digest() {
       if existing.runnable_pin_digest() == artifact.runnable_pin_digest() &&
         existing.canonical_bundle() == artifact.canonical_bundle() {
-        return
+        return false
       }
       raise ArtifactConflict(artifact.artifact_digest())
     }
   }
-  self.values.push(copy_artifact(artifact))
+  true
+}
+
+///|
+pub impl ArtifactStore for InMemoryArtifactStore with fn put(self, artifact) -> Unit raise ProjectStorageError {
+  if self.validate_put(artifact) {
+    self.values.push(copy_artifact(artifact))
+  }
+}
+
+///|
+/// Atomically closes one in-memory journal session with its content-addressed
+/// artifact. This is an adapter-specific unit of work over the existing two
+/// persistent ports, not a fourth persistence contract.
+pub fn commit_terminal_artifact(
+  journal_store : InMemoryRunJournalStore,
+  terminal_entry : RunJournalEntry,
+  artifact_store : InMemoryArtifactStore,
+  artifact : StoredArtifact,
+) -> Unit raise ProjectStorageError {
+  if !terminal_entry.is_terminal() {
+    raise InvalidStorageRecord(
+      "terminal commit requires a terminal journal entry",
+    )
+  }
+  if terminal_entry.runnable_pin_digest() != artifact.runnable_pin_digest() {
+    raise InvalidStorageRecord(
+      "terminal journal and artifact must share one runnable revision pin",
+    )
+  }
+  let append_journal = journal_store.validate_append(terminal_entry)
+  let put_artifact = artifact_store.validate_put(artifact)
+  if append_journal != put_artifact {
+    raise InvalidStorageRecord(
+      "terminal commit refuses a pre-existing partial journal/artifact pair",
+    )
+  }
+  if append_journal {
+    journal_store.values.push(copy_journal_entry(terminal_entry))
+    artifact_store.values.push(copy_artifact(artifact))
+  }
 }
 
 ///|

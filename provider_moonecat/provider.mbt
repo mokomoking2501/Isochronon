@@ -205,6 +205,12 @@ fn prepare_moonecat_cycle(
           raise @provider_contracts.ProviderExecutionFailed("\{Repr(error)}")
       }
     },
+    cancel_fn=reason => {
+      session.abort(reason) catch {
+        error =>
+          raise @provider_contracts.ProviderExecutionFailed("\{Repr(error)}")
+      }
+    },
     cleanup_fn=() => {
       if session.state() != @runtime.SessionTerminal {
         ignore(session.abort("runner-cleanup")) catch {

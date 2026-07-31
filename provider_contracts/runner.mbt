@@ -149,6 +149,7 @@ pub struct RunnerWork {
   priv start_fn : () -> Unit raise ProviderCompositionError
   priv poll_fn : () -> Bool raise ProviderCompositionError
   priv stop_fn : () -> @trace.RunTraceArtifact raise ProviderCompositionError
+  priv cancel_fn : (String) -> @trace.RunTraceArtifact raise ProviderCompositionError
   priv cleanup_fn : () -> Unit raise ProviderCompositionError
 }
 
@@ -157,9 +158,10 @@ pub fn RunnerWork::new(
   start_fn~ : () -> Unit raise ProviderCompositionError,
   poll_fn~ : () -> Bool raise ProviderCompositionError,
   stop_fn~ : () -> @trace.RunTraceArtifact raise ProviderCompositionError,
+  cancel_fn~ : (String) -> @trace.RunTraceArtifact raise ProviderCompositionError,
   cleanup_fn~ : () -> Unit raise ProviderCompositionError,
 ) -> RunnerWork {
-  { start_fn, poll_fn, stop_fn, cleanup_fn }
+  { start_fn, poll_fn, stop_fn, cancel_fn, cleanup_fn }
 }
 
 ///|
@@ -178,6 +180,9 @@ pub struct RunnerArtifactContribution {
   priv manifest_digest : String
   priv provider_bundle_digest : String
   priv runner_id : @model.RunnerId
+  priv deployment_id : String
+  priv task_binding_id : String
+  priv protocol_role_binding_id : String
   priv project_backend_id : @model.BackendId
   priv lockwire_backend_id : @runtime.BackendId
   priv run_configuration_digest : String
@@ -227,6 +232,27 @@ pub fn RunnerArtifactContribution::runner_id(
   self : RunnerArtifactContribution,
 ) -> @model.RunnerId {
   self.runner_id
+}
+
+///|
+pub fn RunnerArtifactContribution::deployment_id(
+  self : RunnerArtifactContribution,
+) -> String {
+  self.deployment_id
+}
+
+///|
+pub fn RunnerArtifactContribution::task_binding_id(
+  self : RunnerArtifactContribution,
+) -> String {
+  self.task_binding_id
+}
+
+///|
+pub fn RunnerArtifactContribution::protocol_role_binding_id(
+  self : RunnerArtifactContribution,
+) -> String {
+  self.protocol_role_binding_id
 }
 
 ///|
@@ -286,8 +312,16 @@ pub struct PreparedRunnerAdapter {
   priv manifest_digest : String
   priv provider_bundle_digest : String
   priv runner_id : @model.RunnerId
+  priv deployment_id : String
+  priv task_binding_id : String
+  priv protocol_role_binding_id : String
   priv project_backend_id : @model.BackendId
   priv lockwire_backend_id : @runtime.BackendId
+  priv run_session_id : String
+  priv run_generation : Int64
+  priv backend_mode : @core.BackendMode
+  priv clock_domain : @clock.DomainId
+  priv decorator_order : Array[@trace.TraceDecoratorStage]
   priv run_configuration_digest : String
   priv runnable_revision_digest : String
   priv run_profile_plan_digest : String
@@ -346,6 +380,7 @@ pub fn PreparedRunnerAdapter::stop(
     )
   }
   let trace = (self.work.stop_fn)()
+  self.validate_trace(trace, expected_terminal_reason=None)
   self.state = RunnerStopped
   {
     provider_id: self.provider_id,
@@ -354,6 +389,9 @@ pub fn PreparedRunnerAdapter::stop(
     manifest_digest: self.manifest_digest,
     provider_bundle_digest: self.provider_bundle_digest,
     runner_id: self.runner_id,
+    deployment_id: self.deployment_id,
+    task_binding_id: self.task_binding_id,
+    protocol_role_binding_id: self.protocol_role_binding_id,
     project_backend_id: self.project_backend_id,
     lockwire_backend_id: self.lockwire_backend_id,
     run_configuration_digest: self.run_configuration_digest,
@@ -361,6 +399,102 @@ pub fn PreparedRunnerAdapter::stop(
     run_profile_plan_digest: self.run_profile_plan_digest,
     poll_count: self.poll_count,
     trace,
+  }
+}
+
+///|
+pub fn PreparedRunnerAdapter::cancel(
+  self : PreparedRunnerAdapter,
+  reason : String,
+) -> RunnerArtifactContribution raise ProviderCompositionError {
+  if self.state != RunnerStarted {
+    raise RunnerLifecycleMismatch("runner may cancel only while started")
+  }
+  if reason.is_empty() {
+    raise RunnerLifecycleMismatch("runner cancellation reason is empty")
+  }
+  let trace = (self.work.cancel_fn)(reason)
+  self.validate_trace(trace, expected_terminal_reason=Some(reason))
+  self.state = RunnerStopped
+  {
+    provider_id: self.provider_id,
+    manifest_id: self.manifest_id,
+    manifest_revision: self.manifest_revision,
+    manifest_digest: self.manifest_digest,
+    provider_bundle_digest: self.provider_bundle_digest,
+    runner_id: self.runner_id,
+    deployment_id: self.deployment_id,
+    task_binding_id: self.task_binding_id,
+    protocol_role_binding_id: self.protocol_role_binding_id,
+    project_backend_id: self.project_backend_id,
+    lockwire_backend_id: self.lockwire_backend_id,
+    run_configuration_digest: self.run_configuration_digest,
+    runnable_revision_digest: self.runnable_revision_digest,
+    run_profile_plan_digest: self.run_profile_plan_digest,
+    poll_count: self.poll_count,
+    trace,
+  }
+}
+
+///|
+fn PreparedRunnerAdapter::validate_trace(
+  self : PreparedRunnerAdapter,
+  trace : @trace.RunTraceArtifact,
+  expected_terminal_reason~ : String?,
+) -> Unit raise ProviderCompositionError {
+  validate_runner_trace(
+    trace,
+    expected_session_id=self.run_session_id,
+    expected_generation=self.run_generation,
+    expected_configuration_digest=self.run_configuration_digest,
+    expected_backend_id=self.lockwire_backend_id.value(),
+    expected_backend_mode=self.backend_mode,
+    expected_clock_domain=self.clock_domain.name(),
+    expected_decorator_order=self.decorator_order,
+    expected_terminal_reason~,
+  )
+}
+
+///|
+fn validate_runner_trace(
+  trace : @trace.RunTraceArtifact,
+  expected_session_id~ : String,
+  expected_generation~ : Int64,
+  expected_configuration_digest~ : String,
+  expected_backend_id~ : String,
+  expected_backend_mode~ : @core.BackendMode,
+  expected_clock_domain~ : String,
+  expected_decorator_order~ : Array[@trace.TraceDecoratorStage],
+  expected_terminal_reason~ : String?,
+) -> Unit raise ProviderCompositionError {
+  let header = trace.header()
+  let terminal_record = trace.terminal()
+  let terminal = terminal_record.kind()
+  if header.session_id() != expected_session_id ||
+    header.session_generation() != expected_generation ||
+    header.configuration_digest().to_hex() != expected_configuration_digest ||
+    header.backend_id() != expected_backend_id ||
+    header.backend_mode() != expected_backend_mode ||
+    header.clock_domain().name() != expected_clock_domain ||
+    header.decorator_order() != expected_decorator_order {
+    raise ProviderExecutionFailed(
+      "runner trace header differs from the prepared run configuration",
+    )
+  }
+  match expected_terminal_reason {
+    None =>
+      if terminal != @trace.Committed {
+        raise ProviderExecutionFailed(
+          "runner trace terminal kind differs from the lifecycle branch",
+        )
+      }
+    Some(reason) =>
+      if (terminal != @trace.Aborted && terminal != @trace.Incomplete) ||
+        terminal_record.reason() != reason {
+        raise ProviderExecutionFailed(
+          "runner trace terminal kind or reason differs from cancellation",
+        )
+      }
   }
 }
 
@@ -540,8 +674,16 @@ fn RunnerAdapterRegistration::prepare_internal(
     manifest_digest: self.manifest_digest,
     provider_bundle_digest,
     runner_id: self.runner_id,
+    deployment_id: assignment.deployment_id(),
+    task_binding_id: assignment.task_binding_id(),
+    protocol_role_binding_id: assignment.protocol_role_binding_id(),
     project_backend_id: assignment.backend_id(),
     lockwire_backend_id: configuration.backend_id(),
+    run_session_id: configuration.session_id(),
+    run_generation: configuration.generation(),
+    backend_mode: configuration.backend_mode(),
+    clock_domain: configuration.clock_domain(),
+    decorator_order: configuration.decorator_order(),
     run_configuration_digest: configuration.digest().to_hex(),
     runnable_revision_digest: runnable.pin().digest_hex(),
     run_profile_plan_digest: assignment.run_profile_plan_digest(),

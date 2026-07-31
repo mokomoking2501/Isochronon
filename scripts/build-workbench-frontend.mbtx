@@ -1,0 +1,84 @@
+///|
+import {
+  "moonbitlang/core/env"
+}
+
+///|
+extern "js" fn read_text_file(path : String) -> String =
+  #|function(path) {
+  #|  return require("fs").readFileSync(path, "utf8");
+  #|}
+
+///|
+extern "js" fn check_js_source(source : String) -> Bool =
+  #|function(source) {
+  #|  if (source.length === 0) return false;
+  #|  try { new Function(source); return true; } catch (_) { return false; }
+  #|}
+
+///|
+extern "js" fn write_deterministic_gzip(
+  source : String,
+  output : String,
+) -> String =
+  #|function(source, output) {
+  #|  const crypto = require("crypto");
+  #|  const fs = require("fs");
+  #|  const path = require("path");
+  #|  const zlib = require("zlib");
+  #|  const bytes = zlib.gzipSync(Buffer.from(source, "utf8"), { level: 9, mtime: 0 });
+  #|  bytes.fill(0, 4, 8);
+  #|  bytes[9] = 255;
+  #|  fs.mkdirSync(path.dirname(output), { recursive: true });
+  #|  fs.writeFileSync(output, bytes);
+  #|  return `${bytes.length}:${crypto.createHash("sha256").update(bytes).digest("hex")}`;
+  #|}
+
+///|
+extern "js" fn exit_with_error(code : Int, message : String) -> Unit =
+  #|function(code, message) { console.error(message); process.exit(code); }
+
+///|
+fn script_args() -> Array[String] {
+  let raw = @env.args()
+  let start = if raw.length() >= 2 && raw[1].has_suffix(".js") { 2 } else { 1 }
+  let args : Array[String] = []
+  for i in start..<raw.length() {
+    args.push(raw[i])
+  }
+  args
+}
+
+///|
+fn compact_generated_js(source : String) -> String {
+  let output = StringBuilder()
+  for line in source.replace_all(old="\r\n", new="\n").split("\n") {
+    let trimmed = line.to_owned().trim_start()
+    if !trimmed.is_empty() {
+      output.write_view(trimmed)
+      output.write_string("\n")
+    }
+  }
+  output.to_string()
+}
+
+///|
+fn main {
+  let args = script_args()
+  if args.length() != 2 {
+    exit_with_error(
+      2,
+      "usage: build-workbench-frontend.mbtx <input.js> <output.js.gz>",
+    )
+    return
+  }
+  let compact = compact_generated_js(read_text_file(args[0]))
+  if !check_js_source(compact) {
+    exit_with_error(1, "generated frontend JavaScript failed syntax validation")
+    return
+  }
+  println(
+    "workbench frontend bundle: gzip=" +
+    write_deterministic_gzip(compact, args[1]),
+  )
+}

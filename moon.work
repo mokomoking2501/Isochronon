@@ -12,6 +12,8 @@ members = [
   "./provider_zenoh",
   "./provider_moonecat",
   "./provider_profinet",
+  "./workbench_api",
+  "./workbench_server",
   "./isoproject_workbench_frontend",
   "./MoonECAT",
   "./profinet_master",

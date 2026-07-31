@@ -277,3 +277,69 @@ test "journal fixes terminal state and runnable pin for one session" {
   }
   fail("expected runnable pin conflict")
 }
+
+///|
+test "terminal journal and artifact commit is atomic and idempotent" {
+  let runnable = storage_runnable(storage_project())
+  let journal = InMemoryRunJournalStore::new()
+  let artifacts = InMemoryArtifactStore::new()
+  RunJournalStore::append(
+    journal,
+    try! RunJournalEntry::new(
+      session_id="atomic-session",
+      runnable_pin=runnable.pin(),
+      sequence=1L,
+      terminal=false,
+      canonical_record=b"started",
+    ),
+  )
+  let conflicting_digest = "c".repeat(64)
+  ArtifactStore::put(
+    artifacts,
+    try! StoredArtifact::new(
+      artifact_digest=conflicting_digest,
+      runnable_pin=runnable.pin(),
+      canonical_bundle=b"existing",
+    ),
+  )
+  let terminal = try! RunJournalEntry::new(
+    session_id="atomic-session",
+    runnable_pin=runnable.pin(),
+    sequence=2L,
+    terminal=true,
+    canonical_record=b"terminal",
+  )
+  try
+    commit_terminal_artifact(
+      journal,
+      terminal,
+      artifacts,
+      try! StoredArtifact::new(
+        artifact_digest=conflicting_digest,
+        runnable_pin=runnable.pin(),
+        canonical_bundle=b"different",
+      ),
+    )
+  catch {
+    ArtifactConflict(_) => ()
+    error => fail("unexpected atomic preflight error: \{Repr(error)}")
+  } noraise {
+    _ => fail("artifact conflict was accepted")
+  }
+  assert_eq(RunJournalStore::entries(journal, "atomic-session").length(), 1)
+  let committed_digest = "d".repeat(64)
+  let committed = try! StoredArtifact::new(
+    artifact_digest=committed_digest,
+    runnable_pin=runnable.pin(),
+    canonical_bundle=b"committed",
+  )
+  commit_terminal_artifact(journal, terminal, artifacts, committed)
+  commit_terminal_artifact(journal, terminal, artifacts, committed)
+  let entries = RunJournalStore::entries(journal, "atomic-session")
+  assert_eq(entries.length(), 2)
+  assert_true(entries[1].is_terminal())
+  assert_eq(
+    ArtifactStore::get(artifacts, committed_digest).unwrap().canonical_bundle(),
+    b"committed",
+  )
+}

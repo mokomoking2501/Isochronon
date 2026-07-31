@@ -32,8 +32,13 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
 - `provider_moonecat`、`provider_profinet`：各自拥有 typed bundle 与实际协议
   adapter；当前 runner 证据限于 simulation/replay/fault/native-contract 或离线 fixture；
 - `isoproject`：canonical 工程文档、检查、激活、运行许可与三个持久化端口；
-- `isoproject_workbench_frontend`：AR4 期间保留的独立 module 消费者；可用
-  Workbench application 将由 AR6 重建；
+- `workbench_api`：不依赖 framework owner 的四个顶层 read model、route-specific
+  request/response codec 与 typed client contract；
+- `workbench_server`：headless application、composition root 和只接受
+  `127.0.0.1` 的 native localhost server；从 exact
+  Activated/Runnable/assignment/selected provider 建立固定 session，
+  生成唯一 terminal/incomplete `RunArtifactBundle`；
+- `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 
 目标模块 DAG、删除项和发布边界见 [module DAG](docs/architecture/module-dag.md)。当前存在某个 package、descriptor、CLI 或 mock 不代表目标架构已闭合，也不代表真实设备 evidence。

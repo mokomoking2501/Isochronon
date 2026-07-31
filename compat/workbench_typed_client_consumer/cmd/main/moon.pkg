@@ -1,0 +1,5 @@
+import {
+  "isochronon-fixtures/workbench-typed-client-consumer" @consumer,
+}
+
+pkgtype(kind: "executable")

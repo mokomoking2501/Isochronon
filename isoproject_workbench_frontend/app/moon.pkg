@@ -1,5 +1,5 @@
 import {
-  "mokomoking2501/isoproject" @project,
+  "mokomoking2501/workbench_api" @api,
 }
 
 supported_targets = "+js"

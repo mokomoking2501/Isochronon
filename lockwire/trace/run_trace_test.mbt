@@ -12,6 +12,7 @@ test "RunTrace owns one ordered terminal journal" {
   )
   let recorder = TraceRecorder::new(header)
   let payload = recorder.record_blob(b"frame")
+  let orphan = recorder.record_blob(b"orphan")
   ignore(
     recorder.record(
       parent_id=None,
@@ -33,7 +34,22 @@ test "RunTrace owns one ordered terminal journal" {
   assert_eq(artifact.event_count(), 1)
   assert_eq(artifact.digest().to_hex().length(), 64)
   assert_eq(artifact.digest_hex(), artifact.digest().to_hex())
+  let canonical = artifact.canonical_bytes()
+  assert_true(canonical.length() > 0)
+  let canonical_array = canonical.to_array()
+  canonical_array[0] = 0
+  assert_true(artifact.canonical_bytes()[0] != 0)
   assert_eq(MetricProjection::new(artifact).count(TxSubmitted), 1)
+  let blobs = artifact.blobs()
+  assert_eq(blobs.length(), 2)
+  assert_true(blobs.any(item => item.digest_hex() == payload.to_hex()))
+  assert_true(blobs.any(item => item.digest_hex() == orphan.to_hex()))
+  assert_eq(
+    blobs.filter(item => item.digest_hex() == orphan.to_hex())[0].bytes(),
+    b"orphan",
+  )
+  blobs.clear()
+  assert_eq(artifact.blobs().length(), 2)
 }
 
 ///|

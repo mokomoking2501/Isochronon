@@ -1,0 +1,1046 @@
+///|
+pub(all) suberror WorkbenchApplicationError {
+  InvalidComposition(String)
+  ProjectRejected(Array[String])
+  RevisionConflict(Int64, Int64)
+  SessionConflict(String)
+  SessionNotFound(String)
+  ProviderExecution(String)
+  ConformanceEvaluation(String)
+  StorageFailure(String)
+  InvalidApplicationState(String)
+} derive(Eq, Debug)
+
+///|
+pub(all) enum RunArtifactTerminal {
+  ArtifactCompleted
+  ArtifactCancelled
+  ArtifactFailed
+} derive(Eq, Debug)
+
+///|
+pub(all) enum RunArtifactBundleContentDomain {
+  RunArtifactBundleContent
+}
+
+///|
+pub impl @isocontent.ContentDomain for RunArtifactBundleContentDomain with fn separator(
+  _,
+) {
+  "isochronon.workbench.run-artifact-bundle"
+}
+
+///|
+priv struct PreparedAssignment {
+  provider_id : String
+  deployment_id : String
+  task_binding_id : String
+  protocol_role_binding_id : String
+  adapter : @provider_contracts.PreparedRunnerAdapter
+  mut done : Bool
+  mut contribution : @provider_contracts.RunnerArtifactContribution?
+  mut cleaned : Bool
+  mut lifecycle_event_recorded : Bool
+}
+
+///|
+struct ActiveSession {
+  session_id : String
+  runnable : @activation.RunnableRevision
+  prepared : Array[PreparedAssignment]
+  mut completed_count : Int
+  mut terminal_intent : RunArtifactTerminal?
+  mut terminal_complete : Bool?
+  mut terminal_reason : String?
+}
+
+///|
+struct RunArtifactBundleWire {
+  schema : String
+  session_id : String
+  activated_digest : String
+  runnable_digest : String
+  composition_digest : String
+  completed_assignment_count : Int
+  terminal_kind : String
+  complete : Bool
+  events : Array[@workbench_api.RunStreamEvent]
+  provider_contributions : Array[@workbench_api.ProviderContributionView]
+  traces : Array[TraceArtifactWire]
+  conformance_verdicts : Array[ConformanceVerdictWire]
+} derive(ToJson)
+
+///|
+struct TraceEventWire {
+  event_id : Int64
+  parent_id : Int64?
+  at_ns : Int64
+  clock_domain : String
+  kind : String
+  backend_mode : String
+  lease_id : Int64?
+  blob_digest : String?
+  source : String
+  medium : String
+  channel_id : Int?
+  direction : String
+  observed_ns : Int64?
+  detail : String
+} derive(ToJson)
+
+///|
+struct TraceBlobWire {
+  digest : String
+  octets : Array[Int]
+} derive(ToJson)
+
+///|
+struct TraceArtifactWire {
+  provider_id : String
+  deployment_id : String
+  task_binding_id : String
+  protocol_role_binding_id : String
+  trace_digest : String
+  session_id : String
+  session_generation : Int64
+  configuration_digest : String
+  backend_id : String
+  backend_mode : String
+  clock_domain : String
+  decorator_order : Array[String]
+  canonical_octets : Array[Int]
+  blobs : Array[TraceBlobWire]
+  events : Array[TraceEventWire]
+  terminal_kind : String
+  terminal_reason : String
+  loss_count : Int
+} derive(ToJson)
+
+///|
+struct ConformanceEvidenceWire {
+  event_id : Int64
+  contract_id : String?
+  interaction_label : String?
+  timeout_action : String?
+} derive(ToJson)
+
+///|
+struct ConformanceViolationWire {
+  kind : String
+  event_id : Int64?
+  contract_id : String?
+  role : String?
+  message : String
+} derive(ToJson)
+
+///|
+struct TimeoutActionEvaluationWire {
+  trigger_event_id : Int64
+  contract_id : String
+  expected_action : String
+  observed_action : String
+  status : String
+} derive(ToJson)
+
+///|
+struct ConformanceVerdictWire {
+  summary : @workbench_api.ConformanceVerdictView
+  evidence : Array[ConformanceEvidenceWire]
+  violations : Array[ConformanceViolationWire]
+  timeout_actions : Array[TimeoutActionEvaluationWire]
+  checked_object_fact_count : Int
+  checked_interaction_fact_count : Int
+  checked_timeout_action_fact_count : Int
+  matched_interaction_count : Int
+} derive(ToJson)
+
+///|
+pub struct RunArtifactBundle {
+  priv session_id : String
+  priv activated_digest : String
+  priv runnable_digest : String
+  priv composition_digest : String
+  priv completed_assignment_count : Int
+  priv terminal : RunArtifactTerminal
+  priv complete : Bool
+  priv contributions : Array[@provider_contracts.RunnerArtifactContribution]
+  priv contribution_views : Array[@workbench_api.ProviderContributionView]
+  priv verdicts : Array[@isoconformance.ConformanceVerdict]
+  priv verdict_views : Array[@workbench_api.ConformanceVerdictView]
+  priv canonical_bytes : Bytes
+  priv digest : String
+}
+
+///|
+pub fn RunArtifactBundle::digest(self : RunArtifactBundle) -> String {
+  self.digest
+}
+
+///|
+pub fn RunArtifactBundle::session_id(self : RunArtifactBundle) -> String {
+  self.session_id
+}
+
+///|
+pub fn RunArtifactBundle::activated_digest(self : RunArtifactBundle) -> String {
+  self.activated_digest
+}
+
+///|
+pub fn RunArtifactBundle::runnable_digest(self : RunArtifactBundle) -> String {
+  self.runnable_digest
+}
+
+///|
+pub fn RunArtifactBundle::composition_digest(
+  self : RunArtifactBundle,
+) -> String {
+  self.composition_digest
+}
+
+///|
+pub fn RunArtifactBundle::completed_assignment_count(
+  self : RunArtifactBundle,
+) -> Int {
+  self.completed_assignment_count
+}
+
+///|
+pub fn RunArtifactBundle::terminal(
+  self : RunArtifactBundle,
+) -> RunArtifactTerminal {
+  self.terminal
+}
+
+///|
+pub fn RunArtifactBundle::is_complete(self : RunArtifactBundle) -> Bool {
+  self.complete
+}
+
+///|
+pub fn RunArtifactBundle::provider_contributions(
+  self : RunArtifactBundle,
+) -> Array[@provider_contracts.RunnerArtifactContribution] {
+  self.contributions.copy()
+}
+
+///|
+pub fn RunArtifactBundle::conformance_verdicts(
+  self : RunArtifactBundle,
+) -> Array[@isoconformance.ConformanceVerdict] {
+  self.verdicts.copy()
+}
+
+///|
+pub fn RunArtifactBundle::canonical_bytes(self : RunArtifactBundle) -> Bytes {
+  Bytes::from_array(self.canonical_bytes.to_array())
+}
+
+///|
+pub struct WorkbenchApplication {
+  priv composition : WorkbenchComposition
+  priv project_store : @storage.InMemoryProjectRevisionStore
+  priv journal_store : @storage.InMemoryRunJournalStore
+  priv artifact_store : @storage.InMemoryArtifactStore
+  priv activation_slot : @activation.ProjectActivationSlot
+  priv mut project : @model.ProjectDocument
+  priv mut revision : @document.ProjectRevision
+  priv mut preset_id : String
+  priv mut catalog : @activation.ProjectCompilationCatalog
+  priv mut active : ActiveSession?
+  priv mut last_bundle : RunArtifactBundle?
+  priv used_session_ids : Array[String]
+  priv mut last_state : @workbench_api.RunSessionState
+  priv mut failure : String?
+}
+
+///|
+pub fn WorkbenchApplication::new(
+  composition : WorkbenchComposition,
+  project_store~ : @storage.InMemoryProjectRevisionStore,
+  journal_store~ : @storage.InMemoryRunJournalStore,
+  artifact_store~ : @storage.InMemoryArtifactStore,
+) -> WorkbenchApplication raise WorkbenchApplicationError {
+  let project = composition.initial_project
+  let revision = composition.initial_revision
+  let catalog = composition.catalog(project, revision)
+  let inspection = @activation.inspect_project(
+    project,
+    revision,
+    catalog,
+    composition.preset_id,
+  )
+  if !inspection.passes() {
+    raise ProjectRejected(
+      inspection.rejections().map(rejection => rejection.message()),
+    )
+  }
+  let activation_slot = @activation.ProjectActivationSlot::new()
+  ignore(
+    activation_slot.replace(inspection) catch {
+      error => raise InvalidApplicationState("\{Repr(error)}")
+    },
+  )
+  project_store.save(
+    @document.ProjectRevisionPin::new(project, revision),
+    project,
+  ) catch {
+    error => raise StorageFailure("\{Repr(error)}")
+  }
+  {
+    composition,
+    project_store,
+    journal_store,
+    artifact_store,
+    activation_slot,
+    project,
+    revision,
+    preset_id: composition.preset_id,
+    catalog,
+    active: None,
+    last_bundle: None,
+    used_session_ids: [],
+    last_state: @workbench_api.RunIdle,
+    failure: None,
+  }
+}
+
+///|
+fn WorkbenchApplication::activated(
+  self : WorkbenchApplication,
+) -> @activation.ActivatedProjectRevision raise WorkbenchApplicationError {
+  match self.activation_slot.active() {
+    Some(value) => value
+    None => raise InvalidApplicationState("no active project revision")
+  }
+}
+
+///|
+pub fn WorkbenchApplication::project(
+  self : WorkbenchApplication,
+) -> @workbench_api.ProjectReadModel {
+  let activated = try! self.activated()
+  let assignments : Array[@workbench_api.ProjectAssignmentView] = activated
+    .runner_assignments()
+    .map(assignment => {
+      deployment_id: assignment.deployment_id(),
+      task_binding_id: assignment.task_binding_id(),
+      protocol_role_binding_id: assignment.protocol_role_binding_id(),
+      provider_id: assignment.provider_id().value(),
+      runner_id: assignment.runner_id().value(),
+      backend_id: assignment.backend_id().value(),
+    })
+  let runnable_digest = match self.active {
+    Some(session) if session.runnable.activated().pin().equals(activated.pin()) =>
+      Some(session.runnable.pin().digest_hex())
+    None => None
+    _ => None
+  }
+  {
+    schema: "isochronon.workbench.project.v1",
+    project_id: self.project.id().value(),
+    project_name: self.project.name(),
+    revision: self.revision.value(),
+    document_digest: @document.project_document_digest_hex(self.project),
+    inspection_digest: activated.inspection().digest_hex(),
+    activated_digest: activated.pin().digest_hex(),
+    runnable_digest,
+    preset_id: self.preset_id,
+    plan_digest: activated.plan().digest_hex(),
+    composition_digest: self.composition.digest(),
+    activation_state: match runnable_digest {
+      Some(_) => @workbench_api.ProjectRunnable
+      None => @workbench_api.ProjectActivated
+    },
+    assignments,
+    rejection_messages: [],
+  }
+}
+
+///|
+pub fn WorkbenchApplication::replace_project(
+  self : WorkbenchApplication,
+  request : @workbench_api.ReplaceProjectRequest,
+) -> @workbench_api.ProjectReadModel raise WorkbenchApplicationError {
+  if !request.passes_boundary() {
+    raise InvalidApplicationState("replace-project request failed boundary")
+  }
+  if request.expected_revision != self.revision.value() {
+    raise RevisionConflict(self.revision.value(), request.expected_revision)
+  }
+  let candidate = @document.project_document_from_canonical_json(
+    request.canonical_project_document,
+  ) catch {
+    error => raise ProjectRejected(["document: \{Repr(error)}"])
+  }
+  let next_revision = @document.ProjectRevision::new(self.revision.value() + 1L) catch {
+    error => raise ProjectRejected(["revision: \{Repr(error)}"])
+  }
+  let next_catalog = self.composition.catalog(candidate, next_revision)
+  let inspection = @activation.inspect_project(
+    candidate,
+    next_revision,
+    next_catalog,
+    request.preset_id,
+  )
+  if !inspection.passes() {
+    raise ProjectRejected(
+      inspection.rejections().map(rejection => rejection.message()),
+    )
+  }
+  let candidate_activated = @activation.activate_project(inspection) catch {
+    error => raise ProjectRejected(["activation: \{Repr(error)}"])
+  }
+  self.project_store.save(candidate_activated.pin().revision_pin(), candidate) catch {
+    error => raise StorageFailure("\{Repr(error)}")
+  }
+  ignore(
+    self.activation_slot.replace(inspection) catch {
+      error => raise ProjectRejected(["activation: \{Repr(error)}"])
+    },
+  )
+  self.project = candidate
+  self.revision = next_revision
+  self.preset_id = request.preset_id
+  self.catalog = next_catalog
+  self.project()
+}
+
+///|
+pub fn WorkbenchApplication::start(
+  self : WorkbenchApplication,
+  request : @workbench_api.StartRunRequest,
+) -> @workbench_api.RunReadModel raise WorkbenchApplicationError {
+  if !request.passes_boundary() {
+    raise InvalidApplicationState("start-run request failed boundary")
+  }
+  match self.active {
+    Some(session) => raise SessionConflict(session.session_id)
+    None => ()
+  }
+  if self.used_session_ids.contains(request.session_id) ||
+    self.journal_store.entries(request.session_id).length() > 0 {
+    raise SessionConflict(request.session_id)
+  }
+  let activated = self.activated()
+  if activated.pin().digest_hex() != request.expected_activated_digest {
+    raise InvalidApplicationState("activated revision digest changed")
+  }
+  let availability = self.composition.availability(self.catalog)
+  let runnable = @activation.promote_runnable_revision(
+    activated,
+    availability,
+    now_ns=1L,
+  ) catch {
+    error => raise InvalidApplicationState("\{Repr(error)}")
+  }
+  let prepared : Array[PreparedAssignment] = []
+  for assignment in activated.runner_assignments() {
+    let selected = self.composition.select_runner(activated, assignment) catch {
+      error => {
+        cleanup_prepared(prepared)
+        raise error
+      }
+    }
+    let provider_id = assignment.provider_id().value()
+    let configuration = self.composition.configuration(
+      assignment_session_id(request.session_id, assignment),
+      assignment,
+    ) catch {
+      error => {
+        cleanup_prepared(prepared)
+        raise error
+      }
+    }
+    let adapter = self.composition.prepare(
+      selected, runnable, assignment, configuration,
+    ) catch {
+      error => {
+        cleanup_prepared(prepared)
+        raise error
+      }
+    }
+    prepared.push({
+      provider_id,
+      deployment_id: assignment.deployment_id(),
+      task_binding_id: assignment.task_binding_id(),
+      protocol_role_binding_id: assignment.protocol_role_binding_id(),
+      adapter,
+      done: false,
+      contribution: None,
+      cleaned: false,
+      lifecycle_event_recorded: false,
+    })
+  }
+  if prepared.length() == 0 {
+    raise InvalidApplicationState("runnable revision has no runner assignments")
+  }
+  for item in prepared {
+    item.adapter.start() catch {
+      error => {
+        cleanup_prepared(prepared)
+        raise ProviderExecution("\{Repr(error)}")
+      }
+    }
+  }
+  self.last_bundle = None
+  self.failure = None
+  self.last_state = @workbench_api.RunActive
+  self.used_session_ids.push(request.session_id)
+  self.active = Some({
+    session_id: request.session_id,
+    runnable,
+    prepared,
+    completed_count: 0,
+    terminal_intent: None,
+    terminal_complete: None,
+    terminal_reason: None,
+  })
+  self.append_event(
+    request.session_id,
+    runnable,
+    kind="session-started",
+    provider_id=None,
+    detail="composition fixed before provider start",
+    terminal=false,
+  )
+  for item in prepared {
+    self.append_event(
+      request.session_id,
+      runnable,
+      kind="provider-started",
+      provider_id=Some(item.provider_id),
+      detail=assignment_event_detail(
+        item, "selected adapter entered started state",
+      ),
+      terminal=false,
+    )
+  }
+  self.run(cursor=1L)
+}
+
+///|
+pub fn WorkbenchApplication::poll(
+  self : WorkbenchApplication,
+  request : @workbench_api.PollRunRequest,
+) -> @workbench_api.RunReadModel raise WorkbenchApplicationError {
+  if !request.passes_boundary() {
+    raise InvalidApplicationState("poll-run request failed boundary")
+  }
+  let session = match self.active {
+    Some(value) if value.session_id == request.session_id => value
+    Some(value) => raise SessionConflict(value.session_id)
+    None => raise SessionNotFound(request.session_id)
+  }
+  match session.terminal_intent {
+    Some(terminal) => {
+      self.finish_session(
+        session,
+        terminal,
+        match session.terminal_complete {
+          Some(value) => value
+          None =>
+            raise InvalidApplicationState(
+              "pending terminal intent has no completion flag",
+            )
+        },
+        failure_reason=session.terminal_reason,
+      )
+      return self.run(cursor=1L)
+    }
+    None => ()
+  }
+  for item in session.prepared {
+    if !item.done {
+      let more = item.adapter.poll() catch {
+        error => {
+          self.finish_session(
+            session,
+            ArtifactFailed,
+            false,
+            failure_reason=Some("\{Repr(error)}"),
+          )
+          return self.run(cursor=1L)
+        }
+      }
+      self.append_event(
+        session.session_id,
+        session.runnable,
+        kind="provider-poll",
+        provider_id=Some(item.provider_id),
+        detail=assignment_event_detail(
+          item,
+          if more {
+            "provider requested another poll"
+          } else {
+            "provider reached terminal poll"
+          },
+        ),
+        terminal=false,
+      )
+      if !more {
+        item.done = true
+        session.completed_count = session.completed_count + 1
+      }
+    }
+  }
+  if session.completed_count == session.prepared.length() {
+    self.finish_session(session, ArtifactCompleted, true, failure_reason=None)
+  }
+  self.run(cursor=1L)
+}
+
+///|
+pub fn WorkbenchApplication::cancel(
+  self : WorkbenchApplication,
+  request : @workbench_api.CancelRunRequest,
+) -> @workbench_api.RunReadModel raise WorkbenchApplicationError {
+  if !request.passes_boundary() {
+    raise InvalidApplicationState("cancel-run request failed boundary")
+  }
+  let session = match self.active {
+    Some(value) if value.session_id == request.session_id => value
+    Some(value) => raise SessionConflict(value.session_id)
+    None => raise SessionNotFound(request.session_id)
+  }
+  self.finish_session(
+    session,
+    ArtifactCancelled,
+    false,
+    failure_reason=Some(request.reason),
+  )
+  self.run(cursor=1L)
+}
+
+///|
+fn WorkbenchApplication::finish_session(
+  self : WorkbenchApplication,
+  session : ActiveSession,
+  terminal : RunArtifactTerminal,
+  complete : Bool,
+  failure_reason~ : String?,
+) -> Unit raise WorkbenchApplicationError {
+  if terminal == ArtifactCompleted {
+    if !complete || failure_reason is Some(_) {
+      raise InvalidApplicationState(
+        "completed terminal requires complete=true and no failure reason",
+      )
+    }
+  } else {
+    if complete {
+      raise InvalidApplicationState(
+        "cancelled or failed terminal requires complete=false",
+      )
+    }
+    match failure_reason {
+      Some(reason) if !reason.is_empty() => ()
+      _ =>
+        raise InvalidApplicationState(
+          "cancelled or failed terminal requires a non-empty reason",
+        )
+    }
+  }
+  match session.terminal_intent {
+    None => {
+      session.terminal_intent = Some(terminal)
+      session.terminal_complete = Some(complete)
+      session.terminal_reason = failure_reason
+    }
+    Some(expected) =>
+      if expected != terminal ||
+        session.terminal_complete != Some(complete) ||
+        session.terminal_reason != failure_reason {
+        raise InvalidApplicationState(
+          "terminal retry differs from the pending terminal intent",
+        )
+      }
+  }
+  let contributions : Array[@provider_contracts.RunnerArtifactContribution] = []
+  for item in session.prepared {
+    let contribution = match item.contribution {
+      Some(value) => value
+      None => {
+        let value = try {
+          match terminal {
+            ArtifactCompleted => item.adapter.stop()
+            ArtifactCancelled | ArtifactFailed =>
+              item.adapter.cancel(
+                match failure_reason {
+                  Some(reason) => reason
+                  None => terminal_label(terminal)
+                },
+              )
+          }
+        } catch {
+          error => raise ProviderExecution("\{Repr(error)}")
+        }
+        item.contribution = Some(value)
+        value
+      }
+    }
+    contributions.push(contribution)
+    if !item.cleaned {
+      item.adapter.cleanup() catch {
+        error => raise ProviderExecution("\{Repr(error)}")
+      }
+      item.cleaned = true
+    }
+    if !item.lifecycle_event_recorded {
+      self.append_event(
+        session.session_id,
+        session.runnable,
+        kind=match terminal {
+          ArtifactCompleted => "provider-stopped"
+          ArtifactCancelled => "provider-cancelled"
+          ArtifactFailed => "provider-failed-cancelled"
+        },
+        provider_id=Some(item.provider_id),
+        detail=assignment_event_detail(item, "provider contribution committed"),
+        terminal=false,
+      )
+      item.lifecycle_event_recorded = true
+    }
+  }
+  let terminal_event = self.next_event(
+    session.session_id,
+    kind=match terminal {
+      ArtifactCompleted => "session-completed"
+      ArtifactCancelled => "session-cancelled"
+      ArtifactFailed => "session-failed"
+    },
+    provider_id=None,
+    detail=match failure_reason {
+      Some(message) => message
+      None => "all provider contributions and verdicts committed"
+    },
+    terminal=true,
+  )
+  let verdicts : Array[@isoconformance.ConformanceVerdict] = []
+  for contribution in contributions {
+    verdicts.push(
+      self.composition.evaluate(
+        contribution.provider_id().value(),
+        contribution.trace(),
+      ),
+    )
+  }
+  let events = self.journal_events(session.session_id)
+  events.push(terminal_event)
+  let bundle = build_bundle(
+    session_id=session.session_id,
+    runnable=session.runnable,
+    composition_digest=self.composition.digest(),
+    terminal~,
+    complete~,
+    completed_assignment_count=session.completed_count,
+    events~,
+    contributions~,
+    verdicts~,
+  )
+  let stored = @storage.StoredArtifact::new(
+    artifact_digest=bundle.digest(),
+    runnable_pin=session.runnable.pin(),
+    canonical_bundle=bundle.canonical_bytes(),
+  ) catch {
+    error => raise StorageFailure("\{Repr(error)}")
+  }
+  let terminal_entry = self.journal_entry(
+    session.session_id,
+    session.runnable,
+    terminal_event,
+  )
+  @storage.commit_terminal_artifact(
+    self.journal_store,
+    terminal_entry,
+    self.artifact_store,
+    stored,
+  ) catch {
+    error => raise StorageFailure("\{Repr(error)}")
+  }
+  self.last_bundle = Some(bundle)
+  self.last_state = match terminal {
+    ArtifactCompleted => @workbench_api.RunCompleted
+    ArtifactCancelled => @workbench_api.RunCancelled
+    ArtifactFailed => @workbench_api.RunFailed
+  }
+  self.failure = failure_reason
+  self.active = None
+}
+
+///|
+fn WorkbenchApplication::append_event(
+  self : WorkbenchApplication,
+  session_id : String,
+  runnable : @activation.RunnableRevision,
+  kind~ : String,
+  provider_id~ : String?,
+  detail~ : String,
+  terminal~ : Bool,
+) -> Unit raise WorkbenchApplicationError {
+  let event = self.next_event(
+    session_id,
+    kind~,
+    provider_id~,
+    detail~,
+    terminal~,
+  )
+  self.journal_store.append(self.journal_entry(session_id, runnable, event)) catch {
+    error => raise StorageFailure("\{Repr(error)}")
+  }
+}
+
+///|
+fn WorkbenchApplication::next_event(
+  self : WorkbenchApplication,
+  session_id : String,
+  kind~ : String,
+  provider_id~ : String?,
+  detail~ : String,
+  terminal~ : Bool,
+) -> @workbench_api.RunStreamEvent {
+  {
+    sequence: self.journal_store.entries(session_id).length().to_int64() + 1L,
+    kind,
+    provider_id,
+    detail,
+    terminal,
+  }
+}
+
+///|
+fn WorkbenchApplication::journal_entry(
+  _self : WorkbenchApplication,
+  session_id : String,
+  runnable : @activation.RunnableRevision,
+  event : @workbench_api.RunStreamEvent,
+) -> @storage.RunJournalEntry raise WorkbenchApplicationError {
+  @storage.RunJournalEntry::new(
+    session_id~,
+    runnable_pin=runnable.pin(),
+    sequence=event.sequence,
+    terminal=event.terminal,
+    canonical_record=@utf8.encode(@workbench_api.encode_stream_event(event)),
+  ) catch {
+    error => raise StorageFailure("\{Repr(error)}")
+  }
+}
+
+///|
+fn WorkbenchApplication::journal_events(
+  self : WorkbenchApplication,
+  session_id : String,
+) -> Array[@workbench_api.RunStreamEvent] {
+  self.journal_store
+  .entries(session_id)
+  .map(entry => {
+    let text = try! @utf8.decode(entry.canonical_record())
+    try! @workbench_api.decode_stream_event(text)
+  })
+}
+
+///|
+fn assignment_session_id(
+  session_id : String,
+  assignment : @activation.RunnerAssignment,
+) -> String {
+  assignment_session_identity(
+    session_id,
+    assignment.deployment_id(),
+    assignment.task_binding_id(),
+    assignment.protocol_role_binding_id(),
+    assignment.provider_id().value(),
+    assignment.runner_id().value(),
+    assignment.backend_id().value(),
+  )
+}
+
+///|
+fn assignment_session_identity(
+  session_id : String,
+  deployment_id : String,
+  task_binding_id : String,
+  protocol_role_binding_id : String,
+  provider_id : String,
+  runner_id : String,
+  backend_id : String,
+) -> String {
+  let builder = StringBuilder::new()
+  write_assignment_session_component(builder, session_id)
+  write_assignment_session_component(builder, deployment_id)
+  write_assignment_session_component(builder, task_binding_id)
+  write_assignment_session_component(builder, protocol_role_binding_id)
+  write_assignment_session_component(builder, provider_id)
+  write_assignment_session_component(builder, runner_id)
+  write_assignment_session_component(builder, backend_id)
+  builder.to_string()
+}
+
+///|
+fn assignment_event_detail(
+  item : PreparedAssignment,
+  message : String,
+) -> String {
+  "deployment=\{item.deployment_id};task=\{item.task_binding_id};role=\{item.protocol_role_binding_id};\{message}"
+}
+
+///|
+fn write_assignment_session_component(
+  builder : StringBuilder,
+  value : String,
+) -> Unit {
+  builder.write_string(value.length().to_string())
+  builder.write_string(":")
+  builder.write_string(value)
+}
+
+///|
+pub fn WorkbenchApplication::run(
+  self : WorkbenchApplication,
+  cursor~ : Int64,
+) -> @workbench_api.RunReadModel {
+  let requested_cursor = if cursor < 1L { 1L } else { cursor }
+  let (session_id, runnable_digest, assignment_count, completed_count) = match
+    self.active {
+    Some(session) =>
+      (
+        Some(session.session_id),
+        Some(session.runnable.pin().digest_hex()),
+        session.prepared.length(),
+        session.completed_count,
+      )
+    None =>
+      match self.last_bundle {
+        Some(bundle) =>
+          (
+            Some(bundle.session_id()),
+            Some(bundle.runnable_digest()),
+            bundle.provider_contributions().length(),
+            bundle.completed_assignment_count(),
+          )
+        None => (None, None, 0, 0)
+      }
+  }
+  let events = match session_id {
+    Some(value) => self.journal_events(value)
+    None => []
+  }
+  let capacity = 8
+  let total = events.length()
+  let retained_offset = if total > capacity { total - capacity } else { 0 }
+  let retained_from = if retained_offset < total {
+    events[retained_offset].sequence
+  } else {
+    1L
+  }
+  let effective_cursor = if requested_cursor < retained_from {
+    retained_from
+  } else {
+    requested_cursor
+  }
+  let projected = events.filter(event => event.sequence >= effective_cursor)
+  {
+    schema: "isochronon.workbench.run.v1",
+    state: self.last_state,
+    session_id,
+    runnable_digest,
+    composition_digest: self.composition.digest(),
+    assignment_count,
+    completed_assignment_count: completed_count,
+    next_cursor: total.to_int64() + 1L,
+    retained_from,
+    dropped_before_cursor: if requested_cursor < retained_from {
+      (retained_from - requested_cursor).to_int()
+    } else {
+      0
+    },
+    events: projected,
+    terminal_artifact_digest: self.last_bundle.map(bundle => bundle.digest()),
+    failure: self.failure,
+  }
+}
+
+///|
+pub fn WorkbenchApplication::artifact(
+  self : WorkbenchApplication,
+) -> @workbench_api.ArtifactReadModel {
+  match self.last_bundle {
+    None =>
+      {
+        schema: "isochronon.workbench.artifact.v1",
+        available: false,
+        artifact_digest: None,
+        session_id: None,
+        runnable_digest: None,
+        composition_digest: self.composition.digest(),
+        terminal_kind: None,
+        complete: false,
+        provider_contributions: [],
+        conformance_verdicts: [],
+        report: None,
+        timeline: None,
+        evidence: None,
+      }
+    Some(bundle) => artifact_projection(bundle)
+  }
+}
+
+///|
+pub fn WorkbenchApplication::latest_artifact_bundle(
+  self : WorkbenchApplication,
+) -> RunArtifactBundle? {
+  self.last_bundle
+}
+
+///|
+pub fn WorkbenchApplication::host(
+  self : WorkbenchApplication,
+  listener_bound? : Bool = false,
+) -> @workbench_api.HostReadModel {
+  let selected = self
+    .activated()
+    .runner_assignments()
+    .map(assignment => assignment.provider_id().value()) catch {
+      _ => []
+    }
+  let providers : Array[@workbench_api.HostProviderView] = self.composition
+    .host_providers()
+    .map(registration => {
+      provider_id: registration.provider_id,
+      runner_ids: registration.runner_ids.copy(),
+      selected_by_project: selected.contains(registration.provider_id),
+    })
+  {
+    schema: "isochronon.workbench.host.v1",
+    service: "workbench-server",
+    composition_generation: self.composition.generation(),
+    composition_digest: self.composition.digest(),
+    provider_catalog_digest: self.composition.provider_catalog_digest(),
+    provider_count: self.composition.provider_count(),
+    backend_count: self.composition.backend_count(),
+    providers,
+    listener_bound,
+    opens_nic: false,
+    device_connected: false,
+    pcap_verified: false,
+    tshark_verified: false,
+    ieee_802_1as_verified: false,
+    live_evidence_claim: false,
+  }
+}
+
+///|
+fn cleanup_prepared(prepared : Array[PreparedAssignment]) -> Unit {
+  for item in prepared {
+    try item.adapter.cleanup() catch {
+      _ => ()
+    } noraise {
+      _ => ()
+    }
+  }
+}
+
+///|
+fn valid_application_digest(value : String) -> Bool {
+  value.length() == 64 &&
+  value.all(char => (char >= '0' && char <= '9') || (char >= 'a' && char <= 'f'))
+}

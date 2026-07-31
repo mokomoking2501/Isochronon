@@ -1,0 +1,37 @@
+import {
+  "mokomoking2501/workbench_api" @api,
+  "mokomoking2501/workbench_server/application",
+  "mokomoking2501/workbench_server/composition",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+  "moonbitlang/async",
+  "moonbitlang/async/http",
+  "moonbitlang/async/io",
+  "moonbitlang/async/socket",
+}
+
+supported_targets = "+native"
+
+rule(
+  name: "postprocess-workbench-frontend",
+  command: "moon run --target-dir ../_build/workbench-frontend-scripts --target=js ../scripts/build-workbench-frontend.mbtx $input $output",
+)
+
+dev_build(
+  rule: "postprocess-workbench-frontend",
+  input: "../../../_build/js/release/build/mokomoking2501/isoproject_workbench_frontend/app/app.js",
+  output: "embedded_workbench_frontend.js.gz",
+)
+
+rule(
+  name: "embed-workbench-frontend-gzip",
+  command: ":embed --binary --name embedded_workbench_frontend_js_gz --input $input --output $output",
+)
+
+dev_build(
+  rule: "embed-workbench-frontend-gzip",
+  input: "embedded_workbench_frontend.js.gz",
+  output: "embedded_workbench_frontend.mbt",
+)
+
+pkgtype(kind: "executable")

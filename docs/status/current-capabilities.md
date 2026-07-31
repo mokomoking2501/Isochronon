@@ -1,6 +1,6 @@
 # 当前能力基线
 
-本页记录 2026-07-31 `AR5-PROVIDER-PROFILE-EXTRACTION` 完成后的代码事实。规范目标仍以
+本页记录 2026-07-31 `AR6-WORKBENCH-APPLICATION-RESET` 完成后的代码事实。规范目标仍以
 `docs/architecture/` 为准；历史任务和早期计划不能覆盖当前代码、公开 `.mbti` 与
 `TASKS.md` 的证据。
 
@@ -8,11 +8,11 @@
 
 | 区域 | 当前已有 | 仍未闭合 / 不得声称 |
 | --- | --- | --- |
-| workspace | `isocontent`、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 `profile_cia402`、`provider_contracts` 与五个 provider release module | AR6 Workbench application；AR7 真实 backend/evidence |
+| workspace | `isocontent`、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend | AR7 真实 backend/evidence |
 | Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、native/embedded registration | 真实 NIC/device/timing/pcap/tshark/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy |
 | backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；同一 multi-protocol project 另执行 PROFINET offline runner | 真实 native backend、现场 timing/断线恢复与设备互操作 |
 | object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；profile 独立持有可复用语义，具体 address/codec binding 由 provider 拥有 | moonchor 执行 adapter、真实运行事实 |
-| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；provider bundle 只按 activated manifest/profile pin 选择 runner/action | AR6 API/server/frontend、session/read model/report/evidence application；真实 provider runtime |
+| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；Project/Run/Artifact/Host 四 read model；固定多 provider session、有界 cursor stream、cancel、原子 replacement、唯一 terminal/incomplete artifact；严格 typed API/client/frontend 与 localhost server | host discovery/commissioning application 纵切；真实 provider runtime、现场 reconnect/timing |
 | live evidence | native C/FFI 资产与显式 registration、no-live readiness/plan/checker/handoff | provider connected、runtime verified、真实 NIC/device timing、pcap/tshark、板级/互操作/认证 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
@@ -71,10 +71,15 @@ Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import �
   object/interaction/timeout-action fact 必须绑定 exact trace provenance；
   timeout action 的 matched/missing/mismatch/orphan 也由同一 verdict 输出，
   最终给出 `Pass`/`Fail`/`Incomplete`、typed violations 和 evidence refs。
-- AR4 已删除旧 Workbench server、frontend UI、runner/stream、report/artifact 和各
-  endpoint compiler。当前只保留独立 frontend module 的编译消费者，以及把已编译
-  `ProjectInspection`/`ActivatedProjectRevision` 投影为 read model 的薄 package；
-  可用 application 由 AR6 重建。
+- AR6 已删除 AR4 临时 `isoproject/workbench_project_document` projection，并以
+  `workbench_api`、`workbench_server/{application,composition,cmd/main}` 和只依赖
+  shared API 的 frontend 重建 Workbench。API 只有 route-specific typed codec，
+  不发布 endpoint manifest、schema-name dispatch 或 generic decode。
+- application 只投影 `isoproject`、provider、Lockwire 和 `isoconformance` owner
+  truth；composition root 才导入具体 provider。默认工程一次固定 MoonECAT 与
+  PROFINET 两个 exact assignment，catalog 中额外未选 Modbus bundle 不影响执行。
+  active session 持有原 Runnable/composition，工程 replacement 不热切换已运行
+  adapter。
 - `fieldbus_core` 已整体删除且没有 re-export、deprecated alias 或旧 CLI。CiA 402
   语义位于 `profile_cia402`；CANopen、Modbus、Zenoh、MoonECAT、PROFINET 的具体
   binding/fixture 分别位于对应 provider module。`provider_contracts` 只提供共享
@@ -86,7 +91,7 @@ Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import �
   `ProviderBundleCatalog::select_*_for_activated`，核对 activated provider
   manifest/profile revision/digest 后生成不可热切换的 selected runner/action。
 - `RunnerAdapter` 生命周期固定为 `prepare → start → poll-until-complete → stop →
-  cleanup`；运行工件携带 activated/runnable、run profile、provider manifest、
+  cleanup`，或在运行中 `cancel → cleanup`；运行工件携带 activated/runnable、run profile、provider manifest、
   provider bundle、project backend、Lockwire configuration/backend provenance。
   Fault 显式记录为 project `Fault` 到 Lockwire base simulation + fault decorator，
   不是第四种 Lockwire backend mode。
@@ -106,6 +111,14 @@ Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import �
   persistent boundary 恰好是 `ProjectRevisionStore`、`RunJournalStore` 和
   `ArtifactStore`。provider composition 是运行前显式选择，不写回 project truth，
   active runner/action 期间没有 mutable catalog 或热切换入口。
+- `WorkbenchApplication` 以 8-entry retained stream projection 表达 cursor、
+  backpressure/drop 和 disconnect 后重读；完整 journal 进入 `RunJournalStore`。
+  一个 session 只提交一个 content-addressed `RunArtifactBundle`，其中保留
+  activated/runnable/session/composition pin、Lockwire-owned canonical trace bytes、
+  完整 trace event/blob table、exact assignment provider contribution 和完整
+  conformance detail。唯一 terminal event 与 artifact 作为一个 storage unit-of-work
+  原子提交；失败重试不重复 provider stop/cancel/cleanup。report、timeline、evidence
+  只从该 bundle 投影，且当前 evidence 最高为 `ContractTested`。
 
 ## 证据口径
 
@@ -124,6 +137,16 @@ Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import �
   exact assignments 和额外未选 bundle，证明 exact catalog resolution、same
   MoonECAT runner 四后端 contract matrix、PROFINET offline runner 与独立
   `count_slaves` action；
+- 独立 `compat/workbench_typed_client_consumer` 只从公开 `.mbti` 使用四个顶层
+  read model 和 route-specific codec；frontend 同样只依赖 `workbench_api`；
+- 只接受 `127.0.0.1`、拒绝 wildcard/remote bind 的 native localhost server；其
+  Hurl/lifecycle gate 覆盖 project/run/artifact/host、
+  replace/start/poll/cancel、确定性 gzip bundle、typed client、进程和端口清理；
+- 实际浏览器覆盖四 read model、双 provider Start/Poll terminal 与 Cancel incomplete
+  路径，console warning/error 为 0 且无横向溢出；
+- multi-provider Workbench tests 证明 fixed composition、bounded cursor、active
+  replacement 不热切换、cancel 只生成一个 incomplete artifact，以及完整
+  trace/conformance canonical bundle；
 - project graph/identity、application-local contract/protocol、composition pin、
   assignment registration/selection、budget/evidence/permit 与原子 replacement 的
   fail-closed 测试；
@@ -164,8 +187,15 @@ pcap/tshark、ThreadX board、802.1AS 和互操作 evidence row 继续保持原
 - `provider_moonecat/`
 - `provider_profinet/`
 - `compat/provider_composition_consumer/`
+- `workbench_api/`
+- `workbench_server/application/`
+- `workbench_server/composition/`
+- `workbench_server/cmd/main/`
+- `isoproject_workbench_frontend/`
+- `compat/workbench_typed_client_consumer/`
 - `docs/research/ar2-lockwire-runtime-reset.md`
 - `docs/research/ar3-contract-concord-conformance.md`
 - `docs/research/ar4-isoproject-activation.md`
 - `docs/research/ar5-provider-profile-extraction.md`
+- `docs/research/ar6-workbench-application-reset.md`
 - `TASKS.md`

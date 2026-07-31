@@ -71,3 +71,18 @@ assignment 在 activation 时解析并冻结，结构上至少引用：
 - frontend
 
 根 facade 只暴露少量 use-case API。删除 package id/name/scope inventory、浅 re-export 和生产 source scanning。
+
+## AR6 当前组合根
+
+`workbench_server/composition` 是当前 executable composition root：
+
+- 默认 project 含 MoonECAT/CiA 402 与 PROFINET 两个 protocol/provider assignment；
+- provider catalog 同时含一个合法但未选的 Modbus bundle，用来证明选择只受 exact
+  activated binding 影响；
+- application 只接收 immutable catalog/factory/evaluator registration，不直接导入
+  concrete provider；
+- start 之前完成 runner selection、Lockwire configuration 和 prepare；任一步失败
+  都清理此前已准备 adapter；
+- active session 不重新解析 catalog，也不因 project replacement 改变 composition；
+- Host read model 只报告该组合根已注册/已选择的静态事实，不把 registration 提升为
+  connected、runtime verified 或 live evidence。
