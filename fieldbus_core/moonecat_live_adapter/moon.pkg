@@ -1,7 +1,0 @@
-import {
-  "mokomoking2501/lockwire/driver/native",
-  "mokomoking2501/lockwire/fault",
-  "mokomoking2501/lockwire/runtime",
-  "mokomoking2501/MoonECAT/hal",
-  "mokomoking2501/MoonECAT/runtime" @ec_runtime,
-}

@@ -232,28 +232,24 @@ pub fn OperationEffect::label(self : OperationEffect) -> String {
 }
 
 ///|
-pub struct OperationPermit {
-  priv activated_pin : ActivatedRevisionPin
-  priv backend_id : @model.BackendId
-  priv runner_ids : Array[@model.RunnerId]
-  priv target : String
-  priv effect : OperationEffect
-  priv expires_at_ns : Int64
-  priv nonce : String
-}
+pub(all) enum OperationSubjectKind {
+  RunnerExecutionSubject
+  CommissioningActionSubject
+} derive(Eq, Debug)
 
 ///|
-pub fn OperationPermit::new(
-  activated_pin~ : ActivatedRevisionPin,
-  backend_id~ : @model.BackendId,
-  runner_ids~ : Array[@model.RunnerId],
-  target~ : String,
-  effect~ : OperationEffect,
-  expires_at_ns~ : Int64,
-  nonce~ : String,
-) -> OperationPermit raise ProjectCompilationError {
-  if target.is_empty() || nonce.is_empty() || expires_at_ns <= 0L {
-    raise InvalidCatalog("operation permit fields are invalid")
+pub struct OperationSubject {
+  priv kind : OperationSubjectKind
+  priv runner_ids : Array[@model.RunnerId]
+  priv action_id : String
+} derive(Eq, Debug)
+
+///|
+pub fn OperationSubject::runner_execution(
+  runner_ids : Array[@model.RunnerId],
+) -> OperationSubject raise ProjectCompilationError {
+  if runner_ids.is_empty() {
+    raise InvalidCatalog("runner execution subject must not be empty")
   }
   let copied = runner_ids.copy()
   copied.sort_by((left, right) => {
@@ -266,15 +262,72 @@ pub fn OperationPermit::new(
       }
     }
   }
-  {
-    activated_pin,
-    backend_id,
-    runner_ids: copied,
-    target,
-    effect,
-    expires_at_ns,
-    nonce,
+  { kind: RunnerExecutionSubject, runner_ids: copied, action_id: "" }
+}
+
+///|
+pub fn OperationSubject::commissioning_action(
+  action_id : String,
+) -> OperationSubject raise ProjectCompilationError {
+  validate_catalog_identity("commissioning action", action_id)
+  { kind: CommissioningActionSubject, runner_ids: [], action_id }
+}
+
+///|
+pub fn OperationSubject::kind(self : OperationSubject) -> OperationSubjectKind {
+  self.kind
+}
+
+///|
+pub fn OperationSubject::runner_ids(
+  self : OperationSubject,
+) -> Array[@model.RunnerId] {
+  self.runner_ids.copy()
+}
+
+///|
+pub fn OperationSubject::action_id(self : OperationSubject) -> String? {
+  match self.kind {
+    CommissioningActionSubject => Some(self.action_id)
+    RunnerExecutionSubject => None
   }
+}
+
+///|
+pub fn OperationSubject::canonical_label(self : OperationSubject) -> String {
+  match self.kind {
+    RunnerExecutionSubject =>
+      "runner-execution:" +
+      self.runner_ids.map(runner => runner.value()).join(",")
+    CommissioningActionSubject => "commissioning-action:" + self.action_id
+  }
+}
+
+///|
+pub struct OperationPermit {
+  priv activated_pin : ActivatedRevisionPin
+  priv backend_id : @model.BackendId
+  priv subject : OperationSubject
+  priv target : String
+  priv effect : OperationEffect
+  priv expires_at_ns : Int64
+  priv nonce : String
+}
+
+///|
+pub fn OperationPermit::new(
+  activated_pin~ : ActivatedRevisionPin,
+  backend_id~ : @model.BackendId,
+  subject~ : OperationSubject,
+  target~ : String,
+  effect~ : OperationEffect,
+  expires_at_ns~ : Int64,
+  nonce~ : String,
+) -> OperationPermit raise ProjectCompilationError {
+  if target.is_empty() || nonce.is_empty() || expires_at_ns <= 0L {
+    raise InvalidCatalog("operation permit fields are invalid")
+  }
+  { activated_pin, backend_id, subject, target, effect, expires_at_ns, nonce }
 }
 
 ///|
@@ -290,10 +343,8 @@ pub fn OperationPermit::backend_id(self : OperationPermit) -> @model.BackendId {
 }
 
 ///|
-pub fn OperationPermit::runner_ids(
-  self : OperationPermit,
-) -> Array[@model.RunnerId] {
-  self.runner_ids.copy()
+pub fn OperationPermit::subject(self : OperationPermit) -> OperationSubject {
+  self.subject
 }
 
 ///|
@@ -494,9 +545,35 @@ fn validate_operation_permit(
 ) -> Unit raise ProjectCompilationError {
   if !permit.activated_pin().equals(activated.pin()) ||
     permit.backend_id() != plan.backend_id() ||
-    permit.runner_ids() != activated_runner_ids(activated) ||
+    permit.subject() !=
+    OperationSubject::runner_execution(activated_runner_ids(activated)) ||
     permit.target() != plan.target().label() ||
     permit.effect() != OpenInterface {
+    raise PermitMismatch
+  }
+  if permit.expires_at_ns() <= now_ns {
+    raise PermitExpired
+  }
+}
+
+///|
+/// Validate a permit for a provider-owned commissioning action. Commissioning
+/// remains tied to the immutable activated revision, but is not promoted into
+/// its RunProfilePlan runner set.
+pub fn validate_commissioning_operation_permit(
+  activated~ : ActivatedProjectRevision,
+  permit~ : OperationPermit,
+  action_id~ : String,
+  target~ : String,
+  effect~ : OperationEffect,
+  now_ns~ : Int64,
+) -> Unit raise ProjectCompilationError {
+  let expected_subject = OperationSubject::commissioning_action(action_id)
+  if !permit.activated_pin().equals(activated.pin()) ||
+    permit.backend_id() != activated.plan().backend_id() ||
+    permit.subject() != expected_subject ||
+    permit.target() != target ||
+    permit.effect() != effect {
     raise PermitMismatch
   }
   if permit.expires_at_ns() <= now_ns {
@@ -599,6 +676,7 @@ fn runnable_revision_pin(
   match permit {
     Some(value) => {
       write_inspection_field(builder, value.effect().label())
+      write_inspection_field(builder, value.subject().canonical_label())
       write_inspection_field(builder, value.target())
       write_inspection_field(builder, value.expires_at_ns().to_string())
       write_inspection_field(builder, value.nonce())

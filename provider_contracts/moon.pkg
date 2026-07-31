@@ -1,0 +1,12 @@
+import {
+  "mokomoking2501/concord/protocol_ast" @protocol,
+  "mokomoking2501/isoconformance",
+  "mokomoking2501/isocontract" @contract,
+  "mokomoking2501/isocontent",
+  "mokomoking2501/isoproject/activation",
+  "mokomoking2501/isoproject/model",
+  "mokomoking2501/lockwire/core",
+  "mokomoking2501/lockwire/runtime",
+  "mokomoking2501/lockwire/trace",
+  "moonbitlang/core/encoding/utf8",
+}

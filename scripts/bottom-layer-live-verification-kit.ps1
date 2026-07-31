@@ -1,7 +1,7 @@
 param(
   [string]$OutDir = '_build\bottom-layer-live-verification-kit',
   [string]$BoardId = '<STM32_THREADX_BOARD_ID>',
-  [ValidateSet('all', 'moonecat', 'profinet')]
+  [ValidateSet('all')]
   [string]$Provider = 'all',
   [ValidateSet('wasm-gc', 'native', 'js')]
   [string]$Target = 'wasm-gc',
@@ -137,11 +137,11 @@ $repoRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).ProviderP
 $resolvedOutDir = Resolve-BottomLayerKitPath $OutDir $repoRoot
 $logsDir = Join-Path $resolvedOutDir 'logs'
 $multitargetOutDir = Join-Path $resolvedOutDir 'multitarget-link-evidence'
-$providerOutDir = Join-Path $resolvedOutDir 'provider-harness'
+$providerOutDir = Join-Path $resolvedOutDir 'provider-composition'
 $kitPath = Join-Path $resolvedOutDir 'bottom-layer-live-verification-kit.json'
 $commandsTextPath = Join-Path $resolvedOutDir 'bottom-layer-live-verification-kit.commands.txt'
 $multitargetSummaryPath = Join-Path $multitargetOutDir 'multitarget-link-evidence-handoff-suite.json'
-$providerManifestPath = Join-Path $providerOutDir 'provider-harness-handoff-manifest.json'
+$providerManifestPath = Join-Path $providerOutDir 'provider-composition-contract.json'
 
 New-Item -ItemType Directory -Path $resolvedOutDir -Force | Out-Null
 New-Item -ItemType Directory -Path $logsDir -Force | Out-Null
@@ -190,7 +190,7 @@ $providerArgs = @(
   '-ExecutionPolicy',
   'Bypass',
   '-File',
-  'scripts\provider-harness-handoff-manifest.ps1',
+  'scripts\provider-composition-contract.ps1',
   '-OutDir',
   $providerOutDir,
   '-Provider',
@@ -202,7 +202,7 @@ $providerCheckArgs = @(
   '-ExecutionPolicy',
   'Bypass',
   '-File',
-  'scripts\check-provider-harness-handoff-manifest.ps1',
+  'scripts\check-provider-composition-contract.ps1',
   '-ManifestPath',
   $providerManifestPath,
   '-RequireNoLiveExecution',
@@ -227,8 +227,8 @@ Push-Location $repoRoot
 try {
   $commands += Invoke-BottomLayerKitPowerShell 'multitarget link evidence handoff suite' $multitargetArgs (Join-Path $logsDir 'multitarget-suite.stdout.txt') (Join-Path $logsDir 'multitarget-suite.stderr.txt')
   $commands += Invoke-BottomLayerKitPowerShell 'multitarget link evidence handoff suite checker' $multitargetCheckArgs (Join-Path $logsDir 'multitarget-suite-check.stdout.txt') (Join-Path $logsDir 'multitarget-suite-check.stderr.txt')
-  $commands += Invoke-BottomLayerKitPowerShell 'provider harness handoff manifest' $providerArgs (Join-Path $logsDir 'provider-manifest.stdout.txt') (Join-Path $logsDir 'provider-manifest.stderr.txt')
-  $commands += Invoke-BottomLayerKitPowerShell 'provider harness handoff manifest checker' $providerCheckArgs (Join-Path $logsDir 'provider-manifest-check.stdout.txt') (Join-Path $logsDir 'provider-manifest-check.stderr.txt')
+  $commands += Invoke-BottomLayerKitPowerShell 'provider composition contract' $providerArgs (Join-Path $logsDir 'provider-manifest.stdout.txt') (Join-Path $logsDir 'provider-manifest.stderr.txt')
+  $commands += Invoke-BottomLayerKitPowerShell 'provider composition contract checker' $providerCheckArgs (Join-Path $logsDir 'provider-manifest-check.stdout.txt') (Join-Path $logsDir 'provider-manifest-check.stderr.txt')
 } finally {
   Pop-Location
 }
@@ -237,7 +237,7 @@ $multitargetSummary = Read-BottomLayerKitJsonOrNull $multitargetSummaryPath
 $providerManifest = Read-BottomLayerKitJsonOrNull $providerManifestPath
 $allCommandsPass = @($commands | Where-Object { [int]$_.exit_code -ne 0 }).Count -eq 0
 $multitargetReady = $null -ne $multitargetSummary -and "$($multitargetSummary.status)" -eq 'handoff-suite-ready' -and -not [bool]$multitargetSummary.executes_live_io -and -not [bool]$multitargetSummary.may_open_device_now
-$providerReady = $null -ne $providerManifest -and "$($providerManifest.status)" -eq 'handoff-manifest-ready' -and -not [bool]$providerManifest.executes_live_io -and -not [bool]$providerManifest.may_open_device_now
+$providerReady = $null -ne $providerManifest -and "$($providerManifest.status)" -eq 'provider-composition-ready' -and -not [bool]$providerManifest.executes_live_io -and -not [bool]$providerManifest.may_open_device_now
 $status = if ($allCommandsPass -and $multitargetReady -and $providerReady) { 'verification-kit-ready' } else { 'failed' }
 
 $blockedRequirements = @(
@@ -270,16 +270,16 @@ $blockedRequirements = @(
 
 $providerLiveCliMigration = @(
   [ordered]@{
-    id = 'moonecat-list-if-scan'
-    from = 'MoonECAT/cmd/main live list-if and scan commands'
-    to = 'fieldbus_core/moonecat_master_harness provider entry'
-    status = 'handoff-required'
+      id = 'moonecat-list-if-scan'
+      from = 'MoonECAT/cmd/main live list-if and scan commands'
+      to = 'AR7 provider_moonecat target registration'
+      status = 'deferred-no-live'
   },
   [ordered]@{
-    id = 'profinet-dcp-rpc-pcap'
-    from = 'profinet_master/cmd/main dcp, rpc-b4*, and pcap-baseline live commands'
-    to = 'fieldbus_core/profinet_master_harness provider entry'
-    status = 'handoff-required'
+      id = 'profinet-dcp-rpc-pcap'
+      from = 'profinet_master/cmd/main dcp, rpc-b4*, and pcap-baseline live commands'
+      to = 'AR7 provider_profinet target registration'
+      status = 'deferred-no-live'
   }
 )
 
@@ -289,7 +289,7 @@ $providerSha = Get-BottomLayerKitFileHash $providerManifestPath
 $blockedIds = (@($blockedRequirements | ForEach-Object { "$($_.id)" }) -join ',')
 $migrationIds = (@($providerLiveCliMigration | ForEach-Object { "$($_.id)" }) -join ',')
 $digestText = @(
-  'schema=isochronon.bottom-layer-live-verification-kit.v1',
+  'schema=isochronon.bottom-layer-live-verification-kit.v2',
   "status=$status",
   "provider_filter=$Provider",
   "target=$Target",
@@ -303,7 +303,7 @@ $digestText = @(
 ) -join "`n"
 
 $kit = [ordered]@{
-  schema = 'isochronon.bottom-layer-live-verification-kit.v1'
+  schema = 'isochronon.bottom-layer-live-verification-kit.v2'
   status = $status
   workspace_root = $repoRoot
   out_dir = $resolvedOutDir
@@ -315,8 +315,8 @@ $kit = [ordered]@{
   composition_boundary = [ordered]@{
     lockwire_protocol_stack_dependency = 'none'
     protocol_stack_lockwire_dependency = 'none'
-    composition_seam = 'fieldbus_core provider harness'
-    provider_harness_boundary = 'fieldbus_core/*_harness'
+    composition_seam = 'provider bundle composition'
+    provider_bundle_boundary = 'provider_* release modules'
   }
   multitarget_suite = [ordered]@{
     path = $multitargetSummaryPath
@@ -331,7 +331,7 @@ $kit = [ordered]@{
     digest = if ($null -ne $providerManifest) { "$($providerManifest.manifest_digest)" } else { '' }
     status = if ($null -ne $providerManifest) { "$($providerManifest.status)" } else { 'missing' }
     provider_count = if ($null -ne $providerManifest) { [int]$providerManifest.provider_count } else { 0 }
-    handoff_count = if ($null -ne $providerManifest) { [int]$providerManifest.handoff_count } else { 0 }
+    capability_count = if ($null -ne $providerManifest) { [int]$providerManifest.capability_count } else { 0 }
     evidence_slot_count = if ($null -ne $providerManifest) { [int]$providerManifest.evidence_slot_count } else { 0 }
   }
   provider_live_cli_migration = $providerLiveCliMigration
@@ -342,7 +342,7 @@ $kit = [ordered]@{
   artifacts = @(
     (New-BottomLayerKitArtifact 'bottom-layer kit commands text' $commandsTextPath)
     (New-BottomLayerKitArtifact 'multitarget handoff suite summary' $multitargetSummaryPath)
-    (New-BottomLayerKitArtifact 'provider harness handoff manifest' $providerManifestPath)
+    (New-BottomLayerKitArtifact 'provider composition contract' $providerManifestPath)
   )
   kit_digest = Get-BottomLayerKitStringHash $digestText
   digest_source = $digestText

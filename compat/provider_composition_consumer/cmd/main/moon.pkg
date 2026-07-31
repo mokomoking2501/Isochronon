@@ -1,0 +1,5 @@
+import {
+  "isochronon-fixtures/provider-composition-consumer" @consumer,
+}
+
+pkgtype(kind: "executable")

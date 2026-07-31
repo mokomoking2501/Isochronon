@@ -18,7 +18,7 @@ test "bottom-layer verification kit policy accepts ready no-live kit" {
   assert_true(!report.live_evidence_present)
   assert_eq(report.multitarget_suite_status, "handoff-suite-ready")
   assert_eq(report.multitarget_suite_target_count, 3)
-  assert_eq(report.provider_manifest_status, "handoff-manifest-ready")
+  assert_eq(report.provider_manifest_status, "provider-composition-ready")
   assert_eq(report.provider_manifest_provider_count, 2)
   assert_true(!report.replaces_shell_execution)
   assert_true(!report.replaces_file_sha256)
@@ -103,8 +103,8 @@ test "bottom-layer verification kit policy rejects provider manifest evidence mi
 test "bottom-layer verification kit policy rejects missing command" {
   let report = bottom_layer_verification_kit_policy_report_from_json(
     ready_kit_json().replace(
-      old="\"name\":\"provider harness handoff manifest checker\"",
-      new="\"name\":\"provider harness handoff typo\"",
+      old="\"name\":\"provider composition contract checker\"",
+      new="\"name\":\"provider composition handoff typo\"",
     ),
   )
   assert_true(!report.passes())
@@ -124,11 +124,11 @@ test "bottom-layer verification kit policy rejects missing blocked evidence id" 
 }
 
 ///|
-test "bottom-layer verification kit policy rejects migration outside provider harness" {
+test "bottom-layer verification kit policy rejects a false completed live migration" {
   let report = bottom_layer_verification_kit_policy_report_from_json(
     ready_kit_json().replace(
-      old="\"to\":\"fieldbus_core/profinet_master_harness provider entry\"",
-      new="\"to\":\"profinet_master/cmd/main\"",
+      old="\"to\":\"AR7 provider_profinet target registration\"",
+      new="\"to\":\"provider_profinet typed bundle\"",
     ),
   )
   assert_true(!report.passes())
@@ -139,8 +139,8 @@ test "bottom-layer verification kit policy rejects migration outside provider ha
 test "bottom-layer verification kit policy rejects missing artifact label" {
   let report = bottom_layer_verification_kit_policy_report_from_json(
     ready_kit_json().replace(
-      old=artifact_json("provider harness handoff manifest"),
-      new=artifact_json("provider harness typo"),
+      old=artifact_json("provider composition contract"),
+      new=artifact_json("provider composition typo"),
     ),
   )
   assert_true(!report.passes())
@@ -154,7 +154,7 @@ test "bottom-layer verification kit stdout marker policy accepts checker pass ma
       "multitarget_suite_check_stdout", "multitarget_link_evidence_handoff_suite_check=PASS\n",
     ),
     stdout_record(
-      "provider_manifest_check_stdout", "provider_harness_handoff_manifest_check=PASS\n",
+      "provider_manifest_check_stdout", "provider_composition_contract_check=PASS\n",
     ),
   ])
   assert_true(report.passes())
@@ -176,7 +176,7 @@ test "bottom-layer verification kit stdout marker policy rejects missing multita
   let report = bottom_layer_verification_kit_stdout_marker_policy_report([
     stdout_record("multitarget_suite_check_stdout", "check=FAIL\n"),
     stdout_record(
-      "provider_manifest_check_stdout", "provider_harness_handoff_manifest_check=PASS\n",
+      "provider_manifest_check_stdout", "provider_composition_contract_check=PASS\n",
     ),
   ])
   assert_true(!report.passes())
@@ -304,7 +304,7 @@ test "bottom-layer verification kit file fact policy rejects commands text path 
 ///|
 test "bottom-layer verification kit file fact policy rejects commands text line drift" {
   let lines = kit_command_text_lines()
-  lines[2] = "powershell provider harness stale manifest"
+  lines[2] = "powershell provider composition stale contract"
   let report = bottom_layer_verification_kit_file_fact_policy_report_from_json(
     ready_kit_json(),
     kit_file_facts(commands_text_lines=lines),
@@ -469,7 +469,7 @@ fn failed_kit_json() -> String {
 fn kit_json(status~ : String) -> String {
   let digest_source = kit_digest_source_json(status~)
   "{" +
-  "\"schema\":\"isochronon.bottom-layer-live-verification-kit.v1\"," +
+  "\"schema\":\"isochronon.bottom-layer-live-verification-kit.v2\"," +
   "\"status\":\"\{status}\"," +
   "\"workspace_root\":\"C:/repo\"," +
   "\"out_dir\":\"_build/bottom-layer-live-verification-kit\"," +
@@ -481,8 +481,8 @@ fn kit_json(status~ : String) -> String {
   "\"composition_boundary\":{" +
   "\"lockwire_protocol_stack_dependency\":\"none\"," +
   "\"protocol_stack_lockwire_dependency\":\"none\"," +
-  "\"composition_seam\":\"fieldbus_core provider harness\"," +
-  "\"provider_harness_boundary\":\"fieldbus_core/*_harness\"" +
+  "\"composition_seam\":\"provider bundle composition\"," +
+  "\"provider_bundle_boundary\":\"provider_* release modules\"" +
   "}," +
   "\"multitarget_suite\":{" +
   "\"path\":\"_build/kit/multitarget.json\"," +
@@ -495,20 +495,20 @@ fn kit_json(status~ : String) -> String {
   "\"path\":\"_build/kit/provider.json\"," +
   "\"sha256\":\"sha\"," +
   "\"digest\":\"provider-digest\"," +
-  "\"status\":\"\{if status == "verification-kit-ready" { "handoff-manifest-ready" } else { "missing" }}\"," +
+  "\"status\":\"\{if status == "verification-kit-ready" { "provider-composition-ready" } else { "missing" }}\"," +
   "\"provider_count\":2," +
-  "\"handoff_count\":42," +
+  "\"capability_count\":42," +
   "\"evidence_slot_count\":42" +
   "}," +
   "\"provider_live_cli_migration\":[" +
   migration_json(
     "moonecat-list-if-scan", "MoonECAT/cmd/main live list-if and scan commands",
-    "fieldbus_core/moonecat_master_harness provider entry",
+    "AR7 provider_moonecat target registration",
   ) +
   "," +
   migration_json(
     "profinet-dcp-rpc-pcap", "profinet_master/cmd/main dcp, rpc-b4*, and pcap-baseline live commands",
-    "fieldbus_core/profinet_master_harness provider entry",
+    "AR7 provider_profinet target registration",
   ) +
   "]," +
   "\"blocked_live_evidence\":[" +
@@ -532,11 +532,11 @@ fn kit_json(status~ : String) -> String {
   ) +
   "," +
   command_json(
-    "provider harness handoff manifest", "scripts\\provider-harness-handoff-manifest.ps1",
+    "provider composition contract", "scripts\\provider-composition-contract.ps1",
   ) +
   "," +
   command_json(
-    "provider harness handoff manifest checker", "scripts\\check-provider-harness-handoff-manifest.ps1",
+    "provider composition contract checker", "scripts\\check-provider-composition-contract.ps1",
   ) +
   "]," +
   "\"commands_text_path\":\"_build/kit/commands.txt\"," +
@@ -546,7 +546,7 @@ fn kit_json(status~ : String) -> String {
   "," +
   artifact_json("multitarget handoff suite summary") +
   "," +
-  artifact_json("provider harness handoff manifest") +
+  artifact_json("provider composition contract") +
   "]," +
   "\"kit_digest\":\"digest\"," +
   "\"digest_source\":\"\{digest_source}\"" +
@@ -555,7 +555,7 @@ fn kit_json(status~ : String) -> String {
 
 ///|
 fn kit_digest_source_json(status~ : String) -> String {
-  "schema=isochronon.bottom-layer-live-verification-kit.v1\\u000a" +
+  "schema=isochronon.bottom-layer-live-verification-kit.v2\\u000a" +
   "status=\{status}\\u000a" +
   "provider_filter=all\\u000a" +
   "target=wasm-gc\\u000a" +
@@ -573,7 +573,7 @@ fn migration_json(id : String, from : String, to : String) -> String {
   "{\"id\":\"\{id}\"," +
   "\"from\":\"\{from}\"," +
   "\"to\":\"\{to}\"," +
-  "\"status\":\"handoff-required\"}"
+  "\"status\":\"deferred-no-live\"}"
 }
 
 ///|
@@ -638,9 +638,9 @@ fn kit_file_facts(
   provider_path? : String = "_build/kit/provider.json",
   provider_sha256? : String = "sha",
   provider_digest? : String = "provider-digest",
-  provider_status? : String = "handoff-manifest-ready",
+  provider_status? : String = "provider-composition-ready",
   provider_count? : Int = 2,
-  provider_handoff_count? : Int = 42,
+  provider_capability_count? : Int = 42,
   provider_evidence_slot_count? : Int = 42,
   provider_executes_live_io? : Bool = false,
   provider_may_open_device_now? : Bool = false,
@@ -668,7 +668,7 @@ fn kit_file_facts(
       may_open_device_now: multitarget_may_open_device_now,
     },
     provider_manifest_fact: {
-      label: "provider harness handoff manifest",
+      label: "provider composition contract",
       path: provider_path,
       present: true,
       bytes: 1,
@@ -676,7 +676,7 @@ fn kit_file_facts(
       digest: provider_digest,
       status: provider_status,
       provider_count,
-      handoff_count: provider_handoff_count,
+      capability_count: provider_capability_count,
       evidence_slot_count: provider_evidence_slot_count,
       executes_live_io: provider_executes_live_io,
       may_open_device_now: provider_may_open_device_now,
@@ -701,17 +701,17 @@ fn kit_file_facts(
         "multitarget link evidence handoff suite checker", "stderr", 0, "sha",
       ),
       kit_command_stream_fact(
-        "provider harness handoff manifest", "stdout", command_stdout_bytes, "sha",
+        "provider composition contract", "stdout", command_stdout_bytes, "sha",
       ),
       kit_command_stream_fact(
-        "provider harness handoff manifest", "stderr", 0, "sha",
+        "provider composition contract", "stderr", 0, "sha",
       ),
       kit_command_stream_fact(
-        "provider harness handoff manifest checker", "stdout", command_stdout_bytes,
+        "provider composition contract checker", "stdout", command_stdout_bytes,
         "sha",
       ),
       kit_command_stream_fact(
-        "provider harness handoff manifest checker", "stderr", 0, "sha",
+        "provider composition contract checker", "stderr", 0, "sha",
       ),
     ],
     artifact_facts: [
@@ -738,9 +738,9 @@ fn kit_file_facts(
         artifact_sha256,
       ),
       kit_file_fact(
-        "provider harness handoff manifest",
+        "provider composition contract",
         if artifact_path == "" {
-          "_build/kit/provider harness handoff manifest"
+          "_build/kit/provider composition contract"
         } else {
           artifact_path
         },
@@ -756,7 +756,7 @@ fn kit_file_facts(
 fn kit_command_text_lines() -> Array[String] {
   [
     "powershell multitarget link evidence handoff suite", "powershell multitarget link evidence handoff suite checker",
-    "powershell provider harness handoff manifest", "powershell provider harness handoff manifest checker",
+    "powershell provider composition contract", "powershell provider composition contract checker",
   ]
 }
 

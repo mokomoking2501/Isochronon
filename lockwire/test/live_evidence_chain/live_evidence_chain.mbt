@@ -191,10 +191,13 @@ fn count_artifact_intake_failures(chain : BottomLayerLiveEvidenceChain) -> Int {
 fn count_provider_composition_failures(
   chain : BottomLayerLiveEvidenceChain,
 ) -> Int {
-  bool_count(chain.verification_kit.provider_manifest_provider_count != 2) +
-  bool_count(chain.verification_kit.provider_manifest_handoff_count != 8) +
-  bool_count(chain.verification_kit.provider_manifest_evidence_slot_count != 8) +
-  bool_count(chain.verification_kit.blocked_live_evidence_count != 3) +
+  bool_count(chain.verification_kit.provider_manifest_provider_count < 2) +
+  bool_count(chain.verification_kit.provider_manifest_capability_count < 1) +
+  bool_count(
+    chain.verification_kit.provider_manifest_evidence_slot_count !=
+    chain.verification_kit.provider_manifest_capability_count,
+  ) +
+  bool_count(chain.verification_kit.blocked_live_evidence_count != 5) +
   bool_count(chain.verification_kit.provider_live_cli_migration_count != 2)
 }
 

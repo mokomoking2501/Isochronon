@@ -13,9 +13,14 @@ isoproject ────┘  (只依赖纯 contract/protocol/content 接口)
 
 lockwire  (不依赖 isocontract/concord/isoproject/provider)
 
+profile_cia402 ──> isocontract + concord + isocontent
+
 provider_moonecat ─┐
-provider_profinet ─┼─> provider contracts + isoproject ports + lockwire
+provider_profinet ─┼─> provider_contracts + profile(按需) + protocol stack
 other providers ──┘
+
+provider_contracts ──> normalization contracts + isoproject activation ports
+                       + lockwire runtime/trace
 
 workbench_api
   ├─> workbench_server / composition root
@@ -38,6 +43,8 @@ workbench_api
 | `isoconformance` | trace + contract/protocol verdict | execution、NIC、fault injection |
 | `lockwire` | transport/time/order/fault/scenario/trace/backend | PDO/SDO/WKC、profile、project、MPST |
 | `isoproject` | document/revision/inspection/activation/plan/ports | concrete provider、composition root |
+| profile | reusable state/contract/protocol semantic assets + typed manifest | wire address、runner、Lockwire |
+| `provider_contracts` | binding normalization、typed bundle catalog、runner/action selection contract | concrete protocol、global registry、dynamic loading |
 | provider | protocol implementation、binding、manifest、runner/action registration | project truth、generic Lockwire semantics |
 | `workbench_api` | typed wire contract/client | provider/runtime implementation |
 | server/root | composition、storage adapters、application hosting | duplicated domain compiler |

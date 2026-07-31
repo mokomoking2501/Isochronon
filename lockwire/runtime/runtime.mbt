@@ -462,6 +462,11 @@ pub fn RunConfiguration::decorator_order(
 }
 
 ///|
+pub fn RunConfiguration::fault_enabled(self : RunConfiguration) -> Bool {
+  self.fault_program.rule_count() > 0
+}
+
+///|
 pub fn RunConfiguration::digest(
   self : RunConfiguration,
 ) -> @isocontent.ContentDigest[@trace.RunConfigurationDomain] {

@@ -31,6 +31,12 @@ provider manifest 是 typed-first immutable value。canonical bytes、`ContentDi
 
 manifest identity 与 provider identity 是显式 typed identity；version/revision/digest 独立。工程只声明 `ProjectDependencies` 和资产要求，不能引用实现文件或动态入口。
 
+provider bundle digest 必须覆盖 manifest pin 以及实际 binding、runner route、action
+effect/route shape；仅覆盖 entry id 不足以固定执行实现。raw registration 只暴露
+metadata，执行能力由 catalog 在核对 activated provider manifest/profile pin 后生成的
+selected registration 持有。额外未选 bundle 不参与该 selection，也不得改变已选
+bundle digest。
+
 ## Runner assignment
 
 assignment 在 activation 时解析并冻结，结构上至少引用：

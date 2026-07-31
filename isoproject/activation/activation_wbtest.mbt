@@ -426,9 +426,9 @@ test "native promotion requires exact unexpired operation permit" {
   let permit = try! OperationPermit::new(
     activated_pin=activated.pin(),
     backend_id=activated.plan().backend_id(),
-    runner_ids=activated
-      .runner_assignments()
-      .map(assignment => assignment.runner_id()),
+    subject=try! OperationSubject::runner_execution(
+      activated.runner_assignments().map(assignment => assignment.runner_id()),
+    ),
     target="native-host",
     effect=OpenInterface,
     expires_at_ns=200L,

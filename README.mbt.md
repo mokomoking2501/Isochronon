@@ -24,7 +24,13 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
 - `concord`：协议 AST/choreography contract；
 - `isoconformance`：对 exact `RunTrace` provenance 上的 normalized facts 给出唯一
   动态判定；
-- `fieldbus_core`：待拆除的 profile/provider 过渡模块；
+- `profile_cia402`：独立的 CiA 402 状态、contract/protocol 与 typed profile manifest；
+- `provider_contracts`：provider-neutral binding normalization、typed manifest/bundle、
+  runner/action selection 与 lifecycle contract；
+- `provider_canopen`、`provider_modbus`、`provider_zenoh`：各自拥有离线
+  wire binding/fixture；
+- `provider_moonecat`、`provider_profinet`：各自拥有 typed bundle 与实际协议
+  adapter；当前 runner 证据限于 simulation/replay/fault/native-contract 或离线 fixture；
 - `isoproject`：canonical 工程文档、检查、激活、运行许可与三个持久化端口；
 - `isoproject_workbench_frontend`：AR4 期间保留的独立 module 消费者；可用
   Workbench application 将由 AR6 重建；

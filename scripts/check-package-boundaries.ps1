@@ -4,9 +4,10 @@ param(
 
 # D77b thinned: keeps `git ls-files` discovery and `moon.pkg` parsing (imports +
 # native-stub / native-ffi-target detection) and writes a JSON array of
-# descriptors. The boundary rules (lockwire reverse-dependency, deterministic
-# purity, wasm runtime separation, provider-harness descriptor-only, lockwire
-# core zero-dependency, native-stub/ffi placement) are delegated to the MoonBit
+# descriptors. The boundary rules (Lockwire downward-only, deterministic
+# purity, profile independence, provider-contract/concrete-provider ownership,
+# fieldbus_core removal, IsoProject provider independence, native-stub/ffi
+# placement) are delegated to the MoonBit
 # oracle at lockwire/test/cmd/main via `oracle-check --oracle package-boundaries`.
 # Discovery + parsing stay here — the oracle only consumes structured descriptors
 # (replaces_git_discovery = replaces_moon_pkg_parsing = false).

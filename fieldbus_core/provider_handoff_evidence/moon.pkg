@@ -1,7 +1,0 @@
-import {
-  "mokomoking2501/fieldbus_core/moonecat_master_harness" @moonecat,
-  "mokomoking2501/fieldbus_core/provider_harness_contract" @driver,
-  "mokomoking2501/fieldbus_core/profinet_master_harness" @profinet,
-  "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/json",
-}

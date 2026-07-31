@@ -850,10 +850,13 @@ fn run_package_boundary_oracle(args : Array[String]) -> Unit {
   let status = if passes { "PASS" } else { "FAIL" }
   println("oracle_check=\{status} oracle=package-boundaries")
   println(
-    "package_count=\{report.package_count} lockwire_reverse_dependency_count=\{report.lockwire_reverse_dependency_count} deterministic_runtime_dependency_count=\{report.deterministic_runtime_dependency_count} wasm_live_runtime_dependency_count=\{report.wasm_live_runtime_dependency_count}",
+    "package_count=\{report.package_count} fieldbus_reference_count=\{report.fieldbus_reference_count} lockwire_upward_dependency_count=\{report.lockwire_upward_dependency_count} deterministic_runtime_dependency_count=\{report.deterministic_runtime_dependency_count} wasm_live_runtime_dependency_count=\{report.wasm_live_runtime_dependency_count}",
   )
   println(
-    "wasm_zenoh_runtime_dependency_count=\{report.wasm_zenoh_runtime_dependency_count} fieldbus_protocol_runtime_dependency_count=\{report.fieldbus_protocol_runtime_dependency_count} provider_harness_descriptor_dependency_count=\{report.provider_harness_descriptor_dependency_count} lockwire_core_dependency_count=\{report.lockwire_core_dependency_count}",
+    "wasm_zenoh_runtime_dependency_count=\{report.wasm_zenoh_runtime_dependency_count} profile_dependency_violation_count=\{report.profile_dependency_violation_count} provider_contracts_dependency_violation_count=\{report.provider_contracts_dependency_violation_count} provider_cross_dependency_count=\{report.provider_cross_dependency_count} isoproject_provider_dependency_count=\{report.isoproject_provider_dependency_count}",
+  )
+  println(
+    "retired_lockwire_dependency_count=\{report.retired_lockwire_dependency_count} lockwire_core_dependency_count=\{report.lockwire_core_dependency_count}",
   )
   println(
     "native_stub_placement_count=\{report.native_stub_placement_count} native_ffi_target_placement_count=\{report.native_ffi_target_placement_count} test_import_count=\{report.test_import_count} replaces_git_discovery=\{report.replaces_git_discovery} replaces_moon_pkg_parsing=\{report.replaces_moon_pkg_parsing}",
@@ -920,7 +923,7 @@ fn build_pcap_requirement(
   }
 }
 
-// ─── minimal arg helpers (mirror fieldbus_core/cmd/main) ───────────────────
+// ─── minimal argument helpers ──────────────────────────────────────────────
 
 ///|
 fn parse_text_option(

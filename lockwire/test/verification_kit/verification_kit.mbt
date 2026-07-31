@@ -11,7 +11,7 @@
 
 ///|
 pub fn bottom_layer_verification_kit_policy_schema() -> String {
-  "isochronon.bottom-layer-live-verification-kit.v1"
+  "isochronon.bottom-layer-live-verification-kit.v2"
 }
 
 ///|
@@ -49,7 +49,7 @@ pub(all) struct BottomLayerVerificationKitPolicyReport {
   multitarget_suite_target_count : Int
   provider_manifest_status : String
   provider_manifest_provider_count : Int
-  provider_manifest_handoff_count : Int
+  provider_manifest_capability_count : Int
   provider_manifest_evidence_slot_count : Int
   schema_error_count : Int
   status_policy_failure_count : Int
@@ -148,7 +148,7 @@ pub(all) struct BottomLayerVerificationKitProviderManifestFact {
   digest : String
   status : String
   provider_count : Int
-  handoff_count : Int
+  capability_count : Int
   evidence_slot_count : Int
   executes_live_io : Bool
   may_open_device_now : Bool
@@ -315,7 +315,9 @@ fn bottom_layer_verification_kit_policy_report_from_json_unchecked(
   let multitarget_count = json_required_int(multitarget, "target_count")
   let provider_status = json_required_string(provider, "status")
   let provider_count = json_required_int(provider, "provider_count")
-  let provider_handoff_count = json_required_int(provider, "handoff_count")
+  let provider_capability_count = json_required_int(
+    provider, "capability_count",
+  )
   let provider_evidence_slot_count = json_required_int(
     provider, "evidence_slot_count",
   )
@@ -335,7 +337,7 @@ fn bottom_layer_verification_kit_policy_report_from_json_unchecked(
     multitarget_suite_target_count: multitarget_count,
     provider_manifest_status: provider_status,
     provider_manifest_provider_count: provider_count,
-    provider_manifest_handoff_count: provider_handoff_count,
+    provider_manifest_capability_count: provider_capability_count,
     provider_manifest_evidence_slot_count: provider_evidence_slot_count,
     schema_error_count: count_schema_errors(parsed),
     status_policy_failure_count: count_status_policy_failures(
@@ -351,7 +353,7 @@ fn bottom_layer_verification_kit_policy_report_from_json_unchecked(
       multitarget_status, multitarget_count, multitarget, requirement,
     ),
     provider_manifest_policy_failure_count: count_provider_manifest_policy_failures(
-      provider_status, provider_count, provider_handoff_count, provider_evidence_slot_count,
+      provider_status, provider_count, provider_capability_count, provider_evidence_slot_count,
       provider, requirement,
     ),
     command_shape_failure_count: count_command_shape_failures(commands),
@@ -485,7 +487,7 @@ pub fn bottom_layer_verification_kit_policy_error_report() -> BottomLayerVerific
     multitarget_suite_target_count: 0,
     provider_manifest_status: "",
     provider_manifest_provider_count: 0,
-    provider_manifest_handoff_count: 0,
+    provider_manifest_capability_count: 0,
     provider_manifest_evidence_slot_count: 0,
     schema_error_count: 0,
     status_policy_failure_count: 0,
@@ -728,7 +730,7 @@ fn count_kit_provider_manifest_file_fact_mismatches(
   fact : BottomLayerVerificationKitProviderManifestFact,
 ) -> Int {
   let mut count = 0
-  if fact.label != "provider harness handoff manifest" {
+  if fact.label != "provider composition contract" {
     count += 1
   }
   if fact.path == "" || fact.path != json_string_or_empty(provider, "path") {
@@ -748,7 +750,7 @@ fn count_kit_provider_manifest_file_fact_mismatches(
     fact.digest != json_string_or_empty(provider, "digest") {
     count += 1
   }
-  if fact.status != "handoff-manifest-ready" ||
+  if fact.status != "provider-composition-ready" ||
     fact.status != json_string_or_empty(provider, "status") {
     count += 1
   }
@@ -756,13 +758,14 @@ fn count_kit_provider_manifest_file_fact_mismatches(
     fact.provider_count < 1 {
     count += 1
   }
-  if fact.handoff_count != json_int_or_default(provider, "handoff_count", -1) ||
-    fact.handoff_count < 1 {
+  if fact.capability_count !=
+    json_int_or_default(provider, "capability_count", -1) ||
+    fact.capability_count < 1 {
     count += 1
   }
   if fact.evidence_slot_count !=
     json_int_or_default(provider, "evidence_slot_count", -1) ||
-    fact.evidence_slot_count != fact.handoff_count {
+    fact.evidence_slot_count != fact.capability_count {
     count += 1
   }
   if fact.executes_live_io || fact.may_open_device_now {
@@ -1012,7 +1015,7 @@ fn count_stdout_marker_failures(
   if requirement.require_provider_check_pass {
     for record in records {
       if record.label == "provider_manifest_check_stdout" &&
-        !record.stdout.contains("provider_harness_handoff_manifest_check=PASS") {
+        !record.stdout.contains("provider_composition_contract_check=PASS") {
         count += 1
       }
     }
@@ -1191,11 +1194,11 @@ fn count_composition_boundary_failures(boundary : Json) -> Int {
     count += 1
   }
   if json_string_or_empty(boundary, "composition_seam") !=
-    "fieldbus_core provider harness" {
+    "provider bundle composition" {
     count += 1
   }
-  if json_string_or_empty(boundary, "provider_harness_boundary") !=
-    "fieldbus_core/*_harness" {
+  if json_string_or_empty(boundary, "provider_bundle_boundary") !=
+    "provider_* release modules" {
     count += 1
   }
   count
@@ -1229,23 +1232,23 @@ fn count_multitarget_policy_failures(
 fn count_provider_manifest_policy_failures(
   status : String,
   provider_count : Int,
-  handoff_count : Int,
+  capability_count : Int,
   evidence_slot_count : Int,
   provider : Json,
   requirement : BottomLayerVerificationKitPolicyRequirement,
 ) -> Int {
   let mut count = 0
   if requirement.require_provider_manifest {
-    if status != "handoff-manifest-ready" {
+    if status != "provider-composition-ready" {
       count += 1
     }
     if provider_count < 1 {
       count += 1
     }
-    if handoff_count < 1 {
+    if capability_count < 1 {
       count += 1
     }
-    if evidence_slot_count != handoff_count {
+    if evidence_slot_count != capability_count {
       count += 1
     }
   }
@@ -1321,8 +1324,8 @@ fn count_provider_live_cli_migration_failures(
   }
   for migration in migrations {
     if json_string_or_empty(migration, "from") == "" ||
-      !json_string_or_empty(migration, "to").has_prefix("fieldbus_core/") ||
-      json_string_or_empty(migration, "status") != "handoff-required" {
+      !json_string_or_empty(migration, "to").has_prefix("AR7 provider_") ||
+      json_string_or_empty(migration, "status") != "deferred-no-live" {
       count += 1
     }
   }
@@ -1418,12 +1421,12 @@ fn expected_command_specs() -> Array[ExpectedKitCommand] {
       script: "scripts\\check-multitarget-link-evidence-handoff-suite.ps1",
     },
     {
-      name: "provider harness handoff manifest",
-      script: "scripts\\provider-harness-handoff-manifest.ps1",
+      name: "provider composition contract",
+      script: "scripts\\provider-composition-contract.ps1",
     },
     {
-      name: "provider harness handoff manifest checker",
-      script: "scripts\\check-provider-harness-handoff-manifest.ps1",
+      name: "provider composition contract checker",
+      script: "scripts\\check-provider-composition-contract.ps1",
     },
   ]
 }
@@ -1444,7 +1447,7 @@ fn required_provider_live_cli_migration_ids() -> Array[String] {
 ///|
 fn required_artifact_labels() -> Array[String] {
   [
-    "bottom-layer kit commands text", "multitarget handoff suite summary", "provider harness handoff manifest",
+    "bottom-layer kit commands text", "multitarget handoff suite summary", "provider composition contract",
   ]
 }
 
@@ -1551,7 +1554,7 @@ fn json_optional_string(
       Some(decode_json_string(value, field))
     ("composition_seam", { "composition_seam": value, .. }) =>
       Some(decode_json_string(value, field))
-    ("provider_harness_boundary", { "provider_harness_boundary": value, .. }) =>
+    ("provider_bundle_boundary", { "provider_bundle_boundary": value, .. }) =>
       Some(decode_json_string(value, field))
     ("path", { "path": value, .. }) => Some(decode_json_string(value, field))
     ("sha256", { "sha256": value, .. }) =>
@@ -1602,7 +1605,7 @@ fn json_optional_int(
       Some(decode_json_int(value, field))
     ("provider_count", { "provider_count": value, .. }) =>
       Some(decode_json_int(value, field))
-    ("handoff_count", { "handoff_count": value, .. }) =>
+    ("capability_count", { "capability_count": value, .. }) =>
       Some(decode_json_int(value, field))
     ("evidence_slot_count", { "evidence_slot_count": value, .. }) =>
       Some(decode_json_int(value, field))

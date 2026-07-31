@@ -212,19 +212,10 @@ pub fn d77_script_migration_descriptors() -> Array[ScriptMigrationDescriptor] {
     runner("scripts/run-native.ps1", "lockwire/test/script_migration"),
     runner("scripts/run-linux.ps1", "lockwire/test/script_migration"),
     runner("scripts/run-stm32.ps1", "lockwire/test/script_migration"),
-    runner(
-      "scripts/provider-harness-run-plan.ps1", "fieldbus_core/provider_handoff_evidence",
-    ),
-    runner(
-      "scripts/provider-harness-exec.ps1", "fieldbus_core/provider_handoff_evidence",
-    ),
     checker(
-      "scripts/check-provider-harness-handoff-manifest.ps1", "fieldbus_core/provider_handoff_evidence",
-      3,
+      "scripts/check-provider-composition-contract.ps1", "provider_contracts", 3,
     ),
-    generator(
-      "scripts/provider-harness-handoff-manifest.ps1", "fieldbus_core/provider_handoff_evidence",
-    ),
+    generator("scripts/provider-composition-contract.ps1", "provider_contracts"),
     checker(
       "scripts/check-multitarget-link-evidence-handoff-suite.ps1", "lockwire/test/multitarget_suite",
       3,
@@ -346,9 +337,8 @@ pub fn d77_script_migration_descriptors() -> Array[ScriptMigrationDescriptor] {
 ///|
 pub fn d77_required_script_paths() -> Array[String] {
   [
-    "scripts/run-native.ps1", "scripts/run-linux.ps1", "scripts/run-stm32.ps1", "scripts/provider-harness-run-plan.ps1",
-    "scripts/provider-harness-exec.ps1", "scripts/check-provider-harness-handoff-manifest.ps1",
-    "scripts/provider-harness-handoff-manifest.ps1", "scripts/check-multitarget-link-evidence-handoff-suite.ps1",
+    "scripts/run-native.ps1", "scripts/run-linux.ps1", "scripts/run-stm32.ps1", "scripts/check-provider-composition-contract.ps1",
+    "scripts/provider-composition-contract.ps1", "scripts/check-multitarget-link-evidence-handoff-suite.ps1",
     "scripts/multitarget-link-evidence-handoff-suite.ps1", "scripts/check-link-readiness-handoff-target-plan.ps1",
     "scripts/link-readiness-handoff-target-plan.ps1", "scripts/check-native-live-evidence-plan.ps1",
     "scripts/native-live-evidence-plan.ps1", "scripts/check-threadx-board-evidence-summary.ps1",
