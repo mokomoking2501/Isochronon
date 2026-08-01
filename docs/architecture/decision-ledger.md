@@ -1,6 +1,6 @@
-# 2026-07-30 架构裁决台账
+# Isochronon 架构裁决台账
 
-本台账记录全局架构审查中用户逐项接受的 62 项裁决。状态均为 `Accepted`。它们描述目标架构；实现状态见 [当前能力基线](../status/current-capabilities.md)，执行顺序见 [迁移计划](../migration/architecture-reset.md)。
+本台账记录 2026-07-30 全局架构审查的 D01–D62，以及 2026-08-01 AR7 深入审查的补充裁决。状态均为 `Accepted`。它们描述目标架构；实现状态见 [当前能力基线](../status/current-capabilities.md)，执行顺序见 [迁移计划](../migration/architecture-reset.md)。AR7 补充的完整约束以 [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md) 为规范落点。
 
 | No. | Status | 决定 | 规范落点 |
 | ---: | --- | --- | --- |
@@ -29,7 +29,7 @@
 | D23 | Accepted | `MediumModel` 只用于离线 simulation；`SimBackend` 桥接；不公开 family child trait。 | [runtime](runtime-and-link.md) |
 | D24 | Accepted | `SimulationKernel` 独占 VirtualClock 和 deterministic event queue，删除 VTime/core Reactor/descriptor reactor。 | [runtime](runtime-and-link.md) |
 | D25 | Accepted | 运行只有一个 canonical `RunTrace` journal；replay/pcap/timeline 都是 projection。 | [runtime](runtime-and-link.md) |
-| D26 | Accepted | fault 只有 `FaultPlan`→`FaultProgram`→`FaultEngine`；live 使用 `FaultPermit`；provider 可提供 bounded family operator。 | [runtime](runtime-and-link.md) |
+| D26 | Accepted, partially superseded | fault 只有 `FaultPlan`→`FaultProgram`→`FaultEngine`；旧 `FaultPermit` 由 exact `RunPermit.InjectPhysicalFault` effect 取代；provider 可提供 bounded family operator。 | [runtime](runtime-and-link.md)、[ADR-0009](../adr/0009-scoped-assurance-and-live-authorization.md) |
 | D27 | Accepted | scenario 是 resumable `ScenarioProcess.poll -> Ready\|Waiting\|Failed`，删除 fake spawn。 | [runtime](runtime-and-link.md) |
 | D28 | Accepted | 删除 `lockwire/observe`/Observer；使用 TraceRecorder/TraceChecker/JournalProjection/MetricProjection。 | [runtime](runtime-and-link.md) |
 | D29 | Accepted | resource 只保留 CapacityPool/TokenBucket/BoundedQueue；等待交给 scenario/kernel，禁止静默 clamp。 | [runtime](runtime-and-link.md) |
@@ -49,12 +49,12 @@
 | D43 | Accepted | 删除 LibraryRegistry/ProjectAssetRef/Kind，改为 typed `ProjectDependencies`。 | [composition](composition.md) |
 | D44 | Accepted | core 使用 opaque validated object，wire DTO 分离；删除 `passes_no_live_boundary` 等自证明。 | [artifacts](artifacts-and-evidence.md) |
 | D45 | Accepted | 只保留 ProjectRevisionStore、RunJournalStore、ArtifactStore；live 不自动恢复，中断固化 incomplete。 | [artifacts](artifacts-and-evidence.md) |
-| D46 | Accepted | 外部副作用只由短期 exact `OperationPermit` 授权；配置/UI/evidence 不能授权。 | [artifacts](artifacts-and-evidence.md) |
+| D46 | Accepted, superseded in name | 外部副作用只由短期 exact permit 授权；canonical 名称现为 one-time `RunPermit`，配置/UI/claim/grant 不能授权。 | [artifacts](artifacts-and-evidence.md)、[ADR-0009](../adr/0009-scoped-assurance-and-live-authorization.md) |
 | D47 | Accepted | Workbench 使用 typed shared client，不使用 runtime endpoint manifest/schema string/generic decode switch。 | [workbench](workbench.md) |
 | D48 | Accepted | Workbench 顶层 read model 只有 Project、Run、Artifact、Host，并携带一致 pin。 | [workbench](workbench.md) |
 | D49 | Accepted | `Rejection`、`ExecutionFailure`、`ConformanceVerdict`、`FaultOutcome` 分离。 | [domain model](domain-model.md) |
 | D50 | Accepted | composition root 移出 isoproject；release units 拆为 isoproject、providers、workbench_api/server/frontend。 | [composition](composition.md) |
-| D51 | Accepted | 同一 RunnerAdapter 覆盖 sim/replay/fault/native matrix；证据等级为 Compiled/ContractTested/LoopbackVerified/DeviceVerified。 | [runtime](runtime-and-link.md) |
+| D51 | Accepted, partially superseded | 同一 RunnerAdapter 覆盖 sim/replay/fault/native matrix；旧全局证据等级由 ADR-0009 的 scoped assurance 取代。 | [runtime](runtime-and-link.md)、[ADR-0009](../adr/0009-scoped-assurance-and-live-authorization.md) |
 | D52 | Accepted | 分离 Logical/Monotonic/Device/Wall time；使用 RunClockPlan/event_id；在 Lockwire 中增加可选 `ethernet/gptp`，profile/config 留在外层。 | [time and TSN](time-and-tsn.md) |
 | D53 | Accepted | 文档拆为 normative architecture、ADR、current status、migration、decision ledger；旧架构只作索引，旧 Lockwire plan 标记历史。 | [architecture index](README.md) |
 | D54 | Accepted | persistent document 使用 strict typed codec/canonical JSON/domain digest，不建立 universal schema，YAML 仅 import。 | [project activation](project-activation.md) |
@@ -66,3 +66,34 @@
 | D60 | Accepted | 测试分层；生产 API 删除 PolicyReport/SmokeReport/FileFact/source scanning。 | [artifacts](artifacts-and-evidence.md) |
 | D61 | Accepted | 新建窄而深的 `mokomoking2501/isocontent`，只管 canonical bytes/content digest，不建 `isochronon_core` 杂物包。 | [module DAG](module-dag.md) |
 | D62 | Accepted | 按 docs→isocontent→Lockwire→contracts/conformance→IsoProject→providers/profile→Workbench→real backends/assurance 迁移；每个 seam 一任务一提交且不保留 Legacy/V2/deprecated。 | [migration](../migration/architecture-reset.md) |
+
+## 2026-08-01 AR7 补充裁决
+
+下表按不变量合并记录 interview 问题；不是删减范围。每项的字段、顺序、边界和首个目标详见规范正文。
+
+| ID | Status | 决定 | 规范落点 |
+| --- | --- | --- | --- |
+| A01 | Accepted | Lockwire 继续只拥有 transport/time/order/fault/scenario/trace/backend；802.1AS 可作为协议中立 Ethernet/time-sync 子系统，工业 profile 留在外层。 | [AR7 boundary](real-backend-and-assurance.md#边界与原则)、[time](time-and-tsn.md) |
+| A02 | Accepted | `VerificationRun` 与 `ProductionRun` 是 application purpose；前者可 bootstrap，后者需 exact grant；两者都不改变 Lockwire mode。 | [run purpose](real-backend-and-assurance.md#运行目的与准入) |
+| A03 | Accepted | 删除全局 evidence ladder/`DeviceVerified`；使用 scoped signed claim、policy、assessment、grant 和 revocation/supersession。 | [assurance](real-backend-and-assurance.md#scoped-assurance)、[ADR-0009](../adr/0009-scoped-assurance-and-live-authorization.md) |
+| A04 | Accepted | 所有 live run 另需 one-time exact `RunPermit`；effect 是六成员封闭集合，首次 identity action 只允许 open/transmit/volatile mutation。 | [permit](real-backend-and-assurance.md#外部副作用与-runpermit) |
+| A05 | Accepted | 独立 verifier 无 NIC、持有独立签名入口；runtime/provider/Workbench 不得签 claim 或 self-verify。 | [verifier](real-backend-and-assurance.md#独立-verifier) |
+| A06 | Accepted | 保持三个 storage port，用 immutable project record、framed journal、CAS、staging/commit、recovery/GC 深化基本文件系统；SQLite 只可作索引。 | [file storage](real-backend-and-assurance.md#文件存储) |
+| A07 | Accepted | 分离 static `BackendRegistration` 与 pre-run `ResolvedBackendBinding`；provider 声明 `ExecutionRequirements`，删除 concrete route duplication，active session 禁止切换。 | [composition](real-backend-and-assurance.md#backend-composition-与冻结绑定) |
+| A08 | Accepted | 深化现有 `native.npcap`，不复制 backend；Npcap 保持 `Copied`，lease 显式 capacity/logical/wire/tailroom，Ethernet 可原地 pad。 | [link I/O](real-backend-and-assurance.md#link-io-语义) |
+| A09 | Accepted | RX 使用 `RxObservation` 和 absolute deadline；TX 区分 submitted/accepted/capture，方向可 Unknown；handle single-owner、cleanup 幂等且失败固化 Incomplete。 | [link I/O](real-backend-and-assurance.md#link-io-语义) |
+| A10 | Accepted | Npcap 使用 secure fixed DLL identity、`pcap_create` activation、DLT_EN10MB gate、官方 `MIB_IF_ROW2` interface/MAC observation；删除固定/可覆盖 source MAC。 | [Npcap](real-backend-and-assurance.md#windowsnpcap-backend) |
+| A11 | Accepted | 首个 target 固定为 `以太网 2` 对应 GUID/permanent MAC 的 Windows/Npcap/MoonECAT 专用链路；read-only intake 不构成 live authorization/evidence。 | [target](real-backend-and-assurance.md#首个验证目标) |
+| A12 | Accepted | MoonECAT 支持多 `DeviceProfile` 的 closed-world catalog；ESI typed converter candidate→preview→activate，ProjectDocument 保持 provider-neutral。 | [MoonECAT profile](real-backend-and-assurance.md#moonecat-profile-与-operation) |
+| A13 | Accepted | `ProviderDeviceInstanceBinding` 固定 DeviceNode/role/profile/placement/config；首个 action 改为 bounded typed `inspect-bus-identity`，完整匹配有序 topology。 | [MoonECAT operation](real-backend-and-assurance.md#moonecat-profile-与-operation) |
+| A14 | Accepted | serial 可选但 observed serial 必须保存；claim 区分 UnitIdentity 与 ModelAndTopology；ESI 不是 live/vendor-authenticated evidence。 | [MoonECAT identity](real-backend-and-assurance.md#moonecat-profile-与-operation) |
+| A15 | Accepted | MoonECAT integration 负责 own-TX echo 分类和 EtherCAT result/assurance；Lockwire 记录全部 frame 且不含 EtherCAT 语义。 | [MoonECAT operation](real-backend-and-assurance.md#moonecat-profile-与-operation) |
+| A16 | Accepted | VerificationRun 同时持有 backend/capture cooperative lease；dumpcap stdout pcapng、固定界限/filter/tool identity，零 drop/无 truncation/全部消费。 | [capture](real-backend-and-assurance.md#capture-与-packet-correlation) |
+| A17 | Accepted | pcap direction 可 Unknown，关联靠 canonical frame/ordinal/trace relation；跨 clock 不相减；tshark 与 provider raw decoder 交叉不一致即失败。 | [correlation](real-backend-and-assurance.md#capture-与-packet-correlation) |
+| A18 | Accepted | RunTrace/RunArtifact 是 run truth；pcapng 是独立 CAS evidence blob，不能单独成为 replay authority。 | [capture truth](real-backend-and-assurance.md#capture-与-packet-correlation) |
+| A19 | Accepted | 固定 live lifecycle 为 permit/lease→capture→environment→backend/provider→terminal→capture→bundle→verifier→assessment/claim；permit 消费后所有失败都提交 Incomplete。 | [lifecycle](real-backend-and-assurance.md#生命周期与失败工件) |
+| A20 | Accepted | Workbench 使用同一 headless application，分别显示 configured/permit/capture/run/assessment/claim/grant/artifact，无全局绿灯或 override。 | [Workbench](real-backend-and-assurance.md#headless-application-与-workbench) |
+| A21 | Accepted | provider integration 迁入各协议栈 `isochronon_provider`；实验阶段无根 re-export，PROFINET/其他 stack 同规则。 | [module ownership](real-backend-and-assurance.md#embeddedprofinet-与-8021as) |
+| A22 | Accepted | embedded 使用同一 canonical artifacts 和基本文件系统，预留空间、运行中不 GC、不恢复 live；独立 wire evidence 由 AR7EV 验收。 | [embedded](real-backend-and-assurance.md#embeddedprofinet-与-8021as) |
+| A23 | Accepted | 802.1AS 真实 measurement/timestamp/servo/port assurance 独立为 AR7T，不能由 Npcap/MoonECAT identity claim 推导。 | [802.1AS](real-backend-and-assurance.md#embeddedprofinet-与-8021as) |
+| A24 | Accepted | AR7 拆为 no-live architecture/implementation、独立 hardware evidence、Production gate、embedded、PROFINET、802.1AS；一任务一提交且 breaking migration 无兼容层。 | [migration](../migration/architecture-reset.md) |

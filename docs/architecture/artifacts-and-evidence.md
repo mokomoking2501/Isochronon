@@ -13,7 +13,7 @@
 - completeness/loss summary；
 - bundle canonical digest。
 
-report、timeline、pcap、metrics、download view 和 UI read model 都是 bundle projection。不得把 report 或 evidence package 作为第二个运行真相。
+report、timeline、metrics、download view 和 UI read model 是 bundle projection。live capture pcapng 是由 bundle 强引用的独立 content-addressed blob，不是运行 truth 或 replay authority。不得把 report、capture 或 evidence package 作为第二个运行真相。
 
 AR6 的 canonical bundle 同时保存 Lockwire owner 产生并用于 typed trace digest 的
 canonical trace bytes，以及完整 trace header、event、含未被 event 引用项的
@@ -41,43 +41,30 @@ terminal journal 与 artifact 只成功一边的 partial pair。AR6 的 in-memor
 不得增加第四个领域存储真相。live session 不自动恢复；异常中断 journal 固化为
 incomplete bundle。
 
-## EvidenceEntry
+## Scoped assurance
 
-`EvidenceEntry` 是 typed、可追溯事实，至少引用：
+外部验证由独立 verifier 产生 `AssuranceAssessment`，其状态为 `Passed | Failed | Incomplete | Untrusted`。只有 Passed 可以产生 Ed25519 signed `VerificationClaim`。claim 必须引用 exact subject/operation/environment、verifier/policy revision 和完整 artifact/blob digests；不存在全局 evidence rank 或 `DeviceVerified` 状态。
 
-- subject identity/pin；
-- claim type；
-- evidence level；
-- producer；
-- observation/run/artifact reference；
-- timestamp domain；
-- content digest。
+`AssurancePolicy` 对 exact compatible claims 做匹配并派生短期 `AssuranceGrant`。grant 只用于 ProductionRun admission，不授权打开接口或再次执行。runtime/provider/Workbench 不得自签 claim，provider observation 不能单独成为 accepted claim。
 
-evidence 不授予权限，也不改变 capability。`connected=true`、`verified=true`、`passes_no_live_boundary=true` 等自我声明字段不能替代外部可审计证据。
+assessment、claim 和 revocation/supersession 在 frozen `RunArtifactBundle` 之后 append，禁止改写运行工件。claim 强引用的 blob 不得被 GC；缺失/corrupt blob 阻止新 grant。
 
-标准 evidence level：
+## OperationEffect 与 RunPermit
+
+所有可能改变外部状态的 use case 声明 exact typed effect set：
 
 ```text
-Compiled
-ContractTested
-LoopbackVerified
-DeviceVerified
+OpenExternalInterface
+TransmitExternalData
+MutateVolatileExternalState
+MutatePersistentExternalState
+DrivePhysicalOutput
+InjectPhysicalFault
 ```
 
-每一级必须由明确验证活动产生。simulation/replay、host mock 或 descriptor 不能提升为 `DeviceVerified`。
+实际 live 执行必须获得短期、exact、one-time `RunPermit`，绑定 run purpose、activated/runnable revision、provider operation、resolved backend binding、target/interface/device、effect set、expiry 和 nonce。
 
-## OperationEffect 与 Permit
-
-所有可能改变外部状态的 use case 声明 typed `OperationEffect`。实际执行必须获得短期、exact `OperationPermit`，绑定：
-
-- action；
-- activated/runnable revision；
-- provider/backend/runner；
-- target/interface/device；
-- effect；
-- expiry 和 nonce。
-
-配置、UI 选择、历史 evidence 或 capability 声明都不能授权。`FaultPermit` 是 fault injection 的专用 permit。
+配置、UI 选择、claim、grant 或 capability 声明都不能授权。permit 在首个 effect 前原子消费；一旦消费，后续失败必须留下 incomplete bundle。
 
 ## Budget 与 loss
 
@@ -93,9 +80,11 @@ DeviceVerified
 
 每种持久文档由其领域 owner 定义独立的 versioned typed codec、canonical JSON 和 domain-separated digest。core validated object 与 wire DTO 分离。不得建立一个“通吃所有领域”的 universal schema；YAML 只允许作为显式 import format，不能作为 canonical storage 或 digest 输入。
 
-## Assurance tooling
+## 文件存储与 assurance tooling
 
-Hurl、tshark、external oracle、source audit、release checklist 和 smoke report 是 bundle/evidence 的外部验证工具。生产 API 不暴露 `PolicyReport`、`FileFact` 或 source scanning 来证明自己。
+基础文件实现使用 immutable `ProjectRevisionRecord`、checksum-framed journal、CAS blob/claim、staging/flush/commit visibility、recovery、pin-aware GC 和 corruption quarantine。atomic rename 只是平台优化；SQLite 只能作可重建索引。live 不自动恢复，运行中不做 GC。
+
+Hurl、tshark、external oracle、source audit、release checklist 和 smoke report 是 bundle/evidence 的外部验证工具。生产 API 不暴露 `PolicyReport`、`FileFact` 或 source scanning 来证明自己。独立 verifier 的 owner 和签名边界见 [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md)。
 
 ## 测试分层
 
@@ -104,6 +93,6 @@ Hurl、tshark、external oracle、source audit、release checklist 和 smoke rep
 - simulation/replay/fault：同一 runner/backend seam 的确定性行为；
 - loopback：受限 host transport 与 lifecycle；
 - live/device：真实 interface/device/timing/pcap/board；
-- external oracle/assurance：独立工具验证 terminal artifact。
+- external oracle/assurance：独立工具验证 terminal artifact graph，并按 exact scope 形成 assessment/claim。
 
 高层测试不能替代其下方所需证据，低层 descriptor/mock 也不能冒充 live/device。

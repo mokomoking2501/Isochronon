@@ -2,7 +2,9 @@
 
 日期：2026-07-28
 
-状态：Accepted baseline；继续通过 grilling 收口尚未决定的实现细节。
+状态：Historical accepted baseline，部分决定已由 AR2–AR7 取代。
+
+> Supersession notice（2026-08-01）：本文中的 `fieldbus_core`/根 provider、`count_slaves`、全局 evidence level，以及 D39 pcapng 单一 authority 均不是当前目标架构。现行规范以 [`docs/architecture/real-backend-and-assurance.md`](../architecture/real-backend-and-assurance.md)、ADR-0009 和 AR6 单一 `RunArtifactBundle` 为准；pcapng 现在是独立 CAS evidence blob，不能单独成为 replay truth。
 
 关联工件：[`ADR-0001`](../adr/0001-lockwire-link-session-seam.md) 记录 hard-to-reverse 架构选择；[`CONTEXT.md`](../../CONTEXT.md) 固定本设计使用的领域语言。
 

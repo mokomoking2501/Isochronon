@@ -5,15 +5,15 @@
 `RunnerAdapter` 是 provider-owned、协议无关 session core 可调用的执行边界。一个 adapter registration 声明：
 
 - runner identity、interface version 和 provider identity；
-- 支持的 backend mode：sim、replay、fault、native；
+- 支持的 base backend mode：simulation、replay、native，以及可用的 fault/recording decorator requirements；
 - 可提供的 link/time/fault/trace capabilities；
-- evidence level；
+- protocol-neutral `ExecutionRequirements`；
 - `prepare/start/poll/stop/cleanup` 行为；
 - observation normalization 和 artifact contribution。
 
 同一协议核心必须通过同一 adapter seam 跨 backend matrix 运行。sim/replay/fault 通过不代表 native 或设备已验证。
 
-证据等级固定为 `Compiled`、`ContractTested`、`LoopbackVerified`、`DeviceVerified`。registration 只声明已由独立 evidence entry 支持的等级，不能通过 capability boolean 自我提升。
+registration 不携带全局 evidence rank。独立 scoped claim 可以证明 exact adapter/operation/environment，但不能由 registration 或 capability boolean 自我提升。
 
 ## ExecutionSession
 
@@ -40,7 +40,9 @@ drain
 close
 ```
 
-TX/RX buffer ownership、lease lifetime、copy/zero-copy 能力和错误必须显式。没有 DMA/AF_XDP 或等价证据时不得声称 end-to-end zero-copy。
+TX/RX buffer ownership、lease lifetime、copy/zero-copy 能力和错误必须显式。TX lease 分开记录 capacity、logical length、wire length 和 tailroom；RX 使用含 length/timestamp domain/optional direction/backend sequence 的 `RxObservation`。没有 DMA/AF_XDP 或等价证据时不得声称 end-to-end zero-copy。
+
+所有 receive 使用调用者的 absolute deadline，backend 不得隐藏相对 timeout 或扩大预算。TX 分开记录 `TxSubmitted` 和 `TxAcceptedByBackend`；后者不等于 wire-completed。per-handle metadata/error 不得落在 process-global last-value 中。
 
 固定组合顺序显式进入运行配置和 trace：
 
@@ -103,11 +105,13 @@ ScenarioProcess.poll -> Ready | Waiting | Failed
 FaultPlan -> FaultProgram -> FaultEngine -> FaultOutcome
 ```
 
-live fault 还必须携带 exact `FaultPermit`。provider 可提供 bounded family operator。`FaultKind` 可用 `extenum` 做编译期开放词汇，但不得配合全局 handler registry；构建闭包和 Moon SemVer 负责上下游兼容。
+live fault 还必须由 exact `RunPermit` 的 `InjectPhysicalFault` effect 授权。provider 可提供 bounded family operator。`FaultKind` 可用 `extenum` 做编译期开放词汇，但不得配合全局 handler registry；构建闭包和 Moon SemVer 负责上下游兼容。
 
 ## Trace 与 replay
 
 运行只写一个 canonical `RunTrace` journal。记录、fault decision、backend order、buffer lineage、clock measurement、scenario transition、loss 和 terminal 都是 typed event。Replay、pcap、timeline、metrics 和 conformance input 是 projection，不是平行真相。
+
+外部 capture pcapng 是独立 content-addressed evidence blob，不是 replay authority。由 capture 生成 `ReplayArtifact` 必须同时提供 trace、pcap 和显式 mapping。
 
 `RunTraceArtifact` 至少含：
 
@@ -119,3 +123,5 @@ live fault 还必须携带 exact `FaultPermit`。provider 可提供 bounded fami
 - canonical digest。
 
 `lockwire/observe` 和 `Observer` 概念被删除。按用途使用 `TraceRecorder`、`TraceChecker`、`JournalProjection`、`MetricProjection`。
+
+Windows/Npcap、capture 和 assurance 的固定语义见 [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md)。

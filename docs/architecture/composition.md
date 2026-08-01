@@ -23,7 +23,7 @@
 - 不在 active session 期间热切换；
 - 不提供声称能力但返回 unsupported 的生产 fallback。
 
-host mock 只能在测试 composition 中注册，且 evidence level 不得高于其实际证明。
+host mock 只能在测试 composition 中注册；其 registration 不能携带 live claim、grant 或 self-verified field。
 
 ## Provider-owned manifest
 
@@ -31,11 +31,13 @@ provider manifest 是 typed-first immutable value。canonical bytes、`ContentDi
 
 manifest identity 与 provider identity 是显式 typed identity；version/revision/digest 独立。工程只声明 `ProjectDependencies` 和资产要求，不能引用实现文件或动态入口。
 
-provider bundle digest 必须覆盖 manifest pin 以及实际 binding、runner route、action
-effect/route shape；仅覆盖 entry id 不足以固定执行实现。raw registration 只暴露
+provider bundle digest 必须覆盖 manifest pin 以及实际 binding、runner execution requirements、action
+effect/operation shape；仅覆盖 entry id 不足以固定执行实现。raw registration 只暴露
 metadata，执行能力由 catalog 在核对 activated provider manifest/profile pin 后生成的
 selected registration 持有。额外未选 bundle 不参与该 selection，也不得改变已选
 bundle digest。
+
+static `BackendRegistration` 与 per-run `ResolvedBackendBinding` 必须分离。后者固定 exact implementation、interface、config、filter/tool/DLL identity 和 digest；`RunnableRevision` 同时 pin selected provider operation requirements digest 与 resolved binding digest。provider 不再重复保存 `RunnerBackendRoute[]`。
 
 ## Runner assignment
 
@@ -53,7 +55,7 @@ assignment 在 activation 时解析并冻结，结构上至少引用：
 
 ## Commissioning
 
-`CommissioningAction` 与持续 `RunnerAdapter` 分离。`count_slaves`、device scan 等 action 只有在显式选择、获得 permit 并满足目标能力时执行；它们不属于 Lockwire，不隐式决定持续 runner，也不因离线 sim/replay 结果提升 live evidence。
+`CommissioningAction` 与持续 `RunnerAdapter` 分离。`inspect-bus-identity`、device scan 等 action 只有在显式选择、获得 `RunPermit` 并满足目标能力时执行；它们不属于 Lockwire，不隐式决定持续 runner，也不因离线 sim/replay 结果产生 live claim。历史 `count_slaves` 仅是当前实现，AR7 以 typed ordered identity operation 替换。
 
 ## Release boundary
 
@@ -63,14 +65,17 @@ assignment 在 activation 时解析并冻结，结构上至少引用：
 - `isocontract`
 - `concord`
 - `isoconformance`
+- `isoassurance`
 - `isoproject`
 - `lockwire`
-- provider modules，例如 `provider_moonecat`、`provider_profinet`
+- stack-owned integration，例如 `MoonECAT/isochronon_provider`、`profinet_master/isochronon_provider`
 - `workbench_api`
 - `workbench_server`
 - frontend
 
 根 facade 只暴露少量 use-case API。删除 package id/name/scope inventory、浅 re-export 和生产 source scanning。
+
+CANopen、Modbus 和 Zenoh integration 同样位于各自 stack module。实验阶段迁移不保留根 `provider_*` compatibility re-export。
 
 ## AR6 当前组合根
 

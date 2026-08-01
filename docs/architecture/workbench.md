@@ -11,6 +11,7 @@
 - report/artifact projection；
 - project/run/artifact lifecycle；
 - host discovery 和 commissioning request construction。
+- VerificationRun/ProductionRun admission、capture 和独立 verifier orchestration。
 
 Workbench server 组合这些 use case；frontend 只调用 `workbench_api`。
 
@@ -20,7 +21,9 @@ Workbench server 组合这些 use case；frontend 只调用 `workbench_api`。
 - `CommissioningAction`：一次性 scan、identify、read/write commissioning；
 - `RunnerAdapter`：持续执行 task/session。
 
-三者 effect、permit、lifecycle 和 evidence 独立。Host discovery 不证明设备连接；commissioning 成功不隐式选择 runtime runner。
+三者 effect、permit、lifecycle 和 assurance scope 独立。Host discovery 不证明设备连接；commissioning 成功不隐式选择 runtime runner。
+
+`VerificationRunApplication` 属于 IsoProject application layer，CLI 与 Workbench 直接调用同一入口。server 不 spawn provider CLI。ProductionRun 必须同时满足 exact `AssuranceGrant` 与 one-time `RunPermit`；VerificationRun 可以在无既有 claim 时由 permit bootstrap。
 
 ## Shared API
 
@@ -45,7 +48,9 @@ Workbench 只维护四个顶层 read model：
 
 每个 read model 显式携带适用 pin。Validation、Libraries、Protocols、Profiles 是 Project read model 的投影；Tasks、Diagnostics、Objects 是 Run 投影；Reports、Timeline、Evidence 是 Artifact 投影；Interfaces/Permissions 是 Host 投影。
 
-read model 不能重新编译 project、重新运行 conformance 或提升 evidence。
+read model 不能重新编译 project、重新运行 conformance、签发 claim 或提升 assurance。
+
+Workbench 必须分别显示 configured、permit、capture、run、assessment、claim、grant 和 artifact，禁止合成全局 `verified` 绿灯或提供绕过 admission 的 override button。provider-specific detail 只能经编译期注册的 bounded projection 展示；frontend/core 不解析 EtherCAT/PROFINET。
 
 ## Composition root
 
@@ -80,3 +85,5 @@ pending intent：已取得的 contribution、cleanup 和 provider lifecycle even
 Host 当前只投影 composition/provider 和 listener 事实，所有 NIC/device/pcap/tshark/
 802.1AS/live 字段为 false；host discovery 和 commissioning application 纵切仍是独立
 后续任务，不能由静态 registration 冒充。
+
+AR7 的 VerificationRun、capture、claim/grant 和 pre-run-only switching 见 [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md)。

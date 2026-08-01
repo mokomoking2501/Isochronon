@@ -2,7 +2,7 @@
 
 ## 所有权
 
-headless `isoproject/activation` 拥有 project compiler。Workbench 只调用 preview/activate use case，不复制 lint、binding、manifest 或 plan 编译逻辑。
+headless `isoproject/activation` 拥有 project compiler。Workbench 只调用 preview/activate use case，不复制 lint、binding、manifest 或 plan 编译逻辑。`ProjectRevisionStore` 的不可变持久单元是 `ProjectRevisionRecord`：canonical document 加 exact selected provider asset closure/digests 和 composition pin。
 
 ## ProjectInspection
 
@@ -15,6 +15,7 @@ headless `isoproject/activation` 拥有 project compiler。Workbench 只调用 p
 - selected `RunPreset` 产生的 `RunProfilePlan`；
 - `ResolvedLinkPlan`；
 - runner assignment requirements；
+- provider operation `ExecutionRequirements` 和 exact `ResolvedBackendBinding`；
 - exact project revision/preset/deployment/task/protocol role 对应的
   `ResolvedRunnerAssignment`；
 - typed rejection 列表；
@@ -26,7 +27,7 @@ Project、Validation、Libraries、Protocols、Profiles 等 endpoint 只能投�
 `RunnerAssignmentOffer` 才表示 composition root 对 exact
 `ProjectRevisionPin + preset + deployment + task binding + protocol role` 的显式选择。
 `RunProfilePlan` 只保存工程自身的 mode、target、backend、deployment、task、budget
-与 evidence 计划，不复制 runner identity。未选择、重复选择、选择未注册 runner，或
+与 assurance requirements，不复制 runner identity。未选择、重复选择、选择未注册 runner，或
 同一 revision/preset 下存在未消费 assignment 时，inspection 必须 fail closed。
 
 ## ActivatedProjectRevision
@@ -41,6 +42,7 @@ Project、Validation、Libraries、Protocols、Profiles 等 endpoint 只能投�
 - selected `RunProfilePlan`；
 - 每个 terminal `RunnerAssignment` 绑定的 `ActivatedRevisionPin`、plan digest 与
   exact `ResolvedLinkPlan`；
+- selected provider operation requirements digest 与 resolved backend binding digest；
 - 所有适用的 protocol/service/run budgets。
 
 同一 project revision 不允许因 endpoint、UI session 或调用顺序得到不同计划。激活替换是原子操作；旧 revision 的 running session 不被热切换，新运行只可使用新的 active revision。
@@ -56,8 +58,10 @@ revision。
 - 没有 unresolved/rejected binding；
 - 所有 selected backend、runner、manifest 和 provider registration 的 pin 仍精确匹配；
 - `ResolvedRunBudget` 可满足且无 silent clamp；
-- 运行 mode/target 的能力与 evidence level 满足 policy；
-- 需要外部副作用的操作获得 exact、未过期的 `OperationPermit`。
+- 运行 mode/target 的机制 requirements 与 resolved backend binding 精确满足；
+- provider asset closure 和 composition pin 与 `ProjectRevisionRecord` 一致。
+
+`RunnableRevision` 不携带全局 verified 状态，也不消费 permit。开始 ProductionRun 时另外校验 exact `AssuranceGrant`；所有 live run 在首个外部 effect 前校验并原子消费 exact、未过期的 `RunPermit`。VerificationRun 可以在没有既有 claim 时由 permit 启动。
 
 `RunnableRevisionPin` 被 execution session 固定。session 开始后，project activation 或 catalog generation 的变化不改变该 session。
 

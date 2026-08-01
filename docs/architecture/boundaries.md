@@ -14,7 +14,7 @@ Lockwire 只负责“怎么跑”：
 - 故障怎样在运行边界被授权和注入；
 - 场景怎样等待、恢复、结束；
 - 运行事实怎样记录、回放和投影；
-- sim、replay、fault、native backend 怎样替换。
+- simulation、replay、native base backend 怎样替换，以及 recording/fault decorator 怎样显式组合。
 
 Lockwire 不负责“数据是什么意思”，因此不得拥有：
 
@@ -37,10 +37,16 @@ IEEE 802.1AS/gPTP 是一个例外于“纯 primitive”的**链路层时间同�
 ## 工程与执行
 
 - `isoproject` 持久化工程意图、依赖要求、任务、部署、角色和链路要求；不得导入具体 provider。
-- provider 拥有协议实现、manifest、backend/runner registration、commissioning action 和 observation normalization。
+- provider 拥有协议实现、manifest、execution requirements、runner/commissioning action 和 observation normalization。
 - composition root 在运行前冻结实现选择；active session 期间禁止切换。
 - Workbench 是 headless application API 的适配器和 UI，不拥有编译、执行或证据真相。
 
 ## Assurance
 
-smoke harness、source scanner、policy report、发布审计和外部 oracle 属于 assurance/test/release tooling，不属于生产领域 API。它们可以验证生产接口，不能成为运行时的自我证明字段。
+- `isoassurance` 只拥有 policy、assessment、scoped signed claim、revocation/supersession、grant 和 trust verification；
+- protocol/capture decoder 属于 stack/Lockwire owner，filesystem/process/private key 属于 host composition；
+- 独立 verifier 消费已提交 artifact，不拥有 NIC；runtime/provider/Workbench 不能自签 claim；
+- `AssuranceGrant` 只解决 production policy，`RunPermit` 单独授权一次 exact effect set；
+- smoke harness、source scanner、发布审计和外部 oracle 属于 test/release tooling，不能成为生产运行时的自我证明字段。
+
+完整 live 边界见 [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md)。

@@ -9,15 +9,20 @@ isocontent
   │            ┐
   └────────────┼─> isoconformance <─ lockwire trace API
                │
-isoproject ────┘  (只依赖纯 contract/protocol/content 接口)
+isoproject core ┘  (只依赖纯 contract/protocol/content 接口)
+
+isoassurance ──> isocontent + signature/trust contract
+                 (不依赖 project/protocol/capture/filesystem/Workbench)
+
+isoproject application ──> isoproject core + isoassurance contracts
 
 lockwire  (不依赖 isocontract/concord/isoproject/provider)
 
 profile_cia402 ──> isocontract + concord + isocontent
 
-provider_moonecat ─┐
-provider_profinet ─┼─> provider_contracts + profile(按需) + protocol stack
-other providers ──┘
+MoonECAT/isochronon_provider ───────> provider_contracts + MoonECAT stack + profile(按需)
+profinet_master/isochronon_provider -> provider_contracts + PROFINET stack + profile(按需)
+stack-owned other integrations ────> provider_contracts + owning protocol stack
 
 provider_contracts ──> normalization contracts + isoproject activation ports
                        + lockwire runtime/trace
@@ -26,6 +31,7 @@ workbench_api
   ├─> workbench_server / composition root
   │      ├─> isoproject application
   │      ├─> isoconformance
+  │      ├─> isoassurance application ports
   │      ├─> lockwire
   │      └─> providers
   └─> frontend
@@ -41,11 +47,13 @@ workbench_api
 | `isocontract` | logical object schema/constraint/authority/validity | wire address、trace matcher、provider |
 | `concord` | GlobalProtocol、projection、static lint | link I/O、对象值真相、provider |
 | `isoconformance` | trace + contract/protocol verdict | execution、NIC、fault injection |
+| `isoassurance` | policy、assessment、scoped signed claim、revocation/supersession、grant、trust verification | protocol/capture/filesystem/project/Workbench/NIC/private-key implementation |
 | `lockwire` | transport/time/order/fault/scenario/trace/backend | PDO/SDO/WKC、profile、project、MPST |
-| `isoproject` | document/revision/inspection/activation/plan/ports | concrete provider、composition root |
+| `isoproject` core | document/revision/inspection/activation/plan/ports | concrete provider、composition root |
+| IsoProject application | Verification/Production use case、admission/lifecycle ports | concrete provider、NIC/tool/private-key implementation |
 | profile | reusable state/contract/protocol semantic assets + typed manifest | wire address、runner、Lockwire |
 | `provider_contracts` | binding normalization、typed bundle catalog、runner/action selection contract | concrete protocol、global registry、dynamic loading |
-| provider | protocol implementation、binding、manifest、runner/action registration | project truth、generic Lockwire semantics |
+| stack-owned provider integration | protocol implementation、binding、manifest、execution requirements、runner/action、assurance decoder | project truth、generic Lockwire semantics |
 | `workbench_api` | typed wire contract/client | provider/runtime implementation |
 | server/root | composition、storage adapters、application hosting | duplicated domain compiler |
 | frontend | interaction and read-model state | domain truth、generic JSON dispatch |
@@ -57,6 +65,7 @@ workbench_api
 - 删除 `lockwire/observe`、通用生产 `os/hal/reactor`、平行 trace/fault executor。
 - 删除 IsoProject 中的 provider implementation selection 和 composition root。
 - 删除 production facade 中的 package inventory、source scanning、self-proof reports。
+- 根 `provider_moonecat`、`provider_profinet` 等迁入各自 stack owner 后直接删除，不保留 compatibility re-export。
 
 ## 外部兼容验证
 

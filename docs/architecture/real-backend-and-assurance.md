@@ -1,0 +1,261 @@
+# 真实 Backend、验证运行与 Assurance
+
+本文定义 AR7 的目标架构。除“当前实现事实”和“首个验证目标”小节外，本文描述的是迁移终态，不能据此声称已经连接设备或取得 live evidence。
+
+## 边界与原则
+
+Lockwire 仍只负责“怎么跑”：帧/字节传输、时间、事件顺序、故障、场景、记录/回放和 backend 替换。PDO、SDO、WKC、EtherCAT SII、ESI、CiA 402、PROFINET 状态机、设备寄存器和工程模型不得进入 Lockwire。
+
+真实运行闭环必须把下列问题分开：
+
+- capability：实现能提供什么机制；
+- runnable：本工程和本次配置是否解析为一个冻结的可执行输入；
+- assurance：哪些外部证据支持哪个精确 claim；
+- authorization：这一次运行是否被允许产生哪些外部副作用；
+- truth：运行和独立捕获实际观察到了什么。
+
+禁止用一个全局证据等级、`verified=true`、backend capability 或 UI badge 替代以上任一项。`BackendEvidenceLevel`、`RequiredEvidenceLevel` 和全局 `DeviceVerified` 不属于目标架构。
+
+## 运行目的与准入
+
+IsoProject application 定义两个不同目的：
+
+- `VerificationRun`：在严格授权下产生候选证据，可以在没有既有 `VerificationClaim` 时启动；
+- `ProductionRun`：执行业务用途，开始前必须同时满足适用 `AssurancePolicy` 和一次性 `RunPermit`。
+
+Lockwire backend mode 仍只有 `Simulation`、`Replay`、`Native`；fault 是显式装饰器，不是第四种 mode。运行目的不是 Lockwire mode。
+
+准入链为：
+
+```text
+ProjectRevisionRecord + BackendComposition
+  -> ProjectInspection
+  -> ActivatedProjectRevision
+  -> RunnableRevision
+  -> RunIntent(VerificationRun | ProductionRun)
+  -> admission(AssuranceGrant when required + RunPermit)
+  -> ExecutionSession
+```
+
+`RunnableRevision` 只冻结结构、implementation 和预算，不消费 permit，也不通过自身字段宣称已获验证。run admission 在任何外部 effect 发生前原子校验并消费 permit。ProductionRun 还验证 grant；VerificationRun 不把将要产生的证据当作前置条件。
+
+## 外部副作用与 RunPermit
+
+外部副作用是封闭 exact set：
+
+```text
+OpenExternalInterface
+TransmitExternalData
+MutateVolatileExternalState
+MutatePersistentExternalState
+DrivePhysicalOutput
+InjectPhysicalFault
+```
+
+`RunPermit` 至少固定 run purpose、project/runnable pin、provider operation、resolved backend binding、target identity、允许的 exact effect set、有效期和一次性 nonce。permit 不代表 capability、evidence 或 assurance，并且不能由配置、历史运行或 UI 选择推导。
+
+首个 target identity operation 只允许：
+
+- `OpenExternalInterface`；
+- `TransmitExternalData`；
+- `MutateVolatileExternalState`。
+
+它不得授权 persistent mutation、physical output 或 physical fault injection。capture 打开接口本身也属于 `OpenExternalInterface`，因此必须先消费同一个 permit 并取得 run lease。
+
+不同 effect 的事实必须由其真正 owner 给出 witness：Lockwire 记录 lifecycle 和 I/O truth point，capture 记录外部 packet observation，stack-owned provider 记录具体 operation/协议结果。provider 自己报告成功不能单独形成 accepted claim。
+
+## Scoped assurance
+
+新的窄模块 `mokomoking2501/isoassurance` 只拥有：
+
+- `AssurancePolicy`；
+- `AssuranceAssessment`；
+- scoped `VerificationClaim`；
+- signed revocation/supersession；
+- deterministic `AssuranceGrant`；
+- canonical signature bytes、Ed25519 verification 和 trust decision。
+
+它不得拥有协议解码、capture、filesystem、project、Workbench、NIC、tshark 调用或 private-key storage。第一版签名算法固定为 Ed25519；不建立 algorithm negotiation。测试 signer 产生的内容不得进入 accepted trust bundle。
+
+assessment 是封闭状态：
+
+```text
+Passed | Failed | Incomplete | Untrusted
+```
+
+只有 `Passed` 可以签发 claim。claim 必须原子限定 scope、subject pins、operation、environment、artifact/blob digests、verifier identity、policy revision 和有效期。首批 scope 至少分为：
+
+- `lockwire.windows-npcap.link-io`；
+- `moonecat.inspect-bus-identity`。
+
+identity claim 不授权 cyclic exchange。`AssurancePolicy` 对一组 exact claims 做显式匹配；不存在“最高等级”或 latest-wins。`AssuranceGrant` 是短期、确定性派生工件，只对 exact runnable、operation、environment 和 policy 有效。revocation/supersession 是 append-only signed record。
+
+有效 claim 强引用全部证据 blob。任一 blob 缺失、digest 错误或被 quarantine 都阻止新 grant。claim 固定的 blob 不得被 GC。
+
+## 独立 verifier
+
+VerificationRun 的 runtime/provider 进程拥有 NIC 权限，但不得拥有签名私钥。独立 verifier executable：
+
+- 不拥有 NIC 权限；
+- 从 composition 固定的 artifact/CAS root 读取已提交工件；
+- 通过 canonical stdin request 接收 artifact ID/digest；
+- 输出 typed assessment，stderr 只用于有界诊断；
+- 按 request digest 幂等；
+- 可导入 stack-owned assurance decoder，但不导入 live runner；
+- 只有在完整验证通过后访问独立保管的 signing key。
+
+Workbench、runtime、provider 和 application server 都不能签发 claim。除固定的 dumpcap、tshark 和 verifier executable 外，主流程不 spawn project/provider CLI，也不执行 project 提供的路径或符号。
+
+## Backend composition 与冻结绑定
+
+必须区分：
+
+- `BackendRegistration`：静态 implementation identity、interface version、机制与 factory；
+- `ResolvedBackendBinding`：运行前解析的 interface、backend config、filter policy、DLL/tool identity 和 digest。
+
+Project/composition 只按 provider `ExecutionRequirements` 选择 exact binding；删除 `RunnerBackendRoute[]` 和 provider 复制的 concrete backend 路由。`RunnableRevision` 固定 selected provider operation requirements digest 和 resolved binding digest。active session 期间不得重解析或切换；配置只允许运行前变化。
+
+`ProjectDocument` 保持 provider-neutral。`ProjectRevisionStore` 持久化的不可变单元深化为 `ProjectRevisionRecord`：canonical document 加本 revision 实际选择的 provider asset closure、每项 digest 和 composition pin。额外未选 catalog entry 不进入 closure，也不能影响 activation 或 digest。
+
+## Link I/O 语义
+
+TX lease 显式区分：
+
+- `capacity`；
+- `logical_length`；
+- `wire_length`；
+- `tailroom`。
+
+Ethernet backend 可以在有 tailroom 时原地把短帧补到不含 FCS 的 60 bytes。Npcap 当前和 AR7 目标第一版都必须诚实标为 `Copied`；只有具备 DMA、AF_XDP 或等价完整链路证据的 backend 才能声明相应 zero-copy 机制。
+
+RX 不再只返回 `Bytes`，而返回 `RxObservation`，至少包含 captured/original/logical length、timestamp 和 clock domain、optional observed direction、backend sequence 和 buffer provenance。方向只能是 `Ingress | Egress | Unknown`；backend 不得捏造方向。
+
+所有 receive 都使用调用者传入的 absolute deadline。backend 不得隐藏 `receive_timeout_ms`、扩大预算或把一次超时变成完整 action retry。
+
+TX truth point 分开记录：
+
+- `TxSubmitted`：runtime 把 frame 交给 backend；
+- `TxAcceptedByBackend`：backend 调用成功返回；
+- capture observation：独立捕获看到相同 canonical frame。
+
+`TxAcceptedByBackend` 不是 wire-completed。一个 capture packet 可以同时支持 TX accepted 的外部关联和 stack-owned local-TX-echo 分类。
+
+每个 native handle 由一个 owner thread 驱动。cancel token 可以跨线程发出，但禁止跨线程 close handle。loader/inventory 可全局 thread-safe；last error 和 RX metadata 必须是 per-handle 或 thread-local，不能使用 process-global last timestamp。
+
+`finish`、`abort` 和 cleanup 必须幂等，总是尝试 close。cleanup 失败也必须产生 terminal `Incomplete`，不能遗失已经发生的 effects。
+
+## Windows/Npcap backend
+
+AR7B 必须深化现有 `native.npcap`，不得新建重复的 `windows_npcap` backend。目标改造包括：
+
+- 用 `pcap_create -> configure -> pcap_activate` 替代 `pcap_open_live`；
+- 显式配置并记录 snaplen、promiscuous mode、read timeout、buffer、immediate mode 和 timestamp request/applied facts；
+- activation 后要求 `pcap_datalink == DLT_EN10MB`；该名称表示 Ethernet link-layer header，不表示 10 Mbps，100 Mbps 接口仍使用它；
+- fixed composition-owned absolute `wpcap.dll`/`Packet.dll` path 和 SHA-256；
+- `LoadLibraryExW` restricted search，验证实际 loaded module path/digest；禁止 `SetDllDirectoryA`、bare `LoadLibraryA("wpcap.dll")` 和 bare `GetModuleHandleA`；
+- one-time thread-safe symbol resolution；
+- 使用官方 `MIB_IF_ROW2`/`GetIfEntry2` 按 GUID/LUID 读取 current/permanent MAC、link state、media/connect state、TX/RX speed；不再手写 `IP_ADAPTER_INFO` layout；
+- 首次验证要求 6-byte current MAC 等于 permanent MAC，不提供 source-MAC override。
+
+backend 只把重新观察到的 interface identity/MAC 作为 typed binding fact 提供给 stack-owned frame context，不提供 protocol-specific source-address policy 或 caller override。
+
+## Stack-owned provider integration
+
+具体协议栈拥有自己的 device profile catalog、instance binding、operation policy/result schema、wire decoder、capture filter 和 assurance decoder。主架构只依赖下列 provider-neutral contract：
+
+- closed-world typed asset selection 和 exact per-revision closure；
+- `DeviceProfile` 与 `ProviderDeviceInstanceBinding` 分离；
+- `ExecutionRequirements`、operation policy 和 effect witnesses；
+- typed result artifact schema；
+- bounded operation、single absolute deadline 和 explicit retry/poll policy；
+- stack-owned observation normalization/assurance decoder。
+
+ProjectDocument、Lockwire、Workbench core/frontend 都不得解析具体协议 profile、设备 identity 或 capture payload。首个 Windows/Npcap/MoonECAT target 的 ESI、ordered topology、identity operation、echo 和 capture policy 已独立记录在 [AR7 Windows/Npcap/MoonECAT 验证目标设计](../research/ar7-windows-npcap-moonecat-verification-target.md)，不构成通用 architecture API。
+
+## Capture 与 packet correlation
+
+VerificationRun 同时拥有 backend 和独立 capture，并由一个 cooperative interface lease 约束。Windows 第一版使用 named mutex 协调 Isochronon runtime 和其 dumpcap child；这不是物理 NIC exclusivity。发现与 provider operation policy 冲突的外部 traffic contamination 必须使 assessment 失败或 incomplete。
+
+host composition 启动固定绝对路径/digest 的 dumpcap，以 `-w -` 从 stdout 接收 pcapng。parser 读到 Section Header Block 和目标 Interface Description Block 后才报告 capture ready；stderr 只作有界诊断。capture budget 至少显式固定：
+
+- 一个 interface；
+- provider-owned fixed BPF；
+- full snaplen；
+- 最长 10 seconds；
+- 最多 4096 packets；
+- 最多 16 MiB；
+- provider-specific packet shape/version policy。
+
+BPF 文本属于 provider operation/capture policy asset，不进入 ProjectDocument 或 generic Lockwire config。Lockwire 只编译它并记录 canonical digest。
+
+`lockwire/capture/pcapng` 是纯 parser，负责 bounded SHB/IDB/EPB、length、timestamp、drop/truncation 和 blob facts；stack-owned assurance decoder 负责协议 semantics。合法 capture 必须同时满足：valid pcapng、dumpcap 正常结束、零 drops、无 truncation/overflow、全部 packet 和 I/O trace event 被消费。存在未消费的合法额外 packet 或 event 也不得静默忽略。
+
+packet correlation 使用 canonical frame bytes/digest、global capture ordinal 和 trace relation。direction 只是 optional supporting fact；歧义必须得到 `Incomplete`。capture clock domain 与 runtime monotonic/device clock 分开，未建立受验证转换时禁止跨时钟相减或排序，timestamp 只作辅助。timing claim 留给 AR7T。
+
+固定字段/边界的 tshark 是额外交叉 oracle；stack-owned raw decoder 仍是 normative provider decoder。二者不一致时 assessment 为 Failed/Incomplete。tshark/dumpcap path、version 和完整 digest 由 composition 固定，禁止 shell 拼接。
+
+pcapng 是独立 content-addressed capture blob，不是运行或 replay 的单一真相。`RunTraceArtifact`/`RunArtifactBundle` 保留运行 truth；由 capture 构造 ReplayArtifact 需要 trace、pcap 和显式 mapping，不能直接把 pcap 当 replay。
+
+## 生命周期与失败工件
+
+live verification 的固定顺序是：
+
+```text
+validate grant when applicable
+  -> atomically consume RunPermit and acquire run/interface lease
+  -> start capture
+  -> sample environment
+  -> wait capture ready
+  -> open backend
+  -> execute provider operation
+  -> reach backend terminal and close
+  -> finalize capture
+  -> commit immutable RunArtifactBundle and capture blob
+  -> invoke independent verifier
+  -> append assessment and optional signed claim
+```
+
+permit 消费前拒绝只写 authorization audit，不伪造 run artifact。permit 一旦消费或 capture 一旦开始，任何失败都必须提交 `Incomplete` terminal bundle。host crash 不恢复 live session；lease 被释放/过期，原 permit 不可重用。
+
+assurance assessment/claim 在 frozen run bundle 之后单独 append，禁止改写 bundle。corrupt CAS blob 被 quarantine；不得用同一 digest 覆盖“修复”。
+
+## 文件存储
+
+仍只有三个领域持久端口：`ProjectRevisionStore`、`RunJournalStore`、`ArtifactStore`。基础文件系统实现必须支持：
+
+- immutable `ProjectRevisionRecord`；
+- checksum-framed append journal；
+- content-addressed blobs、assessment、claims 和 revocation；
+- staging -> flush -> commit visibility；
+- crash recovery、pin-aware retention/GC 和 corruption quarantine。
+
+atomic rename 可以作为平台优化，但不能是唯一正确性前提；SQLite 只能是可重建索引，不是第四个 truth。live run 前预留本次预算，运行中不做 GC。
+
+## Headless application 与 Workbench
+
+`VerificationRunApplication` 属于 IsoProject application layer，并被 CLI 和 Workbench 直接调用。Workbench server 不 spawn provider CLI，不重新实现 lifecycle、capture、verifier 或 claim policy。
+
+Workbench 分别显示 configured、permit、capture、run、assessment、claim、grant 和 artifact 状态，不合成为全局“verified”绿灯，也不提供绕过 permit/grant 的 override button。provider-specific detail 通过编译期注册的有界 projection 显示；frontend/core 不解析具体协议。
+
+所有 binding/config 切换只允许运行前发生。project replacement 不影响 active session。
+
+## Embedded、PROFINET 与 802.1AS
+
+嵌入式目标是 headless runtime，使用相同 canonical artifact 和基本文件系统，不要求 Workbench 常驻。设备在运行前预留空间，运行中不 GC；生产用途导入 trust bundle、scoped claims、policy，并仍需本机一次性 permit。内部 trace 不是独立 wire evidence，AR7EV 需要外部 TAP/capture/hardware truth point。
+
+MoonECAT integration 最终位于 `MoonECAT/isochronon_provider`；PROFINET integration 位于 `profinet_master/isochronon_provider`。CANopen、Modbus、Zenoh 同理归各自 stack module。实验阶段不保留根 `provider_*` compatibility re-export。
+
+IEEE 802.1AS/gPTP 可以位于 Lockwire Ethernet/time-sync 子系统，但其真实 timestamp、servo、BMCA/port state 和 measurement assurance 是独立 AR7T。不同 clock domain 没有受验证转换时不得产生 timing/latency claim。60802 和 PROFINET TSN profile 继续位于各自 provider/profile。
+
+## 迁移与非声明
+
+AR7 按一任务一提交拆分 assurance/file store、Npcap hardening、MoonECAT profile/provider integration、VerificationRun application/capture/verifier、真实设备证据、ProductionRun gate、embedded、PROFINET 和 802.1AS。breaking migration 不保留 `Legacy`、`V2`、`#deprecated` 或根 provider re-export。
+
+在 AR7V/AR7EV/AR7T 各自取得真实证据前，不得声称：
+
+- provider connected 或 runtime verified；
+- 真实设备 identity/topology verified；
+- wire-completed TX、零丢包以外的缺席结论；
+- DMA/AF_XDP/end-to-end zero-copy；
+- timing、hardware timestamp 或 802.1AS accuracy；
+- 现场互操作、认证或 production readiness。

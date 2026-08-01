@@ -38,6 +38,10 @@ _Avoid_: Activated Project Revision、UI state、任意工程目录
 一个不可变 Project Document 版本。
 _Avoid_: Project Identity、activation generation、mutable draft
 
+**Project Revision Record**:
+Project Revision 的持久闭包，包含 canonical Project Document、该 revision 实际选择的 provider asset closure/digest 和 Backend Composition pin。
+_Avoid_: 任意工程目录、全局 asset catalog、运行 session
+
 **Project Inspection**:
 对一个 project revision 和 backend composition 进行一次纯编译得到的完整检查结果，供所有 project read model 投影。
 _Avoid_: 多 endpoint 分别 lint、运行结果、active project
@@ -58,6 +62,10 @@ _Avoid_: Project Document、provider manifest、热切换
 composition root 在运行前冻结的 implementation、manifest 和 assignment subcatalog 集合，具有统一 generation 和 digest。
 _Avoid_: 全局 registry、动态插件目录、Project Document
 
+**Resolved Backend Binding**:
+composition 在运行前解析并冻结的具体 backend implementation、interface、配置、filter/tool/DLL identity 与 digest。
+_Avoid_: Backend Registration、字符串 route、active-session 热切换
+
 **Project Composition Resolution**:
 Project dependencies/requirements 与 Backend Composition 精确匹配后的不可变结果。
 _Avoid_: source scan、best-effort fallback、active-session re-resolution
@@ -69,6 +77,14 @@ _Avoid_: Commissioning Action、Link Backend、Workbench endpoint
 **Commissioning Action**:
 一次性、显式授权的 provider action，例如 scan、identify 或参数整定。
 _Avoid_: 持续 Runner Adapter、Host Discovery、隐式 live probe
+
+**Device Profile**:
+协议栈 owner 持有的可复用厂商/型号/revision typed 声明。
+_Avoid_: live device identity、Device Node、任意 ESI/GSDML 路径
+
+**Provider Device Instance Binding**:
+把 provider-neutral Device Node/Protocol Role Binding 与 exact Device Profile pin、placement 和 provider config 连接的不可变结果。
+_Avoid_: Project Document 中的协议细节、可复用 Device Profile 本身
 
 **Host Discovery Action**:
 读取主机接口、权限与设施事实的动作。
@@ -94,6 +110,14 @@ _Avoid_: OS reactor、native scheduler、protocol state machine
 一次运行唯一的 mutable aggregate 和 journal owner，按不可逆生命周期推进并产生 terminal outcome。
 _Avoid_: Project Revision、Link Session、可恢复 live process
 
+**Verification Run**:
+在一次性 Run Permit 下执行、提交工件并交由独立 verifier 产生 scoped assessment/claim 的 application purpose；可在没有既有 claim 时启动。
+_Avoid_: Lockwire backend mode、自我验证、Production Run
+
+**Production Run**:
+在 exact Assurance Grant 和一次性 Run Permit 同时满足后执行的业务 application purpose。
+_Avoid_: Verification Run、全局 verified gate、历史 claim 自动授权
+
 **Run Trace**:
 一次运行中按 canonical event order 记录的唯一事实 journal。
 _Avoid_: transcript 子集、普通日志、timeline projection
@@ -106,13 +130,25 @@ _Avoid_: mutable journal、Run Artifact Bundle、pcap
 一次 terminal execution 的唯一 canonical 工件，包含 trace、outcome、verdict、provider contribution 和 provenance。
 _Avoid_: report projection、evidence 自证明、多个平行 bundle
 
-**Evidence Entry**:
-引用 subject、claim、producer、artifact 和 evidence level 的 typed 可审计事实。
-_Avoid_: permission、capability、UI badge
+**Assurance Assessment**:
+独立 verifier 对 exact artifact graph 和 policy 输入给出的 `Passed | Failed | Incomplete | Untrusted` typed 结论。
+_Avoid_: provider self-report、Conformance Verdict、Run Permit
 
-**Operation Permit**:
-绑定 exact action、revision、provider/backend/runner、target、effect 和 expiry 的短期授权。
-_Avoid_: 配置开关、历史 evidence、全局 allow-live
+**Verification Claim**:
+对 exact subject、operation、environment 和 evidence artifact graph 的原子 scoped、signed assertion。
+_Avoid_: 全局 DeviceVerified、能力等级、授权
+
+**Assurance Grant**:
+Assurance Policy 根据一组 exact compatible Verification Claims 对一次 Production Run 派生的短期确定性准入工件。
+_Avoid_: Run Permit、latest-wins、全局 evidence rank
+
+**Run Permit**:
+绑定 exact run purpose、revision、provider operation、Resolved Backend Binding、target、effect set、expiry 和 one-time nonce 的短期授权。
+_Avoid_: 配置开关、Assurance Grant、历史 evidence、全局 allow-live
+
+**Interface Lease**:
+一次 live run 与其 capture participant 对 exact interface 的协作式占用记录。
+_Avoid_: 物理独占保证、Run Permit、backend capability
 
 **Content Digest**:
 对 versioned canonical bytes 按明确 domain 计算的密码学内容标识。

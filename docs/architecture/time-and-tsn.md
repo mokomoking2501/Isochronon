@@ -58,9 +58,9 @@ lockwire/ethernet/gptp
 - 用 host mock 或 simulation 声称真实硬件 timestamp accuracy；
 - 让 gPTP 状态替代 `event_id` 的 canonical execution order。
 
-## 能力和证据
+## 能力和 assurance
 
-time-sync capability 需要同时表达机制与 evidence level。推荐事实包括：
+time-sync capability 与 scoped assurance 必须分开。推荐 observation/claim 输入包括：
 
 - timestamp source 和 resolution；
 - syntonization/synchronization state；
@@ -70,7 +70,9 @@ time-sync capability 需要同时表达机制与 evidence level。推荐事实�
 - discontinuity、degradation、timeout 和 loss；
 - observation interval 和 confidence。
 
-`Compiled`、`ContractTested`、`LoopbackVerified`、`DeviceVerified` 严格递增，不能由配置字段自我声明。
+802.1AS claim 必须限定 exact interface、timestamp source、clock/port/domain、observation window、operation 和 artifact graph。simulation、software timestamp、hardware timestamp、servo/BMCA/port-state 验证是不同 scope，不能通过等级递增互相替代。没有受验证 clock conversion 时，禁止跨 runtime/capture/device clock 相减、排序或产生 latency/accuracy claim。
+
+真实测量和 assurance 属于独立 `AR7T-IEEE-8021AS-ASSURANCE`，不被首个 Npcap/MoonECAT identity claim 覆盖。
 
 ## 外部 profile
 

@@ -4,7 +4,7 @@
 
 ```text
 ProjectDocument
-  + ProjectRevision
+  + ProjectRevisionRecord
   + ProjectDependencies
   + BackendComposition
         |
@@ -15,7 +15,10 @@ ProjectInspection
 ActivatedProjectRevision
         |
         v
-RunnableRevision + OperationPermit
+RunnableRevision
+        |
+        v
+RunIntent + AssuranceGrant(Production only) + RunPermit
         |
         v
 ExecutionSession
@@ -27,7 +30,7 @@ RunTraceArtifact
 RunArtifactBundle
 ```
 
-`ProjectDocument` 是工程意图的 canonical persistent form。一次 revision 只编译一次，所有 preview、activation、runner、report 和 artifact read model 必须投影同一个 `ProjectInspection` 或已激活结果。
+`ProjectDocument` 是工程意图的 canonical persistent form。`ProjectRevisionRecord` 再固定该 revision 实际选择的 provider asset closure/digest 和 composition pin。一次 revision 只编译一次，所有 preview、activation、runner、report 和 artifact read model 必须投影同一个 `ProjectInspection` 或已激活结果。
 
 ## 身份、修订和 Pin
 
@@ -51,8 +54,11 @@ RunArtifactBundle
 - `RunPreset` 选择一次运行的 mode 和 target。
 - `RunProfilePlan` 是 selected preset 对 active project revision 的不可变编译结果，不是第二份工程真相。
 - `RunnerAssignment` 把已编译的 task/session/plan 分配给 provider-owned `RunnerAdapter`。
+- `ResolvedBackendBinding` 把 assignment 所需 `ExecutionRequirements` 解析为 exact implementation/interface/config/tool identity，并在运行前冻结。
 
 一个工程可以组合多个协议。每个 `ApplicationDeployment` 可包含多个 `TaskBinding`，每个任务可绑定多个 `ProtocolRoleBinding`；assignment 对这些已解析绑定逐项指派 runner，但不得重写 project 或 plan。
+
+`VerificationRun` 和 `ProductionRun` 是 application purpose，不是 backend mode。ProductionRun admission 需要 exact `AssuranceGrant`；所有 live run 都另需一次性 `RunPermit`。
 
 ## 链路
 
@@ -66,6 +72,8 @@ RunArtifactBundle
 - `ExecutionFailure`：运行已经开始后的执行失败；
 - `ConformanceVerdict`：对 trace 与契约的判定；
 - `FaultOutcome`：故障注入的匹配、应用或拒绝结果。
+- `AssuranceAssessment`：独立 verifier 对证据图的 `Passed/Failed/Incomplete/Untrusted` 结果；
+- `VerificationClaim`：signed、atomic scoped assertion，不是全局设备状态。
 
 ## 内容标识
 

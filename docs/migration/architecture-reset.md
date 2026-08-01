@@ -18,14 +18,14 @@
 
 | Phase | Task | 目标 | 主要删除项 | 完成信号 |
 | ---: | --- | --- | --- | --- |
-| 0 | `AR0-ARCHITECTURE-DOCUMENTATION-BASELINE` | 固定规范、ADR、术语、current status、裁决台账和迁移顺序 | 文档中的混合真相 | 62 项裁决覆盖、链接/审计 PASS |
+| 0 | `AR0-ARCHITECTURE-DOCUMENTATION-BASELINE` | 固定规范、ADR、术语、current status、裁决台账和迁移顺序 | 文档中的混合真相 | D01-D62 裁决覆盖、链接/审计 PASS |
 | 1 | `AR1-ISOCONTENT-FOUNDATION` | 新建窄 `mokomoking2501/isocontent`；统一 canonical bytes/content digest/domain separation | 通用字符串 digest、sentinel、重复 canonical hash helper | 外部 consumer fixture + all-target tests |
 | 2 | `AR2-LOCKWIRE-RUNTIME-RESET` | 建立 LinkBackend、SimulationKernel、RunTrace、fault/scenario/resource 终态和 backend registrations | live_transport、observe、生产 os/hal/reactor、平行 time/trace/fault executor、旧 plugin registry | 同一 protocol-neutral fixture 跨 sim/replay/fault/native-contract |
 | 3 | `AR3-CONTRACT-CONCORD-CONFORMANCE` | 重建 Object Contract、GlobalProtocol AST、Local projection、新 isoconformance | ObserverBackend、重复 choreography contract steps、trace matcher object contract | 静态 lint/projection + terminal/incomplete conformance tests |
 | 4 | `AR4-ISOPROJECT-ACTIVATION` | canonical ProjectDocument、ProjectInspection、Activated/Runnable revision、RunProfilePlan、三个 storage ports | LibraryRegistry、ProjectAssetRef/Kind、backend placeholder、重复 endpoint compiler | headless preview/activate/replacement/lifecycle |
 | 5 | `AR5-PROVIDER-PROFILE-EXTRACTION` | typed manifests、profile/provider ownership、RunnerAdapter/action、删除 fieldbus_core | `fieldbus_core` 全模块和 re-export | 多协议 project + same runner backend matrix |
 | 6 | `AR6-WORKBENCH-APPLICATION-RESET` | workbench_api/server/frontend release split、四 read models、typed client、composition root 外移 | runtime endpoint schema/manifest、generic decode、重复 report/evidence aggregate | Hurl/lifecycle/browser bundle gates |
-| 7 | `AR7-REAL-BACKEND-AND-ASSURANCE` | target-specific native/embedded backends、802.1AS/gPTP、真实设备/evidence 与外部 assurance | production smoke/policy/source scan/self-proof API | DeviceVerified evidence，不接受 descriptor/mock 替代 |
+| 7 | `AR7-REAL-BACKEND-AND-ASSURANCE` | scoped assurance/file store、target-specific native/embedded backend、stack-owned provider integration、Verification/Production run、真实设备 evidence 与 802.1AS | 全局 evidence rank、根 provider integration、重复 backend route、不安全 loader、self-proof API | exact scoped signed claim + one-time permit，不接受 descriptor/mock 替代 |
 
 截至 2026-07-31，Phase 0–6 已完成。Phase 4 已建立 validated
 `ProjectDocument`、strict canonical JSON/显式 YAML import、不可变
@@ -41,7 +41,7 @@ model、strict typed codec/client、fixed multi-provider session、bounded curso
 stream、atomic project replacement 和唯一 terminal/incomplete
 `RunArtifactBundle`；composition root 位于 server，旧 endpoint manifest、generic
 decode 和临时 project projection 已删除。真实 NIC/device/evidence 仍由 Phase 7
-验收。
+独立硬件 row 验收；现有 `native.npcap` 是待深化的真实 transport 实现，不等于已取得 live evidence。
 
 ## 阶段依赖
 
@@ -56,7 +56,7 @@ AR0
                   -> AR7
 ```
 
-AR2 与 AR3 可在 AR1 后按独立包并行研究，但 `isoconformance` 需要两者稳定接口。AR7 的实验准备可提前，不能提前提升 evidence。
+AR2 与 AR3 可在 AR1 后按独立包并行研究，但 `isoconformance` 需要两者稳定接口。AR7 的 no-live architecture/implementation 可先执行，不能提前签发 claim 或解除 hardware blocker。
 
 ## 现有任务重映射
 
@@ -66,8 +66,10 @@ AR2 与 AR3 可在 AR1 后按独立包并行研究，但 `isoconformance` 需要
 | --- | --- | --- |
 | `B8`、`B9`、Lockwire D/L rows | AR2 / AR7 | B8 的 live transport 迁移并入完整 runtime reset；live/device rows 保持独立 evidence gate |
 | `CH1B`–`CH5` | AR3 / AR5 / AR7 | GlobalProtocol owner 和 moonchor implementation 分离；不保留 ObserverBackend |
-| `E5C3B2A1/A2` | AR4 / AR5 / AR6 | commissioning、runner assignment、Workbench session 分别落 owner；仅运行前选择 |
-| `E5V`、`D1V`、`D57V`、`R1V` 等 | AR7 | 继续 Blocked，直到 NIC/device/permission/window/artifact 齐全 |
+| `E5C3B2A1` | AR7B | 历史 `count_slaves` 被 typed `inspect-bus-identity` + VerificationRunApplication 取代 |
+| `E5C3B2A2` | AR7B / AR7C | runner assignment 已由 AR5/AR6 固定；真实 provider lifecycle 和 production gate 进入 AR7 |
+| `E5V`、`D1V`、`D57V` 等 | AR7V / AR7EV | 继续 Blocked，直到 exact device/permission/fresh permit/window/artifact 齐全；已知 NIC 不等于证据门已满足 |
+| `R1V` | AR7D / target-specific follow-up | 不恢复通用 reactor；只验收具体 target lifecycle/timing owner |
 | `E17` | AR4 / AR5 | 保留已证明的 closed-world/deterministic selection 测试意图，替换 text/source-symbol asset model |
 | `fieldbus_core` profile/provider rows | AR5 | 逐 owner 迁移后删除过渡 module，不做 re-export |
 
@@ -85,18 +87,31 @@ AR2 与 AR3 可在 AR1 后按独立包并行研究，但 `isoconformance` 需要
 8. 删除 observe/os/hal/reactor/live_transport 和生产 plugin/smoke API；
 9. 用同一协议无关 fixture 验证 backend matrix。
 
-802.1AS/gPTP 的协议实现属于 AR7；AR2 只应先稳定 generic clock/time-sync measurement seam 和 trace vocabulary。
+802.1AS/gPTP 的协议实现属于 AR7T；AR2 只应先稳定 generic clock/time-sync measurement seam 和 trace vocabulary。
+
+## Phase 7 子顺序
+
+1. `AR7A`：scoped assurance、独立 verifier contract 和基本文件存储；
+2. `AR7B`：深化现有 Windows/Npcap、capture/pcapng 和 VerificationRun application；
+3. MoonECAT stack-owned `DeviceProfile`/ESI、provider operation/result/assurance integration；
+4. `AR7V`：在 fresh exact permit 下取得 Windows/Npcap/MoonECAT 真实设备 evidence；
+5. `AR7C`：用 exact claims/grant 建立 ProductionRun gate；
+6. `AR7D`/`AR7EV`：embedded runtime/file store 与外部设备证据；
+7. `AR7T1`/`AR7T2`/`AR7TV`：分开实现 IEEE 802.1AS core、assurance integration 与 hardware evidence；
+8. `AR7P1`/`AR7P2`/`AR7PV`：分开提交 PROFINET stack owner、root composition migration 与 live AR/RT evidence。
+
+每个步骤继续拆成一任务一提交；无 live 子任务不得打开 NIC、启动 capture 或连接设备。
 
 ## 真实证据门
 
 真实 backend task 必须在 intake 时列明：
 
-- provider 和 exact interface/device；
+- provider、operation 和 exact interface/device/topology；
 - OS/driver/permission；
 - hardware timestamp 或 board capability；
-- 操作许可和安全范围；
+- fresh one-time `RunPermit` 和 exact effect set；
 - capture/oracle 工具；
 - run window；
-- terminal artifact 和 evidence level。
+- terminal artifact graph、independent verifier 和 claim scope。
 
 缺任何关键条件时保持 `Blocked`，不得用 host mock、descriptor、编译成功或 manual command presence 代替。

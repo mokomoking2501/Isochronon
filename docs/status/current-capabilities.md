@@ -1,6 +1,6 @@
 # 当前能力基线
 
-本页记录 2026-07-31 `AR6-WORKBENCH-APPLICATION-RESET` 完成后的代码事实。规范目标仍以
+本页记录 2026-08-01 AR7 裁决基线核对后的代码事实。规范目标仍以
 `docs/architecture/` 为准；历史任务和早期计划不能覆盖当前代码、公开 `.mbti` 与
 `TASKS.md` 的证据。
 
@@ -8,12 +8,12 @@
 
 | 区域 | 当前已有 | 仍未闭合 / 不得声称 |
 | --- | --- | --- |
-| workspace | `isocontent`、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend | AR7 真实 backend/evidence |
-| Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、native/embedded registration | 真实 NIC/device/timing/pcap/tshark/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy |
-| backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；同一 multi-protocol project 另执行 PROFINET offline runner | 真实 native backend、现场 timing/断线恢复与设备互操作 |
+| workspace | `isocontent`、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend | `isoassurance`、文件存储、Verification/Production run 与真实 scoped claims |
+| Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、真实 Windows Npcap transport implementation、其他 native/embedded registration | hardened Npcap binding/capture、真实设备/timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy |
+| backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；同一 multi-protocol project 另执行 PROFINET offline runner | Npcap/MoonECAT 实机证据、现场 timing/断线恢复与设备互操作 |
 | object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；profile 独立持有可复用语义，具体 address/codec binding 由 provider 拥有 | moonchor 执行 adapter、真实运行事实 |
 | project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；Project/Run/Artifact/Host 四 read model；固定多 provider session、有界 cursor stream、cancel、原子 replacement、唯一 terminal/incomplete artifact；严格 typed API/client/frontend 与 localhost server | host discovery/commissioning application 纵切；真实 provider runtime、现场 reconnect/timing |
-| live evidence | native C/FFI 资产与显式 registration、no-live readiness/plan/checker/handoff | provider connected、runtime verified、真实 NIC/device timing、pcap/tshark、板级/互操作/认证 |
+| live evidence | native C/FFI 资产、现有 Npcap open/send/capture/close 路径、显式 registration、no-live readiness/plan/checker/handoff | accepted signed claim、provider/device identity、真实 NIC/device timing、独立 pcap/tshark、板级/互操作/认证 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
 ## Lockwire 当前事实
@@ -60,6 +60,30 @@ RunConfiguration
 fault executor、virtual-time owner 和旧 sim/scenario/resource 模型。没有 deprecated、
 Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import 这些退休入口。
 
+## AR7 Npcap intake 事实
+
+`lockwire/driver/native` 当前不是纯 descriptor：`NativeNpcapLiveAdapter`、
+`NativeNpcapLinkSession`、`native.npcap` registration 和 Windows C stubs 已经实际调用
+Npcap open/send/capture/close。该事实只证明实现路径存在，不证明本机 NIC、从站或 wire
+behavior 已被本轮运行验证。
+
+当前实现仍有下列已定位缺口：
+
+- 使用 `pcap_open_live`，未固定完整 activation 参数和 `DLT_EN10MB` gate；
+- loader 使用 process DLL search mutation/bare DLL name，尚未固定 loaded path/digest；
+- adapter MAC helper 的 handwritten `IP_ADAPTER_INFO` layout 错误，尚未改为
+  `MIB_IF_ROW2/GetIfEntry2`；
+- receive 仍有 `Bytes` copy、process-global timestamp 和缺失 original length；
+- MoonECAT live integration 仍有 fixed source MAC、忽略 caller timeout、未恢复 own-TX
+  echo classification 等迁移缺口；
+- 当前 Npcap 路径正确声明为 `Copied`，不能称 DMA/AF_XDP/end-to-end zero-copy。
+
+2026-08-01 只做了 read-only intake：目标接口为 GUID
+`{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}`、permanent MAC
+`C8-FF-BF-03-53-AF`；目标 ESI SHA-256 为
+`B43DB4729C60F4DE54B4C769D4D0E308B0884FAE66D85BF45ECCAE4A3A417FC2`。
+本轮未打开 NIC、未发送/捕获 frame，接口和 ESI 事实不构成 claim 或 `RunPermit`。
+
 ## Consumer 与 provider 边界
 
 - `isocontract` 不再依赖 Lockwire、wire/provider/binding/trace；`ContractSet`
@@ -82,7 +106,9 @@ Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import �
   adapter。
 - `fieldbus_core` 已整体删除且没有 re-export、deprecated alias 或旧 CLI。CiA 402
   语义位于 `profile_cia402`；CANopen、Modbus、Zenoh、MoonECAT、PROFINET 的具体
-  binding/fixture 分别位于对应 provider module。`provider_contracts` 只提供共享
+  binding/fixture 当前分别位于根 provider module。AR7 目标是把 MoonECAT/PROFINET
+  integration 迁入各自 stack 的 `isochronon_provider` 并删除根 compatibility surface。
+  `provider_contracts` 只提供共享
   normalization 与 composition contract，不拥有具体 wire 地址。
 - `ProviderManifest` 从 typed value 派生 lowercase SHA-256；`ProviderBundle` digest
   还覆盖 binding、runner route 和 commissioning action shape。catalog 和 bundle
@@ -96,8 +122,8 @@ Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import �
   Fault 显式记录为 project `Fault` 到 Lockwire base simulation + fault decorator，
   不是第四种 Lockwire backend mode。
 - MoonECAT provider 通过 `LinkSessionNic` 调用实际 `MoonECAT/protocol`
-  `read_register_fp`；`count_slaves` 是独立 commissioning action，不进入 runner
-  assignment。PROFINET provider 当前只运行 `profinet_master/simulation` fixture，
+  `read_register_fp`；当前 `count_slaves` 是独立 commissioning action，不进入 runner
+  assignment，AR7 将以 typed ordered `inspect-bus-identity` 取代。PROFINET provider 当前只运行 `profinet_master/simulation` fixture，
   不代表 live AR/RT session。
 - `isoproject` 不依赖 `fieldbus_core`、Lockwire 或 `isoconformance`。validated
   `ProjectDocument` 不保存 backend/path/symbol；单一 compiler 在不可变
@@ -118,7 +144,7 @@ Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import �
   完整 trace event/blob table、exact assignment provider contribution 和完整
   conformance detail。唯一 terminal event 与 artifact 作为一个 storage unit-of-work
   原子提交；失败重试不重复 provider stop/cancel/cleanup。report、timeline、evidence
-  只从该 bundle 投影，且当前 evidence 最高为 `ContractTested`。
+  只从该 bundle 投影。当前没有 AR7 accepted signed `VerificationClaim`；旧全局 evidence rank 不再作为目标口径。
 
 ## 证据口径
 
@@ -153,10 +179,10 @@ Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import �
 - target-specific registration、固定 decorator、lease lifecycle、稳定排序、故障、
   bounded resource 和退休 package 边界自动测试。
 
-`native-contract` 不打开 NIC，`Compiled`/`ContractTested` 不等于
-`LoopbackVerified`/`DeviceVerified`。所有真实 provider、NIC、设备、timing、
-pcap/tshark、ThreadX board、802.1AS 和互操作 evidence row 继续保持原
-`Blocked`/`Deferred` 状态。
+`native-contract` 不打开 NIC。编译、contract test、loopback 和 descriptor 各自只是
+具体测试 provenance，不能形成全局 verified 状态。所有真实 provider、NIC、设备、
+timing、独立 pcap/tshark、ThreadX board、802.1AS 和互操作 evidence row 继续保持
+对应 `Blocked`/`Deferred` 状态，直到 exact scoped verifier assessment/claim 产生。
 
 ## 状态来源
 
@@ -198,4 +224,7 @@ pcap/tshark、ThreadX board、802.1AS 和互操作 evidence row 继续保持原
 - `docs/research/ar4-isoproject-activation.md`
 - `docs/research/ar5-provider-profile-extraction.md`
 - `docs/research/ar6-workbench-application-reset.md`
+- `docs/research/ar7-real-backend-assurance-decision-baseline.md`
+- `docs/research/ar7-windows-npcap-moonecat-verification-target.md`
+- `docs/architecture/real-backend-and-assurance.md`
 - `TASKS.md`

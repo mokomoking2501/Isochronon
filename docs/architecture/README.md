@@ -20,6 +20,7 @@
 - [领域模型](domain-model.md)
 - [项目检查与激活](project-activation.md)
 - [运行与链路](runtime-and-link.md)
+- [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md)
 - [组合与 provider](composition.md)
 - [时间、TSN 与 802.1AS](time-and-tsn.md)
 - [Object Contract、Concord 与一致性](conformance.md)
