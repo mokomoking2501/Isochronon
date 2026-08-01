@@ -658,7 +658,7 @@ fn count_thin_runner_boundary_failures(summary : Json) -> Int {
   if json_bool_or_default(summary, "adds_correctness_oracle", true) {
     count += 1
   }
-  if json_bool_or_default(summary, "live_evidence_claim", true) {
+  if json_bool_or_default(summary, "accepted_assurance_claim_emitted", true) {
     count += 1
   }
   if json_string_or_empty(summary, "workspace_root") == "" {
@@ -1125,8 +1125,10 @@ fn json_optional_bool(
   match (field, json) {
     ("adds_correctness_oracle", { "adds_correctness_oracle": value, .. }) =>
       Some(decode_json_bool(value, field))
-    ("live_evidence_claim", { "live_evidence_claim": value, .. }) =>
-      Some(decode_json_bool(value, field))
+    (
+      "accepted_assurance_claim_emitted",
+      { "accepted_assurance_claim_emitted": value, .. },
+    ) => Some(decode_json_bool(value, field))
     ("may_open_nic_when_run", { "may_open_nic_when_run": value, .. }) =>
       Some(decode_json_bool(value, field))
     ("may_open_device_when_run", { "may_open_device_when_run": value, .. }) =>

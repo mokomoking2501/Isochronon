@@ -4,10 +4,18 @@ fn activation_digest(char : Char) -> String {
 }
 
 ///|
+fn activation_policy_ref() -> @isoassurance.AssurancePolicyRef {
+  try! @isoassurance.AssurancePolicyRef::new(
+    policy_id="policy.offline.fixture",
+    revision=1,
+    digest_hex=activation_digest('a'),
+  )
+}
+
+///|
 fn activation_project(
   mode : @model.RunMode,
   target : @model.RunTarget,
-  evidence : @model.RequiredEvidenceLevel,
   select_contracts? : Bool = true,
 ) -> @model.ProjectDocument {
   let contracts = @isocontract.axis_authority_contracts()
@@ -119,7 +127,7 @@ fn activation_project(
         mode~,
         target~,
         deployment_ids=["motion-on-axis"],
-        required_evidence=evidence,
+        assurance_policy=activation_policy_ref(),
         budget=try! @model.RunBudget::new(
           max_trace_events=1024,
           max_frames=256,
@@ -156,11 +164,6 @@ fn activation_catalog(
         total_order_delivery=true,
         partition_possible=false,
         clock_sync=@model.Windowed,
-        evidence=if mode == @model.Native {
-          @model.ContractTested
-        } else {
-          @model.ContractTested
-        },
         budget=try! @model.RunBudget::new(
           max_trace_events=2048,
           max_frames=512,
@@ -224,11 +227,7 @@ fn activation_catalog(
 
 ///|
 test "inspection activation and offline runnable promotion share exact pins" {
-  let project = activation_project(
-    @model.Simulation,
-    @model.Wasm,
-    @model.ContractTested,
-  )
+  let project = activation_project(@model.Simulation, @model.Wasm)
   let revision = try! @document.ProjectRevision::new(3L)
   let catalog = activation_catalog(
     project,
@@ -280,24 +279,18 @@ test "inspection activation and offline runnable promotion share exact pins" {
       max_frame_octets=2048,
       max_duration_ns=20_000_000L,
     ),
-    evidence=@model.ContractTested,
   )
   let runnable = try! promote_runnable_revision(
     activated,
     available,
     now_ns=10L,
   )
-  assert_true(runnable.permit() is None)
   assert_true(runnable.pin().digest_hex().length() == 64)
 }
 
 ///|
 test "catalog and inspection identities ignore declaration order" {
-  let project = activation_project(
-    @model.Simulation,
-    @model.Wasm,
-    @model.ContractTested,
-  )
+  let project = activation_project(@model.Simulation, @model.Wasm)
   let revision = try! @document.ProjectRevision::new(1L)
   let first = activation_catalog(
     project,
@@ -328,11 +321,7 @@ test "catalog and inspection identities ignore declaration order" {
 
 ///|
 test "catalog identity length-prefixes delimiter-bearing runner fields" {
-  let project = activation_project(
-    @model.Simulation,
-    @model.Wasm,
-    @model.ContractTested,
-  )
+  let project = activation_project(@model.Simulation, @model.Wasm)
   let revision = try! @document.ProjectRevision::new(2L)
   let base = activation_catalog(
     project,
@@ -390,12 +379,8 @@ test "catalog identity length-prefixes delimiter-bearing runner fields" {
 }
 
 ///|
-test "native promotion requires exact unexpired operation permit" {
-  let project = activation_project(
-    @model.Native,
-    @model.NativeHost,
-    @model.ContractTested,
-  )
+test "native promotion is structural and exact run permit consumes at admission" {
+  let project = activation_project(@model.Native, @model.NativeHost)
   let revision = try! @document.ProjectRevision::new(9L)
   let catalog = activation_catalog(
     project,
@@ -417,39 +402,88 @@ test "native promotion requires exact unexpired operation permit" {
       max_frame_octets=2048,
       max_duration_ns=20_000_000L,
     ),
-    evidence=@model.ContractTested,
-  )
-  ignore(promote_runnable_revision(activated, available, now_ns=100L)) catch {
-    PermitRequired => ()
-    _ => fail("expected native permit requirement")
-  }
-  let permit = try! OperationPermit::new(
-    activated_pin=activated.pin(),
-    backend_id=activated.plan().backend_id(),
-    subject=try! OperationSubject::runner_execution(
-      activated.runner_assignments().map(assignment => assignment.runner_id()),
-    ),
-    target="native-host",
-    effect=OpenInterface,
-    expires_at_ns=200L,
-    nonce="permit-1",
   )
   let runnable = try! promote_runnable_revision(
     activated,
     available,
     now_ns=100L,
-    permit~,
   )
-  assert_eq(runnable.permit().unwrap().nonce(), "permit-1")
+  let permit = try! RunPermit::new(
+    purpose=@isoassurance.VerificationRun,
+    activated_pin=activated.pin(),
+    runnable_digest=runnable.pin().digest_hex(),
+    backend_id=activated.plan().backend_id(),
+    subject=try! RunPermitSubject::runner_execution(
+      activated.runner_assignments().map(assignment => assignment.runner_id()),
+    ),
+    resolved_backend_binding_digest=activation_digest('e'),
+    run_configuration_digest=activation_digest('f'),
+    target_identity="windows-npcap.i226v-2",
+    effects=[OpenExternalInterface, TransmitExternalData],
+    expires_at_ns=200L,
+    nonce="permit-1",
+  )
+  try
+    permit.consume_for_runner_execution(
+      purpose=@isoassurance.VerificationRun,
+      runnable~,
+      runner_ids=activated
+        .runner_assignments()
+        .map(assignment => assignment.runner_id()),
+      backend_id=activated.plan().backend_id(),
+      resolved_backend_binding_digest=activation_digest('e'),
+      run_configuration_digest=activation_digest('f'),
+      target_identity="windows-npcap.i226v-2",
+      effects=[OpenExternalInterface, TransmitExternalData],
+      now_ns=-1L,
+    )
+  catch {
+    RunPermitMismatch => ()
+    error => fail("unexpected negative-time error: \{Repr(error)}")
+  } noraise {
+    _ => fail("permit accepted a negative admission time")
+  }
+  assert_false(permit.is_consumed())
+  let consumed = try! permit.consume_for_runner_execution(
+    purpose=@isoassurance.VerificationRun,
+    runnable~,
+    runner_ids=activated
+      .runner_assignments()
+      .map(assignment => assignment.runner_id()),
+    backend_id=activated.plan().backend_id(),
+    resolved_backend_binding_digest=activation_digest('e'),
+    run_configuration_digest=activation_digest('f'),
+    target_identity="windows-npcap.i226v-2",
+    effects=[TransmitExternalData, OpenExternalInterface],
+    now_ns=100L,
+  )
+  assert_eq(consumed.nonce(), "permit-1")
+  assert_true(permit.is_consumed())
+  try
+    permit.consume_for_runner_execution(
+      purpose=@isoassurance.VerificationRun,
+      runnable~,
+      runner_ids=activated
+        .runner_assignments()
+        .map(assignment => assignment.runner_id()),
+      backend_id=activated.plan().backend_id(),
+      resolved_backend_binding_digest=activation_digest('e'),
+      run_configuration_digest=activation_digest('f'),
+      target_identity="windows-npcap.i226v-2",
+      effects=[OpenExternalInterface, TransmitExternalData],
+      now_ns=101L,
+    )
+  catch {
+    RunPermitConsumed => ()
+    error => fail("unexpected permit reuse error: \{Repr(error)}")
+  } noraise {
+    _ => fail("one-time permit was reusable")
+  }
 }
 
 ///|
 test "runner registration and exact assignment are separate pre-run inputs" {
-  let project = activation_project(
-    @model.Simulation,
-    @model.Wasm,
-    @model.ContractTested,
-  )
+  let project = activation_project(@model.Simulation, @model.Wasm)
   let revision = try! @document.ProjectRevision::new(12L)
   let base = activation_catalog(
     project,
@@ -511,11 +545,7 @@ test "runner registration and exact assignment are separate pre-run inputs" {
 
 ///|
 test "activation replacement validates before swap and preserves old value" {
-  let project = activation_project(
-    @model.Simulation,
-    @model.Wasm,
-    @model.ContractTested,
-  )
+  let project = activation_project(@model.Simulation, @model.Wasm)
   let revision_1 = try! @document.ProjectRevision::new(20L)
   let catalog_1 = activation_catalog(
     project,
@@ -571,7 +601,6 @@ test "protocol lint uses the owning application contract selection" {
   let project = activation_project(
     @model.Simulation,
     @model.Wasm,
-    @model.ContractTested,
     select_contracts=false,
   )
   let revision = try! @document.ProjectRevision::new(30L)

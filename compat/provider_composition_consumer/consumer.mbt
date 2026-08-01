@@ -5,6 +5,15 @@ priv struct ExternalComposition {
 }
 
 ///|
+fn external_assurance_policy() -> @isoassurance.AssurancePolicyRef {
+  try! @isoassurance.AssurancePolicyRef::new(
+    policy_id="policy.external.fixture",
+    revision=1,
+    digest_hex="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  )
+}
+
+///|
 fn external_project(
   mode : @model.RunMode,
   target : @model.RunTarget,
@@ -171,7 +180,7 @@ fn external_project(
         mode~,
         target~,
         deployment_ids=["motion-on-axis", "io-on-device"],
-        required_evidence=@model.ContractTested,
+        assurance_policy=external_assurance_policy(),
         budget=external_budget(),
       ),
     ],
@@ -247,7 +256,6 @@ fn external_catalog(
         total_order_delivery=true,
         partition_possible=false,
         clock_sync=@model.Windowed,
-        evidence=@model.ContractTested,
         budget=external_budget(),
       ),
     ],
@@ -314,42 +322,12 @@ fn external_composition(
       try! @model.runner_id(@provider_profinet.profinet_runner_id),
     ],
     service_budget=external_budget(),
-    evidence=@model.ContractTested,
   )
-  let permit = if mode == @model.Native {
-    Some(
-      try! @activation.OperationPermit::new(
-        activated_pin=activated.pin(),
-        backend_id=activated.plan().backend_id(),
-        subject=try! @activation.OperationSubject::runner_execution(
-          activated
-          .runner_assignments()
-          .map(assignment => assignment.runner_id()),
-        ),
-        target=target.label(),
-        effect=@activation.OpenInterface,
-        expires_at_ns=10_000L,
-        nonce="native-contract-permit",
-      ),
-    )
-  } else {
-    None
-  }
-  let runnable = match permit {
-    Some(value) =>
-      try! @activation.promote_runnable_revision(
-        activated,
-        availability,
-        now_ns=1L,
-        permit=value,
-      )
-    None =>
-      try! @activation.promote_runnable_revision(
-        activated,
-        availability,
-        now_ns=1L,
-      )
-  }
+  let runnable = try! @activation.promote_runnable_revision(
+    activated,
+    availability,
+    now_ns=1L,
+  )
   { activated, runnable }
 }
 
@@ -590,26 +568,39 @@ pub fn run_count_slaves_commissioning_action() -> Int {
     "composition.sim",
     backend_catalog,
   )
-  let permit = try! @activation.OperationPermit::new(
-    activated_pin=composition.activated.pin(),
-    backend_id=composition.activated.plan().backend_id(),
-    subject=try! @activation.OperationSubject::commissioning_action(
-      @provider_moonecat.moonecat_count_slaves_action_id,
-    ),
-    target="fixture-link",
-    effect=@activation.OpenInterface,
-    expires_at_ns=100L,
-    nonce="commissioning-permit",
-  )
   let action = try! external_provider_catalog().select_action_for_activated(
     activated=composition.activated,
     provider_id=try! @model.provider_id(@provider_moonecat.moonecat_provider_id),
     action_id=@provider_moonecat.moonecat_count_slaves_action_id,
   )
+  let permit = try! @activation.RunPermit::new(
+    purpose=@isoassurance.VerificationRun,
+    activated_pin=composition.activated.pin(),
+    backend_id=composition.activated.plan().backend_id(),
+    subject=try! @activation.RunPermitSubject::provider_operation(
+      @provider_moonecat.moonecat_count_slaves_action_id,
+    ),
+    resolved_backend_binding_digest=try! action.resolved_backend_binding_digest(
+      activated=composition.activated,
+      target_identity="fixture-link",
+      configuration~,
+      catalog=backend_catalog,
+    ),
+    run_configuration_digest=configuration.digest().to_hex(),
+    target_identity="fixture-link",
+    effects=[
+      @activation.OpenExternalInterface,
+      @activation.TransmitExternalData,
+      @activation.MutateVolatileExternalState,
+    ],
+    expires_at_ns=100L,
+    nonce="commissioning-permit",
+  )
   let receipt = try! action.execute(
+    purpose=@isoassurance.VerificationRun,
     activated=composition.activated,
     permit~,
-    target="fixture-link",
+    target_identity="fixture-link",
     now_ns=1L,
     configuration~,
     catalog=backend_catalog,

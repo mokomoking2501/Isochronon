@@ -4,3 +4,7 @@ import {
   "mokomoking2501/isoproject/document",
   "mokomoking2501/isoproject/model",
 }
+
+import {
+  "mokomoking2501/isoassurance",
+} for "wbtest"

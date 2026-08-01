@@ -24,7 +24,6 @@ test "embedded registration requires explicit board facilities" {
     max_frame_octets=1536,
     facilities~,
   )
-  assert_eq(registration.evidence(), @runtime.Compiled)
   assert_true(registration.capabilities().has_live_io())
   assert_eq(registration.capabilities().copy_capability(), @runtime.PoolBacked)
 }

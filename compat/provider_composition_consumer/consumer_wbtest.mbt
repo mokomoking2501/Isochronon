@@ -135,28 +135,41 @@ test "catalog identity and commissioning permit are exact" {
     provider_id=try! @model.provider_id(@provider_moonecat.moonecat_provider_id),
     action_id=@provider_moonecat.moonecat_count_slaves_action_id,
   )
-  let wrong_target_permit = try! @activation.OperationPermit::new(
-    activated_pin=composition.activated.pin(),
-    backend_id=composition.activated.plan().backend_id(),
-    subject=try! @activation.OperationSubject::commissioning_action(
-      @provider_moonecat.moonecat_count_slaves_action_id,
-    ),
-    target="other-link",
-    effect=@activation.OpenInterface,
-    expires_at_ns=100L,
-    nonce="wrong-target",
-  )
   let backend_catalog = lockwire_catalog(@model.Simulation, "composition.sim")
   let configuration = lockwire_configuration(
     @model.Simulation,
     "composition.sim",
     backend_catalog,
   )
+  let wrong_target_permit = try! @activation.RunPermit::new(
+    purpose=@isoassurance.VerificationRun,
+    activated_pin=composition.activated.pin(),
+    backend_id=composition.activated.plan().backend_id(),
+    subject=try! @activation.RunPermitSubject::provider_operation(
+      @provider_moonecat.moonecat_count_slaves_action_id,
+    ),
+    resolved_backend_binding_digest=try! action.resolved_backend_binding_digest(
+      activated=composition.activated,
+      target_identity="other-link",
+      configuration~,
+      catalog=backend_catalog,
+    ),
+    run_configuration_digest=configuration.digest().to_hex(),
+    target_identity="other-link",
+    effects=[
+      @activation.OpenExternalInterface,
+      @activation.TransmitExternalData,
+      @activation.MutateVolatileExternalState,
+    ],
+    expires_at_ns=100L,
+    nonce="wrong-target",
+  )
   try
     action.execute(
+      purpose=@isoassurance.VerificationRun,
       activated=composition.activated,
       permit=wrong_target_permit,
-      target="fixture-link",
+      target_identity="fixture-link",
       now_ns=1L,
       configuration~,
       catalog=backend_catalog,
@@ -167,4 +180,5 @@ test "catalog identity and commissioning permit are exact" {
   } noraise {
     _ => fail("expected exact commissioning permit rejection")
   }
+  assert_false(wrong_target_permit.is_consumed())
 }

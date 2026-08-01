@@ -33,7 +33,7 @@ pub(all) struct ScriptMigrationDescriptor {
   moonbit_owner_package : String
   moonbit_oracle_count : Int
   residuals : Array[ScriptResidualKind]
-  claims_live_evidence : Bool
+  emits_accepted_assurance_claim : Bool
 } derive(Eq, Debug)
 
 ///|
@@ -47,7 +47,7 @@ pub(all) struct ScriptMigrationReport {
   missing_moonbit_owner_count : Int
   forbidden_script_oracle_count : Int
   empty_residual_count : Int
-  live_evidence_claim_count : Int
+  accepted_assurance_claim_emission_count : Int
   external_residual_count : Int
   replaces_script_execution : Bool
   replaces_file_reading : Bool
@@ -72,7 +72,7 @@ pub(all) struct ScriptSurfaceTransitionReport {
   missing_top_level_runner_count : Int
   transitional_owner_failure_count : Int
   transitional_oracle_failure_count : Int
-  live_evidence_claim_count : Int
+  accepted_assurance_claim_emission_count : Int
   final_collapse_complete : Bool
   replaces_script_execution : Bool
   replaces_file_reading : Bool
@@ -100,7 +100,9 @@ pub fn d77_script_migration_report(
     missing_moonbit_owner_count: count_missing_moonbit_owners(descriptors),
     forbidden_script_oracle_count: count_forbidden_script_oracles(descriptors),
     empty_residual_count: count_empty_residuals(descriptors),
-    live_evidence_claim_count: count_live_evidence_claims(descriptors),
+    accepted_assurance_claim_emission_count: count_accepted_assurance_claim_emissions(
+      descriptors,
+    ),
     external_residual_count: count_external_residuals(descriptors),
     replaces_script_execution: false,
     replaces_file_reading: false,
@@ -148,7 +150,7 @@ pub fn d77_script_surface_transition_report(
     transitional_oracle_failure_count: count_transitional_oracle_failures(
       supplied_script_paths, descriptors,
     ),
-    live_evidence_claim_count: count_supplied_live_evidence_claims(
+    accepted_assurance_claim_emission_count: count_supplied_accepted_assurance_claim_emissions(
       supplied_script_paths, descriptors,
     ),
     final_collapse_complete: script_surface_final_collapse_complete(
@@ -173,7 +175,7 @@ pub fn ScriptMigrationReport::passes(self : ScriptMigrationReport) -> Bool {
   self.missing_moonbit_owner_count == 0 &&
   self.forbidden_script_oracle_count == 0 &&
   self.empty_residual_count == 0 &&
-  self.live_evidence_claim_count == 0 &&
+  self.accepted_assurance_claim_emission_count == 0 &&
   self.external_residual_count > 0 &&
   !self.replaces_script_execution &&
   !self.replaces_file_reading &&
@@ -198,7 +200,7 @@ pub fn ScriptSurfaceTransitionReport::passes(
   self.missing_top_level_runner_count == 0 &&
   self.transitional_owner_failure_count == 0 &&
   self.transitional_oracle_failure_count == 0 &&
-  self.live_evidence_claim_count == 0 &&
+  self.accepted_assurance_claim_emission_count == 0 &&
   !self.replaces_script_execution &&
   !self.replaces_file_reading &&
   !self.replaces_file_sha256 &&
@@ -377,7 +379,7 @@ fn checker(
     moonbit_owner_package: owner,
     moonbit_oracle_count: oracle_count,
     residuals: checker_residuals(),
-    claims_live_evidence: false,
+    emits_accepted_assurance_claim: false,
   }
 }
 
@@ -389,7 +391,7 @@ fn generator(script_path : String, owner : String) -> ScriptMigrationDescriptor 
     moonbit_owner_package: owner,
     moonbit_oracle_count: 1,
     residuals: generator_residuals(),
-    claims_live_evidence: false,
+    emits_accepted_assurance_claim: false,
   }
 }
 
@@ -401,7 +403,7 @@ fn runner(script_path : String, owner : String) -> ScriptMigrationDescriptor {
     moonbit_owner_package: owner,
     moonbit_oracle_count: 1,
     residuals: runner_residuals(),
-    claims_live_evidence: false,
+    emits_accepted_assurance_claim: false,
   }
 }
 
@@ -525,12 +527,12 @@ fn count_empty_residuals(
 }
 
 ///|
-fn count_live_evidence_claims(
+fn count_accepted_assurance_claim_emissions(
   descriptors : ArrayView[ScriptMigrationDescriptor],
 ) -> Int {
   let mut count = 0
   for descriptor in descriptors {
-    if descriptor.claims_live_evidence {
+    if descriptor.emits_accepted_assurance_claim {
       count += 1
     }
   }
@@ -696,14 +698,14 @@ fn count_transitional_oracle_failures(
 }
 
 ///|
-fn count_supplied_live_evidence_claims(
+fn count_supplied_accepted_assurance_claim_emissions(
   paths : ArrayView[String],
   descriptors : ArrayView[ScriptMigrationDescriptor],
 ) -> Int {
   let mut count = 0
   for descriptor in descriptors {
     if count_supplied_script_path(paths, descriptor.script_path) > 0 &&
-      descriptor.claims_live_evidence {
+      descriptor.emits_accepted_assurance_claim {
       count += 1
     }
   }

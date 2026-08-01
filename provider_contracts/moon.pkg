@@ -1,5 +1,6 @@
 import {
   "mokomoking2501/concord/protocol_ast" @protocol,
+  "mokomoking2501/isoassurance",
   "mokomoking2501/isoconformance",
   "mokomoking2501/isocontract" @contract,
   "mokomoking2501/isocontent",

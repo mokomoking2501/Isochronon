@@ -144,7 +144,7 @@ fn count_script_thinness_failures(suite : BottomLayerAcceptanceSuite) -> Int {
   suite.script_migration.missing_moonbit_owner_count +
   suite.script_migration.forbidden_script_oracle_count +
   suite.script_migration.empty_residual_count +
-  suite.script_migration.live_evidence_claim_count
+  suite.script_migration.accepted_assurance_claim_emission_count
 }
 
 ///|

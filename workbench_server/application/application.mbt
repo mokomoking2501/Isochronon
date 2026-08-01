@@ -966,7 +966,7 @@ pub fn WorkbenchApplication::artifact(
   match self.last_bundle {
     None =>
       {
-        schema: "isochronon.workbench.artifact.v1",
+        schema: "isochronon.workbench.artifact.v2",
         available: false,
         artifact_digest: None,
         session_id: None,
@@ -978,7 +978,7 @@ pub fn WorkbenchApplication::artifact(
         conformance_verdicts: [],
         report: None,
         timeline: None,
-        evidence: None,
+        assurance: None,
       }
     Some(bundle) => artifact_projection(bundle)
   }
@@ -1010,7 +1010,7 @@ pub fn WorkbenchApplication::host(
       selected_by_project: selected.contains(registration.provider_id),
     })
   {
-    schema: "isochronon.workbench.host.v1",
+    schema: "isochronon.workbench.host.v2",
     service: "workbench-server",
     composition_generation: self.composition.generation(),
     composition_digest: self.composition.digest(),
@@ -1019,12 +1019,6 @@ pub fn WorkbenchApplication::host(
     backend_count: self.composition.backend_count(),
     providers,
     listener_bound,
-    opens_nic: false,
-    device_connected: false,
-    pcap_verified: false,
-    tshark_verified: false,
-    ieee_802_1as_verified: false,
-    live_evidence_claim: false,
   }
 }
 

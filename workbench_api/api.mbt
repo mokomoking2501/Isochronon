@@ -140,25 +140,51 @@ pub(all) struct ReportProjection {
 } derive(Eq, Debug, ToJson, FromJson)
 
 ///|
-pub(all) struct EvidenceItem {
-  provider_id : String
-  level : String
-  trace_digest : String
-  conformance_status : String
-  device_verified : Bool
-  live_evidence : Bool
+pub(all) struct AssuranceAssessmentView {
+  assessment_digest : String
+  status : String
+  subject_digest : String
+  operation : String
+  environment : String
 } derive(Eq, Debug, ToJson, FromJson)
 
 ///|
-pub(all) struct EvidenceProjection {
-  highest_level : String
-  items : Array[EvidenceItem]
-  opens_nic : Bool
-  device_connected : Bool
-  pcap_verified : Bool
-  tshark_verified : Bool
-  ieee_802_1as_verified : Bool
-  live_evidence_claim : Bool
+pub(all) struct VerificationClaimView {
+  claim_digest : String
+  subject_digest : String
+  operation : String
+  environment : String
+  verifier_id : String
+  policy_id : String
+  policy_revision : Int
+  expires_at_ns : Int64
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct AssuranceGrantView {
+  grant_digest : String
+  policy_digest : String
+  runnable_digest : String
+  operation : String
+  environment : String
+  expires_at_ns : Int64
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct RunPermitView {
+  permit_digest : String
+  purpose : String
+  effects : Array[String]
+  expires_at_ns : Int64
+  consumed : Bool
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct AssuranceProjection {
+  assessments : Array[AssuranceAssessmentView]
+  claims : Array[VerificationClaimView]
+  grants : Array[AssuranceGrantView]
+  permit : RunPermitView?
 } derive(Eq, Debug, ToJson, FromJson)
 
 ///|
@@ -175,7 +201,7 @@ pub(all) struct ArtifactReadModel {
   conformance_verdicts : Array[ConformanceVerdictView]
   report : ReportProjection?
   timeline : TimelineProjection?
-  evidence : EvidenceProjection?
+  assurance : AssuranceProjection?
 } derive(Eq, Debug, ToJson, FromJson)
 
 ///|
@@ -196,12 +222,6 @@ pub(all) struct HostReadModel {
   backend_count : Int
   providers : Array[HostProviderView]
   listener_bound : Bool
-  opens_nic : Bool
-  device_connected : Bool
-  pcap_verified : Bool
-  tshark_verified : Bool
-  ieee_802_1as_verified : Bool
-  live_evidence_claim : Bool
 } derive(Eq, Debug, ToJson, FromJson)
 
 ///|
@@ -391,7 +411,7 @@ pub fn RunStreamEvent::passes_boundary(self : RunStreamEvent) -> Bool {
 
 ///|
 pub fn ArtifactReadModel::passes_boundary(self : ArtifactReadModel) -> Bool {
-  if self.schema != "isochronon.workbench.artifact.v1" ||
+  if self.schema != "isochronon.workbench.artifact.v2" ||
     !valid_digest(self.composition_digest) {
     return false
   }
@@ -405,14 +425,14 @@ pub fn ArtifactReadModel::passes_boundary(self : ArtifactReadModel) -> Bool {
       self.conformance_verdicts.length() == 0 &&
       self.report is None &&
       self.timeline is None &&
-      self.evidence is None
+      self.assurance is None
   }
   guard self.runnable_digest is Some(runnable_digest) else { return false }
   guard self.session_id is Some(session_id) else { return false }
   guard self.terminal_kind is Some(terminal_kind) else { return false }
   guard self.report is Some(report) else { return false }
   guard self.timeline is Some(timeline) else { return false }
-  guard self.evidence is Some(evidence) else { return false }
+  guard self.assurance is Some(assurance) else { return false }
   if !self.artifact_digest.map(valid_digest).unwrap_or(false) ||
     !valid_digest(runnable_digest) ||
     session_id.is_empty() ||
@@ -535,14 +555,7 @@ pub fn ArtifactReadModel::passes_boundary(self : ArtifactReadModel) -> Bool {
     report.loss_count != loss_count ||
     timeline.event_count != timeline.items.length() ||
     timeline.event_count != trace_event_count ||
-    evidence.highest_level != "contract-tested" ||
-    evidence.items.length() != self.conformance_verdicts.length() ||
-    evidence.opens_nic ||
-    evidence.device_connected ||
-    evidence.pcap_verified ||
-    evidence.tshark_verified ||
-    evidence.ieee_802_1as_verified ||
-    evidence.live_evidence_claim {
+    !assurance.passes_boundary(runnable_digest) {
     return false
   }
   for index, item in timeline.items {
@@ -566,19 +579,58 @@ pub fn ArtifactReadModel::passes_boundary(self : ArtifactReadModel) -> Bool {
       }
     }
   }
-  for index, item in evidence.items {
-    let contribution = self.provider_contributions[index]
-    let verdict = self.conformance_verdicts[index]
-    if item.level != "contract-tested" ||
-      item.device_verified ||
-      item.live_evidence ||
-      item.provider_id != contribution.provider_id ||
-      item.trace_digest != contribution.trace_digest ||
-      item.conformance_status != verdict.status {
-      return false
-    }
-  }
   true
+}
+
+///|
+fn AssuranceProjection::passes_boundary(
+  self : AssuranceProjection,
+  runnable_digest : String,
+) -> Bool {
+  self.assessments.all(item => {
+    valid_digest(item.assessment_digest) &&
+    valid_digest(item.subject_digest) &&
+    !item.operation.is_empty() &&
+    !item.environment.is_empty() &&
+    (
+      item.status == "passed" ||
+      item.status == "failed" ||
+      item.status == "incomplete" ||
+      item.status == "untrusted"
+    )
+  }) &&
+  self.claims.all(item => {
+    valid_digest(item.claim_digest) &&
+    valid_digest(item.subject_digest) &&
+    !item.operation.is_empty() &&
+    !item.environment.is_empty() &&
+    !item.verifier_id.is_empty() &&
+    !item.policy_id.is_empty() &&
+    item.policy_revision > 0 &&
+    item.expires_at_ns > 0L
+  }) &&
+  self.grants.all(item => {
+    valid_digest(item.grant_digest) &&
+    valid_digest(item.policy_digest) &&
+    item.runnable_digest == runnable_digest &&
+    !item.operation.is_empty() &&
+    !item.environment.is_empty() &&
+    item.expires_at_ns > 0L
+  }) &&
+  self.permit
+  .map(permit => {
+    let allowed_effects = [
+      "drive-physical-output", "inject-physical-fault", "mutate-persistent-external-state",
+      "mutate-volatile-external-state", "open-external-interface", "transmit-external-data",
+    ]
+    valid_digest(permit.permit_digest) &&
+    (permit.purpose == "verification-run" || permit.purpose == "production-run") &&
+    permit.expires_at_ns > 0L &&
+    !permit.effects.is_empty() &&
+    permit.effects.all(effect => allowed_effects.contains(effect)) &&
+    permit.effects.copy().deduplicate().length() == permit.effects.length()
+  })
+  .unwrap_or(true)
 }
 
 ///|
@@ -594,7 +646,7 @@ fn ProviderContributionView::live_identity_invalid(
 
 ///|
 pub fn HostReadModel::passes_boundary(self : HostReadModel) -> Bool {
-  self.schema == "isochronon.workbench.host.v1" &&
+  self.schema == "isochronon.workbench.host.v2" &&
   self.service == "workbench-server" &&
   self.composition_generation > 0L &&
   valid_digest(self.composition_digest) &&
@@ -613,13 +665,7 @@ pub fn HostReadModel::passes_boundary(self : HostReadModel) -> Bool {
   .deduplicate()
   .length() ==
   self.providers.length() &&
-  self.backend_count > 0 &&
-  !self.opens_nic &&
-  !self.device_connected &&
-  !self.pcap_verified &&
-  !self.tshark_verified &&
-  !self.ieee_802_1as_verified &&
-  !self.live_evidence_claim
+  self.backend_count > 0
 }
 
 ///|

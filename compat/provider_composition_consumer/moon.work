@@ -1,5 +1,6 @@
 members = [
   "../../isocontent",
+  "../../isoassurance",
   "../../lockwire",
   "../../isocontract",
   "../../concord",

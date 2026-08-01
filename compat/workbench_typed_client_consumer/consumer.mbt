@@ -16,7 +16,7 @@ fn read_models_correlate(
   guard artifact.artifact_digest is Some(artifact_digest) else { return false }
   guard artifact.report is Some(report) else { return false }
   guard artifact.timeline is Some(timeline) else { return false }
-  guard artifact.evidence is Some(evidence) else { return false }
+  guard artifact.assurance is Some(assurance) else { return false }
   let selected_providers = host.providers.filter(item => {
     item.selected_by_project
   })
@@ -69,13 +69,7 @@ fn read_models_correlate(
       contribution.trace_digest == item.trace_digest
     })
   }) &&
-  evidence.items.all(item => {
-    artifact.conformance_verdicts.any(verdict => {
-      verdict.provider_id == item.provider_id &&
-      verdict.trace_digest == item.trace_digest &&
-      verdict.status == item.conformance_status
-    })
-  })
+  assurance.grants.all(grant => grant.runnable_digest == artifact_runnable)
 }
 
 ///|

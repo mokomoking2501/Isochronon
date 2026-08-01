@@ -25,7 +25,6 @@ pub fn simulation_backend_registration(
       deterministic=true,
       live_io=false,
     ),
-    evidence=@runtime.ContractTested,
     construct_fn=_generation => {
       let kernel = @sim.SimulationKernel::new(domain=clock_domain, seed~)
       let medium = @sim.segment_medium(propagation_ns~) catch {
@@ -117,7 +116,6 @@ pub fn replay_backend_registration(
       deterministic=true,
       live_io=false,
     ),
-    evidence=@runtime.ContractTested,
     construct_fn=_generation => {
       let expected = expected_snapshot.copy()
       let rx = rx_snapshot.copy()
@@ -177,7 +175,6 @@ pub fn native_contract_backend_registration(
       deterministic=true,
       live_io=false,
     ),
-    evidence=@runtime.ContractTested,
     construct_fn=fn(_generation) {
       let loopback : Array[Bytes] = []
       let now_ns = [0L]

@@ -865,7 +865,7 @@ fn run_package_boundary_oracle(args : Array[String]) -> Unit {
     "isocontract_dependency_count=\{report.isocontract_dependency_count} concord_runtime_dependency_count=\{report.concord_runtime_dependency_count} isoconformance_dependency_shape_count=\{report.isoconformance_dependency_shape_count}",
   )
   println(
-    "isoproject_dependency_shape_count=\{report.isoproject_dependency_shape_count} retired_isoproject_dependency_count=\{report.retired_isoproject_dependency_count}",
+    "isoassurance_dependency_shape_count=\{report.isoassurance_dependency_shape_count} isoproject_dependency_shape_count=\{report.isoproject_dependency_shape_count} retired_isoproject_dependency_count=\{report.retired_isoproject_dependency_count}",
   )
   println(
     "workbench_api_dependency_violation_count=\{report.workbench_api_dependency_violation_count} workbench_frontend_dependency_violation_count=\{report.workbench_frontend_dependency_violation_count} workbench_application_concrete_dependency_count=\{report.workbench_application_concrete_dependency_count}",

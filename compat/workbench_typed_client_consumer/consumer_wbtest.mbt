@@ -38,7 +38,7 @@ test "concrete codecs reject unknown fields and wrong route shapes" {
 }
 
 ///|
-test "artifact codec rejects broken verdict report and evidence correlation" {
+test "artifact codec rejects broken verdict report and assurance scope" {
   let artifact = artifact_fixture()
   let wrong_verdicts = artifact.conformance_verdicts.copy()
   wrong_verdicts[0] = { ..wrong_verdicts[0], trace_digest: digest_b() }
@@ -64,22 +64,32 @@ test "artifact codec rejects broken verdict report and evidence correlation" {
   } noraise {
     _ => fail("artifact with a mismatched report count was accepted")
   }
-  guard artifact.evidence is Some(evidence) else {
-    fail("fixture evidence missing")
+  guard artifact.assurance is Some(assurance) else {
+    fail("fixture assurance missing")
   }
-  let wrong_items = evidence.items.copy()
-  wrong_items[0] = { ..wrong_items[0], trace_digest: digest_b() }
-  let wrong_evidence = {
+  let wrong_assurance = {
     ..artifact,
-    evidence: Some({ ..evidence, items: wrong_items }),
+    assurance: Some({
+      ..assurance,
+      grants: [
+        {
+          grant_digest: digest_a(),
+          policy_digest: digest_b(),
+          runnable_digest: digest_e(),
+          operation: "run",
+          environment: "fixture",
+          expires_at_ns: 100L,
+        },
+      ],
+    }),
   }
   try
-    @api.decode_artifact_response(@api.encode_artifact_response(wrong_evidence))
+    @api.decode_artifact_response(@api.encode_artifact_response(wrong_assurance))
   catch {
     @api.InvalidBoundary("artifact") => ()
-    error => fail("unexpected evidence correlation error: \{Repr(error)}")
+    error => fail("unexpected assurance scope error: \{Repr(error)}")
   } noraise {
-    _ => fail("artifact with mismatched evidence was accepted")
+    _ => fail("artifact with a cross-runnable grant was accepted")
   }
 }
 
@@ -161,17 +171,11 @@ test "external client accepts multiple assignments owned by one provider" {
   }
   let timeline_items = timeline.items.copy()
   timeline_items[1] = { ..timeline_items[1], provider_id: "provider.moonecat" }
-  guard base_artifact.evidence is Some(evidence) else {
-    fail("fixture evidence missing")
-  }
-  let evidence_items = evidence.items.copy()
-  evidence_items[1] = { ..evidence_items[1], provider_id: "provider.moonecat" }
   let artifact = {
     ..base_artifact,
     provider_contributions: contributions,
     conformance_verdicts: verdicts,
     timeline: Some({ ..timeline, items: timeline_items }),
-    evidence: Some({ ..evidence, items: evidence_items }),
   }
   let base_host = host_fixture()
   let providers = base_host.providers.copy()

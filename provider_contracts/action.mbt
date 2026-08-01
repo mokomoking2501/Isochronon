@@ -1,4 +1,16 @@
 ///|
+priv enum CommissioningActionBindingContentDomain {
+  CommissioningActionBindingContent
+}
+
+///|
+impl @isocontent.ContentDomain for CommissioningActionBindingContentDomain with fn separator(
+  _self,
+) {
+  "isochronon.provider-commissioning-action-binding"
+}
+
+///|
 pub struct CommissioningWorkReceipt {
   priv summary : String
   priv facts : Array[String]
@@ -50,6 +62,8 @@ pub struct CommissioningActionReceipt {
   priv lockwire_backend_id : @runtime.BackendId
   priv run_configuration_digest : String
   priv activated_revision_digest : String
+  priv run_purpose : @isoassurance.RunPurpose
+  priv permit_digest : String
   priv summary : String
   priv facts : Array[String]
   priv trace : @trace.RunTraceArtifact?
@@ -126,6 +140,20 @@ pub fn CommissioningActionReceipt::activated_revision_digest(
 }
 
 ///|
+pub fn CommissioningActionReceipt::run_purpose(
+  self : CommissioningActionReceipt,
+) -> @isoassurance.RunPurpose {
+  self.run_purpose
+}
+
+///|
+pub fn CommissioningActionReceipt::permit_digest(
+  self : CommissioningActionReceipt,
+) -> String {
+  self.permit_digest
+}
+
+///|
 pub fn CommissioningActionReceipt::summary(
   self : CommissioningActionReceipt,
 ) -> String {
@@ -153,7 +181,7 @@ pub struct CommissioningActionRegistration {
   priv manifest_revision : Int
   priv manifest_digest : String
   priv action_id : String
-  priv effect : @activation.OperationEffect
+  priv effects : Array[@activation.OperationEffect]
   priv routes : Array[RunnerBackendRoute]
   priv execute_fn : (@runtime.RunConfiguration, @runtime.BackendCatalog) -> CommissioningWorkReceipt raise ProviderCompositionError
 }
@@ -171,14 +199,15 @@ pub fn CommissioningActionRegistration::new(
   manifest_revision~ : Int,
   manifest_digest~ : String,
   action_id~ : String,
-  effect~ : @activation.OperationEffect,
+  effects~ : Array[@activation.OperationEffect],
   routes~ : Array[RunnerBackendRoute],
   execute_fn~ : (@runtime.RunConfiguration, @runtime.BackendCatalog) -> CommissioningWorkReceipt raise ProviderCompositionError,
 ) -> CommissioningActionRegistration raise ProviderCompositionError {
   if action_id.is_empty() ||
     manifest_revision <= 0 ||
     !provider_digest_is_valid(manifest_digest) ||
-    routes.is_empty() {
+    routes.is_empty() ||
+    effects.is_empty() {
     raise InvalidProviderManifest("invalid commissioning registration")
   }
   let route_copy = routes.copy()
@@ -193,6 +222,18 @@ pub fn CommissioningActionRegistration::new(
       }
     }
   }
+  let effect_copy = effects.copy()
+  effect_copy.sort_by((left, right) => {
+    provider_text_compare(left.label(), right.label())
+  })
+  for index in 1..<effect_copy.length() {
+    if effect_copy[index - 1] == effect_copy[index] {
+      raise DuplicateProviderEntry(
+        "commissioning effect",
+        effect_copy[index].label(),
+      )
+    }
+  }
   {
     provider_id: @model.provider_id(provider_id) catch {
       error => raise InvalidProviderManifest("\{Repr(error)}")
@@ -203,7 +244,7 @@ pub fn CommissioningActionRegistration::new(
     manifest_revision,
     manifest_digest,
     action_id,
-    effect,
+    effects: effect_copy,
     routes: route_copy,
     execute_fn,
   }
@@ -245,16 +286,19 @@ pub fn CommissioningActionRegistration::action_id(
 }
 
 ///|
-fn CommissioningActionRegistration::execute_internal(
+pub fn CommissioningActionRegistration::effects(
   self : CommissioningActionRegistration,
-  provider_bundle_digest : String,
-  activated~ : @activation.ActivatedProjectRevision,
-  permit~ : @activation.OperationPermit,
-  target~ : String,
-  now_ns~ : Int64,
-  configuration~ : @runtime.RunConfiguration,
-  catalog~ : @runtime.BackendCatalog,
-) -> CommissioningActionReceipt raise ProviderCompositionError {
+) -> Array[@activation.OperationEffect] {
+  self.effects.copy()
+}
+
+///|
+fn CommissioningActionRegistration::resolved_route(
+  self : CommissioningActionRegistration,
+  activated : @activation.ActivatedProjectRevision,
+  configuration : @runtime.RunConfiguration,
+  catalog : @runtime.BackendCatalog,
+) -> RunnerBackendRoute raise ProviderCompositionError {
   validate_provider_manifest_pin(
     activated,
     self.provider_id,
@@ -262,16 +306,6 @@ fn CommissioningActionRegistration::execute_internal(
     self.manifest_revision,
     self.manifest_digest,
   )
-  @activation.validate_commissioning_operation_permit(
-    activated~,
-    permit~,
-    action_id=self.action_id,
-    target~,
-    effect=self.effect,
-    now_ns~,
-  ) catch {
-    error => raise CommissioningPermitRejected("\{Repr(error)}")
-  }
   let plan = activated.plan()
   let matches = self.routes.filter(route => {
     route.project_backend_id() == plan.backend_id() &&
@@ -296,6 +330,106 @@ fn CommissioningActionRegistration::execute_internal(
   if backend.mode() != route.lockwire_mode() {
     raise RunnerRouteMismatch("catalog backend mode differs from action route")
   }
+  route
+}
+
+///|
+fn commissioning_action_binding_digest(
+  registration : CommissioningActionRegistration,
+  provider_bundle_digest : String,
+  activated : @activation.ActivatedProjectRevision,
+  route : RunnerBackendRoute,
+  target_identity : String,
+  configuration : @runtime.RunConfiguration,
+  catalog : @runtime.BackendCatalog,
+) -> String raise ProviderCompositionError {
+  if target_identity.is_empty() ||
+    !provider_digest_is_valid(provider_bundle_digest) {
+    raise RunnerRouteMismatch("commissioning binding identity is invalid")
+  }
+  let builder = StringBuilder::new()
+  provider_field(builder, "scheme", "isochronon.provider-action-binding.v1")
+  provider_field(builder, "provider-bundle-digest", provider_bundle_digest)
+  provider_field(builder, "provider-id", registration.provider_id.value())
+  provider_field(builder, "manifest-id", registration.manifest_id.value())
+  provider_field(
+    builder,
+    "manifest-revision",
+    registration.manifest_revision.to_string(),
+  )
+  provider_field(builder, "manifest-digest", registration.manifest_digest)
+  provider_field(builder, "action-id", registration.action_id)
+  provider_field(builder, "activated-digest", activated.pin().digest_hex())
+  provider_field(builder, "plan-digest", activated.plan().digest_hex())
+  provider_field(builder, "route", route.key())
+  provider_field(builder, "target-identity", target_identity)
+  provider_field(
+    builder,
+    "configuration-digest",
+    configuration.digest().to_hex(),
+  )
+  provider_field(builder, "backend-catalog-digest", catalog.digest().to_hex())
+  let content = try! @isocontent.CanonicalBytes::new(
+    CommissioningActionBindingContent,
+    schema_version=1,
+    @utf8.encode(builder.to_string()),
+  )
+  content.digest().to_hex()
+}
+
+///|
+pub fn SelectedCommissioningAction::resolved_backend_binding_digest(
+  self : SelectedCommissioningAction,
+  activated~ : @activation.ActivatedProjectRevision,
+  target_identity~ : String,
+  configuration~ : @runtime.RunConfiguration,
+  catalog~ : @runtime.BackendCatalog,
+) -> String raise ProviderCompositionError {
+  let route = self.registration.resolved_route(
+    activated, configuration, catalog,
+  )
+  commissioning_action_binding_digest(
+    self.registration,
+    self.provider_bundle_digest,
+    activated,
+    route,
+    target_identity,
+    configuration,
+    catalog,
+  )
+}
+
+///|
+fn CommissioningActionRegistration::execute_internal(
+  self : CommissioningActionRegistration,
+  provider_bundle_digest : String,
+  purpose~ : @isoassurance.RunPurpose,
+  activated~ : @activation.ActivatedProjectRevision,
+  permit~ : @activation.RunPermit,
+  target_identity~ : String,
+  now_ns~ : Int64,
+  configuration~ : @runtime.RunConfiguration,
+  catalog~ : @runtime.BackendCatalog,
+) -> CommissioningActionReceipt raise ProviderCompositionError {
+  let plan = activated.plan()
+  let route = self.resolved_route(activated, configuration, catalog)
+  let binding_digest = commissioning_action_binding_digest(
+    self, provider_bundle_digest, activated, route, target_identity, configuration,
+    catalog,
+  )
+  let consumed = permit.consume_for_provider_operation(
+    purpose~,
+    activated~,
+    operation_id=self.action_id,
+    backend_id=plan.backend_id(),
+    resolved_backend_binding_digest=binding_digest,
+    run_configuration_digest=configuration.digest().to_hex(),
+    target_identity~,
+    effects=self.effects,
+    now_ns~,
+  ) catch {
+    error => raise CommissioningPermitRejected("\{Repr(error)}")
+  }
   let work = (self.execute_fn)(configuration, catalog)
   {
     provider_id: self.provider_id,
@@ -308,6 +442,8 @@ fn CommissioningActionRegistration::execute_internal(
     lockwire_backend_id: configuration.backend_id(),
     run_configuration_digest: configuration.digest().to_hex(),
     activated_revision_digest: activated.pin().digest_hex(),
+    run_purpose: purpose,
+    permit_digest: consumed.permit_digest(),
     summary: work.summary(),
     facts: work.facts(),
     trace: work.trace(),
@@ -317,18 +453,20 @@ fn CommissioningActionRegistration::execute_internal(
 ///|
 pub fn SelectedCommissioningAction::execute(
   self : SelectedCommissioningAction,
+  purpose~ : @isoassurance.RunPurpose,
   activated~ : @activation.ActivatedProjectRevision,
-  permit~ : @activation.OperationPermit,
-  target~ : String,
+  permit~ : @activation.RunPermit,
+  target_identity~ : String,
   now_ns~ : Int64,
   configuration~ : @runtime.RunConfiguration,
   catalog~ : @runtime.BackendCatalog,
 ) -> CommissioningActionReceipt raise ProviderCompositionError {
   self.registration.execute_internal(
     self.provider_bundle_digest,
+    purpose~,
     activated~,
     permit~,
-    target~,
+    target_identity~,
     now_ns~,
     configuration~,
     catalog~,
@@ -349,7 +487,9 @@ fn CommissioningActionRegistration::append_catalog_canonical(
   )
   provider_field(builder, "action-manifest-digest", self.manifest_digest)
   provider_field(builder, "action-id", self.action_id)
-  provider_field(builder, "action-effect", self.effect.label())
+  for effect in self.effects {
+    provider_field(builder, "action-effect", effect.label())
+  }
   for route in self.routes {
     route.append_catalog_canonical(builder)
   }

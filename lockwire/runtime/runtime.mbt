@@ -49,34 +49,6 @@ pub fn BackendId::equals(self : BackendId, other : BackendId) -> Bool {
 }
 
 ///|
-pub(all) enum BackendEvidenceLevel {
-  Compiled
-  ContractTested
-  LoopbackVerified
-  DeviceVerified
-} derive(Eq, Debug)
-
-///|
-pub fn BackendEvidenceLevel::rank(self : BackendEvidenceLevel) -> Int {
-  match self {
-    Compiled => 1
-    ContractTested => 2
-    LoopbackVerified => 3
-    DeviceVerified => 4
-  }
-}
-
-///|
-pub fn BackendEvidenceLevel::label(self : BackendEvidenceLevel) -> String {
-  match self {
-    Compiled => "compiled"
-    ContractTested => "contract-tested"
-    LoopbackVerified => "loopback-verified"
-    DeviceVerified => "device-verified"
-  }
-}
-
-///|
 pub(all) enum BufferCopyCapability {
   Copied
   PoolBacked
@@ -193,7 +165,6 @@ pub struct BackendRegistration {
   priv mode : @core.BackendMode
   priv clock_domain : @clock.DomainId
   priv capabilities : BackendCapabilities
-  priv evidence : BackendEvidenceLevel
   priv construct_fn : (Int64) -> BackendDriver raise BackendError
 }
 
@@ -204,7 +175,6 @@ pub fn BackendRegistration::new(
   mode~ : @core.BackendMode,
   clock_domain~ : @clock.DomainId,
   capabilities~ : BackendCapabilities,
-  evidence~ : BackendEvidenceLevel,
   construct_fn~ : (Int64) -> BackendDriver raise BackendError,
 ) -> BackendRegistration raise BackendError {
   if interface_version <= 0 {
@@ -213,24 +183,10 @@ pub fn BackendRegistration::new(
   if clock_domain.name() == "" {
     raise InvalidCapabilities("backend clock domain must not be empty")
   }
-  if capabilities.copy_capability() == HardwareZeroCopy &&
-    evidence != DeviceVerified {
-    raise InvalidCapabilities(
-      "hardware zero-copy requires device-verified evidence",
-    )
-  }
   if mode != @core.NativeMode && capabilities.has_live_io() {
     raise InvalidCapabilities("only native mode may declare live I/O")
   }
-  {
-    id,
-    interface_version,
-    mode,
-    clock_domain,
-    capabilities,
-    evidence,
-    construct_fn,
-  }
+  { id, interface_version, mode, clock_domain, capabilities, construct_fn }
 }
 
 ///|
@@ -264,13 +220,6 @@ pub fn BackendRegistration::capabilities(
   self : BackendRegistration,
 ) -> BackendCapabilities {
   self.capabilities
-}
-
-///|
-pub fn BackendRegistration::evidence(
-  self : BackendRegistration,
-) -> BackendEvidenceLevel {
-  self.evidence
 }
 
 ///|
@@ -1473,7 +1422,6 @@ fn registration_canonical_entry(registration : BackendRegistration) -> String {
       "offline"
     },
   )
-  runtime_canonical_field(builder, "evidence", registration.evidence().label())
   builder.to_string()
 }
 

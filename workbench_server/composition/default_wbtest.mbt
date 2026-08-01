@@ -87,7 +87,7 @@ fn same_provider_project() -> @model.ProjectDocument {
         deployment_ids=[
           "motion-on-axis", "io-on-device", "motion-on-axis-second",
         ],
-        required_evidence=@model.ContractTested,
+        assurance_policy=default_assurance_policy(),
         budget=default_budget(),
       ),
     ],
@@ -168,14 +168,15 @@ test "one multi-provider session produces one terminal artifact bundle" {
   assert_eq(artifact.conformance_verdicts.length(), 2)
   assert_true(artifact.report is Some(_))
   assert_true(artifact.timeline is Some(_))
-  assert_true(artifact.evidence is Some(_))
+  assert_true(artifact.assurance is Some(_))
   assert_false({ ..artifact, complete: false }.passes_boundary())
-  guard artifact.evidence is Some(evidence) else {
-    fail("missing evidence projection")
+  guard artifact.assurance is Some(assurance) else {
+    fail("missing assurance projection")
   }
-  assert_false(evidence.live_evidence_claim)
-  assert_false(evidence.opens_nic)
-  assert_false(evidence.device_connected)
+  assert_eq(assurance.assessments.length(), 0)
+  assert_eq(assurance.claims.length(), 0)
+  assert_eq(assurance.grants.length(), 0)
+  assert_true(assurance.permit is None)
   guard app.latest_artifact_bundle() is Some(bundle) else {
     fail("application did not retain the terminal bundle")
   }

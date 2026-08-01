@@ -61,7 +61,6 @@ pub using @runtime {
   type BackendCatalogDomain,
   type BackendDriver,
   type BackendError,
-  type BackendEvidenceLevel,
   type BackendId,
   type BackendRegistration,
   type BufferCopyCapability,

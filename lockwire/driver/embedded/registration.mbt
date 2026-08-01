@@ -39,7 +39,6 @@ pub fn embedded_backend_registration(
       deterministic=false,
       live_io=true,
     ),
-    evidence=@runtime.Compiled,
     construct_fn=facilities.construct_fn,
   )
 }

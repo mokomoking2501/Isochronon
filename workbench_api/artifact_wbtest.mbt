@@ -2,7 +2,7 @@
 fn artifact_boundary_fixture() -> ArtifactReadModel {
   let digest = digest_fixture()
   {
-    schema: "isochronon.workbench.artifact.v1",
+    schema: "isochronon.workbench.artifact.v2",
     available: true,
     artifact_digest: Some(digest),
     session_id: Some("session-1"),
@@ -66,30 +66,12 @@ fn artifact_boundary_fixture() -> ArtifactReadModel {
         },
       ],
     }),
-    evidence: Some({
-      highest_level: "contract-tested",
-      items: [
-        {
-          provider_id: "provider",
-          level: "contract-tested",
-          trace_digest: digest,
-          conformance_status: "pass",
-          device_verified: false,
-          live_evidence: false,
-        },
-      ],
-      opens_nic: false,
-      device_connected: false,
-      pcap_verified: false,
-      tshark_verified: false,
-      ieee_802_1as_verified: false,
-      live_evidence_claim: false,
-    }),
+    assurance: Some({ assessments: [], claims: [], grants: [], permit: None }),
   }
 }
 
 ///|
-test "artifact codec binds terminal, trace, verdict, timeline and evidence" {
+test "artifact codec binds terminal trace verdict timeline and assurance" {
   let valid = artifact_boundary_fixture()
   assert_eq(
     try! decode_artifact_response(encode_artifact_response(valid)),
@@ -151,9 +133,6 @@ test "cancelled artifact accepts only aborted or incomplete traces" {
     }.passes_boundary(),
   )
   guard valid.report is Some(report) else { fail("fixture report missing") }
-  guard valid.evidence is Some(evidence) else {
-    fail("fixture evidence missing")
-  }
   let verdict = valid.conformance_verdicts[0]
   let cancelled = {
     ..valid,
@@ -168,10 +147,6 @@ test "cancelled artifact accepts only aborted or incomplete traces" {
       passing_conformance_count: 0,
       failing_conformance_count: 1,
     }),
-    evidence: Some({
-      ..evidence,
-      items: [{ ..evidence.items[0], conformance_status: "fail" }],
-    }),
   }
   assert_true(cancelled.passes_boundary())
   assert_false(
@@ -184,14 +159,54 @@ test "cancelled artifact accepts only aborted or incomplete traces" {
     {
       ..valid,
       conformance_verdicts: [{ ..verdict, status: "incomplete", passes: false }],
-      evidence: Some({
-        ..evidence,
-        items: [{ ..evidence.items[0], conformance_status: "incomplete" }],
-      }),
       report: Some({
         ..report,
         passing_conformance_count: 0,
         failing_conformance_count: 1,
+      }),
+    }.passes_boundary(),
+  )
+}
+
+///|
+test "scoped assurance rejects invalid and cross-runnable projections" {
+  let valid = artifact_boundary_fixture()
+  let digest = digest_fixture()
+  guard valid.assurance is Some(assurance) else {
+    fail("fixture assurance missing")
+  }
+  let with_grant = {
+    ..valid,
+    assurance: Some({
+      ..assurance,
+      grants: [
+        {
+          grant_digest: digest,
+          policy_digest: digest,
+          runnable_digest: digest,
+          operation: "run",
+          environment: "fixture",
+          expires_at_ns: 100L,
+        },
+      ],
+    }),
+  }
+  assert_true(with_grant.passes_boundary())
+  assert_false(
+    {
+      ..with_grant,
+      assurance: Some({
+        ..assurance,
+        grants: [
+          {
+            grant_digest: digest,
+            policy_digest: digest,
+            runnable_digest: "f".repeat(64),
+            operation: "run",
+            environment: "fixture",
+            expires_at_ns: 100L,
+          },
+        ],
       }),
     }.passes_boundary(),
   )

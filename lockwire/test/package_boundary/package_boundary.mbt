@@ -28,6 +28,7 @@ pub(all) struct PackageBoundaryPolicyReport {
   isocontract_dependency_count : Int
   concord_runtime_dependency_count : Int
   isoconformance_dependency_shape_count : Int
+  isoassurance_dependency_shape_count : Int
   isoproject_dependency_shape_count : Int
   retired_isoproject_dependency_count : Int
   workbench_api_dependency_violation_count : Int
@@ -76,6 +77,9 @@ pub fn package_boundary_policy_report(
       packages,
     ),
     isoconformance_dependency_shape_count: count_isoconformance_dependency_shape(
+      packages,
+    ),
+    isoassurance_dependency_shape_count: count_isoassurance_dependency_shape(
       packages,
     ),
     isoproject_dependency_shape_count: count_isoproject_dependency_shape(
@@ -144,6 +148,7 @@ pub fn PackageBoundaryPolicyReport::passes(
   self.isocontract_dependency_count == 0 &&
   self.concord_runtime_dependency_count == 0 &&
   self.isoconformance_dependency_shape_count == 0 &&
+  self.isoassurance_dependency_shape_count == 0 &&
   self.isoproject_dependency_shape_count == 0 &&
   self.retired_isoproject_dependency_count == 0 &&
   self.workbench_api_dependency_violation_count == 0 &&
@@ -488,23 +493,36 @@ fn count_isoproject_dependency_shape(
     return 0
   }
   count_exact_package_import_shape(packages, "isoproject/model/moon.pkg", [
-    "mokomoking2501/isocontent",
+    "mokomoking2501/isoassurance", "mokomoking2501/isocontent",
   ]) +
   count_exact_package_import_shape(packages, "isoproject/document/moon.pkg", [
-    "mokomoking2501/isocontent", "mokomoking2501/isoproject/model", "moonbitlang/core/encoding/utf8",
-    "moonbitlang/core/json", "moonbitlang/core/string",
+    "mokomoking2501/isoassurance", "mokomoking2501/isocontent", "mokomoking2501/isoproject/model",
+    "moonbitlang/core/encoding/utf8", "moonbitlang/core/json", "moonbitlang/core/string",
   ]) +
   count_exact_package_import_shape(packages, "isoproject/activation/moon.pkg", [
-    "mokomoking2501/concord", "mokomoking2501/isocontent", "mokomoking2501/isocontract",
-    "mokomoking2501/isoproject/document", "mokomoking2501/isoproject/model", "moonbitlang/core/encoding/utf8",
+    "mokomoking2501/concord", "mokomoking2501/isoassurance", "mokomoking2501/isocontent",
+    "mokomoking2501/isocontract", "mokomoking2501/isoproject/document", "mokomoking2501/isoproject/model",
+    "moonbitlang/core/encoding/utf8",
   ]) +
   count_exact_package_import_shape(packages, "isoproject/storage/moon.pkg", [
     "mokomoking2501/isocontent", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
     "mokomoking2501/isoproject/model",
   ]) +
   count_exact_package_import_shape(packages, "isoproject/moon.pkg", [
-    "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
+    "mokomoking2501/isoassurance", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
     "mokomoking2501/isoproject/model",
+  ])
+}
+
+///|
+fn count_isoassurance_dependency_shape(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  if !packages.any(pkg => starts_with(pkg.path, "isoassurance/")) {
+    return 0
+  }
+  count_exact_package_import_shape(packages, "isoassurance/moon.pkg", [
+    "hustcer/ed25519", "mokomoking2501/isocontent", "moonbitlang/core/encoding/utf8",
   ])
 }
 

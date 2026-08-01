@@ -4,6 +4,15 @@ fn digest(char : Char) -> String {
 }
 
 ///|
+fn model_policy_ref() -> @isoassurance.AssurancePolicyRef {
+  try! @isoassurance.AssurancePolicyRef::new(
+    policy_id="policy.offline.fixture",
+    revision=1,
+    digest_hex=digest('a'),
+  )
+}
+
+///|
 fn model_fixture() -> ProjectDocument {
   try! ProjectDocument::new(
     id="axis-project",
@@ -104,7 +113,7 @@ fn model_fixture() -> ProjectDocument {
         mode=Simulation,
         target=Wasm,
         deployment_ids=["motion-on-axis"],
-        required_evidence=ContractTested,
+        assurance_policy=model_policy_ref(),
         budget=try! RunBudget::new(
           max_trace_events=1024,
           max_frames=256,
@@ -150,7 +159,7 @@ fn structural_project(
         mode=Simulation,
         target=Wasm,
         deployment_ids=selected_deployments,
-        required_evidence=Compiled,
+        assurance_policy=model_policy_ref(),
         budget=try! RunBudget::new(
           max_trace_events=8,
           max_frames=4,
@@ -216,7 +225,7 @@ test "project model rejects missing references" {
         mode=Simulation,
         target=Wasm,
         deployment_ids=["deployment"],
-        required_evidence=Compiled,
+        assurance_policy=model_policy_ref(),
         budget=try! RunBudget::new(
           max_trace_events=8,
           max_frames=4,

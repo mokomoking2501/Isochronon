@@ -9,9 +9,9 @@ pub(all) suberror ProjectCompilationError {
   InspectionRejected(Int)
   CompositionChanged
   RuntimeUnavailable(String)
-  PermitRequired
-  PermitMismatch
-  PermitExpired
+  RunPermitMismatch
+  RunPermitExpired
+  RunPermitConsumed
 } derive(Eq, Debug)
 
 ///|
@@ -185,7 +185,6 @@ pub struct BackendOffer {
   priv total_order_delivery : Bool
   priv partition_possible : Bool
   priv clock_sync : @model.ClockSyncRequirement
-  priv evidence : @model.RequiredEvidenceLevel
   priv budget : @model.RunBudget
 }
 
@@ -199,16 +198,10 @@ pub fn BackendOffer::new(
   total_order_delivery~ : Bool,
   partition_possible~ : Bool,
   clock_sync~ : @model.ClockSyncRequirement,
-  evidence~ : @model.RequiredEvidenceLevel,
   budget~ : @model.RunBudget,
 ) -> BackendOffer raise ProjectCompilationError {
   if mode == @model.Native && target == @model.Wasm {
     raise InvalidCatalog("native backend cannot target wasm")
-  }
-  if mode != @model.Native && evidence == @model.DeviceVerified {
-    raise InvalidCatalog(
-      "offline backend cannot claim device-verified evidence",
-    )
   }
   {
     backend_id: @model.backend_id(backend_id) catch {
@@ -221,7 +214,6 @@ pub fn BackendOffer::new(
     total_order_delivery,
     partition_possible,
     clock_sync,
-    evidence,
     budget,
   }
 }
@@ -239,13 +231,6 @@ pub fn BackendOffer::mode(self : BackendOffer) -> @model.RunMode {
 ///|
 pub fn BackendOffer::target(self : BackendOffer) -> @model.RunTarget {
   self.target
-}
-
-///|
-pub fn BackendOffer::evidence(
-  self : BackendOffer,
-) -> @model.RequiredEvidenceLevel {
-  self.evidence
 }
 
 ///|
@@ -699,7 +684,6 @@ fn backend_canonical(backend : BackendOffer) -> String {
     bool_text(backend.total_order_delivery),
     bool_text(backend.partition_possible),
     backend.clock_sync.label(),
-    backend.evidence().label(),
     budget.max_trace_events().to_string(),
     budget.max_frames().to_string(),
     budget.max_frame_octets().to_string(),

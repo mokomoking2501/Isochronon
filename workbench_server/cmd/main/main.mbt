@@ -377,7 +377,7 @@ async fn main {
     "Server": "isochronon-workbench-server",
   })
   println(
-    "schema=isochronon.workbench-server.start.v1 status=listening addr=http://\{address} live_evidence_claim=false",
+    "schema=isochronon.workbench-server.start.v1 status=listening addr=http://\{address} assurance_projection=scoped",
   )
   @async.with_task_group(_root => {
     server.run_forever((request, body, conn) => {

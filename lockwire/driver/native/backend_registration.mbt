@@ -36,7 +36,6 @@ fn native_npcap_registration(
     mode=@core.NativeMode,
     clock_domain=@clock.DomainId::new(name="native-monotonic"),
     capabilities=native_capabilities(),
-    evidence=@runtime.Compiled,
     construct_fn=_generation => {
       let state : Ref[NativeNpcapLinkSession?] = Ref(None)
       @runtime.BackendDriver::new(
@@ -99,7 +98,6 @@ fn native_raw_socket_registration(
     mode=@core.NativeMode,
     clock_domain=@clock.DomainId::new(name="native-monotonic"),
     capabilities=native_capabilities(),
-    evidence=@runtime.Compiled,
     construct_fn=_generation => {
       let state : Ref[NativeRawSocketLinkSession?] = Ref(None)
       @runtime.BackendDriver::new(
@@ -162,7 +160,6 @@ fn native_udp_registration(
     mode=@core.NativeMode,
     clock_domain=@clock.DomainId::new(name="native-monotonic"),
     capabilities=native_capabilities(),
-    evidence=@runtime.Compiled,
     construct_fn=_generation => {
       let state : Ref[NativeUdpLinkSession?] = Ref(None)
       @runtime.BackendDriver::new(

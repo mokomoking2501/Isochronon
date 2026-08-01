@@ -5,7 +5,7 @@
 - 校验并持久化协议中立的 `ProjectDocument`；
 - 在一个不可变 `BackendCompositionPin` 下生成 `ProjectInspection`；
 - 把通过检查的 revision 提升为 `ActivatedProjectRevision`；
-- 在 runtime availability、预算、证据和显式 permit 满足后生成 `RunnableRevision`。
+- 在 runtime availability 与预算满足后生成结构性的 `RunnableRevision`。
 
 它不实现协议、provider、runner、设备扫描、NIC I/O 或 Workbench wire schema。
 
@@ -70,3 +70,9 @@ requirement 与 resolved assignment；activation 产生的 terminal `RunnerAssig
 再固定 `ActivatedRevisionPin`、plan digest 和 exact `ResolvedLinkPlan`。
 `ProjectActivationSlot` 仅是进程内原子替换单元，不属于三个 persistent storage
 ports。
+
+`RunPreset` 只固定 `AssurancePolicyRef`，不保存 claim、grant 或授权。一次执行的
+`RunPermit` 在 run admission 前单独核对并原子消费；它不进入 `RunnableRevision`，
+也不由 project promotion 代为授权。当前一次性状态是同一进程内 `RunPermit` 对象的
+原子状态；持久 nonce 防重放、消费审计和“消费后失败必须提交 Incomplete artifact”由
+后续 application/file-storage 纵切闭合，不能从本 contract 单独宣称跨进程防重放。

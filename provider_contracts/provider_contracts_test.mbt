@@ -59,7 +59,7 @@ fn test_bundle(
     manifest_revision=manifest.revision(),
     manifest_digest=manifest.digest_hex(),
     action_id="scan",
-    effect=@activation.OpenInterface,
+    effects=[@activation.OpenExternalInterface],
     routes=[test_route()],
     execute_fn=fn(_configuration, _catalog) {
       try! @provider_contracts.CommissioningWorkReceipt::new(
@@ -241,14 +241,12 @@ test "bundle digest covers runner routes and commissioning effects" {
     manifest,
     test_route_with_backend("lockwire.b"),
   )
-  let open_action = test_action_registration(
-    manifest,
-    @activation.OpenInterface,
-  )
-  let transmit_action = test_action_registration(
-    manifest,
-    @activation.TransmitFrames,
-  )
+  let open_action = test_action_registration(manifest, [
+    @activation.OpenExternalInterface,
+  ])
+  let transmit_action = test_action_registration(manifest, [
+    @activation.TransmitExternalData,
+  ])
   let route_changed = try! @provider_contracts.ProviderBundle::new(
     manifest~,
     bindings=[],
@@ -349,7 +347,7 @@ fn test_runner_registration(
 ///|
 fn test_action_registration(
   manifest : @provider_contracts.ProviderManifest,
-  effect : @activation.OperationEffect,
+  effects : Array[@activation.OperationEffect],
 ) -> @provider_contracts.CommissioningActionRegistration {
   try! @provider_contracts.CommissioningActionRegistration::new(
     provider_id=manifest.provider_id().value(),
@@ -357,7 +355,7 @@ fn test_action_registration(
     manifest_revision=manifest.revision(),
     manifest_digest=manifest.digest_hex(),
     action_id="commission",
-    effect~,
+    effects~,
     routes=[test_route()],
     execute_fn=fn(_configuration, _catalog) {
       try! @provider_contracts.CommissioningWorkReceipt::new(

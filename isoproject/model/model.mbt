@@ -167,34 +167,6 @@ pub fn ClockSyncRequirement::rank(self : ClockSyncRequirement) -> Int {
 }
 
 ///|
-pub(all) enum RequiredEvidenceLevel {
-  Compiled
-  ContractTested
-  LoopbackVerified
-  DeviceVerified
-} derive(Eq, Debug)
-
-///|
-pub fn RequiredEvidenceLevel::label(self : RequiredEvidenceLevel) -> String {
-  match self {
-    Compiled => "compiled"
-    ContractTested => "contract-tested"
-    LoopbackVerified => "loopback-verified"
-    DeviceVerified => "device-verified"
-  }
-}
-
-///|
-pub fn RequiredEvidenceLevel::rank(self : RequiredEvidenceLevel) -> Int {
-  match self {
-    Compiled => 1
-    ContractTested => 2
-    LoopbackVerified => 3
-    DeviceVerified => 4
-  }
-}
-
-///|
 pub struct RunBudget {
   priv max_trace_events : Int
   priv max_frames : Int
@@ -901,7 +873,7 @@ pub struct RunPreset {
   priv mode : RunMode
   priv target : RunTarget
   priv deployment_ids : Array[String]
-  priv required_evidence : RequiredEvidenceLevel
+  priv assurance_policy : @isoassurance.AssurancePolicyRef
   priv budget : RunBudget
 }
 
@@ -911,7 +883,7 @@ pub fn RunPreset::new(
   mode~ : RunMode,
   target~ : RunTarget,
   deployment_ids~ : Array[String],
-  required_evidence~ : RequiredEvidenceLevel,
+  assurance_policy~ : @isoassurance.AssurancePolicyRef,
   budget~ : RunBudget,
 ) -> RunPreset raise ProjectModelError {
   validate_identity("run preset", id)
@@ -922,17 +894,12 @@ pub fn RunPreset::new(
   if mode == Native && target == Wasm {
     raise InvalidValue("native run mode cannot target wasm")
   }
-  if mode != Native && required_evidence == DeviceVerified {
-    raise InvalidValue(
-      "offline run mode cannot require device-verified evidence",
-    )
-  }
   {
     id,
     mode,
     target,
     deployment_ids: deployment_ids.copy(),
-    required_evidence,
+    assurance_policy,
     budget,
   }
 }
@@ -958,8 +925,10 @@ pub fn RunPreset::deployment_ids(self : RunPreset) -> Array[String] {
 }
 
 ///|
-pub fn RunPreset::required_evidence(self : RunPreset) -> RequiredEvidenceLevel {
-  self.required_evidence
+pub fn RunPreset::assurance_policy(
+  self : RunPreset,
+) -> @isoassurance.AssurancePolicyRef {
+  self.assurance_policy
 }
 
 ///|

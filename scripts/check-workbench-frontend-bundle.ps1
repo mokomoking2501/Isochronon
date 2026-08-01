@@ -114,4 +114,4 @@ if ($LASTEXITCODE -ne 0) {
 $digest = (Get-FileHash -LiteralPath $first -Algorithm SHA256).Hash.ToLowerInvariant()
 Write-Output "schema=isochronon.workbench-frontend-bundle-check.v1 status=PASS"
 Write-Output "gzip_bytes=$($firstBytes.Length) gzip_sha256=$digest repeated_bytes_equal=true deterministic_header=true"
-Write-Output "typed_concrete_decoders=present raw_response_json=absent endpoint_manifest=absent live_evidence_claim=false"
+Write-Output "typed_concrete_decoders=present raw_response_json=absent endpoint_manifest=absent assurance_projection=scoped"

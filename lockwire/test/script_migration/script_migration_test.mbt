@@ -6,7 +6,7 @@ test "script migration ledger accepts the current no-live wrapper surface" {
   assert_eq(report.top_level_runner_count, 3)
   assert_eq(report.missing_required_script_count, 0)
   assert_eq(report.forbidden_script_oracle_count, 0)
-  assert_eq(report.live_evidence_claim_count, 0)
+  assert_eq(report.accepted_assurance_claim_emission_count, 0)
   assert_false(report.live_io_evidence)
 }
 
@@ -18,7 +18,7 @@ test "script surface transition tracks wrappers without inventing evidence" {
   )
   assert_true(report.passes())
   assert_eq(report.retained_top_level_runner_count, 3)
-  assert_eq(report.live_evidence_claim_count, 0)
+  assert_eq(report.accepted_assurance_claim_emission_count, 0)
   assert_false(report.final_collapse_complete)
 }
 
@@ -55,10 +55,10 @@ test "script migration rejects correctness oracle and live claim in wrapper" {
   assert_eq(correctness_report.forbidden_script_oracle_count, 1)
 
   let live = d77_script_migration_descriptors()
-  live[3] = { ..live[3], claims_live_evidence: true }
+  live[3] = { ..live[3], emits_accepted_assurance_claim: true }
   let live_report = d77_script_migration_report(live)
   assert_false(live_report.passes())
-  assert_eq(live_report.live_evidence_claim_count, 1)
+  assert_eq(live_report.accepted_assurance_claim_emission_count, 1)
 }
 
 ///|
@@ -197,7 +197,7 @@ fn thin_runner_json(
   "\"out_dir\":\"C:/out\"," +
   "\"script_boundary\":\"execute-and-collect\"," +
   "\"adds_correctness_oracle\":false," +
-  "\"live_evidence_claim\":false," +
+  "\"accepted_assurance_claim_emitted\":false," +
   "\"error\":\"\"," +
   "\"commands\":[{" +
   "\"name\":\"contract gate\"," +

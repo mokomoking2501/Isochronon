@@ -2,7 +2,7 @@
 test "architecture reset package boundary accepts provider and Workbench DAG" {
   let report = package_boundary_policy_report(valid_packages())
   assert_true(report.passes())
-  assert_eq(report.package_count, 22)
+  assert_eq(report.package_count, 23)
   assert_eq(report.fieldbus_reference_count, 0)
   assert_eq(report.test_import_count, 1)
   assert_false(report.live_io_evidence)
@@ -134,6 +134,27 @@ test "IsoProject cannot acquire provider or profile ownership" {
 }
 
 ///|
+test "isoassurance stays pure and exposes only verification dependencies" {
+  let packages = valid_packages()
+  let mut index = -1
+  for candidate_index, candidate in packages {
+    if candidate.path == "isoassurance/moon.pkg" {
+      index = candidate_index
+    }
+  }
+  if index < 0 {
+    abort("missing isoassurance fixture")
+  }
+  packages[index] = descriptor("isoassurance/moon.pkg", [
+    "hustcer/ed25519", "mokomoking2501/isocontent", "mokomoking2501/isoproject/model",
+    "moonbitlang/core/encoding/utf8",
+  ])
+  let report = package_boundary_policy_report(packages)
+  assert_false(report.passes())
+  assert_eq(report.isoassurance_dependency_shape_count, 1)
+}
+
+///|
 test "test imports are visible but do not become production dependencies" {
   let report = package_boundary_policy_report_from_json(
     "[{\"path\":\"lockwire/runtime/tested.moon.pkg\",\"imports\":[],\"test_imports\":[\"mokomoking2501/provider_moonecat\"],\"declares_native_stub\":false,\"declares_native_ffi_target\":false}]",
@@ -209,21 +230,27 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
       "mokomoking2501/concord/protocol_ast", "mokomoking2501/isocontract", "mokomoking2501/lockwire/clock",
       "mokomoking2501/lockwire/trace",
     ]),
-    descriptor("isoproject/model/moon.pkg", ["mokomoking2501/isocontent"]),
+    descriptor("isoassurance/moon.pkg", [
+      "hustcer/ed25519", "mokomoking2501/isocontent", "moonbitlang/core/encoding/utf8",
+    ]),
+    descriptor("isoproject/model/moon.pkg", [
+      "mokomoking2501/isoassurance", "mokomoking2501/isocontent",
+    ]),
     descriptor("isoproject/document/moon.pkg", [
-      "mokomoking2501/isocontent", "mokomoking2501/isoproject/model", "moonbitlang/core/encoding/utf8",
-      "moonbitlang/core/json", "moonbitlang/core/string",
+      "mokomoking2501/isoassurance", "mokomoking2501/isocontent", "mokomoking2501/isoproject/model",
+      "moonbitlang/core/encoding/utf8", "moonbitlang/core/json", "moonbitlang/core/string",
     ]),
     descriptor("isoproject/activation/moon.pkg", [
-      "mokomoking2501/concord", "mokomoking2501/isocontent", "mokomoking2501/isocontract",
-      "mokomoking2501/isoproject/document", "mokomoking2501/isoproject/model", "moonbitlang/core/encoding/utf8",
+      "mokomoking2501/concord", "mokomoking2501/isoassurance", "mokomoking2501/isocontent",
+      "mokomoking2501/isocontract", "mokomoking2501/isoproject/document", "mokomoking2501/isoproject/model",
+      "moonbitlang/core/encoding/utf8",
     ]),
     descriptor("isoproject/storage/moon.pkg", [
       "mokomoking2501/isocontent", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
       "mokomoking2501/isoproject/model",
     ]),
     descriptor("isoproject/moon.pkg", [
-      "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
+      "mokomoking2501/isoassurance", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
       "mokomoking2501/isoproject/model",
     ]),
     descriptor("provider_canopen/moon.pkg", [

@@ -100,7 +100,11 @@ pub fn moonecat_count_slaves_registration() -> @provider_contracts.Commissioning
     manifest_revision=manifest.revision(),
     manifest_digest=manifest.digest_hex(),
     action_id=moonecat_count_slaves_action_id,
-    effect=@activation.OpenInterface,
+    effects=[
+      @activation.OpenExternalInterface,
+      @activation.TransmitExternalData,
+      @activation.MutateVolatileExternalState,
+    ],
     routes=moonecat_runner_routes(),
     execute_fn=execute_count_slaves,
   )

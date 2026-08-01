@@ -20,7 +20,6 @@ fn contract_registration(
       deterministic~,
       live_io~,
     ),
-    evidence=@runtime.ContractTested,
     construct_fn=fn(_generation) {
       let pending = rx.copy()
       @runtime.BackendDriver::new(
@@ -92,7 +91,6 @@ test "catalog and run identities frame arbitrary clock and session text" {
       deterministic=true,
       live_io=false,
     ),
-    evidence=@runtime.ContractTested,
     construct_fn=fn(_generation) {
       @runtime.BackendDriver::new(
         open_fn=fn() { () },

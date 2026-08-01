@@ -74,10 +74,10 @@ test "project response uses a concrete strict codec" {
 }
 
 ///|
-test "host and artifact boundaries cannot claim live evidence" {
+test "host boundary contains composition facts without global assurance flags" {
   let digest = digest_fixture()
   let host : HostReadModel = {
-    schema: "isochronon.workbench.host.v1",
+    schema: "isochronon.workbench.host.v2",
     service: "workbench-server",
     composition_generation: 1L,
     composition_digest: digest,
@@ -92,12 +92,6 @@ test "host and artifact boundaries cannot claim live evidence" {
       },
     ],
     listener_bound: false,
-    opens_nic: false,
-    device_connected: false,
-    pcap_verified: false,
-    tshark_verified: false,
-    ieee_802_1as_verified: false,
-    live_evidence_claim: false,
   }
   assert_true(
     (try! decode_host_response(encode_host_response(host))).passes_boundary(),
@@ -109,12 +103,12 @@ test "host and artifact boundaries cannot claim live evidence" {
       provider_count: 2,
     }.passes_boundary(),
   )
-  let invalid = { ..host, opens_nic: true }
+  let invalid = { ..host, backend_count: 0 }
   try decode_host_response(encode_host_response(invalid)) catch {
     InvalidBoundary("host") => ()
     error => fail("unexpected host boundary error: \{Repr(error)}")
   } noraise {
-    _ => fail("live host claim was accepted")
+    _ => fail("invalid host composition was accepted")
   }
 }
 

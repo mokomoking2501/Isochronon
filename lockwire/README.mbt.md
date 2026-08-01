@@ -38,8 +38,9 @@ close
 ```
 
 `Copied`, `PoolBacked`, and `HardwareZeroCopy` are distinct capabilities.
-`HardwareZeroCopy` registrations are rejected unless their evidence level is
-`DeviceVerified`.
+They describe the transfer mechanism only. Backend registration does not carry
+an assurance rank; any hardware behavior claim must be made separately against
+an exact scoped artifact graph.
 
 Normal completion requires all leases and fault-held outputs to drain. Abort
 instead revokes outstanding leases and records every revoked lease or pending

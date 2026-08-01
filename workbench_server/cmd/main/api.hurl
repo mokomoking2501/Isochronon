@@ -11,16 +11,10 @@ jsonpath "$.rejection_messages" count == 0
 GET {{base_url}}/api/host
 HTTP 200
 [Asserts]
-jsonpath "$.schema" == "isochronon.workbench.host.v1"
+jsonpath "$.schema" == "isochronon.workbench.host.v2"
 jsonpath "$.provider_count" == 3
 jsonpath "$.backend_count" == 1
 jsonpath "$.listener_bound" == true
-jsonpath "$.opens_nic" == false
-jsonpath "$.device_connected" == false
-jsonpath "$.pcap_verified" == false
-jsonpath "$.tshark_verified" == false
-jsonpath "$.ieee_802_1as_verified" == false
-jsonpath "$.live_evidence_claim" == false
 
 GET {{base_url}}/api/run?cursor=1
 HTTP 200
@@ -31,7 +25,7 @@ jsonpath "$.state" == "RunIdle"
 GET {{base_url}}/api/artifact
 HTTP 200
 [Asserts]
-jsonpath "$.schema" == "isochronon.workbench.artifact.v1"
+jsonpath "$.schema" == "isochronon.workbench.artifact.v2"
 jsonpath "$.available" == false
 
 POST {{base_url}}/api/project/replace
@@ -122,9 +116,9 @@ jsonpath "$.complete" == true
 jsonpath "$.terminal_kind" == "completed"
 jsonpath "$.provider_contributions" count == 2
 jsonpath "$.conformance_verdicts" count == 2
-jsonpath "$.evidence.live_evidence_claim" == false
-jsonpath "$.evidence.opens_nic" == false
-jsonpath "$.evidence.device_connected" == false
+jsonpath "$.assurance.assessments" count == 0
+jsonpath "$.assurance.claims" count == 0
+jsonpath "$.assurance.grants" count == 0
 
 POST {{base_url}}/api/run/start
 Content-Type: application/json
@@ -145,7 +139,9 @@ jsonpath "$.available" == true
 jsonpath "$.complete" == false
 jsonpath "$.terminal_kind" == "cancelled"
 jsonpath "$.provider_contributions" count == 2
-jsonpath "$.evidence.live_evidence_claim" == false
+jsonpath "$.assurance.assessments" count == 0
+jsonpath "$.assurance.claims" count == 0
+jsonpath "$.assurance.grants" count == 0
 
 POST {{base_url}}/api/run/poll
 Content-Type: application/json

@@ -58,22 +58,24 @@ try {
     }
   }
   if (-not $ready) { throw "Workbench server did not become ready" }
-  if ($hostEvidence.schema -ne "isochronon.workbench.host.v1") {
+  if ($hostEvidence.schema -ne "isochronon.workbench.host.v2") {
     throw "Workbench host evidence schema mismatch: $($hostEvidence.schema)"
   }
   if ($hostEvidence.service -ne "workbench-server" -or $hostEvidence.listener_bound -ne $true) {
     throw "Workbench host evidence did not describe the bound server"
   }
-  foreach ($field in @(
-    "opens_nic",
-    "device_connected",
-    "pcap_verified",
-    "tshark_verified",
-    "ieee_802_1as_verified",
-    "live_evidence_claim"
-  )) {
-    if ($hostEvidence.$field -ne $false) {
-      throw "Workbench host evidence field must remain false: $field"
+  $expectedHostFields = @(
+    "schema", "service", "composition_generation", "composition_digest",
+    "provider_catalog_digest", "provider_count", "backend_count", "providers",
+    "listener_bound"
+  )
+  $actualHostFields = @($hostEvidence.PSObject.Properties.Name)
+  if ($actualHostFields.Count -ne $expectedHostFields.Count) {
+    throw "Workbench host contract field count mismatch"
+  }
+  foreach ($expectedField in $expectedHostFields) {
+    if ($actualHostFields -notcontains $expectedField) {
+      throw "Workbench host contract missing field: $expectedField"
     }
   }
   [System.IO.File]::WriteAllText(
@@ -109,7 +111,7 @@ if ($null -ne $listener) {
 }
 $summaryLines = @(
   "schema=isochronon.workbench-server-lifecycle.v1 status=PASS port=$Port server_stopped=true",
-  "hurl=PASS typed_client=PASS frontend_bundle=PASS host_evidence=PASS live_evidence_claim=false"
+  "hurl=PASS typed_client=PASS frontend_bundle=PASS host_composition=PASS assurance_projection=scoped"
 )
 [System.IO.File]::WriteAllText(
   $summaryPath,

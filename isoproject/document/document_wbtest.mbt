@@ -4,6 +4,15 @@ fn repeated_digest(char : Char) -> String {
 }
 
 ///|
+fn document_policy_ref() -> @isoassurance.AssurancePolicyRef {
+  try! @isoassurance.AssurancePolicyRef::new(
+    policy_id="policy.offline.fixture",
+    revision=1,
+    digest_hex=repeated_digest('a'),
+  )
+}
+
+///|
 fn document_fixture() -> @model.ProjectDocument {
   try! @model.ProjectDocument::new(
     id="axis-project",
@@ -99,7 +108,7 @@ fn document_fixture() -> @model.ProjectDocument {
         mode=@model.Simulation,
         target=@model.Wasm,
         deployment_ids=["motion-on-axis"],
-        required_evidence=@model.ContractTested,
+        assurance_policy=document_policy_ref(),
         budget=try! @model.RunBudget::new(
           max_trace_events=1024,
           max_frames=256,

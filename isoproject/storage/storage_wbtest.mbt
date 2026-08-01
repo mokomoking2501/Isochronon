@@ -4,6 +4,15 @@ fn storage_project() -> @model.ProjectDocument {
 }
 
 ///|
+fn storage_policy_ref() -> @isoassurance.AssurancePolicyRef {
+  try! @isoassurance.AssurancePolicyRef::new(
+    policy_id="policy.offline.fixture",
+    revision=1,
+    digest_hex="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  )
+}
+
+///|
 fn storage_project_with_id(
   id : String,
   name : String,
@@ -51,7 +60,7 @@ fn storage_project_with_id(
         mode=@model.Simulation,
         target=@model.Wasm,
         deployment_ids=["deployment"],
-        required_evidence=@model.Compiled,
+        assurance_policy=storage_policy_ref(),
         budget=try! @model.RunBudget::new(
           max_trace_events=8,
           max_frames=4,
@@ -76,7 +85,6 @@ fn storage_runnable(
     total_order_delivery=true,
     partition_possible=false,
     clock_sync=@model.Causal,
-    evidence=@model.Compiled,
     budget=try! @model.RunBudget::new(
       max_trace_events=8,
       max_frames=4,
@@ -109,7 +117,6 @@ fn storage_runnable(
         max_frame_octets=64,
         max_duration_ns=10_000L,
       ),
-      evidence=@model.Compiled,
     ),
     now_ns=1L,
   )

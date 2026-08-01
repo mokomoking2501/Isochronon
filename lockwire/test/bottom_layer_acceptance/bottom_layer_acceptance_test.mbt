@@ -155,7 +155,10 @@ test "bottom-layer acceptance policy rejects live evidence claim" {
   let suite = passing_acceptance_suite()
   let report = bottom_layer_acceptance_policy_report({
     ..suite,
-    script_migration: { ..suite.script_migration, live_evidence_claim_count: 1 },
+    script_migration: {
+      ..suite.script_migration,
+      accepted_assurance_claim_emission_count: 1,
+    },
   })
   assert_true(!report.passes())
   assert_eq(report.script_thinness_failure_count, 1)

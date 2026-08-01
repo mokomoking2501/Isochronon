@@ -122,7 +122,7 @@ function GetMoonPkgImports($Root, $RelativePath) {
     $scope = "$($block.Groups['scope'].Value)"
     foreach ($match in $quoted) {
       $id = $match.Groups['id'].Value
-      if ($scope -eq 'test') {
+      if ($scope -eq 'test' -or $scope -eq 'wbtest') {
         $test.Add($id)
       } else {
         $prod.Add($id)

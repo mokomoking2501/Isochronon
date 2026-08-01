@@ -18,7 +18,6 @@ fn external_catalog() -> @activation.ProjectCompilationCatalog {
         total_order_delivery=true,
         partition_possible=false,
         clock_sync=@model.Windowed,
-        evidence=@model.ContractTested,
         budget~,
       ),
     ],
@@ -48,7 +47,6 @@ pub fn external_activation_lifecycle() -> String {
       max_frame_octets=2048,
       max_duration_ns=20_000_000L,
     ),
-    evidence=@model.ContractTested,
   )
   let runnable = try! @project.promote_runnable_revision(
     activated,

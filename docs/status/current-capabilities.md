@@ -8,11 +8,11 @@
 
 | 区域 | 当前已有 | 仍未闭合 / 不得声称 |
 | --- | --- | --- |
-| workspace | `isocontent`、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend | `isoassurance`、文件存储、Verification/Production run 与真实 scoped claims |
+| workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend | file-backed storage、VerificationRun application、真实 scoped claims 与 ProductionRun 现场准入 |
 | Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、真实 Windows Npcap transport implementation、其他 native/embedded registration | hardened Npcap binding/capture、真实设备/timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy |
 | backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；同一 multi-protocol project 另执行 PROFINET offline runner | Npcap/MoonECAT 实机证据、现场 timing/断线恢复与设备互操作 |
 | object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；profile 独立持有可复用语义，具体 address/codec binding 由 provider 拥有 | moonchor 执行 adapter、真实运行事实 |
-| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；Project/Run/Artifact/Host 四 read model；固定多 provider session、有界 cursor stream、cancel、原子 replacement、唯一 terminal/incomplete artifact；严格 typed API/client/frontend 与 localhost server | host discovery/commissioning application 纵切；真实 provider runtime、现场 reconnect/timing |
+| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；project preset 固定 exact `AssurancePolicyRef`；Project/Run/Artifact/Host 四 read model；artifact 将 assessment/claim/grant/permit 分开投影且 Host 无全局 verified flags；固定多 provider session、有界 cursor stream、cancel、原子 replacement、唯一 terminal/incomplete artifact；严格 typed API/client/frontend 与 localhost server | `VerificationRunApplication`、file-backed assurance graph、host discovery/commissioning 纵切；真实 provider runtime、现场 reconnect/timing |
 | live evidence | native C/FFI 资产、现有 Npcap open/send/capture/close 路径、显式 registration、no-live readiness/plan/checker/handoff | accepted signed claim、provider/device identity、真实 NIC/device timing、独立 pcap/tshark、板级/互操作/认证 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
@@ -54,6 +54,9 @@ RunConfiguration
   `ChannelId`；不再拥有 Frame、Medium、Reactor、virtual clock 或 artifact digest。
 - target-specific native/embedded 包只提供显式 `BackendRegistration`；根 façade
   不导出 Npcap/raw socket/STM32 具体入口。
+- `BackendRegistration` 只声明 mechanism/capability，不再携带全局 evidence rank；
+  `HardwareZeroCopy` 也不能靠 registration 自证，后续必须用 exact scoped artifact/claim
+  单独验收。
 
 已删除旧 `lockwire/link_session`、`live_transport`、`observe`、生产
 `os/hal/reactor`、聚合 `driver`、plugin registry/smoke、平行 trace/transcript、
@@ -85,6 +88,21 @@ behavior 已被本轮运行验证。
 本轮未打开 NIC、未发送/捕获 frame，接口和 ESI 事实不构成 claim 或 `RunPermit`。
 
 ## Consumer 与 provider 边界
+
+- 新 `mokomoking2501/isoassurance` 只拥有 exact policy/ref、四态 assessment、
+  Ed25519-v1 scoped claim verification、accepted/test-only trust、signed
+  revocation/supersession、deterministic short-lived grant 和
+  Verification/Production assurance admission。它不依赖 project/protocol/capture/fs/
+  Workbench/NIC，也不公开 signer/private-key API；当前只证明 deterministic fixture，
+  未产生真实 accepted claim。
+- 全局 backend/project evidence rank 已从 Lockwire/IsoProject 删除。`RunPermit` 使用六成员
+  closed effect set，固定 purpose、activated/runnable、subject、backend/binding/config、
+  target、expiry 和 nonce，并在 provider/runner admission 前 exact one-time consume；
+  `RunnableRevision` 不携带 permit，`AssuranceGrant` 也不授权 external effect。
+  当前 one-time 只对同一进程内的 permit 对象成立；持久 nonce replay protection、消费
+  audit 和消费后失败的 Incomplete artifact 仍由 AR7A2/AR7B3 闭合。signed disposition
+  只能处置同一 verifier 的 claim，supersession 必须点名同 scope/policy/verifier 的 exact
+  newer replacement，不能退化为 latest-wins。
 
 - `isocontract` 不再依赖 Lockwire、wire/provider/binding/trace；`ContractSet`
   拥有 strict canonical JSON codec 和 typed content digest。
@@ -143,8 +161,10 @@ behavior 已被本轮运行验证。
   activated/runnable/session/composition pin、Lockwire-owned canonical trace bytes、
   完整 trace event/blob table、exact assignment provider contribution 和完整
   conformance detail。唯一 terminal event 与 artifact 作为一个 storage unit-of-work
-  原子提交；失败重试不重复 provider stop/cancel/cleanup。report、timeline、evidence
-  只从该 bundle 投影。当前没有 AR7 accepted signed `VerificationClaim`；旧全局 evidence rank 不再作为目标口径。
+  原子提交；失败重试不重复 provider stop/cancel/cleanup。report、timeline 只从该
+  bundle 投影；scoped assurance projection 当前为空，等待后续 application/storage
+  追加 assessment/claim/grant/permit。当前没有 AR7 accepted signed
+  `VerificationClaim`。
 
 ## 证据口径
 

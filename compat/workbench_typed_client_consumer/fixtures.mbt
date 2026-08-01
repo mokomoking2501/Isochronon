@@ -147,7 +147,7 @@ fn provider_contribution(
 ///|
 fn artifact_fixture() -> @api.ArtifactReadModel {
   {
-    schema: "isochronon.workbench.artifact.v1",
+    schema: "isochronon.workbench.artifact.v2",
     available: true,
     artifact_digest: Some(digest_g()),
     session_id: Some("external-session"),
@@ -226,32 +226,11 @@ fn artifact_fixture() -> @api.ArtifactReadModel {
         },
       ],
     }),
-    evidence: Some({
-      highest_level: "contract-tested",
-      items: [
-        {
-          provider_id: "provider.moonecat",
-          level: "contract-tested",
-          trace_digest: digest_a(),
-          conformance_status: "pass",
-          device_verified: false,
-          live_evidence: false,
-        },
-        {
-          provider_id: "provider.profinet",
-          level: "contract-tested",
-          trace_digest: digest_b(),
-          conformance_status: "pass",
-          device_verified: false,
-          live_evidence: false,
-        },
-      ],
-      opens_nic: false,
-      device_connected: false,
-      pcap_verified: false,
-      tshark_verified: false,
-      ieee_802_1as_verified: false,
-      live_evidence_claim: false,
+    assurance: Some({
+      assessments: [],
+      claims: [],
+      grants: [],
+      permit: None,
     }),
   }
 }
@@ -259,7 +238,7 @@ fn artifact_fixture() -> @api.ArtifactReadModel {
 ///|
 fn host_fixture() -> @api.HostReadModel {
   {
-    schema: "isochronon.workbench.host.v1",
+    schema: "isochronon.workbench.host.v2",
     service: "workbench-server",
     composition_generation: 1L,
     composition_digest: digest_f(),
@@ -284,12 +263,6 @@ fn host_fixture() -> @api.HostReadModel {
       },
     ],
     listener_bound: false,
-    opens_nic: false,
-    device_connected: false,
-    pcap_verified: false,
-    tshark_verified: false,
-    ieee_802_1as_verified: false,
-    live_evidence_claim: false,
   }
 }
 

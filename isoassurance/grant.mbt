@@ -1,0 +1,255 @@
+///|
+priv enum AssuranceGrantContentDomain {
+  AssuranceGrantContent
+}
+
+///|
+impl @isocontent.ContentDomain for AssuranceGrantContentDomain with fn separator(
+  _self,
+) {
+  "isochronon.assurance-grant"
+}
+
+///|
+pub struct AssuranceGrant {
+  priv policy : AssurancePolicyRef
+  priv runnable_digest : String
+  priv operation : String
+  priv environment : String
+  priv claim_digests : Array[String]
+  priv issued_at_ns : Int64
+  priv expires_at_ns : Int64
+  priv digest : @isocontent.ContentDigest[AssuranceGrantContentDomain]
+}
+
+///|
+pub fn derive_assurance_grant(
+  policy~ : AssurancePolicy,
+  runnable_digest~ : String,
+  operation~ : String,
+  environment~ : String,
+  claims~ : Array[TrustedClaim],
+  dispositions~ : Array[TrustedDisposition],
+  now_ns~ : Int64,
+) -> AssuranceGrant raise AssuranceError {
+  validate_digest(runnable_digest)
+  validate_assurance_identity("grant operation", operation)
+  validate_assurance_identity("grant environment", environment)
+  if now_ns < 0L {
+    raise InvalidTime("grant issue time must not be negative")
+  }
+  let selected : Array[TrustedClaim] = []
+  for requirement in policy.requirements() {
+    let required_scope = requirement.scope()
+    if required_scope.operation() != operation ||
+      required_scope.environment() != environment {
+      raise ClaimScopeMismatch(required_scope.canonical_key())
+    }
+    let matching = claims.filter(trusted => {
+      let body = trusted.claim().body()
+      body.policy() == policy.reference() &&
+      body.scope() == required_scope &&
+      body.verifier_id() == requirement.verifier_id() &&
+      body.issued_at_ns() <= now_ns &&
+      body.expires_at_ns() > now_ns &&
+      claim_is_active(trusted, claims, dispositions)
+    })
+    if matching.is_empty() {
+      raise MissingClaim(requirement.canonical_key())
+    }
+    if matching.length() != 1 {
+      raise AmbiguousClaim(requirement.canonical_key())
+    }
+    selected.push(matching[0])
+  }
+  let claim_digests = selected.map(claim => claim.digest_hex())
+  claim_digests.sort()
+  for index in 1..<claim_digests.length() {
+    if claim_digests[index - 1] == claim_digests[index] {
+      raise DuplicateEntry("grant claim:" + claim_digests[index])
+    }
+  }
+  let mut expires_at_ns = now_ns + policy.grant_ttl_ns()
+  if expires_at_ns <= now_ns {
+    raise InvalidTime("grant ttl overflow")
+  }
+  for trusted in selected {
+    let claim_expiry = trusted.claim().body().expires_at_ns()
+    if claim_expiry < expires_at_ns {
+      expires_at_ns = claim_expiry
+    }
+  }
+  let builder = StringBuilder::new()
+  assurance_field(builder, "scheme", "isochronon.assurance-grant.v1")
+  assurance_field(builder, "policy-id", policy.policy_id())
+  assurance_field(builder, "policy-revision", policy.revision().to_string())
+  assurance_field(builder, "policy-digest", policy.digest_hex())
+  assurance_field(builder, "runnable-digest", runnable_digest)
+  assurance_field(builder, "operation", operation)
+  assurance_field(builder, "environment", environment)
+  for digest in claim_digests {
+    assurance_field(builder, "claim-digest", digest)
+  }
+  assurance_field(builder, "issued-at-ns", now_ns.to_string())
+  assurance_field(builder, "expires-at-ns", expires_at_ns.to_string())
+  let content = try! @isocontent.CanonicalBytes::new(
+    AssuranceGrantContent,
+    schema_version=1,
+    @utf8.encode(builder.to_string()),
+  )
+  {
+    policy: policy.reference(),
+    runnable_digest,
+    operation,
+    environment,
+    claim_digests,
+    issued_at_ns: now_ns,
+    expires_at_ns,
+    digest: content.digest(),
+  }
+}
+
+///|
+fn claim_is_active(
+  claim : TrustedClaim,
+  claims : Array[TrustedClaim],
+  dispositions : Array[TrustedDisposition],
+) -> Bool raise AssuranceError {
+  let claim_digest = claim.digest_hex()
+  let matches = dispositions.filter(trusted => {
+    trusted.disposition().body().prior_claim_digest() == claim_digest
+  })
+  if matches.length() > 1 {
+    raise AmbiguousClaim("multiple dispositions:" + claim_digest)
+  }
+  guard matches is [trusted] else { return true }
+  let disposition = trusted.disposition().body()
+  let claim_body = claim.claim().body()
+  if disposition.verifier_id() != claim_body.verifier_id() {
+    raise ClaimDispositionMismatch("verifier-owner:" + claim_digest)
+  }
+  if disposition.issued_at_ns() < claim_body.issued_at_ns() {
+    raise ClaimDispositionMismatch("disposition-before-claim:" + claim_digest)
+  }
+  match disposition.kind() {
+    RevokeClaim => false
+    SupersedeClaim => {
+      guard disposition.replacement_claim_digest() is Some(replacement_digest) else {
+        raise ClaimDispositionMismatch("missing-replacement:" + claim_digest)
+      }
+      let replacements = claims.filter(candidate => {
+        candidate.digest_hex() == replacement_digest
+      })
+      if replacements.is_empty() {
+        raise MissingClaim("supersession replacement:" + replacement_digest)
+      }
+      if replacements.length() != 1 {
+        raise AmbiguousClaim("supersession replacement:" + replacement_digest)
+      }
+      let replacement_body = replacements[0].claim().body()
+      if replacement_body.verifier_id() != claim_body.verifier_id() ||
+        replacement_body.policy() != claim_body.policy() ||
+        replacement_body.scope() != claim_body.scope() ||
+        replacement_body.issued_at_ns() <= claim_body.issued_at_ns() ||
+        disposition.issued_at_ns() < replacement_body.issued_at_ns() {
+        raise ClaimDispositionMismatch(
+          "invalid-replacement:" + replacement_digest,
+        )
+      }
+      false
+    }
+  }
+}
+
+///|
+pub fn AssuranceGrant::policy(self : AssuranceGrant) -> AssurancePolicyRef {
+  self.policy
+}
+
+///|
+pub fn AssuranceGrant::runnable_digest(self : AssuranceGrant) -> String {
+  self.runnable_digest
+}
+
+///|
+pub fn AssuranceGrant::operation(self : AssuranceGrant) -> String {
+  self.operation
+}
+
+///|
+pub fn AssuranceGrant::environment(self : AssuranceGrant) -> String {
+  self.environment
+}
+
+///|
+pub fn AssuranceGrant::claim_digests(self : AssuranceGrant) -> Array[String] {
+  self.claim_digests.copy()
+}
+
+///|
+pub fn AssuranceGrant::issued_at_ns(self : AssuranceGrant) -> Int64 {
+  self.issued_at_ns
+}
+
+///|
+pub fn AssuranceGrant::expires_at_ns(self : AssuranceGrant) -> Int64 {
+  self.expires_at_ns
+}
+
+///|
+pub fn AssuranceGrant::digest_hex(self : AssuranceGrant) -> String {
+  self.digest.to_hex()
+}
+
+///|
+pub struct AssuranceAdmission {
+  priv purpose : RunPurpose
+  priv grant_digest : String?
+}
+
+///|
+pub fn AssuranceAdmission::purpose(self : AssuranceAdmission) -> RunPurpose {
+  self.purpose
+}
+
+///|
+pub fn AssuranceAdmission::grant_digest(self : AssuranceAdmission) -> String? {
+  self.grant_digest
+}
+
+///|
+pub fn admit_assurance(
+  purpose~ : RunPurpose,
+  policy~ : AssurancePolicyRef,
+  runnable_digest~ : String,
+  operation~ : String,
+  environment~ : String,
+  grant? : AssuranceGrant,
+  now_ns~ : Int64,
+) -> AssuranceAdmission raise AssuranceError {
+  validate_digest(runnable_digest)
+  validate_assurance_identity("admission operation", operation)
+  validate_assurance_identity("admission environment", environment)
+  if now_ns < 0L {
+    raise InvalidTime("admission time must not be negative")
+  }
+  match purpose {
+    VerificationRun => { purpose, grant_digest: None }
+    ProductionRun => {
+      guard grant is Some(value) else { raise GrantRequired }
+      if value.policy() != policy ||
+        value.runnable_digest() != runnable_digest ||
+        value.operation() != operation ||
+        value.environment() != environment {
+        raise GrantMismatch("production admission scope mismatch")
+      }
+      if value.issued_at_ns() > now_ns {
+        raise GrantMismatch("production grant is not active")
+      }
+      if value.expires_at_ns() <= now_ns {
+        raise GrantExpired
+      }
+      { purpose, grant_digest: Some(value.digest_hex()) }
+    }
+  }
+}

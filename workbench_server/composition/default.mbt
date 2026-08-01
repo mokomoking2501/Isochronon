@@ -14,6 +14,15 @@ pub impl @isocontent.ContentDomain for WorkbenchCompositionContentDomain with fn
 let default_backend_id : String = "composition.sim"
 
 ///|
+fn default_assurance_policy() -> @isoassurance.AssurancePolicyRef {
+  try! @isoassurance.AssurancePolicyRef::new(
+    policy_id="policy.offline.default",
+    revision=1,
+    digest_hex="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  )
+}
+
+///|
 pub fn default_workbench_application() -> @application.WorkbenchApplication raise @application.WorkbenchApplicationError {
   @application.WorkbenchApplication::new(
     default_workbench_composition(),
@@ -75,7 +84,6 @@ fn workbench_composition(
           try! @model.runner_id(@provider_profinet.profinet_runner_id),
         ],
         service_budget=default_budget(),
-        evidence=@model.ContractTested,
       ) catch {
         error =>
           raise @application.InvalidComposition(
@@ -331,7 +339,7 @@ pub fn default_project() -> @model.ProjectDocument {
         mode=@model.Simulation,
         target=@model.Wasm,
         deployment_ids=["motion-on-axis", "io-on-device"],
-        required_evidence=@model.ContractTested,
+        assurance_policy=default_assurance_policy(),
         budget=default_budget(),
       ),
     ],
@@ -429,7 +437,6 @@ fn default_catalog(
         total_order_delivery=true,
         partition_possible=false,
         clock_sync=@model.Windowed,
-        evidence=@model.ContractTested,
         budget=default_budget(),
       ),
     ],

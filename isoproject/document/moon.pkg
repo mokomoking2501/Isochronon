@@ -1,4 +1,5 @@
 import {
+  "mokomoking2501/isoassurance",
   "mokomoking2501/isocontent",
   "mokomoking2501/isoproject/model",
   "moonbitlang/core/encoding/utf8",

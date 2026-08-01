@@ -215,39 +215,43 @@ pub fn ProjectActivationSlot::replace(
 
 ///|
 pub(all) enum OperationEffect {
-  OpenInterface
-  TransmitFrames
-  MutateDevice
-  InjectLiveFault
+  OpenExternalInterface
+  TransmitExternalData
+  MutateVolatileExternalState
+  MutatePersistentExternalState
+  DrivePhysicalOutput
+  InjectPhysicalFault
 } derive(Eq, Debug)
 
 ///|
 pub fn OperationEffect::label(self : OperationEffect) -> String {
   match self {
-    OpenInterface => "open-interface"
-    TransmitFrames => "transmit-frames"
-    MutateDevice => "mutate-device"
-    InjectLiveFault => "inject-live-fault"
+    OpenExternalInterface => "open-external-interface"
+    TransmitExternalData => "transmit-external-data"
+    MutateVolatileExternalState => "mutate-volatile-external-state"
+    MutatePersistentExternalState => "mutate-persistent-external-state"
+    DrivePhysicalOutput => "drive-physical-output"
+    InjectPhysicalFault => "inject-physical-fault"
   }
 }
 
 ///|
-pub(all) enum OperationSubjectKind {
+pub(all) enum RunPermitSubjectKind {
   RunnerExecutionSubject
-  CommissioningActionSubject
+  ProviderOperationSubject
 } derive(Eq, Debug)
 
 ///|
-pub struct OperationSubject {
-  priv kind : OperationSubjectKind
+pub struct RunPermitSubject {
+  priv kind : RunPermitSubjectKind
   priv runner_ids : Array[@model.RunnerId]
-  priv action_id : String
+  priv operation_id : String
 } derive(Eq, Debug)
 
 ///|
-pub fn OperationSubject::runner_execution(
+pub fn RunPermitSubject::runner_execution(
   runner_ids : Array[@model.RunnerId],
-) -> OperationSubject raise ProjectCompilationError {
+) -> RunPermitSubject raise ProjectCompilationError {
   if runner_ids.is_empty() {
     raise InvalidCatalog("runner execution subject must not be empty")
   }
@@ -262,109 +266,359 @@ pub fn OperationSubject::runner_execution(
       }
     }
   }
-  { kind: RunnerExecutionSubject, runner_ids: copied, action_id: "" }
+  { kind: RunnerExecutionSubject, runner_ids: copied, operation_id: "" }
 }
 
 ///|
-pub fn OperationSubject::commissioning_action(
-  action_id : String,
-) -> OperationSubject raise ProjectCompilationError {
-  validate_catalog_identity("commissioning action", action_id)
-  { kind: CommissioningActionSubject, runner_ids: [], action_id }
+pub fn RunPermitSubject::provider_operation(
+  operation_id : String,
+) -> RunPermitSubject raise ProjectCompilationError {
+  validate_catalog_identity("provider operation", operation_id)
+  { kind: ProviderOperationSubject, runner_ids: [], operation_id }
 }
 
 ///|
-pub fn OperationSubject::kind(self : OperationSubject) -> OperationSubjectKind {
+pub fn RunPermitSubject::kind(self : RunPermitSubject) -> RunPermitSubjectKind {
   self.kind
 }
 
 ///|
-pub fn OperationSubject::runner_ids(
-  self : OperationSubject,
+pub fn RunPermitSubject::runner_ids(
+  self : RunPermitSubject,
 ) -> Array[@model.RunnerId] {
   self.runner_ids.copy()
 }
 
 ///|
-pub fn OperationSubject::action_id(self : OperationSubject) -> String? {
+pub fn RunPermitSubject::operation_id(self : RunPermitSubject) -> String? {
   match self.kind {
-    CommissioningActionSubject => Some(self.action_id)
+    ProviderOperationSubject => Some(self.operation_id)
     RunnerExecutionSubject => None
   }
 }
 
 ///|
-pub fn OperationSubject::canonical_label(self : OperationSubject) -> String {
+pub fn RunPermitSubject::canonical_label(self : RunPermitSubject) -> String {
   match self.kind {
     RunnerExecutionSubject =>
       "runner-execution:" +
       self.runner_ids.map(runner => runner.value()).join(",")
-    CommissioningActionSubject => "commissioning-action:" + self.action_id
+    ProviderOperationSubject => "provider-operation:" + self.operation_id
   }
 }
 
 ///|
-pub struct OperationPermit {
+priv enum RunPermitContentDomain {
+  RunPermitContent
+}
+
+///|
+impl @isocontent.ContentDomain for RunPermitContentDomain with fn separator(
+  _self,
+) {
+  "isochronon.run-permit"
+}
+
+///|
+pub struct RunPermit {
+  priv purpose : @isoassurance.RunPurpose
   priv activated_pin : ActivatedRevisionPin
+  priv runnable_digest : String?
   priv backend_id : @model.BackendId
-  priv subject : OperationSubject
-  priv target : String
-  priv effect : OperationEffect
+  priv subject : RunPermitSubject
+  priv resolved_backend_binding_digest : String
+  priv run_configuration_digest : String
+  priv target_identity : String
+  priv effects : Array[OperationEffect]
   priv expires_at_ns : Int64
   priv nonce : String
+  priv digest : @isocontent.ContentDigest[RunPermitContentDomain]
+  priv mut consumed : Bool
 }
 
 ///|
-pub fn OperationPermit::new(
+pub fn RunPermit::new(
+  purpose~ : @isoassurance.RunPurpose,
   activated_pin~ : ActivatedRevisionPin,
+  runnable_digest? : String,
   backend_id~ : @model.BackendId,
-  subject~ : OperationSubject,
-  target~ : String,
-  effect~ : OperationEffect,
+  subject~ : RunPermitSubject,
+  resolved_backend_binding_digest~ : String,
+  run_configuration_digest~ : String,
+  target_identity~ : String,
+  effects~ : Array[OperationEffect],
   expires_at_ns~ : Int64,
   nonce~ : String,
-) -> OperationPermit raise ProjectCompilationError {
-  if target.is_empty() || nonce.is_empty() || expires_at_ns <= 0L {
-    raise InvalidCatalog("operation permit fields are invalid")
+) -> RunPermit raise ProjectCompilationError {
+  validate_catalog_identity("run permit target", target_identity)
+  validate_catalog_identity("run permit nonce", nonce)
+  validate_catalog_digest(
+    "resolved backend binding", resolved_backend_binding_digest,
+  )
+  validate_catalog_digest("run configuration", run_configuration_digest)
+  match (subject.kind(), runnable_digest) {
+    (RunnerExecutionSubject, Some(value)) =>
+      validate_catalog_digest("runnable revision", value)
+    (ProviderOperationSubject, None) => ()
+    _ =>
+      raise InvalidCatalog(
+        "runner permit requires runnable digest and provider operation permit forbids it",
+      )
   }
-  { activated_pin, backend_id, subject, target, effect, expires_at_ns, nonce }
+  if effects.is_empty() || expires_at_ns <= 0L {
+    raise InvalidCatalog("run permit effects and expiry are invalid")
+  }
+  let sorted_effects = effects.copy()
+  sorted_effects.sort_by((left, right) => {
+    compare_inspection_text(left.label(), right.label())
+  })
+  for index in 1..<sorted_effects.length() {
+    if sorted_effects[index - 1] == sorted_effects[index] {
+      raise DuplicateRegistration(
+        "run permit effect",
+        sorted_effects[index].label(),
+      )
+    }
+  }
+  let builder = StringBuilder::new()
+  write_inspection_field(builder, "isochronon.run-permit.v1")
+  write_inspection_field(builder, purpose.label())
+  write_inspection_field(builder, activated_pin.digest_hex())
+  write_inspection_field(
+    builder,
+    match runnable_digest {
+      Some(value) => value
+      None => "none"
+    },
+  )
+  write_inspection_field(builder, backend_id.value())
+  write_inspection_field(builder, subject.canonical_label())
+  write_inspection_field(builder, resolved_backend_binding_digest)
+  write_inspection_field(builder, run_configuration_digest)
+  write_inspection_field(builder, target_identity)
+  for effect in sorted_effects {
+    write_inspection_field(builder, effect.label())
+  }
+  write_inspection_field(builder, expires_at_ns.to_string())
+  write_inspection_field(builder, nonce)
+  let content = try! @isocontent.CanonicalBytes::new(
+    RunPermitContent,
+    schema_version=1,
+    @utf8.encode(builder.to_string()),
+  )
+  {
+    purpose,
+    activated_pin,
+    runnable_digest,
+    backend_id,
+    subject,
+    resolved_backend_binding_digest,
+    run_configuration_digest,
+    target_identity,
+    effects: sorted_effects,
+    expires_at_ns,
+    nonce,
+    digest: content.digest(),
+    consumed: false,
+  }
 }
 
 ///|
-pub fn OperationPermit::activated_pin(
-  self : OperationPermit,
-) -> ActivatedRevisionPin {
+pub fn RunPermit::purpose(self : RunPermit) -> @isoassurance.RunPurpose {
+  self.purpose
+}
+
+///|
+pub fn RunPermit::activated_pin(self : RunPermit) -> ActivatedRevisionPin {
   self.activated_pin
 }
 
 ///|
-pub fn OperationPermit::backend_id(self : OperationPermit) -> @model.BackendId {
+pub fn RunPermit::runnable_digest(self : RunPermit) -> String? {
+  self.runnable_digest
+}
+
+///|
+pub fn RunPermit::backend_id(self : RunPermit) -> @model.BackendId {
   self.backend_id
 }
 
 ///|
-pub fn OperationPermit::subject(self : OperationPermit) -> OperationSubject {
+pub fn RunPermit::subject(self : RunPermit) -> RunPermitSubject {
   self.subject
 }
 
 ///|
-pub fn OperationPermit::target(self : OperationPermit) -> String {
-  self.target
+pub fn RunPermit::resolved_backend_binding_digest(self : RunPermit) -> String {
+  self.resolved_backend_binding_digest
 }
 
 ///|
-pub fn OperationPermit::effect(self : OperationPermit) -> OperationEffect {
-  self.effect
+pub fn RunPermit::run_configuration_digest(self : RunPermit) -> String {
+  self.run_configuration_digest
 }
 
 ///|
-pub fn OperationPermit::expires_at_ns(self : OperationPermit) -> Int64 {
+pub fn RunPermit::target_identity(self : RunPermit) -> String {
+  self.target_identity
+}
+
+///|
+pub fn RunPermit::effects(self : RunPermit) -> Array[OperationEffect] {
+  self.effects.copy()
+}
+
+///|
+pub fn RunPermit::expires_at_ns(self : RunPermit) -> Int64 {
   self.expires_at_ns
 }
 
 ///|
-pub fn OperationPermit::nonce(self : OperationPermit) -> String {
+pub fn RunPermit::nonce(self : RunPermit) -> String {
   self.nonce
+}
+
+///|
+pub fn RunPermit::digest_hex(self : RunPermit) -> String {
+  self.digest.to_hex()
+}
+
+///|
+pub fn RunPermit::is_consumed(self : RunPermit) -> Bool {
+  self.consumed
+}
+
+///|
+pub struct ConsumedRunPermit {
+  priv permit_digest : String
+  priv purpose : @isoassurance.RunPurpose
+  priv effects : Array[OperationEffect]
+  priv nonce : String
+}
+
+///|
+pub fn ConsumedRunPermit::permit_digest(self : ConsumedRunPermit) -> String {
+  self.permit_digest
+}
+
+///|
+pub fn ConsumedRunPermit::purpose(
+  self : ConsumedRunPermit,
+) -> @isoassurance.RunPurpose {
+  self.purpose
+}
+
+///|
+pub fn ConsumedRunPermit::effects(
+  self : ConsumedRunPermit,
+) -> Array[OperationEffect] {
+  self.effects.copy()
+}
+
+///|
+pub fn ConsumedRunPermit::nonce(self : ConsumedRunPermit) -> String {
+  self.nonce
+}
+
+///|
+pub fn RunPermit::consume_for_provider_operation(
+  self : RunPermit,
+  purpose~ : @isoassurance.RunPurpose,
+  activated~ : ActivatedProjectRevision,
+  operation_id~ : String,
+  backend_id~ : @model.BackendId,
+  resolved_backend_binding_digest~ : String,
+  run_configuration_digest~ : String,
+  target_identity~ : String,
+  effects~ : Array[OperationEffect],
+  now_ns~ : Int64,
+) -> ConsumedRunPermit raise ProjectCompilationError {
+  self.consume_exact(
+    purpose~,
+    activated_pin=activated.pin(),
+    runnable_digest=None,
+    subject=RunPermitSubject::provider_operation(operation_id),
+    backend_id~,
+    resolved_backend_binding_digest~,
+    run_configuration_digest~,
+    target_identity~,
+    effects~,
+    now_ns~,
+  )
+}
+
+///|
+pub fn RunPermit::consume_for_runner_execution(
+  self : RunPermit,
+  purpose~ : @isoassurance.RunPurpose,
+  runnable~ : RunnableRevision,
+  runner_ids~ : Array[@model.RunnerId],
+  backend_id~ : @model.BackendId,
+  resolved_backend_binding_digest~ : String,
+  run_configuration_digest~ : String,
+  target_identity~ : String,
+  effects~ : Array[OperationEffect],
+  now_ns~ : Int64,
+) -> ConsumedRunPermit raise ProjectCompilationError {
+  self.consume_exact(
+    purpose~,
+    activated_pin=runnable.activated().pin(),
+    runnable_digest=Some(runnable.pin().digest_hex()),
+    subject=RunPermitSubject::runner_execution(runner_ids),
+    backend_id~,
+    resolved_backend_binding_digest~,
+    run_configuration_digest~,
+    target_identity~,
+    effects~,
+    now_ns~,
+  )
+}
+
+///|
+fn RunPermit::consume_exact(
+  self : RunPermit,
+  purpose~ : @isoassurance.RunPurpose,
+  activated_pin~ : ActivatedRevisionPin,
+  runnable_digest~ : String?,
+  subject~ : RunPermitSubject,
+  backend_id~ : @model.BackendId,
+  resolved_backend_binding_digest~ : String,
+  run_configuration_digest~ : String,
+  target_identity~ : String,
+  effects~ : Array[OperationEffect],
+  now_ns~ : Int64,
+) -> ConsumedRunPermit raise ProjectCompilationError {
+  if self.consumed {
+    raise RunPermitConsumed
+  }
+  let sorted_effects = effects.copy()
+  sorted_effects.sort_by((left, right) => {
+    compare_inspection_text(left.label(), right.label())
+  })
+  if self.purpose != purpose ||
+    !self.activated_pin.equals(activated_pin) ||
+    self.runnable_digest != runnable_digest ||
+    self.backend_id != backend_id ||
+    self.subject != subject ||
+    self.resolved_backend_binding_digest != resolved_backend_binding_digest ||
+    self.run_configuration_digest != run_configuration_digest ||
+    self.target_identity != target_identity ||
+    self.effects != sorted_effects {
+    raise RunPermitMismatch
+  }
+  if self.expires_at_ns <= now_ns {
+    raise RunPermitExpired
+  }
+  if now_ns < 0L {
+    raise RunPermitMismatch
+  }
+  self.consumed = true
+  {
+    permit_digest: self.digest.to_hex(),
+    purpose: self.purpose,
+    effects: self.effects.copy(),
+    nonce: self.nonce,
+  }
 }
 
 ///|
@@ -373,7 +627,6 @@ pub struct RuntimeAvailability {
   priv backend_ids : Array[@model.BackendId]
   priv runner_ids : Array[@model.RunnerId]
   priv service_budget : @model.RunBudget
-  priv evidence : @model.RequiredEvidenceLevel
 }
 
 ///|
@@ -382,7 +635,6 @@ pub fn RuntimeAvailability::new(
   backend_ids~ : Array[@model.BackendId],
   runner_ids~ : Array[@model.RunnerId],
   service_budget~ : @model.RunBudget,
-  evidence~ : @model.RequiredEvidenceLevel,
 ) -> RuntimeAvailability raise ProjectCompilationError {
   if backend_ids.is_empty() {
     raise InvalidCatalog(
@@ -396,7 +648,6 @@ pub fn RuntimeAvailability::new(
     backend_ids: backend_ids.copy(),
     runner_ids: runner_ids.copy(),
     service_budget,
-    evidence,
   }
 }
 
@@ -426,13 +677,6 @@ pub fn RuntimeAvailability::service_budget(
   self : RuntimeAvailability,
 ) -> @model.RunBudget {
   self.service_budget
-}
-
-///|
-pub fn RuntimeAvailability::evidence(
-  self : RuntimeAvailability,
-) -> @model.RequiredEvidenceLevel {
-  self.evidence
 }
 
 ///|
@@ -469,7 +713,6 @@ pub fn RunnableRevisionPin::digest_hex(self : RunnableRevisionPin) -> String {
 pub struct RunnableRevision {
   priv pin : RunnableRevisionPin
   priv activated : ActivatedProjectRevision
-  priv permit : OperationPermit?
 }
 
 ///|
@@ -477,7 +720,6 @@ pub fn promote_runnable_revision(
   activated : ActivatedProjectRevision,
   availability : RuntimeAvailability,
   now_ns~ : Int64,
-  permit? : OperationPermit,
 ) -> RunnableRevision raise ProjectCompilationError {
   if now_ns < 0L {
     raise InvalidCatalog("runtime availability time must not be negative")
@@ -501,22 +743,8 @@ pub fn promote_runnable_revision(
       "service budget cannot satisfy resolved run budget",
     )
   }
-  if availability.evidence().rank() < plan.required_evidence().rank() {
-    raise RuntimeUnavailable("runtime evidence level is below project policy")
-  }
-  let selected_permit = if plan.mode() == @model.Native {
-    match permit {
-      None => raise PermitRequired
-      Some(value) => {
-        validate_operation_permit(activated, plan, value, now_ns)
-        Some(value)
-      }
-    }
-  } else {
-    None
-  }
-  let pin = runnable_revision_pin(activated.pin(), plan, selected_permit)
-  { pin, activated, permit: selected_permit }
+  let pin = runnable_revision_pin(activated.pin(), plan)
+  { pin, activated }
 }
 
 ///|
@@ -529,56 +757,6 @@ pub fn RunnableRevision::activated(
   self : RunnableRevision,
 ) -> ActivatedProjectRevision {
   self.activated
-}
-
-///|
-pub fn RunnableRevision::permit(self : RunnableRevision) -> OperationPermit? {
-  self.permit
-}
-
-///|
-fn validate_operation_permit(
-  activated : ActivatedProjectRevision,
-  plan : RunProfilePlan,
-  permit : OperationPermit,
-  now_ns : Int64,
-) -> Unit raise ProjectCompilationError {
-  if !permit.activated_pin().equals(activated.pin()) ||
-    permit.backend_id() != plan.backend_id() ||
-    permit.subject() !=
-    OperationSubject::runner_execution(activated_runner_ids(activated)) ||
-    permit.target() != plan.target().label() ||
-    permit.effect() != OpenInterface {
-    raise PermitMismatch
-  }
-  if permit.expires_at_ns() <= now_ns {
-    raise PermitExpired
-  }
-}
-
-///|
-/// Validate a permit for a provider-owned commissioning action. Commissioning
-/// remains tied to the immutable activated revision, but is not promoted into
-/// its RunProfilePlan runner set.
-pub fn validate_commissioning_operation_permit(
-  activated~ : ActivatedProjectRevision,
-  permit~ : OperationPermit,
-  action_id~ : String,
-  target~ : String,
-  effect~ : OperationEffect,
-  now_ns~ : Int64,
-) -> Unit raise ProjectCompilationError {
-  let expected_subject = OperationSubject::commissioning_action(action_id)
-  if !permit.activated_pin().equals(activated.pin()) ||
-    permit.backend_id() != activated.plan().backend_id() ||
-    permit.subject() != expected_subject ||
-    permit.target() != target ||
-    permit.effect() != effect {
-    raise PermitMismatch
-  }
-  if permit.expires_at_ns() <= now_ns {
-    raise PermitExpired
-  }
 }
 
 ///|
@@ -668,21 +846,11 @@ fn activated_revision_pin(
 fn runnable_revision_pin(
   activated : ActivatedRevisionPin,
   plan : RunProfilePlan,
-  permit : OperationPermit?,
 ) -> RunnableRevisionPin {
   let builder = StringBuilder::new()
   write_inspection_field(builder, activated.digest_hex())
   write_inspection_field(builder, plan.digest_hex())
-  match permit {
-    Some(value) => {
-      write_inspection_field(builder, value.effect().label())
-      write_inspection_field(builder, value.subject().canonical_label())
-      write_inspection_field(builder, value.target())
-      write_inspection_field(builder, value.expires_at_ns().to_string())
-      write_inspection_field(builder, value.nonce())
-    }
-    None => write_inspection_field(builder, "no-external-effect")
-  }
+  write_inspection_field(builder, "authorization-deferred-to-run-admission")
   let content = try! @isocontent.CanonicalBytes::new(
     RunnableRevisionContent,
     schema_version=1,

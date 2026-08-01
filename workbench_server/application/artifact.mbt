@@ -285,17 +285,8 @@ fn artifact_projection(
     }
   })
   let passing = bundle.verdict_views.filter(verdict => verdict.passes).length()
-  let evidence_items : Array[@workbench_api.EvidenceItem] = bundle.verdict_views.map(verdict => {
-      provider_id: verdict.provider_id,
-      level: "contract-tested",
-      trace_digest: verdict.trace_digest,
-      conformance_status: verdict.status,
-      device_verified: false,
-      live_evidence: false,
-    },
-  )
   {
-    schema: "isochronon.workbench.artifact.v1",
+    schema: "isochronon.workbench.artifact.v2",
     available: true,
     artifact_digest: Some(bundle.digest),
     session_id: Some(bundle.session_id),
@@ -317,15 +308,6 @@ fn artifact_projection(
       event_count: timeline_items.length(),
       items: timeline_items,
     }),
-    evidence: Some({
-      highest_level: "contract-tested",
-      items: evidence_items,
-      opens_nic: false,
-      device_connected: false,
-      pcap_verified: false,
-      tshark_verified: false,
-      ieee_802_1as_verified: false,
-      live_evidence_claim: false,
-    }),
+    assurance: Some({ assessments: [], claims: [], grants: [], permit: None }),
   }
 }

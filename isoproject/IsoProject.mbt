@@ -17,7 +17,6 @@ pub using @model {
   type ProjectId,
   type RunMode,
   type RunTarget,
-  type RequiredEvidenceLevel,
 }
 
 ///|
@@ -36,8 +35,10 @@ pub using @activation {
   type ActivatedProjectRevision,
   type ActivatedRevisionPin,
   type BackendCompositionPin,
+  type ConsumedRunPermit,
   type OperationEffect,
-  type OperationPermit,
+  type RunPermit,
+  type RunPermitSubject,
   type ProjectCompilationCatalog,
   type ProjectCompilationError,
   type ProjectActivationSlot,
@@ -104,7 +105,11 @@ pub fn project_document_fixture() -> @model.ProjectDocument {
         mode=@model.Simulation,
         target=@model.Wasm,
         deployment_ids=["deployment"],
-        required_evidence=@model.Compiled,
+        assurance_policy=try! @isoassurance.AssurancePolicyRef::new(
+          policy_id="policy.offline.fixture",
+          revision=1,
+          digest_hex="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        ),
         budget=try! @model.RunBudget::new(
           max_trace_events=1024,
           max_frames=256,

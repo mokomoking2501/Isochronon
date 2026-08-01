@@ -19,7 +19,6 @@ pub(all) enum ProjectRejectionCode {
   AmbiguousBackend
   LinkRequirementRejected
   RunBudgetRejected
-  EvidenceLevelRejected
   MissingRunnerAssignment
   AmbiguousRunnerAssignment
   RunnerRegistrationRejected
@@ -45,7 +44,6 @@ pub fn ProjectRejectionCode::label(self : ProjectRejectionCode) -> String {
     AmbiguousBackend => "ambiguous-backend"
     LinkRequirementRejected => "link-requirement-rejected"
     RunBudgetRejected => "run-budget-rejected"
-    EvidenceLevelRejected => "evidence-level-rejected"
     MissingRunnerAssignment => "missing-runner-assignment"
     AmbiguousRunnerAssignment => "ambiguous-runner-assignment"
     RunnerRegistrationRejected => "runner-registration-rejected"
@@ -357,7 +355,7 @@ pub struct RunProfilePlan {
   priv deployment_ids : Array[String]
   priv task_binding_ids : Array[String]
   priv resolved_budget : @model.RunBudget
-  priv required_evidence : @model.RequiredEvidenceLevel
+  priv assurance_policy : @isoassurance.AssurancePolicyRef
   priv digest : @isocontent.ContentDigest[RunProfilePlanContentDomain]
 }
 
@@ -385,7 +383,7 @@ fn RunProfilePlan::new(
     deployment_ids: sorted_deployments,
     task_binding_ids: sorted_tasks,
     resolved_budget: preset.budget(),
-    required_evidence: preset.required_evidence(),
+    assurance_policy: preset.assurance_policy(),
     digest,
   }
 }
@@ -442,10 +440,10 @@ pub fn RunProfilePlan::resolved_budget(
 }
 
 ///|
-pub fn RunProfilePlan::required_evidence(
+pub fn RunProfilePlan::assurance_policy(
   self : RunProfilePlan,
-) -> @model.RequiredEvidenceLevel {
-  self.required_evidence
+) -> @isoassurance.AssurancePolicyRef {
+  self.assurance_policy
 }
 
 ///|
@@ -955,19 +953,7 @@ fn resolve_backend(
     )
     return None
   }
-  let evidence_matches = budget_matches.filter(backend => {
-    backend.evidence().rank() >= preset.required_evidence().rank()
-  })
-  if evidence_matches.is_empty() {
-    push_rejection(
-      rejections,
-      EvidenceLevelRejected,
-      preset.id(),
-      "backend evidence level does not satisfy selected preset",
-    )
-    return None
-  }
-  if evidence_matches.length() > 1 {
+  if budget_matches.length() > 1 {
     push_rejection(
       rejections,
       AmbiguousBackend,
@@ -976,7 +962,7 @@ fn resolve_backend(
     )
     return None
   }
-  Some(evidence_matches[0])
+  Some(budget_matches[0])
 }
 
 ///|
@@ -1124,7 +1110,6 @@ fn has_run_resolution_rejection(
       | AmbiguousBackend
       | LinkRequirementRejected
       | RunBudgetRejected
-      | EvidenceLevelRejected
       | MissingRunnerAssignment
       | AmbiguousRunnerAssignment
       | RunnerRegistrationRejected
@@ -1163,7 +1148,12 @@ fn run_profile_plan_digest(
     write_inspection_field(builder, inspection_record("task", [task]))
   }
   write_budget_fields(builder, preset.budget())
-  write_inspection_field(builder, preset.required_evidence().label())
+  write_inspection_field(builder, preset.assurance_policy().policy_id())
+  write_inspection_field(
+    builder,
+    preset.assurance_policy().revision().to_string(),
+  )
+  write_inspection_field(builder, preset.assurance_policy().digest_hex())
   inspection_content(RunProfilePlanContent, builder.to_string()).digest()
 }
 

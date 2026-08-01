@@ -5,7 +5,7 @@
 const PROJECT_DOCUMENT_SCHEMA : String = "isochronon.project-document"
 
 ///|
-const PROJECT_DOCUMENT_SCHEMA_VERSION : Int = 1
+const PROJECT_DOCUMENT_SCHEMA_VERSION : Int = 2
 
 ///|
 const PROJECT_DOCUMENT_BYTE_CAPACITY : Int = 65_536
@@ -239,8 +239,15 @@ priv struct RunPresetWire {
   mode : String
   target : String
   deployment_ids : Array[String]
-  required_evidence : String
+  assurance_policy : AssurancePolicyRefWire
   budget : RunBudgetWire
+} derive(ToJson, FromJson)
+
+///|
+priv struct AssurancePolicyRefWire {
+  policy_id : String
+  revision : Int
+  digest : String
 } derive(ToJson, FromJson)
 
 ///|
@@ -549,8 +556,19 @@ fn run_preset_wire(preset : @model.RunPreset) -> RunPresetWire {
     mode: preset.mode().label(),
     target: preset.target().label(),
     deployment_ids: sorted_strings(preset.deployment_ids()),
-    required_evidence: preset.required_evidence().label(),
+    assurance_policy: assurance_policy_ref_wire(preset.assurance_policy()),
     budget: run_budget_wire(preset.budget()),
+  }
+}
+
+///|
+fn assurance_policy_ref_wire(
+  policy : @isoassurance.AssurancePolicyRef,
+) -> AssurancePolicyRefWire {
+  {
+    policy_id: policy.policy_id(),
+    revision: policy.revision(),
+    digest: policy.digest_hex(),
   }
 }
 
@@ -816,8 +834,21 @@ fn run_preset_from_wire(
     mode=decode_run_mode(wire.mode),
     target=decode_run_target(wire.target),
     deployment_ids=wire.deployment_ids,
-    required_evidence=decode_evidence_level(wire.required_evidence),
+    assurance_policy=assurance_policy_ref_from_wire(wire.assurance_policy),
     budget=run_budget_from_wire(wire.budget),
+  ) catch {
+    error => raise InvalidDocument("\{Repr(error)}")
+  }
+}
+
+///|
+fn assurance_policy_ref_from_wire(
+  wire : AssurancePolicyRefWire,
+) -> @isoassurance.AssurancePolicyRef raise ProjectDocumentError {
+  @isoassurance.AssurancePolicyRef::new(
+    policy_id=wire.policy_id,
+    revision=wire.revision,
+    digest_hex=wire.digest,
   ) catch {
     error => raise InvalidDocument("\{Repr(error)}")
   }
@@ -870,19 +901,6 @@ fn decode_clock_sync(
     "windowed" => @model.Windowed
     "physical" => @model.Physical
     _ => raise InvalidDocument("unknown clock sync requirement: " + value)
-  }
-}
-
-///|
-fn decode_evidence_level(
-  value : String,
-) -> @model.RequiredEvidenceLevel raise ProjectDocumentError {
-  match value {
-    "compiled" => @model.Compiled
-    "contract-tested" => @model.ContractTested
-    "loopback-verified" => @model.LoopbackVerified
-    "device-verified" => @model.DeviceVerified
-    _ => raise InvalidDocument("unknown evidence level: " + value)
   }
 }
 
