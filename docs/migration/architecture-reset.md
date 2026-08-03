@@ -41,12 +41,18 @@ model、strict typed codec/client、fixed multi-provider session、bounded curso
 stream、atomic project replacement 和唯一 terminal/incomplete
 `RunArtifactBundle`；composition root 位于 server，旧 endpoint manifest、generic
 decode 和临时 project projection 已删除。真实 NIC/device/evidence 仍由 Phase 7
-独立硬件 row 验收；现有 `native.npcap` 是待深化的真实 transport 实现，不等于已取得 live evidence。
+独立硬件 row 验收；`native.npcap` transport 的能力只能由每个 exact scoped run 分别证明。
 
 截至 2026-08-03，AR7M1–M3 已把 MoonECAT device profile、identity operation、
 capture/assurance seam 迁入 `MoonECAT` owner，并删除根 `provider_moonecat`。默认
 Workbench 的 selected offline preset 不再执行旧 MoonECAT 伪周期 runner；typed
 `inspect-bus-identity` 由后续 `VerificationRunApplication` 独立编排。
+
+2026-08-03/04，AR7V 已对 fixed “以太网 2”/Npcap/MoonECAT 单从站 target 完成首次
+真实 `VerificationRun`：同一 frozen bundle 的 link-I/O 与 bus-identity 两个 atomic
+scope 各取得 Passed assessment 和 signed claim。该纵切不包含 cyclic、timing、
+zero-copy、多从站或 production admission；完整记录见
+[`ar7v-windows-moonecat-device-evidence.md`](../research/ar7v-windows-moonecat-device-evidence.md)。
 
 ## 阶段依赖
 
@@ -61,7 +67,9 @@ AR0
                   -> AR7
 ```
 
-AR2 与 AR3 可在 AR1 后按独立包并行研究，但 `isoconformance` 需要两者稳定接口。AR7 的 no-live architecture/implementation 可先执行，不能提前签发 claim 或解除 hardware blocker。
+AR2 与 AR3 可在 AR1 后按独立包并行研究，但 `isoconformance` 需要两者稳定接口。AR7
+的 no-live architecture/implementation 不能提前签发 claim 或解除 hardware blocker；
+AR7V 已只对首个 exact target 解除对应 blocker，其他 hardware rows 保持独立。
 
 ## 现有任务重映射
 
@@ -73,7 +81,7 @@ AR2 与 AR3 可在 AR1 后按独立包并行研究，但 `isoconformance` 需要
 | `CH1B`–`CH5` | AR3 / AR5 / AR7 | GlobalProtocol owner 和 moonchor implementation 分离；不保留 ObserverBackend |
 | `E5C3B2A1` | AR7B | 历史 `count_slaves` 被 typed `inspect-bus-identity` + VerificationRunApplication 取代 |
 | `E5C3B2A2` | AR7B / AR7C | runner assignment 已由 AR5/AR6 固定；真实 provider lifecycle 和 production gate 进入 AR7 |
-| `E5V`、`D1V`、`D57V` 等 | AR7V / AR7EV | 继续 Blocked，直到 exact device/permission/fresh permit/window/artifact 齐全；已知 NIC 不等于证据门已满足 |
+| `E5V`、`D1V`、`D57V` 等 | AR7V / AR7EV | AR7V 已覆盖 fixed Windows/Npcap/MoonECAT identity slice；E5V 转为消费该 graph 的 projection 工作，D1V/D57V 的 Linux/embedded/zero-copy/cyclic/timing 等剩余 scope 仍独立 Blocked |
 | `R1V` | AR7D / target-specific follow-up | 不恢复通用 reactor；只验收具体 target lifecycle/timing owner |
 | `E17` | AR4 / AR5 | 保留已证明的 closed-world/deterministic selection 测试意图，替换 text/source-symbol asset model |
 | `fieldbus_core` profile/provider rows | AR5 | 逐 owner 迁移后删除过渡 module，不做 re-export |

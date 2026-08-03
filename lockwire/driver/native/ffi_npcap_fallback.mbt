@@ -142,3 +142,23 @@ fn ffi_npcap_set_nonblock(fd : Int, enable : Int) -> Int {
   ignore(enable)
   -1
 }
+
+///|
+fn ffi_npcap_reobserve_binding(
+  name : Bytes,
+  interface_guid : Bytes,
+  interface_luid : Bytes,
+  interface_index : Int,
+  current_mac : Bytes,
+  permanent_mac : Bytes,
+  physical_medium : Int,
+  media_connect_state : Int,
+  transmit_speed_bps : Int64,
+  receive_speed_bps : Int64,
+) -> Int {
+  let _ = (
+    name, interface_guid, interface_luid, interface_index, current_mac, permanent_mac,
+    physical_medium, media_connect_state, transmit_speed_bps, receive_speed_bps,
+  )
+  -3
+}

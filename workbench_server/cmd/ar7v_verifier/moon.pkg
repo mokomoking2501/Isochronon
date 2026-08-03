@@ -1,0 +1,20 @@
+import {
+  "hustcer/ed25519",
+  "mokomoking2501/MoonECAT/isochronon_provider" @moonecat,
+  "mokomoking2501/MoonECAT/isochronon_provider/verification" @moonecat_verification,
+  "mokomoking2501/isoassurance",
+  "mokomoking2501/isoproject/storage",
+  "mokomoking2501/isoproject/storage/native" @storage_native,
+  "mokomoking2501/isoproject/verification_run",
+  "mokomoking2501/lockwire/capture/native_process",
+  "mokomoking2501/lockwire/capture/pcapng",
+  "mokomoking2501/lockwire/clock",
+  "mokomoking2501/workbench_server/ar7v_host" @os_native,
+  "mokomoking2501/workbench_server/ar7v_contract" @contract,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "+native"
+
+pkgtype(kind: "executable")

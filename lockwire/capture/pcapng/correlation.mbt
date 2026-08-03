@@ -271,7 +271,8 @@ pub fn correlate_capture_trace(
           direction_mismatch_count += 1
         }
       @trace.RxPolled =>
-        if captured_packet.direction() == DirectionOutbound {
+        if entry.relation() != LocalTxEchoObservation &&
+          captured_packet.direction() == DirectionOutbound {
           direction_mismatch_count += 1
         }
       _ => ()
@@ -314,6 +315,77 @@ pub fn correlate_capture_trace(
     capture_clock_domain: "pcapng.interface-timestamp",
     canonical_mapping: canonical,
     mapping_digest: canonical_content.digest(),
+  }
+}
+
+///|
+/// Derive the only order-preserving byte-exact mapping available from a
+/// persisted trace and pcapng capture. A receive event that repeats the most
+/// recent transmitted frame reuses that packet as an explicit local-TX echo;
+/// all other events consume the next matching capture packet. The correlation
+/// report remains the authority for extra traffic, missing events, direction,
+/// order, and ambiguity rejection.
+pub fn derive_exact_capture_trace_mapping(
+  trace : @trace.RunTraceArtifact,
+  capture : PcapngCaptureArtifact,
+) -> Array[CaptureTraceMappingEntry] {
+  let mapping : Array[CaptureTraceMappingEntry] = []
+  let mut next_packet = 0
+  let mut last_tx_frame : Bytes? = None
+  let mut last_tx_ordinal = -1
+  for event in trace.events() {
+    if event.kind() != @trace.TxAcceptedByBackend &&
+      event.kind() != @trace.RxPolled {
+      continue
+    }
+    guard trace.event_blob(event) is Some(frame) else { continue }
+    if event.kind() == @trace.RxPolled &&
+      last_tx_ordinal >= 0 &&
+      last_tx_frame == Some(frame) {
+      mapping.push(
+        try! CaptureTraceMappingEntry::local_tx_echo(
+          trace_event_id=event.event_id(),
+          capture_ordinal=last_tx_ordinal,
+        ),
+      )
+      continue
+    }
+    let mut matched = -1
+    for ordinal in next_packet..<capture.packet_count() {
+      guard capture.packet_at(ordinal) is Some(packet) else { continue }
+      if packet.frame() == frame &&
+        direction_compatible(event.kind(), packet.direction()) {
+        matched = ordinal
+        break
+      }
+    }
+    if matched < 0 {
+      continue
+    }
+    mapping.push(
+      try! CaptureTraceMappingEntry::wire_packet(
+        trace_event_id=event.event_id(),
+        capture_ordinal=matched,
+      ),
+    )
+    next_packet = matched + 1
+    if event.kind() == @trace.TxAcceptedByBackend {
+      last_tx_frame = Some(frame)
+      last_tx_ordinal = matched
+    }
+  }
+  mapping
+}
+
+///|
+fn direction_compatible(
+  kind : @trace.RunEventKind,
+  direction : PcapngDirection,
+) -> Bool {
+  match kind {
+    @trace.TxAcceptedByBackend => direction != DirectionInbound
+    @trace.RxPolled => direction != DirectionOutbound
+    _ => false
   }
 }
 

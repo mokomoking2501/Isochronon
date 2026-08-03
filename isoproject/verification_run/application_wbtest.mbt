@@ -721,6 +721,27 @@ test "verification application owns fixed success lifecycle and freezes before v
   assert_eq(persistence.bundles.length(), 1)
   assert_eq(persistence.assessments.length(), 1)
   assert_eq(persistence.claims.length(), 1)
+  let reopened = VerificationRunBundleView::from_canonical_bytes(
+    result.bundle().unwrap().canonical_bytes(),
+  ) catch {
+    error => fail("bundle reopen: \{Repr(error)}")
+  }
+  assert_eq(reopened.digest_hex(), result.bundle().unwrap().digest_hex())
+  assert_eq(reopened.scopes(), result.bundle().unwrap().expected_scopes())
+  assert_eq(reopened.assurance_policy(), result.assessments()[0].policy())
+}
+
+///|
+test "persisted bundle view rejects a non-canonical section count" {
+  let (result, _, _) = verification_scripted_run(verification_test_request())
+  let canonical = result.bundle().unwrap().canonical_bytes()
+  let text = try! @utf8.decode(canonical)
+  let tampered = @utf8.encode(text.replace(old="1:1", new="2:01"))
+  ignore(VerificationRunBundleView::from_canonical_bytes(tampered)) catch {
+    InvalidVerificationRequest(_) => return
+    _ => fail("unexpected bundle view rejection")
+  }
+  fail("non-canonical bundle count must be rejected")
 }
 
 ///|

@@ -70,6 +70,45 @@ pub fn default_moonecat_identity_composition() -> MoonEcatIdentityComposition ra
 }
 
 ///|
+/// The commissioning VerificationRun pins the same stored project revision as
+/// the normal workbench, but its provider operation selects a separate native
+/// backend in RunPermit/RunConfiguration. It is not a second runner plan.
+pub fn default_verification_runnable() -> @activation.RunnableRevision raise @application.WorkbenchApplicationError {
+  let project = default_project()
+  let revision = try! @document.ProjectRevision::new(1L)
+  let catalog = default_catalog(project, revision)
+  let inspection = @activation.inspect_project(
+    project, revision, catalog, "selected",
+  )
+  if !inspection.passes() {
+    raise @application.InvalidComposition(
+      "default verification project inspection was rejected",
+    )
+  }
+  let activated = @activation.activate_project(inspection) catch {
+    error =>
+      raise @application.InvalidComposition(
+        "default verification activation: \{Repr(error)}",
+      )
+  }
+  @activation.promote_runnable_revision(
+    activated,
+    @activation.RuntimeAvailability::new(
+      composition_pin=catalog.pin(),
+      backend_ids=[try! @model.backend_id(default_backend_id)],
+      runner_ids=[try! @model.runner_id(@provider_profinet.profinet_runner_id)],
+      service_budget=default_budget(),
+    ),
+    now_ns=1L,
+  ) catch {
+    error =>
+      raise @application.InvalidComposition(
+        "default verification runnable: \{Repr(error)}",
+      )
+  }
+}
+
+///|
 fn workbench_composition(
   project~ : @model.ProjectDocument,
   catalog_factory~ : (@model.ProjectDocument, @document.ProjectRevision) -> @activation.ProjectCompilationCatalog raise @application.WorkbenchApplicationError,

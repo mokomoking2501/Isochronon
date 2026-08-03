@@ -4,7 +4,9 @@
 
 - 任务：固定首个真实验证目标的 stack-owned profile、identity operation、capture policy、环境 identity 和证据边界。
 - Owner：EtherCAT/ESI/SII/device identity 只由 `MoonECAT` 及其 `isochronon_provider`/assurance package 拥有；本文是具体 integration 研究，不是 Isochronon/Lockwire 通用领域模型。
-- 非目标：本记录不授权打开 NIC，不连接从站，不启动 dumpcap/tshark，不读取 live SII，也不产生 claim。
+- 非目标：本记录的设计阶段不授权打开 NIC，不连接从站，不启动 dumpcap/tshark，
+  不读取 live SII，也不产生 claim；实际执行与证据由后续独立
+  [AR7V 实机记录](ar7v-windows-moonecat-device-evidence.md) 承担。
 
 ## 目标环境
 
@@ -16,7 +18,7 @@
 | adapter | Intel I226-V #2 |
 | NPF/adapter GUID | `{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}` |
 | permanent MAC | `C8-FF-BF-03-53-AF` |
-| ifIndex | `9` |
+| ifIndex | `9`（intake 快照；运行前重观察值为 `14`，因此 index 不能作为单独 identity） |
 | driver | `e2fn.sys` 2.1.5.7，2025-09-03 |
 | observed status/speed | up / 100 Mbps |
 | Npcap intake version | 1.10.6 |
@@ -120,7 +122,7 @@ MoonECAT raw decoder 是 provider normative decoder；fixed-field bounded tshark
 
 identity claim 不能授权 cyclic exchange。ESI/profile、provider self-report、Npcap registration、offline simulation/replay/fault/native-contract 都不能单独产生 accepted claim。
 
-AR7V 保持 Blocked，直到同时具备：
+AR7V 的执行前 blocker 为同时具备：
 
 - 从站实际物理连接；
 - exact ordered topology；
@@ -130,4 +132,8 @@ AR7V 保持 Blocked，直到同时具备：
 - fresh exact one-time `RunPermit`；
 - 明确现场 run window。
 
-本记录没有授予上述任何条件。
+本记录本身没有授予上述任何条件。2026-08-03/04 的 concrete run 已逐项满足并
+产生 exact artifact graph、两个 Passed assessment 和两个 atomic signed claims；详见
+[AR7V 实机证据](ar7v-windows-moonecat-device-evidence.md)。该结果只解除此 fixed
+Windows/Npcap/单从站 identity target 的 blocker，不外推到多从站、cyclic、timing、
+zero-copy、embedded、PROFINET 或认证 evidence。

@@ -603,12 +603,20 @@ fn VerificationRunBundle::new(
   stage_records : Array[VerificationStageRecord],
 ) -> VerificationRunBundle {
   let fields : Array[String] = [
-    "isochronon.verification-run-bundle.v2",
+    "isochronon.verification-run-bundle.v3",
     request.session_id,
     request.runnable.pin().digest_hex(),
     request.operation_id,
     request.target_identity,
     request.verifier_id,
+    request.runnable.activated().plan().assurance_policy().policy_id(),
+    request.runnable
+    .activated()
+    .plan()
+    .assurance_policy()
+    .revision()
+    .to_string(),
+    request.runnable.activated().plan().assurance_policy().digest_hex(),
     permit_digest,
     authorization.digest_hex(),
     terminal.label(),
@@ -617,6 +625,7 @@ fn VerificationRunBundle::new(
       None => "none"
     },
     failure_detail,
+    request.expected_scopes().length().to_string(),
   ]
   for scope in request.expected_scopes() {
     fields.push(scope.subject())
@@ -628,6 +637,11 @@ fn VerificationRunBundle::new(
     fields.push(item.schema_id())
     fields.push(item.digest_hex())
   }
+  fields.insert(
+    15 + request.expected_scopes().length() * 3,
+    evidence.length().to_string(),
+  )
+  fields.push(stage_records.length().to_string())
   for record in stage_records {
     fields.push(record.stage().label())
     fields.push(record.disposition().label())
@@ -636,7 +650,7 @@ fn VerificationRunBundle::new(
   let canonical_bytes = verification_canonical_bytes(fields)
   let canonical = try! @isocontent.CanonicalBytes::new(
     VerificationBundleContent,
-    schema_version=2,
+    schema_version=3,
     canonical_bytes,
   )
   {
@@ -774,6 +788,289 @@ pub fn VerificationRunBundle::canonical_bytes(
 ///|
 pub fn VerificationRunBundle::digest_hex(
   self : VerificationRunBundle,
+) -> String {
+  self.digest
+}
+
+///|
+/// Immutable evidence metadata recovered from a persisted bundle. Payloads
+/// remain separate content-addressed artifact nodes.
+pub struct VerificationEvidenceReference {
+  priv owner : String
+  priv schema_id : String
+  priv digest : String
+}
+
+///|
+pub fn VerificationEvidenceReference::owner(
+  self : VerificationEvidenceReference,
+) -> String {
+  self.owner
+}
+
+///|
+pub fn VerificationEvidenceReference::schema_id(
+  self : VerificationEvidenceReference,
+) -> String {
+  self.schema_id
+}
+
+///|
+pub fn VerificationEvidenceReference::digest_hex(
+  self : VerificationEvidenceReference,
+) -> String {
+  self.digest
+}
+
+///|
+/// Strict restart-safe projection of a frozen bundle. It intentionally does
+/// not recreate authorization or runnable objects: an independent verifier
+/// needs their immutable identities, scopes and evidence references only.
+pub struct VerificationRunBundleView {
+  priv session_id : String
+  priv runnable_digest : String
+  priv operation_id : String
+  priv target_identity : String
+  priv verifier_id : String
+  priv policy : @isoassurance.AssurancePolicyRef
+  priv permit_digest : String
+  priv authorization_digest : String
+  priv terminal : String
+  priv failure_stage : String
+  priv failure_detail : String
+  priv scopes : Array[@isoassurance.AssuranceScope]
+  priv evidence : Array[VerificationEvidenceReference]
+  priv canonical_bytes : Bytes
+  priv digest : String
+}
+
+///|
+pub fn VerificationRunBundleView::from_canonical_bytes(
+  canonical_bytes : Bytes,
+) -> VerificationRunBundleView raise VerificationRunError {
+  let fields = verification_parse_canonical_fields(canonical_bytes)
+  if fields.length() < 17 ||
+    fields[0] != "isochronon.verification-run-bundle.v3" ||
+    !verification_identity_valid(fields[1]) ||
+    !verification_digest_valid(fields[2]) ||
+    !verification_identity_valid(fields[3]) ||
+    !verification_identity_valid(fields[4]) ||
+    !verification_identity_valid(fields[5]) ||
+    !verification_identity_valid(fields[6]) ||
+    !verification_digest_valid(fields[8]) ||
+    !verification_digest_valid(fields[9]) ||
+    !verification_digest_valid(fields[10]) ||
+    !verification_terminal_label_valid(fields[11]) ||
+    !(fields[12] == "none" || verification_stage_label_valid(fields[12])) {
+    raise InvalidVerificationRequest("verification bundle header is invalid")
+  }
+  let policy_revision = @string.parse_int(fields[7][:]) catch {
+    _ => raise InvalidVerificationRequest("verification bundle policy revision")
+  }
+  if policy_revision.to_string() != fields[7] {
+    raise InvalidVerificationRequest(
+      "verification bundle policy revision is non-canonical",
+    )
+  }
+  let policy = @isoassurance.AssurancePolicyRef::new(
+    policy_id=fields[6],
+    revision=policy_revision,
+    digest_hex=fields[8],
+  ) catch {
+    error => raise InvalidVerificationRequest("bundle policy: \{Repr(error)}")
+  }
+  let scope_count = verification_parse_count(fields[14], 1, 16)
+  let mut cursor = 15
+  let scopes : Array[@isoassurance.AssuranceScope] = []
+  for _ in 0..<scope_count {
+    if cursor + 3 > fields.length() {
+      raise InvalidVerificationRequest(
+        "verification bundle scopes are truncated",
+      )
+    }
+    scopes.push(
+      @isoassurance.AssuranceScope::new(
+        subject=fields[cursor],
+        operation=fields[cursor + 1],
+        environment=fields[cursor + 2],
+      ) catch {
+        error =>
+          raise InvalidVerificationRequest("bundle scope: \{Repr(error)}")
+      },
+    )
+    cursor += 3
+  }
+  if cursor >= fields.length() {
+    raise InvalidVerificationRequest(
+      "verification bundle evidence count is missing",
+    )
+  }
+  let evidence_count = verification_parse_count(fields[cursor], 1, 64)
+  cursor += 1
+  let evidence : Array[VerificationEvidenceReference] = []
+  for _ in 0..<evidence_count {
+    if cursor + 3 > fields.length() ||
+      !verification_identity_valid(fields[cursor]) ||
+      !verification_identity_valid(fields[cursor + 1]) ||
+      !verification_digest_valid(fields[cursor + 2]) {
+      raise InvalidVerificationRequest(
+        "verification bundle evidence is invalid",
+      )
+    }
+    evidence.push({
+      owner: fields[cursor],
+      schema_id: fields[cursor + 1],
+      digest: fields[cursor + 2],
+    })
+    cursor += 3
+  }
+  if cursor >= fields.length() {
+    raise InvalidVerificationRequest(
+      "verification bundle stage count is missing",
+    )
+  }
+  let record_count = verification_parse_count(fields[cursor], 1, 32)
+  cursor += 1
+  for _ in 0..<record_count {
+    if cursor + 3 > fields.length() ||
+      !verification_stage_label_valid(fields[cursor]) ||
+      !verification_disposition_label_valid(fields[cursor + 1]) {
+      raise InvalidVerificationRequest(
+        "verification bundle stage record is invalid",
+      )
+    }
+    cursor += 3
+  }
+  if cursor != fields.length() {
+    raise InvalidVerificationRequest("verification bundle has trailing fields")
+  }
+  let canonical = @isocontent.CanonicalBytes::new(
+    VerificationBundleContent,
+    schema_version=3,
+    canonical_bytes,
+  ) catch {
+    error => raise InvalidVerificationRequest("bundle content: \{Repr(error)}")
+  }
+  {
+    session_id: fields[1],
+    runnable_digest: fields[2],
+    operation_id: fields[3],
+    target_identity: fields[4],
+    verifier_id: fields[5],
+    policy,
+    permit_digest: fields[9],
+    authorization_digest: fields[10],
+    terminal: fields[11],
+    failure_stage: fields[12],
+    failure_detail: fields[13],
+    scopes,
+    evidence,
+    canonical_bytes: verification_copy_bytes(canonical_bytes),
+    digest: canonical.digest().to_hex(),
+  }
+}
+
+///|
+pub fn VerificationRunBundleView::session_id(
+  self : VerificationRunBundleView,
+) -> String {
+  self.session_id
+}
+
+///|
+pub fn VerificationRunBundleView::runnable_digest(
+  self : VerificationRunBundleView,
+) -> String {
+  self.runnable_digest
+}
+
+///|
+pub fn VerificationRunBundleView::operation_id(
+  self : VerificationRunBundleView,
+) -> String {
+  self.operation_id
+}
+
+///|
+pub fn VerificationRunBundleView::target_identity(
+  self : VerificationRunBundleView,
+) -> String {
+  self.target_identity
+}
+
+///|
+pub fn VerificationRunBundleView::verifier_id(
+  self : VerificationRunBundleView,
+) -> String {
+  self.verifier_id
+}
+
+///|
+pub fn VerificationRunBundleView::assurance_policy(
+  self : VerificationRunBundleView,
+) -> @isoassurance.AssurancePolicyRef {
+  self.policy
+}
+
+///|
+pub fn VerificationRunBundleView::permit_digest(
+  self : VerificationRunBundleView,
+) -> String {
+  self.permit_digest
+}
+
+///|
+pub fn VerificationRunBundleView::authorization_digest(
+  self : VerificationRunBundleView,
+) -> String {
+  self.authorization_digest
+}
+
+///|
+pub fn VerificationRunBundleView::terminal_label(
+  self : VerificationRunBundleView,
+) -> String {
+  self.terminal
+}
+
+///|
+pub fn VerificationRunBundleView::failure_stage_label(
+  self : VerificationRunBundleView,
+) -> String {
+  self.failure_stage
+}
+
+///|
+pub fn VerificationRunBundleView::failure_detail(
+  self : VerificationRunBundleView,
+) -> String {
+  self.failure_detail
+}
+
+///|
+pub fn VerificationRunBundleView::scopes(
+  self : VerificationRunBundleView,
+) -> Array[@isoassurance.AssuranceScope] {
+  self.scopes.copy()
+}
+
+///|
+pub fn VerificationRunBundleView::evidence(
+  self : VerificationRunBundleView,
+) -> Array[VerificationEvidenceReference] {
+  self.evidence.copy()
+}
+
+///|
+pub fn VerificationRunBundleView::canonical_bytes(
+  self : VerificationRunBundleView,
+) -> Bytes {
+  verification_copy_bytes(self.canonical_bytes)
+}
+
+///|
+pub fn VerificationRunBundleView::digest_hex(
+  self : VerificationRunBundleView,
 ) -> String {
   self.digest
 }
@@ -919,4 +1216,99 @@ fn verification_canonical_bytes(
     verification_write_field(output, payload)
   }
   Bytes::from_array(output)
+}
+
+///|
+fn verification_parse_canonical_fields(
+  bytes : Bytes,
+) -> Array[String] raise VerificationRunError {
+  if bytes.is_empty() || bytes.length() > 4 * 1024 * 1024 {
+    raise InvalidVerificationRequest("verification bundle size is invalid")
+  }
+  let fields : Array[String] = []
+  let mut cursor = 0
+  while cursor < bytes.length() {
+    let start = cursor
+    let mut length = 0
+    while cursor < bytes.length() && bytes[cursor] != b':' {
+      let digit = bytes[cursor].to_int() - b'0'.to_int()
+      if digit < 0 || digit > 9 || cursor - start >= 8 {
+        raise InvalidVerificationRequest("verification field length is invalid")
+      }
+      length = length * 10 + digit
+      cursor += 1
+    }
+    if cursor == start ||
+      cursor >= bytes.length() ||
+      (cursor - start > 1 && bytes[start] == b'0') {
+      raise InvalidVerificationRequest(
+        "verification field length is non-canonical",
+      )
+    }
+    cursor += 1
+    if length > bytes.length() - cursor {
+      raise InvalidVerificationRequest("verification field is truncated")
+    }
+    let field = @utf8.decode(
+      Bytes::makei(length, index => bytes[cursor + index]),
+    ) catch {
+      _ => raise InvalidVerificationRequest("verification field is not UTF-8")
+    }
+    fields.push(field)
+    cursor += length
+  }
+  fields
+}
+
+///|
+fn verification_parse_count(
+  value : String,
+  minimum : Int,
+  maximum : Int,
+) -> Int raise VerificationRunError {
+  let bytes = @utf8.encode(value)
+  if bytes.is_empty() ||
+    bytes.length() > 3 ||
+    (bytes.length() > 1 && bytes[0] == b'0') {
+    raise InvalidVerificationRequest("verification section count is invalid")
+  }
+  let mut count = 0
+  for byte in bytes {
+    let digit = byte.to_int() - b'0'.to_int()
+    if digit < 0 || digit > 9 {
+      raise InvalidVerificationRequest(
+        "verification section count is not decimal",
+      )
+    }
+    count = count * 10 + digit
+  }
+  if count < minimum || count > maximum {
+    raise InvalidVerificationRequest(
+      "verification section count exceeds bounds",
+    )
+  }
+  count
+}
+
+///|
+fn verification_terminal_label_valid(value : String) -> Bool {
+  value == "completed" || value == "incomplete"
+}
+
+///|
+fn verification_stage_label_valid(value : String) -> Bool {
+  for stage in verification_run_stage_order() {
+    if stage.label() == value {
+      return true
+    }
+  }
+  false
+}
+
+///|
+fn verification_disposition_label_valid(value : String) -> Bool {
+  value == "completed" ||
+  value == "rejected-before-permit" ||
+  value == "failed-after-permit" ||
+  value == "skipped"
 }

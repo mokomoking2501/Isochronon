@@ -9,6 +9,27 @@ pub fn NativeHostProcessPort::new() -> NativeHostProcessPort {
 }
 
 ///|
+pub fn host_process_now_ns() -> Int64 {
+  -1L
+}
+
+///|
+pub fn host_process_pause_one_millisecond() -> Unit {
+  ()
+}
+
+///|
+pub fn host_process_read_standard_input(
+  limit : Int,
+) -> Bytes raise @pcapng.PcapngError {
+  raise @pcapng.InvalidProcessPlan(
+    "standard input adapter is unavailable on this target (bound=" +
+    limit.to_string() +
+    ")",
+  )
+}
+
+///|
 pub impl @pcapng.HostProcessPort for NativeHostProcessPort with fn spawn(
   self,
   request,

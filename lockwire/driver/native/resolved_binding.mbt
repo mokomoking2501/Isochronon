@@ -153,6 +153,35 @@ pub fn resolve_native_backend_binding(
 }
 
 ///|
+/// Re-read the exact Windows interface row without opening Npcap. Success
+/// means every declared GUID/LUID/index/MAC/link/speed fact still matches the
+/// OS immediately before the live backend is opened.
+pub fn native_npcap_reobserve_binding(
+  config : NativeLinkSessionConfig,
+  facts : NativeNpcapBindingFacts,
+) -> Unit raise @runtime.BackendError {
+  validate_native_config(config)
+  validate_npcap_facts(config, facts)
+  let observed = ffi_npcap_reobserve_binding(
+    @utf8.encode(facts.npf_interface_name),
+    @utf8.encode(facts.interface_guid),
+    @utf8.encode(facts.interface_luid),
+    facts.interface_index,
+    @utf8.encode(facts.current_mac),
+    @utf8.encode(facts.permanent_mac),
+    facts.physical_medium,
+    facts.media_connect_state,
+    facts.transmit_speed_bps,
+    facts.receive_speed_bps,
+  )
+  if observed != 1 {
+    raise @runtime.InvalidIdentity(
+      "actual Windows interface facts changed before live open",
+    )
+  }
+}
+
+///|
 fn decode_native_backend_binding(
   binding : @runtime.ResolvedBackendBinding,
   expected_kind : NativeLinkSessionKind,

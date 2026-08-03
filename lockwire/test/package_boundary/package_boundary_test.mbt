@@ -1,8 +1,30 @@
 ///|
 test "architecture reset package boundary accepts provider and Workbench DAG" {
   let report = package_boundary_policy_report(valid_packages())
+  assert_eq(report.ar7v_verifier_dependency_shape_count, 0)
+  assert_eq(report.lockwire_upward_dependency_count, 0)
+  assert_eq(report.deterministic_runtime_dependency_count, 0)
+  assert_eq(report.wasm_live_runtime_dependency_count, 0)
+  assert_eq(report.wasm_zenoh_runtime_dependency_count, 0)
+  assert_eq(report.profile_dependency_violation_count, 0)
+  assert_eq(report.provider_contracts_dependency_violation_count, 0)
+  assert_eq(report.provider_cross_dependency_count, 0)
+  assert_eq(report.isoproject_provider_dependency_count, 0)
+  assert_eq(report.retired_lockwire_dependency_count, 0)
+  assert_eq(report.lockwire_core_dependency_count, 0)
+  assert_eq(report.isocontract_dependency_count, 0)
+  assert_eq(report.concord_runtime_dependency_count, 0)
+  assert_eq(report.isoconformance_dependency_shape_count, 0)
+  assert_eq(report.isoassurance_dependency_shape_count, 0)
+  assert_eq(report.isoproject_dependency_shape_count, 0)
+  assert_eq(report.retired_isoproject_dependency_count, 0)
+  assert_eq(report.workbench_api_dependency_violation_count, 0)
+  assert_eq(report.workbench_frontend_dependency_violation_count, 0)
+  assert_eq(report.workbench_application_concrete_dependency_count, 0)
+  assert_eq(report.native_stub_placement_count, 0)
+  assert_eq(report.native_ffi_target_placement_count, 0)
   assert_true(report.passes())
-  assert_eq(report.package_count, 25)
+  assert_eq(report.package_count, 29)
   assert_eq(report.fieldbus_reference_count, 0)
   assert_eq(report.test_import_count, 1)
   assert_false(report.live_io_evidence)
@@ -147,7 +169,7 @@ test "isoassurance stays pure and exposes only verification dependencies" {
   }
   packages[index] = descriptor("isoassurance/moon.pkg", [
     "hustcer/ed25519", "mokomoking2501/isocontent", "mokomoking2501/isoproject/model",
-    "moonbitlang/core/encoding/utf8",
+    "moonbitlang/core/encoding/utf8", "moonbitlang/core/string",
   ])
   let report = package_boundary_policy_report(packages)
   assert_false(report.passes())
@@ -162,6 +184,26 @@ test "test imports are visible but do not become production dependencies" {
   assert_true(report.passes())
   assert_eq(report.test_import_count, 1)
   assert_eq(report.lockwire_upward_dependency_count, 0)
+}
+
+///|
+test "AR7V verifier cannot import live runtime or replace the deployment trust root" {
+  let packages = valid_packages()
+  let mut index = -1
+  for candidate_index, candidate in packages {
+    if candidate.path == "workbench_server/cmd/ar7v_verifier/moon.pkg" {
+      index = candidate_index
+    }
+  }
+  if index < 0 {
+    abort("missing AR7V verifier fixture")
+  }
+  packages[index] = descriptor("workbench_server/cmd/ar7v_verifier/moon.pkg", [
+    "mokomoking2501/workbench_server/ar7v",
+  ])
+  let report = package_boundary_policy_report(packages)
+  assert_false(report.passes())
+  assert_true(report.ar7v_verifier_dependency_shape_count > 0)
 }
 
 ///|
@@ -240,6 +282,7 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
     ]),
     descriptor("isoassurance/moon.pkg", [
       "hustcer/ed25519", "mokomoking2501/isocontent", "moonbitlang/core/encoding/utf8",
+      "moonbitlang/core/string",
     ]),
     descriptor("isoproject/model/moon.pkg", [
       "mokomoking2501/isoassurance", "mokomoking2501/isocontent",
@@ -282,6 +325,28 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
     descriptor("workbench_server/composition/moon.pkg", [
       "mokomoking2501/workbench_server/application", "mokomoking2501/MoonECAT/isochronon_provider",
       "mokomoking2501/provider_profinet",
+    ]),
+    descriptor("workbench_server/ar7v_contract/moon.pkg", [
+      "mokomoking2501/isoassurance", "mokomoking2501/isoproject/verification_run",
+      "moonbitlang/core/encoding/utf8", "moonbitlang/core/string", "moonbitlang/x/crypto",
+    ]),
+    descriptor("workbench_server/ar7v_deployment/moon.pkg", [
+      "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/workbench_server/ar7v_contract",
+    ]),
+    {
+      path: "workbench_server/ar7v_host/moon.pkg",
+      imports: ["moonbitlang/core/encoding/utf8"],
+      declares_native_stub: true,
+      declares_native_ffi_target: true,
+      test_imports: [],
+    },
+    descriptor("workbench_server/cmd/ar7v_verifier/moon.pkg", [
+      "hustcer/ed25519", "mokomoking2501/MoonECAT/isochronon_provider", "mokomoking2501/MoonECAT/isochronon_provider/verification",
+      "mokomoking2501/isoassurance", "mokomoking2501/isoproject/storage", "mokomoking2501/isoproject/storage/native",
+      "mokomoking2501/isoproject/verification_run", "mokomoking2501/lockwire/capture/native_process",
+      "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/lockwire/clock",
+      "mokomoking2501/workbench_server/ar7v_contract", "mokomoking2501/workbench_server/ar7v_host",
+      "moonbitlang/core/encoding/utf8", "moonbitlang/core/env",
     ]),
     descriptor("workbench_server/cmd/main/moon.pkg", [
       "mokomoking2501/workbench_api", "mokomoking2501/workbench_server/application",

@@ -202,6 +202,27 @@ fn native_process_now_ns() -> Int64 {
 }
 
 ///|
+pub fn host_process_now_ns() -> Int64 {
+  native_process_now_ns()
+}
+
+///|
+pub fn host_process_pause_one_millisecond() -> Unit {
+  ignore(native_process_pause_one_millisecond_ffi())
+}
+
+///|
+/// Bounded child-side standard input read for fixed HostProcessPort tools.
+pub fn host_process_read_standard_input(
+  limit : Int,
+) -> Bytes raise @pcapng.PcapngError {
+  if limit <= 0 || limit > 4096 {
+    raise @pcapng.InvalidProcessPlan("standard input bound is invalid")
+  }
+  native_process_read_standard_input_ffi(limit)
+}
+
+///|
 fn native_process_encode_argv(argv : Array[String]) -> Bytes {
   let output : Array[Byte] = []
   native_process_append_u32(output, argv.length())

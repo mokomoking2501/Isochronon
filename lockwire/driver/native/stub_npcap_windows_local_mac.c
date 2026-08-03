@@ -186,4 +186,38 @@ moonbit_bytes_t lockwire_native_npcap_local_mac(const char *name)
   return output;
 }
 
+MOONBIT_FFI_EXPORT
+int32_t lockwire_native_npcap_reobserve_binding(
+    const char *name, const char *guid, const char *luid_text,
+    int32_t interface_index, const char *current_mac,
+    const char *permanent_mac, int32_t physical_medium,
+    int32_t media_connect_state, int64_t transmit_speed_bps,
+    int64_t receive_speed_bps)
+{
+  char name_buffer[1024];
+  char guid_buffer[64];
+  char luid_buffer[64];
+  char current_mac_buffer[32];
+  char permanent_mac_buffer[32];
+  if (!lockwire_native_npcap_copy_moonbit_bytes_to_c_string(
+          name, name_buffer, (int32_t)sizeof(name_buffer)) ||
+      !lockwire_native_npcap_copy_moonbit_bytes_to_c_string(
+          guid, guid_buffer, (int32_t)sizeof(guid_buffer)) ||
+      !lockwire_native_npcap_copy_moonbit_bytes_to_c_string(
+          luid_text, luid_buffer, (int32_t)sizeof(luid_buffer)) ||
+      !lockwire_native_npcap_copy_moonbit_bytes_to_c_string(
+          current_mac, current_mac_buffer,
+          (int32_t)sizeof(current_mac_buffer)) ||
+      !lockwire_native_npcap_copy_moonbit_bytes_to_c_string(
+          permanent_mac, permanent_mac_buffer,
+          (int32_t)sizeof(permanent_mac_buffer))) {
+    lockwire_native_set_error(-83, "Npcap re-observation text is invalid");
+    return 0;
+  }
+  return lockwire_native_npcap_verify_interface_identity(
+      name_buffer, guid_buffer, luid_buffer, interface_index,
+      current_mac_buffer, permanent_mac_buffer, physical_medium,
+      media_connect_state, transmit_speed_bps, receive_speed_bps);
+}
+
 #endif

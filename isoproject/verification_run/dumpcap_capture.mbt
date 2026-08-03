@@ -129,7 +129,7 @@ pub impl[P : @pcapng.HostProcessPort] VerificationCapturePort for DumpcapVerific
     }
     match observed {
       Some(exit) => {
-        self.read_available(state, CaptureFinalizeStage)
+        self.drain_after_exit(state, CaptureFinalizeStage)
         let final_observed = @pcapng.HostProcessPort::wait(
           self.process_port,
           state.process_id,
@@ -143,7 +143,9 @@ pub impl[P : @pcapng.HostProcessPort] VerificationCapturePort for DumpcapVerific
             "dumpcap exit observation regressed after output drain",
           )
         }
-        if exit.exit_code() != final_exit.exit_code() ||
+        if exit.exit_code() != 0 ||
+          exit.timed_out() ||
+          exit.exit_code() != final_exit.exit_code() ||
           exit.timed_out() != final_exit.timed_out() ||
           !final_exit.succeeded() {
           raise StageRejected(
@@ -176,6 +178,32 @@ pub impl[P : @pcapng.HostProcessPort] VerificationCapturePort for DumpcapVerific
     (self.pause_one_millisecond)()
   }
   raise StageRejected(CaptureFinalizeStage, "capture loop terminated")
+}
+
+///|
+fn[P : @pcapng.HostProcessPort] DumpcapVerificationCapturePort::drain_after_exit(
+  self : DumpcapVerificationCapturePort[P],
+  state : DumpcapCaptureState,
+  stage : VerificationRunStage,
+) -> Unit raise VerificationRunError {
+  for ;; {
+    self.read_available(state, stage)
+    let observed = @pcapng.HostProcessPort::wait(
+      self.process_port,
+      state.process_id,
+      state.deadline,
+    ) catch {
+      error => raise StageRejected(stage, "\{Repr(error)}")
+    }
+    match observed {
+      Some(exit) if exit.stdout_complete() && exit.stderr_complete() => return
+      _ => ()
+    }
+    if (self.now_ns)() >= state.deadline.ns {
+      raise StageRejected(stage, "capture output drain deadline")
+    }
+    (self.pause_one_millisecond)()
+  }
 }
 
 ///|

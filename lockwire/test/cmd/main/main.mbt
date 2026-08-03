@@ -871,6 +871,9 @@ fn run_package_boundary_oracle(args : Array[String]) -> Unit {
     "workbench_api_dependency_violation_count=\{report.workbench_api_dependency_violation_count} workbench_frontend_dependency_violation_count=\{report.workbench_frontend_dependency_violation_count} workbench_application_concrete_dependency_count=\{report.workbench_application_concrete_dependency_count}",
   )
   println(
+    "ar7v_verifier_dependency_shape_count=\{report.ar7v_verifier_dependency_shape_count}",
+  )
+  println(
     "lockwire_source_count=\{vocabulary.source_count} lockwire_production_source_count=\{vocabulary.production_source_count} lockwire_vocabulary_exempt_source_count=\{vocabulary.exempt_source_count} lockwire_production_vocabulary_violation_count=\{vocabulary.violation_count}",
   )
   println(

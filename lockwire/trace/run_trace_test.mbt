@@ -50,6 +50,57 @@ test "RunTrace owns one ordered terminal journal" {
   )
   blobs.clear()
   assert_eq(artifact.blobs().length(), 2)
+  let reopened = RunTraceArtifact::from_canonical_bytes(
+    artifact.canonical_bytes(),
+  )
+  assert_eq(reopened.digest_hex(), artifact.digest_hex())
+  assert_eq(reopened.canonical_bytes(), artifact.canonical_bytes())
+  assert_eq(reopened.event_blob(reopened.events()[0]), Some(b"frame"))
+  assert_true(TraceChecker::new(reopened).passes())
+}
+
+///|
+test "RunTrace canonical v2 rejects changed persisted blob bytes" {
+  let recorder = TraceRecorder::fixture(seed=19)
+  let digest = recorder.record_blob(b"wire-frame")
+  ignore(
+    recorder.record(
+      parent_id=None,
+      at=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="simulation"),
+        ns=1L,
+      ),
+      kind=TxAcceptedByBackend,
+      backend_mode=@core.SimulationMode,
+      lease_id=Some(1L),
+      blob_digest=Some(digest),
+      detail="persisted-frame",
+    ),
+  )
+  let artifact = recorder.finish_committed()
+  let changed = artifact.canonical_bytes().to_array()
+  let needle = @utf8.encode("blob-hex:20:776972652d6672616d65")
+  let mut start = -1
+  for index in 0..<(changed.length() - needle.length() + 1) {
+    let mut matched = true
+    for offset in 0..<needle.length() {
+      if changed[index + offset] != needle[offset] {
+        matched = false
+      }
+    }
+    if matched {
+      start = index
+      break
+    }
+  }
+  assert_true(start >= 0)
+  changed[start + needle.length() - 1] = b'4'
+  try RunTraceArtifact::from_canonical_bytes(Bytes::from_array(changed)) catch {
+    InvalidCanonicalArtifact(_) => ()
+    _ => fail("unexpected canonical trace error")
+  } noraise {
+    _ => fail("tampered blob bytes must be rejected")
+  }
 }
 
 ///|

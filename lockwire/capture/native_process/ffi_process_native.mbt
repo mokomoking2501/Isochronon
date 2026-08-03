@@ -73,3 +73,9 @@ extern "c" fn native_process_error_message_ffi(
 
 ///|
 extern "c" fn native_process_now_ns_ffi() -> Int64 = "lockwire_native_process_now_ns"
+
+///|
+extern "c" fn native_process_pause_one_millisecond_ffi() -> Int = "lockwire_native_process_pause_one_millisecond"
+
+///|
+extern "c" fn native_process_read_standard_input_ffi(limit : Int) -> Bytes = "lockwire_native_process_read_standard_input"

@@ -150,6 +150,20 @@ test "parser rejects capture duration over ten seconds" {
 }
 
 ///|
+test "parser reads little endian EPB timestamp high and low as ordered words" {
+  let capture = fixture_capture(LittleEndian, [
+    fixture_packet_words(b"first", 415784813L, 286594980L, 0),
+    fixture_packet_words(b"last", 415784813L, 286616215L, 0),
+  ])
+  let artifact = parse_pcapng_capture(capture, fixture_policy())
+  let packets = artifact.packets()
+  assert_eq(packets[0].timestamp().high_word(), 415784813L)
+  assert_eq(packets[0].timestamp().low_word(), 286594980L)
+  assert_eq(packets[1].timestamp().high_word(), 415784813L)
+  assert_eq(packets[1].timestamp().low_word(), 286616215L)
+}
+
+///|
 test "parser enforces packet and stream byte ceilings" {
   let packets : Array[FixturePacket] = []
   for index in 0..<4097 {
@@ -324,7 +338,26 @@ test "tshark plan reads capture from stdin with fixed fields" {
   assert_true(request.argv().contains("-"))
   assert_true(request.argv().contains("frame.number"))
   assert_true(request.argv().contains("frame.time_epoch"))
+  assert_true(request.argv().contains("separator=/t"))
   assert_true(!request.uses_shell())
+  let protocol_plan = TsharkOraclePlan::new(
+    tool=fixture_tool(TsharkTool),
+    capture=artifact,
+    fields=["frame.number", "eth.type", "ecat.cmd", "ecat.data"],
+  )
+  assert_eq(protocol_plan.fields(), [
+    "frame.number", "eth.type", "ecat.cmd", "ecat.data",
+  ])
+}
+
+///|
+test "independent verifier identity is exact path and SHA only" {
+  let tool = try! HostToolIdentity::windows_independent_verifier(
+    absolute_path="C:\\Isochronon\\isochronon-ar7v-verifier.exe",
+    sha256=fixture_sha256(),
+  )
+  assert_eq(tool.kind(), IndependentVerifierTool)
+  assert_eq(tool.version(), "sha256-only")
 }
 
 ///|
@@ -430,6 +463,42 @@ test "explicit correlation consumes all trace events and packets" {
 }
 
 ///|
+test "exact mapping is derived from reopened trace and consumes capture" {
+  let tx = b"tx-frame"
+  let rx = b"rx-frame"
+  let (original, _, _) = fixture_trace(tx, rx)
+  let trace = try! @trace.RunTraceArtifact::from_canonical_bytes(
+    original.canonical_bytes(),
+  )
+  let capture = parse_pcapng_capture(
+    fixture_capture(LittleEndian, [
+      fixture_packet(tx, 10L, 2),
+      fixture_packet(rx, 11L, 1),
+    ]),
+    fixture_policy(),
+  )
+  let mapping = derive_exact_capture_trace_mapping(trace, capture)
+  assert_eq(mapping.length(), 2)
+  assert_true(correlate_capture_trace(trace, capture, mapping).passes())
+}
+
+///|
+test "exact mapping reuses one captured TX packet for local echo" {
+  let frame = b"own-tx"
+  let (trace, _, _) = fixture_trace(frame, frame)
+  let capture = parse_pcapng_capture(
+    fixture_capture(LittleEndian, [fixture_packet(frame, 10L, 2)]),
+    fixture_policy(),
+  )
+  let mapping = derive_exact_capture_trace_mapping(trace, capture)
+  assert_eq(mapping.length(), 2)
+  assert_eq(mapping[0].capture_ordinal(), 0)
+  assert_eq(mapping[1].capture_ordinal(), 0)
+  assert_eq(mapping[1].relation(), LocalTxEchoObservation)
+  assert_true(correlate_capture_trace(trace, capture, mapping).passes())
+}
+
+///|
 test "mapping digest is independent of declaration order" {
   let tx = b"tx"
   let rx = b"rx"
@@ -532,6 +601,7 @@ test "correlation rejects frame direction and ordinal reordering" {
 ///|
 priv struct FixturePacket {
   frame : Bytes
+  timestamp_high : Int64
   timestamp_low : Int64
   direction_flags : Int
 }
@@ -542,7 +612,17 @@ fn fixture_packet(
   timestamp_low : Int64,
   direction_flags : Int,
 ) -> FixturePacket {
-  { frame, timestamp_low, direction_flags }
+  { frame, timestamp_high: 0L, timestamp_low, direction_flags }
+}
+
+///|
+fn fixture_packet_words(
+  frame : Bytes,
+  timestamp_high : Int64,
+  timestamp_low : Int64,
+  direction_flags : Int,
+) -> FixturePacket {
+  { frame, timestamp_high, timestamp_low, direction_flags }
 }
 
 ///|
@@ -631,7 +711,10 @@ fn fixture_capture_without_osdrop() -> Bytes {
   let output : Array[Byte] = []
   fixture_append(output, fixture_shb(LittleEndian))
   fixture_append(output, fixture_idb(LittleEndian))
-  fixture_append(output, fixture_epb_with_lengths(LittleEndian, b"x", 1, 1L, 0))
+  fixture_append(
+    output,
+    fixture_epb_with_lengths(LittleEndian, b"x", 1, 0L, 1L, 0),
+  )
   fixture_append(output, fixture_isb_without_osdrop(LittleEndian, 0L))
   Bytes::from_array(output)
 }
@@ -641,7 +724,10 @@ fn fixture_capture_without_ifdrop() -> Bytes {
   let output : Array[Byte] = []
   fixture_append(output, fixture_shb(LittleEndian))
   fixture_append(output, fixture_idb(LittleEndian))
-  fixture_append(output, fixture_epb_with_lengths(LittleEndian, b"x", 1, 1L, 0))
+  fixture_append(
+    output,
+    fixture_epb_with_lengths(LittleEndian, b"x", 1, 0L, 1L, 0),
+  )
   fixture_append(output, fixture_isb_without_ifdrop(LittleEndian, 0L))
   Bytes::from_array(output)
 }
@@ -660,6 +746,7 @@ fn fixture_capture_with_original_length(
       LittleEndian,
       Bytes::from_array(Array::make(captured_length, b'x')),
       original_length,
+      0L,
       1L,
       0,
     ),
@@ -732,6 +819,7 @@ fn fixture_capture_parts(
         order,
         packet.frame,
         packet.frame.length(),
+        packet.timestamp_high,
         packet.timestamp_low,
         packet.direction_flags,
       ),
@@ -770,12 +858,14 @@ fn fixture_epb_with_lengths(
   order : PcapngByteOrder,
   frame : Bytes,
   original_length : Int,
+  timestamp_high : Int64,
   timestamp_low : Int64,
   direction_flags : Int,
 ) -> Bytes {
   let body : Array[Byte] = []
   fixture_push_u32(body, 0L, order)
-  fixture_push_u64_words(body, 0L, timestamp_low, order)
+  fixture_push_u32(body, timestamp_high, order)
+  fixture_push_u32(body, timestamp_low, order)
   fixture_push_u32(body, frame.length().to_int64(), order)
   fixture_push_u32(body, original_length.to_int64(), order)
   fixture_append(body, frame)
@@ -957,7 +1047,11 @@ fn fixture_capture_filter() -> ProviderCaptureFilterAsset {
 
 ///|
 fn fixture_tool(kind : HostToolKind) -> HostToolIdentity {
-  let basename = if kind == DumpcapTool { "dumpcap.exe" } else { "tshark.exe" }
+  let basename = match kind {
+    DumpcapTool => "dumpcap.exe"
+    TsharkTool => "tshark.exe"
+    IndependentVerifierTool => "isochronon-ar7v-verifier.exe"
+  }
   try! HostToolIdentity::windows(
     kind~,
     absolute_path="C:\\Program Files\\Wireshark\\\{basename}",

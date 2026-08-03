@@ -436,10 +436,12 @@ static DWORD WINAPI lockwire_stdin_writer_thread(LPVOID parameter)
     if (!WriteFile(writer->pipe, writer->bytes + offset, chunk, &written, NULL) ||
         written == 0) {
       DWORD code = GetLastError();
-      if (code != ERROR_BROKEN_PIPE) {
-        lockwire_process_set_stdin_error(writer->owner, (int32_t)code,
-                                         "stdin writer failed");
-      }
+      /* The loop never writes after offset reaches length, so a broken pipe
+       * here means the child closed stdin before consuming the bounded input. */
+      lockwire_process_set_stdin_error(
+          writer->owner,
+          (int32_t)(code == ERROR_SUCCESS ? ERROR_WRITE_FAULT : code),
+          "stdin writer failed before all input was consumed");
       break;
     }
     offset += written;
@@ -460,8 +462,13 @@ static int lockwire_verify_tool(const wchar_t *path, const char *version,
 {
   char actual_hash[65];
   char actual_version[128];
-  if (!lockwire_sha256_file(path, actual_hash) ||
-      !lockwire_file_version(path, actual_version)) {
+  if (!lockwire_sha256_file(path, actual_hash)) {
+    return 0;
+  }
+  if (strcmp(version, "sha256-only") == 0) {
+    return strcmp(actual_hash, sha256) == 0;
+  }
+  if (!lockwire_file_version(path, actual_version)) {
     return 0;
   }
   return strcmp(actual_hash, sha256) == 0 && strcmp(actual_version, version) == 0;
@@ -729,9 +736,8 @@ static moonbit_bytes_t lockwire_process_read_pipe(
     return moonbit_make_bytes(0, 0);
   }
   if (available == 0) {
-    if (!lockwire_process_is_running(process)) {
-      *eof = 1;
-    }
+    /* Process exit is not pipe EOF: a descendant may still own the inherited
+     * writer. Only ERROR_BROKEN_PIPE above proves the stream is complete. */
     return moonbit_make_bytes(0, 0);
   }
   remaining = limit - *total;
@@ -907,6 +913,37 @@ int64_t lockwire_native_process_now_ns(void)
   return (int64_t)GetTickCount64() * 1000000LL;
 }
 
+MOONBIT_FFI_EXPORT int32_t lockwire_native_process_pause_one_millisecond(void)
+{
+  Sleep(1);
+  return 1;
+}
+
+MOONBIT_FFI_EXPORT moonbit_bytes_t
+lockwire_native_process_read_standard_input(int32_t limit)
+{
+  HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+  moonbit_bytes_t output;
+  DWORD total = 0;
+  if (limit <= 0 || limit > 4096 || input == INVALID_HANDLE_VALUE) {
+    return moonbit_make_bytes(0, 0);
+  }
+  output = moonbit_make_bytes((size_t)limit, 0);
+  while (total < (DWORD)limit) {
+    DWORD count = 0;
+    if (!ReadFile(input, output + total, (DWORD)limit - total, &count, NULL) ||
+        count == 0) {
+      break;
+    }
+    total += count;
+  }
+  if (total == (DWORD)limit) return output;
+  moonbit_bytes_t exact = moonbit_make_bytes(total, 0);
+  if (total > 0) memcpy(exact, output, total);
+  moonbit_decref(output);
+  return exact;
+}
+
 #else
 
 typedef struct lockwire_native_process {
@@ -1012,6 +1049,18 @@ lockwire_native_process_error_message(lockwire_native_process *process)
 MOONBIT_FFI_EXPORT int64_t lockwire_native_process_now_ns(void)
 {
   return -1;
+}
+
+MOONBIT_FFI_EXPORT int32_t lockwire_native_process_pause_one_millisecond(void)
+{
+  return -1;
+}
+
+MOONBIT_FFI_EXPORT moonbit_bytes_t
+lockwire_native_process_read_standard_input(int32_t limit)
+{
+  (void)limit;
+  return moonbit_make_bytes(0, 0);
 }
 
 #endif

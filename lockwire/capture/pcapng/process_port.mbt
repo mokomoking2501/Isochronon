@@ -2,6 +2,7 @@
 pub(all) enum HostToolKind {
   DumpcapTool
   TsharkTool
+  IndependentVerifierTool
 } derive(Eq, Debug)
 
 ///|
@@ -9,6 +10,7 @@ pub fn HostToolKind::label(self : HostToolKind) -> String {
   match self {
     DumpcapTool => "dumpcap"
     TsharkTool => "tshark"
+    IndependentVerifierTool => "independent-verifier"
   }
 }
 
@@ -119,9 +121,13 @@ pub fn HostToolIdentity::windows(
     !valid_lower_sha256(sha256) {
     raise InvalidProcessPlan("host tool identity is invalid")
   }
+  if (kind == IndependentVerifierTool) != (version == "sha256-only") {
+    raise InvalidProcessPlan("host tool verification policy is invalid")
+  }
   let expected_basename = match kind {
     DumpcapTool => "dumpcap.exe"
     TsharkTool => "tshark.exe"
+    IndependentVerifierTool => "isochronon-ar7v-verifier.exe"
   }
   if windows_basename(absolute_path).to_lower() != expected_basename {
     raise InvalidProcessPlan("host tool basename does not match tool kind")
@@ -155,6 +161,19 @@ pub fn HostToolIdentity::windows_tshark(
   sha256~ : String,
 ) -> HostToolIdentity raise PcapngError {
   HostToolIdentity::windows(kind=TsharkTool, absolute_path~, version~, sha256~)
+}
+
+///|
+pub fn HostToolIdentity::windows_independent_verifier(
+  absolute_path~ : String,
+  sha256~ : String,
+) -> HostToolIdentity raise PcapngError {
+  HostToolIdentity::windows(
+    kind=IndependentVerifierTool,
+    absolute_path~,
+    version="sha256-only",
+    sha256~,
+  )
 }
 
 ///|
@@ -193,7 +212,7 @@ pub struct HostProcessRequest {
 }
 
 ///|
-fn HostProcessRequest::new(
+pub fn HostProcessRequest::new(
   tool~ : HostToolIdentity,
   argv~ : Array[String],
   stdin~ : Bytes,
@@ -413,24 +432,48 @@ pub fn DumpcapCapturePlan::request(
 pub struct TsharkOraclePlan {
   priv tool : HostToolIdentity
   priv capture : PcapngCaptureArtifact
+  priv fields : Array[String]
 }
 
 ///|
 pub fn TsharkOraclePlan::new(
   tool~ : HostToolIdentity,
   capture~ : PcapngCaptureArtifact,
+  fields? : Array[String] = [
+    "frame.number", "frame.interface_id", "frame.cap_len", "frame.len", "frame.time_epoch",
+  ],
 ) -> TsharkOraclePlan raise PcapngError {
-  if tool.kind() != TsharkTool {
+  if tool.kind() != TsharkTool || fields.is_empty() || fields.length() > 32 {
     raise InvalidProcessPlan("tshark plan requires tshark identity")
   }
-  { tool, capture }
+  let copied = fields.copy()
+  for field in copied {
+    if !valid_tshark_field(field) {
+      raise InvalidProcessPlan("tshark field is invalid")
+    }
+  }
+  { tool, capture, fields: copied }
 }
 
 ///|
-pub fn TsharkOraclePlan::fields(_self : TsharkOraclePlan) -> Array[String] {
-  [
-    "frame.number", "frame.interface_id", "frame.cap_len", "frame.len", "frame.time_epoch",
-  ]
+pub fn TsharkOraclePlan::fields(self : TsharkOraclePlan) -> Array[String] {
+  self.fields.copy()
+}
+
+///|
+fn valid_tshark_field(value : String) -> Bool {
+  if value.is_empty() || value.length() > 128 {
+    return false
+  }
+  for char in value {
+    if !((char >= 'a' && char <= 'z') ||
+      (char >= '0' && char <= '9') ||
+      char == '.' ||
+      char == '_') {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -439,7 +482,7 @@ pub fn TsharkOraclePlan::request(
   deadline : @clock.DomainInstant,
 ) -> HostProcessRequest raise PcapngError {
   let argv : Array[String] = [
-    "-n", "-r", "-", "-T", "fields", "-E", "separator=\\t", "-E", "quote=n",
+    "-n", "-r", "-", "-T", "fields", "-E", "separator=/t", "-E", "quote=n",
   ]
   for field in self.fields() {
     argv.push("-e")

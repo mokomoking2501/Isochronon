@@ -1,0 +1,85 @@
+///|
+test "AR7V environment evidence accepts the fixed host and UTC observation" {
+  let evidence = Ar7vEnvironmentEvidence::parse(
+    ar7v_environment_fixture("1785781427829804300"),
+  )
+  assert_eq(
+    evidence.capture_interface(),
+    "\\Device\\NPF_{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
+  )
+  assert_eq(evidence.expected_topology_digest(), "c".repeat(64))
+  assert_eq(evidence.expected_policy_digest(), "d".repeat(64))
+  assert_eq(evidence.reobserved_at_ns(), 1785781427829804300L)
+}
+
+///|
+test "AR7V environment evidence rejects monotonic uptime as persistent UTC" {
+  try {
+    let _ = Ar7vEnvironmentEvidence::parse(
+      ar7v_environment_fixture("62995531000000"),
+    )
+  } catch {
+    _ => ()
+  } noraise {
+    _ => fail("expected monotonic uptime rejection")
+  }
+}
+
+///|
+test "AR7V verifier decoder preserves a bounded assess rejection" {
+  let response = @utf8.encode(
+    ar7v_error_response_text("assess", "external evidence mismatch"),
+  )
+  try {
+    let _ = decode_ar7v_assess_response(response)
+  } catch {
+    InvalidAr7vVerifierResponse(detail) =>
+      assert_eq(detail, "verifier rejected: external evidence mismatch")
+  } noraise {
+    _ => fail("expected verifier rejection")
+  }
+}
+
+///|
+fn ar7v_environment_fixture(observed_at_ns : String) -> Bytes {
+  let builder = StringBuilder::new()
+  for
+    value in [
+      "isochronon.ar7v.windows-npcap-environment.v1",
+      ar7v_target_identity,
+      "\\Device\\NPF_{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
+      "{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
+      "1689399716741120",
+      "14",
+      "c8:ff:bf:03:53:af",
+      "c8:ff:bf:03:53:af",
+      "6",
+      "14",
+      "1",
+      "true",
+      "100000000",
+      "100000000",
+      "C:\\Windows\\System32\\Npcap\\wpcap.dll",
+      "cc843f391bda19188e900f66aaa409e3a1a89f50070d0da58d81c571e1cb3678",
+      "C:\\Windows\\System32\\Npcap\\Packet.dll",
+      "6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb",
+      "C:\\Program Files\\Wireshark\\dumpcap.exe",
+      "4.6.3",
+      "1e5addf93478d0009d15c30c0603cf25cec507d07211f69907e00b54b202ecc5",
+      "C:\\Program Files\\Wireshark\\tshark.exe",
+      "4.6.3",
+      "c578828b63b0c37d9bf56d59351fff86b00aa61d8d54170ca881138f25ac8703",
+      ar7v_verifier_path,
+      "a".repeat(64),
+      "b".repeat(64),
+      "c".repeat(64),
+      "d".repeat(64),
+      observed_at_ns,
+    ] {
+    let encoded = @utf8.encode(value)
+    builder.write_string(encoded.length().to_string())
+    builder.write_char(':')
+    builder.write_string(value)
+  }
+  @utf8.encode(builder.to_string())
+}

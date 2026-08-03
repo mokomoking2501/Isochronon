@@ -34,6 +34,7 @@ pub(all) struct PackageBoundaryPolicyReport {
   workbench_api_dependency_violation_count : Int
   workbench_frontend_dependency_violation_count : Int
   workbench_application_concrete_dependency_count : Int
+  ar7v_verifier_dependency_shape_count : Int
   native_stub_placement_count : Int
   native_ffi_target_placement_count : Int
   test_import_count : Int
@@ -97,6 +98,9 @@ pub fn package_boundary_policy_report(
     workbench_application_concrete_dependency_count: count_workbench_application_concrete_dependencies(
       packages,
     ),
+    ar7v_verifier_dependency_shape_count: count_ar7v_verifier_dependency_shape(
+      packages,
+    ),
     native_stub_placement_count: count_native_stub_placement(packages),
     native_ffi_target_placement_count: count_native_ffi_target_placement(
       packages,
@@ -154,6 +158,7 @@ pub fn PackageBoundaryPolicyReport::passes(
   self.workbench_api_dependency_violation_count == 0 &&
   self.workbench_frontend_dependency_violation_count == 0 &&
   self.workbench_application_concrete_dependency_count == 0 &&
+  self.ar7v_verifier_dependency_shape_count == 0 &&
   self.native_stub_placement_count == 0 &&
   self.native_ffi_target_placement_count == 0 &&
   !self.replaces_git_discovery &&
@@ -528,7 +533,52 @@ fn count_isoassurance_dependency_shape(
   }
   count_exact_package_import_shape(packages, "isoassurance/moon.pkg", [
     "hustcer/ed25519", "mokomoking2501/isocontent", "moonbitlang/core/encoding/utf8",
+    "moonbitlang/core/string",
   ])
+}
+
+///|
+fn count_ar7v_verifier_dependency_shape(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  if !packages.any(pkg => starts_with(pkg.path, "workbench_server/ar7v_")) &&
+    !packages.any(pkg => {
+      pkg.path == "workbench_server/cmd/ar7v_verifier/moon.pkg"
+    }) {
+    return 0
+  }
+  count_exact_package_import_shape(
+    packages,
+    "workbench_server/ar7v_contract/moon.pkg",
+    [
+      "mokomoking2501/isoassurance", "mokomoking2501/isoproject/verification_run",
+      "moonbitlang/core/encoding/utf8", "moonbitlang/core/string", "moonbitlang/x/crypto",
+    ],
+  ) +
+  count_exact_package_import_shape(
+    packages,
+    "workbench_server/ar7v_deployment/moon.pkg",
+    [
+      "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/workbench_server/ar7v_contract",
+    ],
+  ) +
+  count_exact_package_import_shape(
+    packages,
+    "workbench_server/ar7v_host/moon.pkg",
+    ["moonbitlang/core/encoding/utf8"],
+  ) +
+  count_exact_package_import_shape(
+    packages,
+    "workbench_server/cmd/ar7v_verifier/moon.pkg",
+    [
+      "hustcer/ed25519", "mokomoking2501/MoonECAT/isochronon_provider", "mokomoking2501/MoonECAT/isochronon_provider/verification",
+      "mokomoking2501/isoassurance", "mokomoking2501/isoproject/storage", "mokomoking2501/isoproject/storage/native",
+      "mokomoking2501/isoproject/verification_run", "mokomoking2501/lockwire/capture/native_process",
+      "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/lockwire/clock",
+      "mokomoking2501/workbench_server/ar7v_contract", "mokomoking2501/workbench_server/ar7v_host",
+      "moonbitlang/core/encoding/utf8", "moonbitlang/core/env",
+    ],
+  )
 }
 
 ///|
@@ -598,6 +648,7 @@ fn count_native_stub_placement(
     if pkg.declares_native_stub &&
       pkg.path != "lockwire/driver/native/moon.pkg" &&
       pkg.path != "lockwire/capture/native_process/moon.pkg" &&
+      pkg.path != "workbench_server/ar7v_host/moon.pkg" &&
       pkg.path != "isoproject/storage/native/moon.pkg" {
       count += 1
     }
@@ -614,6 +665,7 @@ fn count_native_ffi_target_placement(
     if pkg.declares_native_ffi_target &&
       pkg.path != "lockwire/driver/native/moon.pkg" &&
       pkg.path != "lockwire/capture/native_process/moon.pkg" &&
+      pkg.path != "workbench_server/ar7v_host/moon.pkg" &&
       pkg.path != "isoproject/storage/native/moon.pkg" {
       count += 1
     }

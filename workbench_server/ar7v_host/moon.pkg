@@ -1,0 +1,12 @@
+import {
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "native_named_mutex.c" ],
+  targets: {
+    "ffi_native.mbt": [ "native" ],
+    "fallback.mbt": [ "not", "native" ],
+    "native_wbtest.mbt": [ "native" ],
+  },
+)

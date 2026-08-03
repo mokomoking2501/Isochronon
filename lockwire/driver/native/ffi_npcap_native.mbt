@@ -168,6 +168,21 @@ extern "c" fn npcap_last_direction_ffi(fd : Int) -> Int = "lockwire_native_npcap
 extern "c" fn npcap_set_nonblock_ffi(fd : Int, enable : Int) -> Int = "lockwire_native_npcap_set_nonblock"
 
 ///|
+#borrow(name, interface_guid, interface_luid, current_mac, permanent_mac)
+extern "c" fn npcap_reobserve_binding_ffi(
+  name : Bytes,
+  interface_guid : Bytes,
+  interface_luid : Bytes,
+  interface_index : Int,
+  current_mac : Bytes,
+  permanent_mac : Bytes,
+  physical_medium : Int,
+  media_connect_state : Int,
+  transmit_speed_bps : Int64,
+  receive_speed_bps : Int64,
+) -> Int = "lockwire_native_npcap_reobserve_binding"
+
+///|
 fn ffi_npcap_local_mac(name : Bytes) -> Bytes {
   npcap_local_mac_ffi(name)
 }
@@ -190,4 +205,23 @@ fn ffi_npcap_last_direction(fd : Int) -> Int {
 ///|
 fn ffi_npcap_set_nonblock(fd : Int, enable : Int) -> Int {
   npcap_set_nonblock_ffi(fd, enable)
+}
+
+///|
+fn ffi_npcap_reobserve_binding(
+  name : Bytes,
+  interface_guid : Bytes,
+  interface_luid : Bytes,
+  interface_index : Int,
+  current_mac : Bytes,
+  permanent_mac : Bytes,
+  physical_medium : Int,
+  media_connect_state : Int,
+  transmit_speed_bps : Int64,
+  receive_speed_bps : Int64,
+) -> Int {
+  npcap_reobserve_binding_ffi(
+    name, interface_guid, interface_luid, interface_index, current_mac, permanent_mac,
+    physical_medium, media_connect_state, transmit_speed_bps, receive_speed_bps,
+  )
 }

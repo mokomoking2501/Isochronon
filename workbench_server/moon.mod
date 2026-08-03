@@ -3,6 +3,7 @@ name = "mokomoking2501/workbench_server"
 version = "0.1.0"
 
 import {
+  "hustcer/ed25519@0.5.1",
   "mokomoking2501/concord@0.1.0",
   "mokomoking2501/MoonECAT@0.2.0",
   "mokomoking2501/isocontract@0.1.0",
@@ -17,6 +18,7 @@ import {
   "mokomoking2501/provider_profinet@0.1.0",
   "mokomoking2501/workbench_api@0.1.0",
   "moonbitlang/async@0.20.2",
+  "moonbitlang/x@0.4.38",
 }
 
 license = "Apache-2.0"

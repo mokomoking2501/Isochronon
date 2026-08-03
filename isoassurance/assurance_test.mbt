@@ -72,6 +72,17 @@ fn test_assessment(
 }
 
 ///|
+test "assessment canonical payload reopens byte exactly" {
+  let original = test_assessment(test_policy())
+  let reopened = try! @isoassurance.AssuranceAssessment::from_canonical_bytes(
+    original.canonical_bytes(),
+  )
+  assert_eq(reopened.digest_hex(), original.digest_hex())
+  assert_eq(reopened.scope(), original.scope())
+  assert_eq(reopened.artifact_digests(), original.artifact_digests())
+}
+
+///|
 fn signed_claim(
   policy : @isoassurance.AssurancePolicy,
   scope? : @isoassurance.AssuranceScope = test_scope(),

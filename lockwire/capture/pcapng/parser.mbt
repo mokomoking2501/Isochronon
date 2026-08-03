@@ -467,7 +467,7 @@ fn parse_packet_block(
   PcapngPacket::new(
     ordinal~,
     interface_id=interface_id64.to_int(),
-    timestamp=read_u64(bytes, block.start + 12, order),
+    timestamp=read_u64_high_low_words(bytes, block.start + 12, order),
     direction=options.direction,
     captured_length=captured,
     original_length=original64.to_int(),
@@ -825,6 +825,20 @@ fn read_u64(bytes : Bytes, offset : Int, order : PcapngByteOrder) -> PcapngU64 {
       read_u32(bytes, offset + 4, order),
     )
   }
+}
+
+///|
+/// pcapng EPB/ISB timestamps are two ordered 32-bit fields, not one scalar
+/// 64-bit integer. Section byte order applies inside each word only.
+fn read_u64_high_low_words(
+  bytes : Bytes,
+  offset : Int,
+  order : PcapngByteOrder,
+) -> PcapngU64 {
+  PcapngU64::from_words(
+    read_u32(bytes, offset, order),
+    read_u32(bytes, offset + 4, order),
+  )
 }
 
 ///|

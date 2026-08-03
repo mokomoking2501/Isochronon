@@ -12,6 +12,7 @@ pub(all) suberror RunTraceError {
   MissingBlob(String)
   AlreadyTerminal
   NotTerminal
+  InvalidCanonicalArtifact(String)
 } derive(Eq, Debug)
 
 ///|
@@ -603,7 +604,7 @@ pub fn RunTrace::artifact(
   )
   let canonical = try! @isocontent.CanonicalBytes::new(
     RunTraceArtifactContent,
-    schema_version=1,
+    schema_version=2,
     canonical_bytes,
   )
   {
@@ -617,6 +618,155 @@ pub fn RunTrace::artifact(
     canonical_bytes: copy_trace_bytes(canonical_bytes),
     digest: canonical.digest(),
   }
+}
+
+///|
+/// Rebuild a complete immutable trace from its canonical payload. Canonical v2
+/// carries every blob byte so a verifier in another process can correlate the
+/// persisted trace with capture packets without trusting the producing process.
+pub fn RunTraceArtifact::from_canonical_bytes(
+  canonical_bytes : Bytes,
+) -> RunTraceArtifact raise RunTraceError {
+  let fields = parse_trace_canonical_fields(canonical_bytes)
+  let cursor : TraceFieldCursor = { value: 0 }
+  let session_id = take_trace_field(fields, cursor, "session")
+  let generation = parse_trace_int64(
+    take_trace_field(fields, cursor, "generation"),
+    "generation",
+  )
+  let configuration_digest = @isocontent.ContentDigest::parse_hex(
+    RunConfigurationContent,
+    take_trace_field(fields, cursor, "config"),
+  ) catch {
+    _ => raise InvalidCanonicalArtifact("invalid configuration digest")
+  }
+  let backend_id = take_trace_field(fields, cursor, "backend")
+  let backend_mode = parse_trace_backend_mode(
+    take_trace_field(fields, cursor, "mode"),
+  )
+  let clock_domain = @clock.DomainId::new(
+    name=take_trace_field(fields, cursor, "clock"),
+  )
+  let decorators : Array[TraceDecoratorStage] = []
+  while cursor.value < fields.length() &&
+        fields[cursor.value].name == "decorator" {
+    decorators.push(parse_trace_decorator(fields[cursor.value].value))
+    cursor.value += 1
+  }
+  let header = RunTraceHeader::new(
+    session_id~,
+    session_generation=generation,
+    configuration_digest~,
+    backend_id~,
+    backend_mode~,
+    clock_domain~,
+    decorator_order=decorators,
+  )
+  let trace = RunTrace::new(header)
+  while cursor.value < fields.length() &&
+        fields[cursor.value].name == "blob-digest" {
+    let expected_digest = take_trace_field(fields, cursor, "blob-digest")
+    let expected_length = parse_trace_int(
+      take_trace_field(fields, cursor, "blob-length"),
+      "blob-length",
+    )
+    let payload = parse_trace_hex(
+      take_trace_field(fields, cursor, "blob-hex"),
+      expected_length,
+    )
+    let actual = trace.record_blob(payload)
+    if actual.to_hex() != expected_digest {
+      raise InvalidCanonicalArtifact("trace blob digest mismatch")
+    }
+  }
+  while cursor.value < fields.length() &&
+        fields[cursor.value].name == "event-id" {
+    let event_id = parse_trace_int64(
+      take_trace_field(fields, cursor, "event-id"),
+      "event-id",
+    )
+    let parent_id = parse_trace_optional_int64(
+      take_trace_field(fields, cursor, "event-parent"),
+      "event-parent",
+    )
+    let event_domain = @clock.DomainId::new(
+      name=take_trace_field(fields, cursor, "event-domain"),
+    )
+    let event_ns = parse_trace_int64(
+      take_trace_field(fields, cursor, "event-ns"),
+      "event-ns",
+    )
+    let kind = parse_trace_event_kind(
+      take_trace_field(fields, cursor, "event-kind"),
+    )
+    let event_mode = parse_trace_backend_mode(
+      take_trace_field(fields, cursor, "event-mode"),
+    )
+    let lease_id = parse_trace_optional_int64(
+      take_trace_field(fields, cursor, "event-lease"),
+      "event-lease",
+    )
+    let source = take_trace_field(fields, cursor, "event-source")
+    let medium = take_trace_field(fields, cursor, "event-medium")
+    let channel_text = take_trace_field(fields, cursor, "event-channel")
+    let channel_id = if channel_text == "-" {
+      None
+    } else {
+      Some(@core.ChannelId(parse_trace_int(channel_text, "event-channel")))
+    }
+    let direction = parse_trace_direction(
+      take_trace_field(fields, cursor, "event-direction"),
+    )
+    let observed_ns = parse_trace_optional_int64(
+      take_trace_field(fields, cursor, "event-observed-ns"),
+      "event-observed-ns",
+    )
+    let blob_text = take_trace_field(fields, cursor, "event-blob")
+    let blob_digest = if blob_text == "-" {
+      None
+    } else {
+      Some(
+        @isocontent.ContentDigest::parse_hex(RunTraceBlobContent, blob_text) catch {
+          _ => raise InvalidCanonicalArtifact("invalid event blob digest")
+        },
+      )
+    }
+    let detail = take_trace_field(fields, cursor, "event-detail")
+    trace.append(
+      RunEvent::new(
+        event_id~,
+        parent_id~,
+        at=@clock.DomainInstant::new(domain=event_domain, ns=event_ns),
+        kind~,
+        backend_mode=event_mode,
+        lease_id~,
+        blob_digest~,
+        source~,
+        medium~,
+        channel_id~,
+        direction~,
+        observed_ns~,
+        detail~,
+      ),
+    )
+  }
+  let terminal_kind = parse_trace_terminal_kind(
+    take_trace_field(fields, cursor, "terminal"),
+  )
+  let reason = take_trace_field(fields, cursor, "reason")
+  let loss_count = parse_trace_int(
+    take_trace_field(fields, cursor, "loss"),
+    "loss",
+  )
+  if cursor.value != fields.length() {
+    raise InvalidCanonicalArtifact("trailing canonical trace fields")
+  }
+  trace.finish(RunTraceTerminal::new(kind=terminal_kind, reason~, loss_count~))
+  let artifact = trace.artifact()
+  if artifact.canonical_bytes() != canonical_bytes {
+    raise InvalidCanonicalArtifact("trace payload is non-canonical")
+  }
+  artifact
 }
 
 ///|
@@ -965,6 +1115,7 @@ fn canonical_run_trace(
   for blob in blobs {
     canonical_field(builder, "blob-digest", blob.digest.to_hex())
     canonical_field(builder, "blob-length", blob.bytes.length().to_string())
+    canonical_field(builder, "blob-hex", trace_hex(blob.bytes))
   }
   for event in events {
     canonical_field(builder, "event-id", event.event_id().to_string())
@@ -1011,6 +1162,242 @@ fn canonical_run_trace(
   canonical_field(builder, "reason", terminal.reason())
   canonical_field(builder, "loss", terminal.loss_count().to_string())
   @utf8.encode(builder.to_string())
+}
+
+///|
+priv struct TraceCanonicalField {
+  name : String
+  value : String
+}
+
+///|
+priv struct TraceFieldCursor {
+  mut value : Int
+}
+
+///|
+fn parse_trace_canonical_fields(
+  bytes : Bytes,
+) -> Array[TraceCanonicalField] raise RunTraceError {
+  if bytes.is_empty() || bytes.length() > 32 * 1024 * 1024 {
+    raise InvalidCanonicalArtifact("canonical trace size is invalid")
+  }
+  let fields : Array[TraceCanonicalField] = []
+  let mut cursor = 0
+  while cursor < bytes.length() {
+    let name_start = cursor
+    while cursor < bytes.length() && bytes[cursor] != b':' {
+      let byte = bytes[cursor]
+      if !((byte >= b'a' && byte <= b'z') || byte == b'-') {
+        raise InvalidCanonicalArtifact("canonical trace field name is invalid")
+      }
+      cursor += 1
+    }
+    if cursor == name_start || cursor >= bytes.length() {
+      raise InvalidCanonicalArtifact("canonical trace field name is truncated")
+    }
+    let name = @utf8.decode(
+      Bytes::makei(cursor - name_start, fn(index) { bytes[name_start + index] }),
+    ) catch {
+      _ =>
+        raise InvalidCanonicalArtifact(
+          "canonical trace field name is not UTF-8",
+        )
+    }
+    cursor += 1
+    let length_start = cursor
+    let mut length = 0
+    while cursor < bytes.length() && bytes[cursor] != b':' {
+      let digit = bytes[cursor].to_int() - b'0'.to_int()
+      if digit < 0 || digit > 9 || cursor - length_start >= 8 {
+        raise InvalidCanonicalArtifact("canonical trace length is invalid")
+      }
+      length = length * 10 + digit
+      cursor += 1
+    }
+    if cursor == length_start || cursor >= bytes.length() {
+      raise InvalidCanonicalArtifact("canonical trace length is truncated")
+    }
+    if length > 0 && bytes[length_start] == b'0' {
+      raise InvalidCanonicalArtifact("canonical trace length has leading zero")
+    }
+    cursor += 1
+    if length < 0 || cursor + length >= bytes.length() {
+      raise InvalidCanonicalArtifact("canonical trace value exceeds payload")
+    }
+    let value = @utf8.decode(
+      Bytes::makei(length, fn(index) { bytes[cursor + index] }),
+    ) catch {
+      _ => raise InvalidCanonicalArtifact("canonical trace value is not UTF-8")
+    }
+    cursor += length
+    if bytes[cursor] != b'\n' {
+      raise InvalidCanonicalArtifact("canonical trace field lacks newline")
+    }
+    cursor += 1
+    fields.push({ name, value })
+  }
+  fields
+}
+
+///|
+fn take_trace_field(
+  fields : Array[TraceCanonicalField],
+  cursor : TraceFieldCursor,
+  expected : String,
+) -> String raise RunTraceError {
+  if cursor.value >= fields.length() || fields[cursor.value].name != expected {
+    raise InvalidCanonicalArtifact("missing or reordered " + expected)
+  }
+  let value = fields[cursor.value].value
+  cursor.value += 1
+  value
+}
+
+///|
+fn parse_trace_int64(
+  value : String,
+  label : String,
+) -> Int64 raise RunTraceError {
+  let parsed = @string.parse_int64(value[:]) catch {
+    _ => raise InvalidCanonicalArtifact(label + " is not Int64")
+  }
+  if parsed.to_string() != value {
+    raise InvalidCanonicalArtifact(label + " is not canonical decimal")
+  }
+  parsed
+}
+
+///|
+fn parse_trace_int(value : String, label : String) -> Int raise RunTraceError {
+  let parsed = @string.parse_int(value[:]) catch {
+    _ => raise InvalidCanonicalArtifact(label + " is not Int")
+  }
+  if parsed.to_string() != value {
+    raise InvalidCanonicalArtifact(label + " is not canonical decimal")
+  }
+  parsed
+}
+
+///|
+fn parse_trace_optional_int64(
+  value : String,
+  label : String,
+) -> Int64? raise RunTraceError {
+  if value == "-" {
+    None
+  } else {
+    Some(parse_trace_int64(value, label))
+  }
+}
+
+///|
+fn parse_trace_backend_mode(
+  value : String,
+) -> @core.BackendMode raise RunTraceError {
+  match value {
+    "simulation" => @core.SimulationMode
+    "replay" => @core.ReplayMode
+    "native" => @core.NativeMode
+    _ => raise InvalidCanonicalArtifact("unknown backend mode")
+  }
+}
+
+///|
+fn parse_trace_decorator(
+  value : String,
+) -> TraceDecoratorStage raise RunTraceError {
+  match value {
+    "recording" => RecordingStage
+    "fault" => FaultStage
+    "backend" => BackendStage
+    _ => raise InvalidCanonicalArtifact("unknown decorator stage")
+  }
+}
+
+///|
+fn parse_trace_event_kind(value : String) -> RunEventKind raise RunTraceError {
+  match value {
+    "session-open" => SessionOpen
+    "backend-open" => BackendOpen
+    "tx-acquired" => TxAcquired
+    "tx-submitted" => TxSubmitted
+    "tx-accepted-by-backend" => TxAcceptedByBackend
+    "rx-polled" => RxPolled
+    "rx-released" => RxReleased
+    "fault-decision" => FaultDecision
+    "clock-measurement" => ClockMeasurement
+    "scenario-transition" => ScenarioTransition
+    "resource-result" => ResourceResult
+    "loss" => Loss
+    "backend-drain" => BackendDrain
+    "backend-close" => BackendClose
+    "session-terminal" => SessionTerminal
+    _ => raise InvalidCanonicalArtifact("unknown event kind")
+  }
+}
+
+///|
+fn parse_trace_direction(value : String) -> RunDirection raise RunTraceError {
+  match value {
+    "tx" => TxDirection
+    "rx" => RxDirection
+    "fault" => FaultDirection
+    "meta" => MetaDirection
+    "probe" => ProbeDirection
+    _ => raise InvalidCanonicalArtifact("unknown event direction")
+  }
+}
+
+///|
+fn parse_trace_terminal_kind(
+  value : String,
+) -> RunTerminalKind raise RunTraceError {
+  match value {
+    "committed" => Committed
+    "aborted" => Aborted
+    "incomplete" => Incomplete
+    _ => raise InvalidCanonicalArtifact("unknown terminal kind")
+  }
+}
+
+///|
+fn trace_hex(bytes : Bytes) -> String {
+  let output = StringBuilder::new()
+  for byte in bytes {
+    output.write_string(byte.to_hex())
+  }
+  output.to_string()
+}
+
+///|
+fn parse_trace_hex(
+  value : String,
+  expected_length : Int,
+) -> Bytes raise RunTraceError {
+  let input = @utf8.encode(value)
+  if expected_length < 0 || input.length() != expected_length * 2 {
+    raise InvalidCanonicalArtifact("trace blob hex length mismatch")
+  }
+  Bytes::makei(expected_length, fn(index) raise RunTraceError {
+    let high = trace_hex_digit(input[index * 2])
+    let low = trace_hex_digit(input[index * 2 + 1])
+    if high < 0 || low < 0 {
+      raise InvalidCanonicalArtifact("trace blob hex is invalid")
+    }
+    (high * 16 + low).to_byte()
+  })
+}
+
+///|
+fn trace_hex_digit(value : Byte) -> Int {
+  if value >= b'0' && value <= b'9' {
+    value.to_int() - b'0'.to_int()
+  } else if value >= b'a' && value <= b'f' {
+    value.to_int() - b'a'.to_int() + 10
+  } else {
+    -1
+  }
 }
 
 ///|

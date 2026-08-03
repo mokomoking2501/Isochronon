@@ -1,6 +1,6 @@
 # 当前能力基线
 
-本页记录截至 2026-08-03 AR7B3 的代码事实。规范目标仍以
+本页记录截至 2026-08-03/04 AR7V 的代码与现场证据事实。规范目标仍以
 `docs/architecture/` 为准；历史任务和早期计划不能覆盖当前代码、公开 `.mbti` 与
 `TASKS.md` 的证据。
 
@@ -8,12 +8,12 @@
 
 | 区域 | 当前已有 | 仍未闭合 / 不得声称 |
 | --- | --- | --- |
-| workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend | AR7V 真实 scoped claims 与 ProductionRun 现场准入 |
-| Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、hardened Windows Npcap transport、bounded pcapng/correlation、固定 identity 的 Windows no-shell host process adapter、其他 native/embedded registration | 真实 dumpcap/tshark/Npcap/device run、timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy |
-| backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；同一 multi-protocol project 另执行 PROFINET offline runner | Npcap/MoonECAT 实机证据、现场 timing/断线恢复与设备互操作 |
+| workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend；AR7V 首个 accepted scoped claims | ProductionRun claim/grant 准入与其他 target 现场证据 |
+| Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、hardened Windows Npcap transport、bounded pcapng/correlation、固定 identity 的 Windows no-shell host process adapter；AR7V 已实跑 Npcap/dumpcap/tshark | cyclic/timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy；跨 NIC/多从站结论 |
+| backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；AR7V 让 stack-owned identity operation 通过 fixed Windows/Npcap real target；同一 multi-protocol project 另执行 PROFINET offline runner | 现场 cyclic/timing/断线恢复、多从站与设备互操作 |
 | object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；profile 独立持有可复用语义，具体 address/codec binding 由 provider 拥有 | moonchor 执行 adapter、真实运行事实 |
-| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；一次 frozen bundle 显式固定 1..16 个 exact atomic scopes、完整 assessment set 与 per-Passed-scope claims；durable session replay preflight、file-backed bundle/assessment/claim graph；Project/Run/Artifact/Host/Verification 五个独立 read model，无 global verified/override；严格 typed API/client/frontend 与 localhost server | AR7V concrete provider operation/verifier/signing composition；真实 provider runtime、现场 reconnect/timing |
-| live evidence | native C/FFI 资产、现有 Npcap open/send/capture/close 路径、显式 registration、no-live readiness/plan/checker/handoff | accepted signed claim、provider/device identity、真实 NIC/device timing、独立 pcap/tshark、板级/互操作/认证 |
+| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；一次 frozen bundle 显式固定 1..16 个 exact atomic scopes、完整 assessment set 与 per-Passed-scope claims；durable session replay preflight、file-backed bundle/assessment/claim graph；AR7V concrete headless composition；Project/Run/Artifact/Host/Verification 五个独立 read model，无 global verified/override | accepted AR7V graph 的 Workbench typed projection；ProductionRun gate；现场 reconnect/timing |
+| live evidence | fixed “以太网 2”/Npcap/MoonECAT identity run：24 packets、12 transactions、trace/pcap/tshark exact mapping、两个 Passed assessment、两个 Ed25519 claims | cyclic PDO、WKC/DC 稳态、真实 timing、multi-slave、Linux/embedded/PROFINET、互操作/认证 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
 ## Lockwire 当前事实
@@ -78,9 +78,9 @@ AR7B1/B2 已闭合的实现包括：
 - caller absolute deadline、per-handle RX metadata/original length 与 own-TX echo seam；
 - bounded pcapng/correlation contract、fixed host-tool identity 和 AR7B3 native process adapter。
 
-仍未闭合的是 AR7V concrete MoonECAT operation/backend/capture/verifier/signing composition 与
-真实运行证据；当前 Npcap 路径正确声明为 `Copied`，不能称
-DMA/AF_XDP/end-to-end zero-copy。
+AR7V 已闭合一个 concrete MoonECAT identity operation/backend/capture/verifier/signing
+composition 与真实运行证据；当前 Npcap 路径仍正确声明为 `Copied`，不能称
+DMA/AF_XDP/end-to-end zero-copy，也不能从单次 identity run 推导 cyclic/timing 能力。
 
 2026-08-01 只做了 read-only intake；2026-08-03 的 AR7B1F 又以 fixed-path/digest
 校验后的 Npcap loader 完成 resolved discovery，精确找到目标 NPF interface，但仍未调用
@@ -88,7 +88,11 @@ DMA/AF_XDP/end-to-end zero-copy。
 `{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}`、permanent MAC
 `C8-FF-BF-03-53-AF`；目标 ESI SHA-256 为
 `B43DB4729C60F4DE54B4C769D4D0E308B0884FAE66D85BF45ECCAE4A3A417FC2`。
-本轮未打开 NIC、未发送/捕获 frame，接口和 ESI 事实不构成 claim 或 `RunPermit`。
+上述 discovery 本身未打开 NIC、未发送/捕获 frame，接口和 ESI 事实不构成 claim 或
+`RunPermit`。后续 AR7V 在 fresh permit 下重新观察到 ifIndex `14`、相同 GUID/LUID/MAC、
+link up 与 100 Mbps，实际执行 12 个 MoonECAT identity transaction，保存 24-packet
+pcapng，并由独立 verifier/tshark 产生两个 exact claims。结果见
+[`ar7v-windows-moonecat-device-evidence.md`](../research/ar7v-windows-moonecat-device-evidence.md)。
 
 ## Consumer 与 provider 边界
 
@@ -181,8 +185,9 @@ DMA/AF_XDP/end-to-end zero-copy。
   directory/flush contract 已通过；recovery 不自动恢复 live。失败重试不重复 provider stop/cancel/cleanup。report、timeline 只从该
   bundle 投影。AR7B3 的独立 VerificationRun bundle/assessment/claim graph 已可经同三个
   store 持久化，Workbench Verification projection 默认 `not-observed`，只在同一 headless
-  entry 实际执行后更新；当前仍没有 AR7 accepted signed
-  `VerificationClaim`。
+  entry 实际执行后更新。AR7V headless entry 已持久化一个 completed bundle、两个
+  Passed assessment 和两个 accepted signed `VerificationClaim`；Workbench 对该 graph
+  的 typed bounded projection仍由 E5V 承接，不得显示 global verified badge。
 
 ## 证据口径
 
@@ -221,9 +226,11 @@ DMA/AF_XDP/end-to-end zero-copy。
   bounded resource 和退休 package 边界自动测试。
 
 `native-contract` 不打开 NIC。编译、contract test、loopback 和 descriptor 各自只是
-具体测试 provenance，不能形成全局 verified 状态。所有真实 provider、NIC、设备、
-timing、独立 pcap/tshark、ThreadX board、802.1AS 和互操作 evidence row 继续保持
-对应 `Blocked`/`Deferred` 状态，直到 exact scoped verifier assessment/claim 产生。
+具体测试 provenance，不能形成全局 verified 状态。AR7V 只对 exact
+`windows-npcap.i226v-2`、exact runnable/profile/单从站 topology 和两个 operation scope
+形成 scoped verifier assessment/claim；其他 NIC、cyclic/timing、多从站、ThreadX board、
+802.1AS、PROFINET 与互操作 evidence row 继续保持对应 `Blocked`/`Deferred`，不得由
+AR7V 横向解除。
 
 ## 状态来源
 

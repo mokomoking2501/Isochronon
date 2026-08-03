@@ -18,7 +18,7 @@ Lockwire 仍只负责“怎么跑”：帧/字节传输、时间、事件顺序�
 
 ## 当前实现事实
 
-截至 AR7B3，Lockwire 已实现静态 `BackendRegistration` 与运行前冻结的
+截至 AR7V，Lockwire 已实现静态 `BackendRegistration` 与运行前冻结的
 `ResolvedBackendBinding` 分离：live registration 必须取得 exact binding，binding 的
 backend/interface version、owner schema、canonical config 和 digest 进入
 `RunConfiguration`，active session 不再捕获或重解析 native config。通用 I/O seam 已
@@ -41,11 +41,15 @@ dumpcap streaming capture port，以及 Windows native no-shell process adapter�
 在 spawn 前后核对固定 absolute path、file version 和 SHA-256，使用显式继承 handle list、
 空环境、job-object kill-on-close、有界 stdout/stderr 和 absolute monotonic deadline。
 
-这些事实只证明 pure/no-live contract、C/FFI 可构建、fixture lifecycle 和 localhost
-Workbench projection；AR7B3 没有枚举或打开“以太网 2”或其他接口，没有启动真实
-dumpcap capture、收发 frame、连接设备或签发 accepted claim，也没有取得
-wire-completed、device、timing、zero-copy 或 production evidence。真实目标验证仍只属于
-AR7V。
+AR7B3 阶段的上述事实只证明 pure/no-live contract、C/FFI 可构建、fixture lifecycle
+和 localhost Workbench projection。AR7V 随后对 fixed target
+`windows-npcap.i226v-2` 实际打开“以太网 2”、执行 MoonECAT
+`inspect-bus-identity`、由 dumpcap 捕获并由独立 verifier/tshark 交叉验证：同一 frozen
+bundle 的 `lockwire.windows-npcap.link-io` 与 `moonecat.inspect-bus-identity` 两个
+atomic scope 均取得 Passed assessment 和 Ed25519 claim。完整 digest 与现场限制见
+[AR7V 实机证据](../research/ar7v-windows-moonecat-device-evidence.md)。这只证明该 exact
+runnable/profile/单从站 topology/tool identity/run；不证明 cyclic、timing、zero-copy、
+多从站、断线恢复或 production readiness。
 
 ## 运行目的与准入
 
@@ -229,7 +233,7 @@ packet correlation 使用 canonical frame bytes/digest、global capture ordinal 
 
 pcapng 是独立 content-addressed capture blob，不是运行或 replay 的单一真相。`RunTraceArtifact`/`RunArtifactBundle` 保留运行 truth；由 capture 构造 ReplayArtifact 需要 trace、pcap 和显式 mapping，不能直接把 pcap 当 replay。
 
-AR7B2 已落地 pure/no-live `lockwire/capture/pcapng`：bounded streaming readiness、单 section/interface parser、defensive capture/packet facts、provider-owned immutable BPF asset、固定绝对路径/version/SHA-256 及 domain-separated digest 的 host tool identity、无 shell typed process port、显式 trace-event/capture-ordinal correlation 与 trace+pcap+mapping 三重 pin replay artifact。AR7B3 的 `lockwire/capture/native_process` 实现该 process port，`isoproject/verification_run` 以 dumpcap stdout 流式等待 exact target IDB 并在退出后完整 drain；`--ifname` 未用于 physical capture，因为本机 dumpcap help 明确它只适用于 pipe capture。tshark/verifier concrete composition 和真实工具成功执行仍由 AR7V 闭合；自动测试只覆盖 fixed-identity rejection 与 fake process/pcapng，不打开 NIC。dumpcap 当前把系统与自身 drop 聚合进必需的 `isb_ifdrop`，因此 parser 要求该字段存在且为零；optional `isb_osdrop` 出现时也必须为零。
+AR7B2 已落地 pure/no-live `lockwire/capture/pcapng`：bounded streaming readiness、单 section/interface parser、defensive capture/packet facts、provider-owned immutable BPF asset、固定绝对路径/version/SHA-256 及 domain-separated digest 的 host tool identity、无 shell typed process port、显式 trace-event/capture-ordinal correlation 与 trace+pcap+mapping 三重 pin replay artifact。AR7B3 的 `lockwire/capture/native_process` 实现该 process port，`isoproject/verification_run` 以 dumpcap stdout 流式等待 exact target IDB 并在退出后完整 drain；`--ifname` 未用于 physical capture，因为本机 dumpcap help 明确它只适用于 pipe capture。AR7V 已闭合 fixed tshark/verifier concrete composition 和真实工具 success path，并要求 child process exit 后在 bounded deadline 内 drain stdout/stderr 到真实 EOF；测试仍保留 fixed-identity、pipe lifecycle 与 fake pcapng 的 fail-closed 覆盖。dumpcap 当前把系统与自身 drop 聚合进必需的 `isb_ifdrop`，因此 parser 要求该字段存在且为零；optional `isb_osdrop` 出现时也必须为零。
 
 ## 生命周期与失败工件
 
@@ -307,11 +311,15 @@ IEEE 802.1AS/gPTP 可以位于 Lockwire Ethernet/time-sync 子系统，但其真
 
 AR7 按一任务一提交拆分 assurance/file store、Npcap hardening、MoonECAT profile/provider integration、VerificationRun application/capture/verifier、真实设备证据、ProductionRun gate、embedded、PROFINET 和 802.1AS。breaking migration 不保留 `Legacy`、`V2`、`#deprecated` 或根 provider re-export。
 
-在 AR7V/AR7EV/AR7T 各自取得真实证据前，不得声称：
+AR7V 只允许对 `windows-npcap.i226v-2`、exact runnable/profile/单从站 topology 和本次
+artifact graph 声明上述两个 atomic scope 已通过。即使已有这两个 claim，仍不得声称：
 
-- provider connected 或 runtime verified；
-- 真实设备 identity/topology verified；
+- 任意 provider connected、完整 runtime verified 或跨 target 的 device identity；
+- 多从站 topology、cyclic PDO、WKC/DC 稳态、mailbox/SDO 或 drive control verified；
 - wire-completed TX、零丢包以外的缺席结论；
 - DMA/AF_XDP/end-to-end zero-copy；
 - timing、hardware timestamp 或 802.1AS accuracy；
-- 现场互操作、认证或 production readiness。
+- 现场断线恢复、互操作认证或 production readiness。
+
+AR7EV/AR7PV/AR7TV 等 target 仍必须各自取得 exact evidence；AR7V claim 不能解除它们的
+hardware blocker。
