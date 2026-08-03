@@ -231,6 +231,14 @@ assurance assessment/claim 在 frozen run bundle 之后单独 append，禁止改
 
 atomic rename 可以作为平台优化，但不能是唯一正确性前提；SQLite 只能是可重建索引，不是第四个 truth。live run 前预留本次预算，运行中不做 GC。
 
+当前 file adapter 使用 immutable staged parts + 最后 flush 的 checksum commit marker；
+marker 同时固定 operation attributes 和每个 part checksum。`StorageFileSystem` 是
+infrastructure capability，不计入三个 domain store。Memory implementation 用 durable
+snapshot/fault injection 覆盖 embedded/basic-filesystem power-cut contract；native host
+directory implementation 对实际文件执行 flush。recovery 只报告并 quarantine，不自动
+恢复 live。claim graph resolution 是新 grant 前的 fail-closed storage gate，claim pin 与
+run artifact 分别作为传递/永久 GC root。
+
 ## Headless application 与 Workbench
 
 `VerificationRunApplication` 属于 IsoProject application layer，并被 CLI 和 Workbench 直接调用。Workbench server 不 spawn provider CLI，不重新实现 lifecycle、capture、verifier 或 claim policy。

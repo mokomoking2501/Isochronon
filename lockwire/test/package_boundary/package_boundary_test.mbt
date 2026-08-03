@@ -2,7 +2,7 @@
 test "architecture reset package boundary accepts provider and Workbench DAG" {
   let report = package_boundary_policy_report(valid_packages())
   assert_true(report.passes())
-  assert_eq(report.package_count, 23)
+  assert_eq(report.package_count, 24)
   assert_eq(report.fieldbus_reference_count, 0)
   assert_eq(report.test_import_count, 1)
   assert_false(report.live_io_evidence)
@@ -172,7 +172,7 @@ test "malformed descriptor JSON fails closed" {
 }
 
 ///|
-test "native stubs remain owned only by Lockwire native driver" {
+test "native stubs remain in explicit Lockwire or IsoProject storage owners" {
   let report = package_boundary_policy_report(
     valid_packages_with({
       path: "provider_moonecat/moon.pkg",
@@ -247,8 +247,17 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
     ]),
     descriptor("isoproject/storage/moon.pkg", [
       "mokomoking2501/isocontent", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
-      "mokomoking2501/isoproject/model",
+      "mokomoking2501/isoproject/model", "moonbitlang/core/encoding/utf8", "moonbitlang/core/json",
     ]),
+    {
+      path: "isoproject/storage/native/moon.pkg",
+      imports: [
+        "mokomoking2501/isoproject/storage", "moonbitlang/core/encoding/utf8",
+      ],
+      declares_native_stub: true,
+      declares_native_ffi_target: true,
+      test_imports: [],
+    },
     descriptor("isoproject/moon.pkg", [
       "mokomoking2501/isoassurance", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
       "mokomoking2501/isoproject/model",

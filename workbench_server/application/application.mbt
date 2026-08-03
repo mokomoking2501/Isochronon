@@ -276,14 +276,13 @@ pub fn WorkbenchApplication::new(
     )
   }
   let activation_slot = @activation.ProjectActivationSlot::new()
-  ignore(
-    activation_slot.replace(inspection) catch {
-      error => raise InvalidApplicationState("\{Repr(error)}")
-    },
-  )
+  let activated = activation_slot.replace(inspection) catch {
+    error => raise InvalidApplicationState("\{Repr(error)}")
+  }
   project_store.save(
-    @document.ProjectRevisionPin::new(project, revision),
-    project,
+    @storage.ProjectRevisionRecord::new(project, activated) catch {
+      error => raise StorageFailure("\{Repr(error)}")
+    },
   ) catch {
     error => raise StorageFailure("\{Repr(error)}")
   }
@@ -391,7 +390,11 @@ pub fn WorkbenchApplication::replace_project(
   let candidate_activated = @activation.activate_project(inspection) catch {
     error => raise ProjectRejected(["activation: \{Repr(error)}"])
   }
-  self.project_store.save(candidate_activated.pin().revision_pin(), candidate) catch {
+  self.project_store.save(
+    @storage.ProjectRevisionRecord::new(candidate, candidate_activated) catch {
+      error => raise StorageFailure("\{Repr(error)}")
+    },
+  ) catch {
     error => raise StorageFailure("\{Repr(error)}")
   }
   ignore(
@@ -418,8 +421,9 @@ pub fn WorkbenchApplication::start(
     Some(session) => raise SessionConflict(session.session_id)
     None => ()
   }
+  let existing_entries = self.journal_store.snapshot_entries(request.session_id)
   if self.used_session_ids.contains(request.session_id) ||
-    self.journal_store.entries(request.session_id).length() > 0 {
+    existing_entries.length() > 0 {
     raise SessionConflict(request.session_id)
   }
   let activated = self.activated()
@@ -427,7 +431,8 @@ pub fn WorkbenchApplication::start(
     raise InvalidApplicationState("activated revision digest changed")
   }
   let availability = self.composition.availability(self.catalog)
-  let runnable = @activation.promote_runnable_revision(
+  let runnable = @storage.promote_stored_runnable_revision(
+    self.project_store,
     activated,
     availability,
     now_ns=1L,
@@ -737,10 +742,10 @@ fn WorkbenchApplication::finish_session(
     contributions~,
     verdicts~,
   )
-  let stored = @storage.StoredArtifact::new(
+  let stored = @storage.ArtifactGraphNode::run_artifact(
     artifact_digest=bundle.digest(),
     runnable_pin=session.runnable.pin(),
-    canonical_bundle=bundle.canonical_bytes(),
+    canonical_payload=bundle.canonical_bytes(),
   ) catch {
     error => raise StorageFailure("\{Repr(error)}")
   }
@@ -798,13 +803,12 @@ fn WorkbenchApplication::next_event(
   detail~ : String,
   terminal~ : Bool,
 ) -> @workbench_api.RunStreamEvent {
-  {
-    sequence: self.journal_store.entries(session_id).length().to_int64() + 1L,
-    kind,
-    provider_id,
-    detail,
-    terminal,
-  }
+  let sequence = self.journal_store
+    .snapshot_entries(session_id)
+    .length()
+    .to_int64() +
+    1L
+  { sequence, kind, provider_id, detail, terminal }
 }
 
 ///|
@@ -830,9 +834,8 @@ fn WorkbenchApplication::journal_events(
   self : WorkbenchApplication,
   session_id : String,
 ) -> Array[@workbench_api.RunStreamEvent] {
-  self.journal_store
-  .entries(session_id)
-  .map(entry => {
+  let entries = self.journal_store.snapshot_entries(session_id)
+  entries.map(entry => {
     let text = try! @utf8.decode(entry.canonical_record())
     try! @workbench_api.decode_stream_event(text)
   })

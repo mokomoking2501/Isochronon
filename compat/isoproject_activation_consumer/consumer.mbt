@@ -60,16 +60,85 @@ pub fn external_activation_lifecycle() -> String {
 pub fn external_revision_storage_lifecycle() -> Int64 {
   let document = @project.project_document_fixture()
   let revision = try! @document.ProjectRevision::new(8L)
-  let store = @storage.InMemoryProjectRevisionStore::new()
-  let pin = @document.ProjectRevisionPin::new(document, revision)
-  try! @storage.ProjectRevisionStore::save(store, pin, document)
-  guard @storage.ProjectRevisionStore::load(store, document.id(), revision)
-    is Some(_) else {
+  let catalog = external_catalog()
+  let activated = try! @project.activate_project(
+    @project.inspect_project(document, revision, catalog, "simulation"),
+  )
+  let filesystem = @storage.MemoryStorageFileSystem::new()
+  let store = @storage.FileStorage::new(filesystem)
+  let record = try! @storage.ProjectRevisionRecord::new(document, activated)
+  try! @storage.ProjectRevisionStore::save(store, record)
+  let reopened = @storage.FileStorage::new(filesystem.reboot())
+  let loaded = try! @storage.ProjectRevisionStore::load(
+    reopened,
+    document.id(),
+    revision,
+  )
+  guard loaded is Some(_) else {
     abort("saved revision was not loadable through the public storage port")
   }
-  guard @storage.ProjectRevisionStore::latest_pin(store, document.id())
-    is Some(latest) else {
+  let latest_record = try! @storage.ProjectRevisionStore::latest(
+    reopened,
+    document.id(),
+  )
+  guard latest_record is Some(latest) else {
     abort("saved revision had no latest pin")
   }
-  latest.revision().value()
+  let availability = try! @activation.RuntimeAvailability::new(
+    composition_pin=catalog.pin(),
+    backend_ids=[try! @model.backend_id("external-simulation")],
+    runner_ids=[],
+    service_budget=try! @model.RunBudget::new(
+      max_trace_events=2048,
+      max_frames=512,
+      max_frame_octets=2048,
+      max_duration_ns=20_000_000L,
+    ),
+  )
+  ignore(
+    try! @storage.promote_stored_runnable_revision(
+      reopened,
+      activated,
+      availability,
+      now_ns=100L,
+    ),
+  )
+  latest.pin().revision().value()
+}
+
+///|
+pub fn external_artifact_graph_lifecycle() -> Int {
+  let filesystem = @storage.MemoryStorageFileSystem::new()
+  let storage = @storage.FileStorage::new(filesystem)
+  let blob_digest = "8".repeat(64)
+  let claim_digest = "9".repeat(64)
+  let garbage_digest = "a".repeat(64)
+  try! @storage.ArtifactStore::put(
+    storage,
+    try! @storage.ArtifactGraphNode::evidence_blob(
+      artifact_digest=blob_digest,
+      canonical_payload=b"external-blob",
+    ),
+  )
+  try! @storage.ArtifactStore::put(
+    storage,
+    try! @storage.ArtifactGraphNode::verification_claim(
+      artifact_digest=claim_digest,
+      references=[blob_digest],
+      canonical_payload=b"external-claim",
+    ),
+  )
+  try! @storage.ArtifactStore::put(
+    storage,
+    try! @storage.ArtifactGraphNode::evidence_blob(
+      artifact_digest=garbage_digest,
+      canonical_payload=b"external-garbage",
+    ),
+  )
+  try! @storage.ArtifactStore::pin_claim(storage, claim_digest)
+  let resolved = try! @storage.ArtifactStore::resolve_claim_graph(
+    storage, claim_digest,
+  )
+  let collected = try! storage.collect_garbage()
+  resolved.reachable_digests().length() + collected.removed_digests().length()
 }

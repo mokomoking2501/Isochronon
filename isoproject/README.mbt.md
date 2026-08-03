@@ -29,7 +29,12 @@ Workbench、CLI 和 runner preparation 只能投影或消费该结果，不能�
 - `activation`：不可变 compilation catalog、inspection、plan、typed rejection、
   exact runner assignment、activation 与 runnable promotion。
 - `storage`：唯一三个持久端口 `ProjectRevisionStore`、`RunJournalStore`、
-  `ArtifactStore`，以及用于 contract test 的内存 adapter。
+  `ArtifactStore`；immutable `ProjectRevisionRecord`、checksum-framed file transaction、
+  CAS artifact/assessment/claim graph、recovery/quarantine/pin-aware GC，以及 all-target
+  power-cut memory filesystem contract adapter。
+- `storage/native`：composition-owned host directory adapter，使用实际 file flush；root
+  不来自 `ProjectDocument`。`StorageFileSystem` 只是基础设施 capability，不是第四个
+  domain store；嵌入式 BSP 实现同一 capability。
 - 根 package：窄 facade 和协议中立 fixture。
 
 ## Canonical document

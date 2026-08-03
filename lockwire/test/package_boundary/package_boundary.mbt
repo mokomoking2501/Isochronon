@@ -506,8 +506,13 @@ fn count_isoproject_dependency_shape(
   ]) +
   count_exact_package_import_shape(packages, "isoproject/storage/moon.pkg", [
     "mokomoking2501/isocontent", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
-    "mokomoking2501/isoproject/model",
+    "mokomoking2501/isoproject/model", "moonbitlang/core/encoding/utf8", "moonbitlang/core/json",
   ]) +
+  count_exact_package_import_shape(
+    packages,
+    "isoproject/storage/native/moon.pkg",
+    ["mokomoking2501/isoproject/storage", "moonbitlang/core/encoding/utf8"],
+  ) +
   count_exact_package_import_shape(packages, "isoproject/moon.pkg", [
     "mokomoking2501/isoassurance", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
     "mokomoking2501/isoproject/model",
@@ -590,7 +595,9 @@ fn count_native_stub_placement(
 ) -> Int {
   let mut count = 0
   for pkg in packages {
-    if pkg.declares_native_stub && pkg.path != "lockwire/driver/native/moon.pkg" {
+    if pkg.declares_native_stub &&
+      pkg.path != "lockwire/driver/native/moon.pkg" &&
+      pkg.path != "isoproject/storage/native/moon.pkg" {
       count += 1
     }
   }
@@ -604,7 +611,8 @@ fn count_native_ffi_target_placement(
   let mut count = 0
   for pkg in packages {
     if pkg.declares_native_ffi_target &&
-      pkg.path != "lockwire/driver/native/moon.pkg" {
+      pkg.path != "lockwire/driver/native/moon.pkg" &&
+      pkg.path != "isoproject/storage/native/moon.pkg" {
       count += 1
     }
   }

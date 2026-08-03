@@ -153,7 +153,9 @@ behavior 已被本轮运行验证。
   project schema 删除。
 - `ProjectActivationSlot` 只负责进程内原子 replacement，不是 persistent port；
   persistent boundary 恰好是 `ProjectRevisionStore`、`RunJournalStore` 和
-  `ArtifactStore`。provider composition 是运行前显式选择，不写回 project truth，
+  `ArtifactStore`。`ProjectRevisionStore` 已保存 canonical document、exact selected
+  dependency closure 和 composition pin 的 immutable `ProjectRevisionRecord`；runnable
+  promotion 先经过 stored-record closure gate。provider composition 是运行前显式选择，不写回 project truth，
   active runner/action 期间没有 mutable catalog 或热切换入口。
 - `WorkbenchApplication` 以 8-entry retained stream projection 表达 cursor、
   backpressure/drop 和 disconnect 后重读；完整 journal 进入 `RunJournalStore`。
@@ -161,7 +163,10 @@ behavior 已被本轮运行验证。
   activated/runnable/session/composition pin、Lockwire-owned canonical trace bytes、
   完整 trace event/blob table、exact assignment provider contribution 和完整
   conformance detail。唯一 terminal event 与 artifact 作为一个 storage unit-of-work
-  原子提交；失败重试不重复 provider stop/cancel/cleanup。report、timeline 只从该
+  原子提交；文件 adapter 使用 staged/flush/checksum commit marker，不依赖 atomic
+  rename，并支持 recovery/quarantine、claim graph resolution、claim-pin/run-artifact
+  GC roots 和 active-run GC guard。all-target power-cut memory contract 与 native host
+  directory/flush contract 已通过；recovery 不自动恢复 live。失败重试不重复 provider stop/cancel/cleanup。report、timeline 只从该
   bundle 投影；scoped assurance projection 当前为空，等待后续 application/storage
   追加 assessment/claim/grant/permit。当前没有 AR7 accepted signed
   `VerificationClaim`。
@@ -178,7 +183,8 @@ behavior 已被本轮运行验证。
 - 同一协议无关 fixture 的 simulation/replay/fault/native-contract contract matrix；
 - 独立 nested workspace 通过根公开 façade 和 `.mbti` 使用 runtime；
 - 独立 nested workspace 通过 IsoProject 根 façade 完成 canonical document →
-  inspection → activation → runnable，并验证三个 storage port lifecycle；
+  inspection → activation → persisted revision closure → runnable，并验证三个 storage
+  port、power-cut recovery、artifact graph/claim pin/GC lifecycle；
 - 独立 `compat/provider_composition_consumer` 以多 protocol/provider project、
   exact assignments 和额外未选 bundle，证明 exact catalog resolution、same
   MoonECAT runner 四后端 contract matrix、PROFINET offline runner 与独立

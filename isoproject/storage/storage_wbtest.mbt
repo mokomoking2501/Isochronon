@@ -17,6 +17,19 @@ fn storage_project_with_id(
   id : String,
   name : String,
 ) -> @model.ProjectDocument {
+  storage_project_with_dependencies(
+    id,
+    name,
+    try! @model.ProjectDependencies::new(),
+  )
+}
+
+///|
+fn storage_project_with_dependencies(
+  id : String,
+  name : String,
+  dependencies : @model.ProjectDependencies,
+) -> @model.ProjectDocument {
   try! @model.ProjectDocument::new(
     id~,
     name~,
@@ -53,7 +66,7 @@ fn storage_project_with_id(
         max_frame_octets=64,
       ),
     ],
-    dependencies=try! @model.ProjectDependencies::new(),
+    dependencies~,
     run_presets=[
       try! @model.RunPreset::new(
         id="sim",
@@ -73,9 +86,23 @@ fn storage_project_with_id(
 }
 
 ///|
-fn storage_runnable(
+fn storage_activated(
   project : @model.ProjectDocument,
-) -> @activation.RunnableRevision {
+) -> (
+  @activation.ActivatedProjectRevision,
+  @activation.ProjectCompilationCatalog,
+) {
+  storage_activated_with_generation(project, 1L)
+}
+
+///|
+fn storage_activated_with_generation(
+  project : @model.ProjectDocument,
+  generation : Int64,
+) -> (
+  @activation.ActivatedProjectRevision,
+  @activation.ProjectCompilationCatalog,
+) {
   let backend = try! @activation.BackendOffer::new(
     backend_id="sim",
     mode=@model.Simulation,
@@ -93,7 +120,7 @@ fn storage_runnable(
     ),
   )
   let catalog = try! @activation.ProjectCompilationCatalog::new(
-    generation=1L,
+    generation~,
     backends=[backend],
     runners=[],
   )
@@ -105,7 +132,21 @@ fn storage_runnable(
       "sim",
     ),
   )
-  try! @activation.promote_runnable_revision(
+  (activated, catalog)
+}
+
+///|
+fn storage_runnable(
+  project : @model.ProjectDocument,
+) -> @activation.RunnableRevision {
+  let (activated, catalog) = storage_activated(project)
+  let projects = InMemoryProjectRevisionStore::new()
+  try! ProjectRevisionStore::save(
+    projects,
+    try! ProjectRevisionRecord::new(project, activated),
+  )
+  try! promote_stored_runnable_revision(
+    projects,
     activated,
     try! @activation.RuntimeAvailability::new(
       composition_pin=catalog.pin(),
@@ -125,13 +166,15 @@ fn storage_runnable(
 ///|
 test "three in-memory storage adapters preserve pins and defensive data" {
   let project = storage_project()
-  let revision = try! @document.ProjectRevision::new(1L)
-  let revision_pin = @document.ProjectRevisionPin::new(project, revision)
+  let (activated, _) = storage_activated(project)
+  let record = try! ProjectRevisionRecord::new(project, activated)
+  let revision = record.pin().revision()
   let projects = InMemoryProjectRevisionStore::new()
-  ProjectRevisionStore::save(projects, revision_pin, project)
+  ProjectRevisionStore::save(projects, record)
   assert_eq(
-    ProjectRevisionStore::latest_pin(projects, project.id())
+    ProjectRevisionStore::latest(projects, project.id())
     .unwrap()
+    .pin()
     .revision()
     .value(),
     1L,
@@ -139,6 +182,7 @@ test "three in-memory storage adapters preserve pins and defensive data" {
   assert_eq(
     ProjectRevisionStore::load(projects, project.id(), revision)
     .unwrap()
+    .document()
     .id()
     .value(),
     "storage-project",
@@ -155,7 +199,9 @@ test "three in-memory storage adapters preserve pins and defensive data" {
       canonical_record=b"start",
     ),
   )
-  RunJournalStore::append(
+  let artifacts = InMemoryArtifactStore::new()
+  let run_digest = "9".repeat(64)
+  commit_terminal_artifact(
     journal,
     try! RunJournalEntry::new(
       session_id="session-1",
@@ -164,24 +210,28 @@ test "three in-memory storage adapters preserve pins and defensive data" {
       terminal=true,
       canonical_record=b"terminal",
     ),
+    artifacts,
+    try! ArtifactGraphNode::run_artifact(
+      artifact_digest=run_digest,
+      runnable_pin=runnable.pin(),
+      canonical_payload=b"run-bundle",
+    ),
   )
   let entries = RunJournalStore::entries(journal, "session-1")
   assert_eq(entries.length(), 2)
   assert_eq(entries[1].canonical_record(), b"terminal")
   entries.clear()
   assert_eq(RunJournalStore::entries(journal, "session-1").length(), 2)
-  let artifacts = InMemoryArtifactStore::new()
   let digest = "a".repeat(64)
   ArtifactStore::put(
     artifacts,
-    try! StoredArtifact::new(
+    try! ArtifactGraphNode::evidence_blob(
       artifact_digest=digest,
-      runnable_pin=runnable.pin(),
-      canonical_bundle=b"bundle",
+      canonical_payload=b"bundle",
     ),
   )
   assert_eq(
-    ArtifactStore::get(artifacts, digest).unwrap().canonical_bundle(),
+    ArtifactStore::get(artifacts, digest).unwrap().canonical_payload(),
     b"bundle",
   )
 }
@@ -190,7 +240,8 @@ test "three in-memory storage adapters preserve pins and defensive data" {
 test "journal refuses records after terminal" {
   let runnable = storage_runnable(storage_project())
   let journal = InMemoryRunJournalStore::new()
-  RunJournalStore::append(
+  let artifacts = InMemoryArtifactStore::new()
+  commit_terminal_artifact(
     journal,
     try! RunJournalEntry::new(
       session_id="session",
@@ -198,6 +249,12 @@ test "journal refuses records after terminal" {
       sequence=1L,
       terminal=true,
       canonical_record=b"terminal",
+    ),
+    artifacts,
+    try! ArtifactGraphNode::run_artifact(
+      artifact_digest="8".repeat(64),
+      runnable_pin=runnable.pin(),
+      canonical_payload=b"terminal-bundle",
     ),
   )
   RunJournalStore::append(
@@ -240,7 +297,7 @@ test "journal requires contiguous per-session sequence" {
 }
 
 ///|
-test "journal fixes terminal state and runnable pin for one session" {
+test "journal append rejects terminal entries and fixes runnable pin" {
   let runnable = storage_runnable(storage_project())
   let journal = InMemoryRunJournalStore::new()
   RunJournalStore::append(
@@ -263,8 +320,8 @@ test "journal fixes terminal state and runnable pin for one session" {
       canonical_record=b"same-record",
     ),
   ) catch {
-    JournalSequenceConflict(_, _) => ()
-    _ => fail("expected terminal-state conflict")
+    InvalidStorageRecord(_) => ()
+    _ => fail("expected direct terminal append rejection")
   }
   let other = storage_runnable(
     storage_project_with_id("other-storage-project", "Other Storage Project"),
@@ -303,10 +360,9 @@ test "terminal journal and artifact commit is atomic and idempotent" {
   let conflicting_digest = "c".repeat(64)
   ArtifactStore::put(
     artifacts,
-    try! StoredArtifact::new(
+    try! ArtifactGraphNode::evidence_blob(
       artifact_digest=conflicting_digest,
-      runnable_pin=runnable.pin(),
-      canonical_bundle=b"existing",
+      canonical_payload=b"existing",
     ),
   )
   let terminal = try! RunJournalEntry::new(
@@ -321,10 +377,10 @@ test "terminal journal and artifact commit is atomic and idempotent" {
       journal,
       terminal,
       artifacts,
-      try! StoredArtifact::new(
+      try! ArtifactGraphNode::run_artifact(
         artifact_digest=conflicting_digest,
         runnable_pin=runnable.pin(),
-        canonical_bundle=b"different",
+        canonical_payload=b"different",
       ),
     )
   catch {
@@ -335,10 +391,10 @@ test "terminal journal and artifact commit is atomic and idempotent" {
   }
   assert_eq(RunJournalStore::entries(journal, "atomic-session").length(), 1)
   let committed_digest = "d".repeat(64)
-  let committed = try! StoredArtifact::new(
+  let committed = try! ArtifactGraphNode::run_artifact(
     artifact_digest=committed_digest,
     runnable_pin=runnable.pin(),
-    canonical_bundle=b"committed",
+    canonical_payload=b"committed",
   )
   commit_terminal_artifact(journal, terminal, artifacts, committed)
   commit_terminal_artifact(journal, terminal, artifacts, committed)
@@ -346,7 +402,7 @@ test "terminal journal and artifact commit is atomic and idempotent" {
   assert_eq(entries.length(), 2)
   assert_true(entries[1].is_terminal())
   assert_eq(
-    ArtifactStore::get(artifacts, committed_digest).unwrap().canonical_bundle(),
+    ArtifactStore::get(artifacts, committed_digest).unwrap().canonical_payload(),
     b"committed",
   )
 }

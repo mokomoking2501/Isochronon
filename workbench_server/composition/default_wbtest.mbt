@@ -31,7 +31,7 @@ fn journal_event_fixture(
   session_id : String,
 ) -> Array[@workbench_api.RunStreamEvent] {
   store
-  .entries(session_id)
+  .snapshot_entries(session_id)
   .map(entry => {
     try! @workbench_api.decode_stream_event(
       try! @utf8.decode(entry.canonical_record()),
@@ -328,7 +328,7 @@ test "journal reservation survives application rebuild and terminal storage is p
   guard cancelled.terminal_artifact_digest is Some(artifact_digest) else {
     fail("cancelled session did not expose its artifact digest")
   }
-  let entries = journal_store.entries("persistent-session")
+  let entries = journal_store.snapshot_entries("persistent-session")
   assert_eq(entries.filter(entry => entry.is_terminal()).length(), 1)
   assert_true(artifact_store.get(artifact_digest) is Some(_))
   let rebuilt = try! @application.WorkbenchApplication::new(
@@ -337,7 +337,7 @@ test "journal reservation survives application rebuild and terminal storage is p
     journal_store~,
     artifact_store~,
   )
-  let before = journal_store.entries("persistent-session").length()
+  let before = journal_store.snapshot_entries("persistent-session").length()
   try
     rebuilt.start({
       schema: "isochronon.workbench.start-run.v1",
@@ -350,7 +350,10 @@ test "journal reservation survives application rebuild and terminal storage is p
   } noraise {
     _ => fail("application rebuild reused a persisted session id")
   }
-  assert_eq(journal_store.entries("persistent-session").length(), before)
+  assert_eq(
+    journal_store.snapshot_entries("persistent-session").length(),
+    before,
+  )
   assert_eq(rebuilt.run(cursor=1L).state, @workbench_api.RunIdle)
 }
 

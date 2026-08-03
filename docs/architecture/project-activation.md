@@ -63,6 +63,11 @@ revision。
 
 `RunnableRevision` 不携带全局 verified 状态，也不消费 permit。开始 ProductionRun 时另外校验 exact `AssuranceGrant`；所有 live run 在首个外部 effect 前校验并原子消费 exact、未过期的 `RunPermit`。VerificationRun 可以在没有既有 claim 时由 permit 启动。
 
+当前 application 使用 `promote_stored_runnable_revision` 完成持久闭包 gate：从
+`ProjectRevisionStore` 按 activated project/revision 读取 immutable record，比较 document
+digest、composition generation/digest 和排序后的 selected dependency closure，再委托纯
+activation promotion。record 缺失或任一 pin 漂移都拒绝，Workbench 不可绕过该入口。
+
 `RunnableRevisionPin` 被 execution session 固定。session 开始后，project activation 或 catalog generation 的变化不改变该 session。
 
 ## 持久格式

@@ -161,6 +161,12 @@ fn valid_isoproject_vocabulary_sources() -> Array[LockwireProductionSource] {
       generated_interface_present: true,
     },
     {
+      path: "isoproject/storage/filesystem.mbt",
+      content: "pub(open) trait StorageFileSystem\n",
+      generated_interface_required: false,
+      generated_interface_present: true,
+    },
+    {
       path: "isoproject/model/model.mbt",
       content: "pub struct ProjectDocument { priv name : String }",
       generated_interface_required: false,
@@ -204,6 +210,24 @@ test "IsoProject vocabulary rejects retired model and a fourth persistent port" 
   assert_false(report.passes())
   assert_eq(report.persistent_trait_shape_violation_count, 1)
   assert_eq(report.retired_surface_violation_count, 3)
+}
+
+///|
+test "IsoProject vocabulary rejects a domain store hidden beside filesystem capability" {
+  let sources = valid_isoproject_vocabulary_sources()
+  sources[2] = {
+    path: "isoproject/storage/filesystem.mbt",
+    content: "pub(open) trait StorageFileSystem\n" +
+    "pub(open) trait HiddenDomainStore\n",
+    generated_interface_required: false,
+    generated_interface_present: true,
+  }
+  let report = @package_boundary.isoproject_production_vocabulary_report(
+    sources,
+  )
+  assert_false(report.passes())
+  assert_eq(report.persistent_trait_count, 3)
+  assert_eq(report.persistent_trait_shape_violation_count, 1)
 }
 
 ///|

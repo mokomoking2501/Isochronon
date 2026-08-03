@@ -84,6 +84,36 @@ InjectPhysicalFault
 
 基础文件实现使用 immutable `ProjectRevisionRecord`、checksum-framed journal、CAS blob/claim、staging/flush/commit visibility、recovery、pin-aware GC 和 corruption quarantine。atomic rename 只是平台优化；SQLite 只能作可重建索引。live 不自动恢复，运行中不做 GC。
 
+`ProjectRevisionRecord` 由 canonical `ProjectDocument` 和已通过 inspection 的
+`ActivatedProjectRevision` 生成，固定 revision pin、composition generation/digest 与
+实际消费的 object-contract/protocol/profile/provider-manifest closure。额外未选 asset
+不进入 closure。runnable promotion 的 application gate 必须先从
+`ProjectRevisionStore` 读取 exact record 并重新比较该闭包，不能只持有 document。
+
+文件 adapter 共享一个 infrastructure-only `StorageFileSystem` capability；它不是领域
+store，领域持久端口仍恰好是三个。capability 只接受 bounded relative key，并提供
+`write/read/list/remove/flush`。每次 transaction 先写 checksum-framed immutable
+parts 到 `staging/<transaction-digest>/`，逐项 flush，最后写并 flush
+`commits/<transaction-digest>` marker；reader 只投影完整 marker。transaction identity
+来自排序后的 canonical manifest，所以声明顺序不影响结果，atomic rename 也不是正确性
+前提。
+
+`ArtifactStore` 的闭集 node 是 `RunArtifact | EvidenceBlob |
+AssuranceAssessment | VerificationClaim | ClaimDisposition`。run artifact 与 terminal
+journal 必须在同一 marker 中可见，并作为永久 GC root；claim pin 强引用 claim 的完整
+传递闭包。新 grant 的 application path 必须先完成 exact claim graph resolution；任一
+missing、checksum-corrupt 或 quarantined node 都使 resolution 失败。GC 自动保留
+pinned claim/run artifact/显式 retention root，并在任一 active session 存在时拒绝执行。
+普通 journal append 不接受 terminal entry；terminal 只能通过 journal + run artifact
+原子提交入口写入。reader 同时校验 operation-specific marker schema 和 marker/payload
+identity，不能只因 checksum 自洽就接受语义错配的 transaction。
+
+recovery 只重新验证 marker/part、隔离损坏、报告 abandoned staging 和 non-terminal
+session；它返回的 recovered live session 数固定为零，不启动 provider、不重放 effect、
+不补造 terminal artifact。当前实现包含 all-target power-cut memory filesystem contract
+fixture 与 native host directory/fsync adapter；具体嵌入式 BSP 只需实现同一 capability，
+不得改写三个领域端口。
+
 Hurl、tshark、external oracle、source audit、release checklist 和 smoke report 是 bundle/evidence 的外部验证工具。生产 API 不暴露 `PolicyReport`、`FileFact` 或 source scanning 来证明自己。独立 verifier 的 owner 和签名边界见 [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md)。
 
 ## 测试分层

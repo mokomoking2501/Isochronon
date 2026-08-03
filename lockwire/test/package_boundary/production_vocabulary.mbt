@@ -225,6 +225,21 @@ pub fn isoproject_production_vocabulary_report(
           persistent_trait_shape_violation_count += 1
           source_has_violation = true
         }
+      } else if source.path == "isoproject/storage/filesystem.mbt" {
+        let expected = count_text_occurrences(
+          source.content,
+          "pub(open) trait StorageFileSystem",
+        )
+        let total = count_text_occurrences(source.content, "pub(open) trait ")
+        if expected != 1 || total != 1 {
+          persistent_trait_shape_violation_count += 1
+          source_has_violation = true
+        }
+      } else if source.path.has_prefix("isoproject/storage/") &&
+        source.path.has_suffix(".mbt") &&
+        source.content.contains("pub(open) trait ") {
+        persistent_trait_shape_violation_count += 1
+        source_has_violation = true
       }
       if source_has_violation {
         violation_paths.push(source.path)

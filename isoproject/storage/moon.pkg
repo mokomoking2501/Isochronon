@@ -3,6 +3,8 @@ import {
   "mokomoking2501/isoproject/activation",
   "mokomoking2501/isoproject/document",
   "mokomoking2501/isoproject/model",
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/json",
 }
 
 import {

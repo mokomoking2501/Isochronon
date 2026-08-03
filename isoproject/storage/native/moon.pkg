@@ -1,0 +1,14 @@
+import {
+  "mokomoking2501/isoproject/storage",
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "native_storage.c" ],
+  targets: {
+    "native.mbt": [ "native" ],
+    "ffi_storage_native.mbt": [ "native" ],
+    "fallback.mbt": [ "not", "native" ],
+    "native_wbtest.mbt": [ "native" ],
+  },
+)
