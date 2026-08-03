@@ -559,7 +559,7 @@ fn count_ar7v_verifier_dependency_shape(
     packages,
     "workbench_server/ar7v_deployment/moon.pkg",
     [
-      "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/workbench_server/ar7v_contract",
+      "mokomoking2501/isoassurance", "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/workbench_server/ar7v_contract",
     ],
   ) +
   count_exact_package_import_shape(

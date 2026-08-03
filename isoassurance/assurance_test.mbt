@@ -26,11 +26,12 @@ fn digest_c() -> String {
 
 ///|
 fn test_scope(
-  subject? : String = "windows-npcap-link",
+  subject? : String = digest_c(),
+  operation? : String = "moonecat.inspect-bus-identity",
 ) -> @isoassurance.AssuranceScope {
   try! @isoassurance.AssuranceScope::new(
     subject~,
-    operation="moonecat.inspect-bus-identity",
+    operation~,
     environment="windows-npcap.i226v-2",
   )
 }
@@ -39,7 +40,8 @@ fn test_scope(
 fn test_policy(
   requirements? : Array[@isoassurance.ClaimRequirement] = [
     try! @isoassurance.ClaimRequirement::new(
-      scope=test_scope(),
+      operation="moonecat.inspect-bus-identity",
+      environment="windows-npcap.i226v-2",
       verifier_id="verifier.primary",
     ),
   ],
@@ -47,6 +49,8 @@ fn test_policy(
   try! @isoassurance.AssurancePolicy::new(
     policy_id="policy.moonecat.identity",
     revision=1,
+    admission_operation="moonecat.inspect-bus-identity",
+    admission_environment="windows-npcap.i226v-2",
     requirements~,
     grant_ttl_ns=1_000L,
   )
@@ -150,11 +154,13 @@ fn signed_supersession(
 ///|
 test "policy canonical form is order independent and defensive" {
   let first = try! @isoassurance.ClaimRequirement::new(
-    scope=test_scope(subject="windows-npcap-link"),
+    operation="lockwire.windows-npcap.link-io",
+    environment="windows-npcap.i226v-2",
     verifier_id="verifier.primary",
   )
   let second = try! @isoassurance.ClaimRequirement::new(
-    scope=test_scope(subject="moonecat-bus"),
+    operation="moonecat.inspect-bus-identity",
+    environment="windows-npcap.i226v-2",
     verifier_id="verifier.primary",
   )
   let source = [first, second]
@@ -166,10 +172,191 @@ test "policy canonical form is order independent and defensive" {
   let copy = policy.requirements()
   copy.clear()
   assert_eq(policy.requirements().length(), 2)
+  assert_eq(policy.admission_operation(), "moonecat.inspect-bus-identity")
+  assert_eq(policy.admission_environment(), "windows-npcap.i226v-2")
   inspect(
     policy.digest_hex(),
-    content="a0f24cabf25bcd26a5e3384ac9a8c1257a22732163775c962cd76e10e87efead",
+    content="69d66682418c34a6691cd9a2b86831412c4ddccb8ccd6d32af54c477e3c0a4f5",
   )
+  try
+    @isoassurance.AssurancePolicy::new(
+      policy_id="policy.moonecat.identity",
+      revision=1,
+      admission_operation="moonecat.inspect-bus-identity",
+      admission_environment="windows-npcap.i226v-2",
+      requirements=[first, first],
+      grant_ttl_ns=1_000L,
+    )
+  catch {
+    DuplicateEntry(reason) =>
+      assert_true(reason.has_prefix("policy requirement:"))
+    error => fail("unexpected duplicate-requirement error: \{Repr(error)}")
+  } noraise {
+    _ => fail("duplicate policy requirement was accepted")
+  }
+}
+
+///|
+test "grant binds every required atomic claim to the requested runnable" {
+  let policy = test_policy(requirements=[
+    try! @isoassurance.ClaimRequirement::new(
+      operation="lockwire.windows-npcap.link-io",
+      environment="windows-npcap.i226v-2",
+      verifier_id="verifier.primary",
+    ),
+    try! @isoassurance.ClaimRequirement::new(
+      operation="moonecat.inspect-bus-identity",
+      environment="windows-npcap.i226v-2",
+      verifier_id="verifier.primary",
+    ),
+  ])
+  let link = signed_claim(
+    policy,
+    scope=test_scope(operation="lockwire.windows-npcap.link-io"),
+  )
+  let identity = signed_claim(policy)
+  let grant = try! @isoassurance.derive_assurance_grant(
+    policy~,
+    runnable_digest=digest_c(),
+    operation="moonecat.inspect-bus-identity",
+    environment="windows-npcap.i226v-2",
+    claims=[trusted_claim(link), trusted_claim(identity)],
+    dispositions=[],
+    now_ns=200L,
+  )
+  assert_eq(grant.claim_digests().length(), 2)
+  let wrong_subject = signed_claim(policy, scope=test_scope(subject=digest_b()))
+  try
+    @isoassurance.derive_assurance_grant(
+      policy~,
+      runnable_digest=digest_c(),
+      operation="moonecat.inspect-bus-identity",
+      environment="windows-npcap.i226v-2",
+      claims=[trusted_claim(link), trusted_claim(wrong_subject)],
+      dispositions=[],
+      now_ns=200L,
+    )
+  catch {
+    MissingClaim(_) => ()
+    error => fail("unexpected wrong-subject error: \{Repr(error)}")
+  } noraise {
+    _ => fail("claim for another runnable produced a grant")
+  }
+  try
+    @isoassurance.derive_assurance_grant(
+      policy~,
+      runnable_digest=digest_c(),
+      operation="moonecat.cyclic-exchange",
+      environment="windows-npcap.i226v-2",
+      claims=[trusted_claim(link), trusted_claim(identity)],
+      dispositions=[],
+      now_ns=200L,
+    )
+  catch {
+    GrantMismatch(_) => ()
+    error => fail("unexpected admission-operation error: \{Repr(error)}")
+  } noraise {
+    _ => fail("identity policy authorized cyclic exchange")
+  }
+  try
+    @isoassurance.derive_assurance_grant(
+      policy~,
+      runnable_digest=digest_c(),
+      operation="moonecat.inspect-bus-identity",
+      environment="windows-npcap.other",
+      claims=[trusted_claim(link), trusted_claim(identity)],
+      dispositions=[],
+      now_ns=200L,
+    )
+  catch {
+    GrantMismatch(_) => ()
+    error => fail("unexpected admission-environment error: \{Repr(error)}")
+  } noraise {
+    _ => fail("identity policy authorized another environment")
+  }
+  let unrelated = signed_claim(
+    policy,
+    scope=test_scope(operation="moonecat.unrelated"),
+  )
+  try
+    @isoassurance.derive_assurance_grant(
+      policy~,
+      runnable_digest=digest_c(),
+      operation="moonecat.inspect-bus-identity",
+      environment="windows-npcap.i226v-2",
+      claims=[
+        trusted_claim(link),
+        trusted_claim(identity),
+        trusted_claim(unrelated),
+      ],
+      dispositions=[],
+      now_ns=200L,
+    )
+  catch {
+    UnconsumedClaim(digest) => assert_eq(digest, unrelated.digest_hex())
+    error => fail("unexpected extra-claim error: \{Repr(error)}")
+  } noraise {
+    _ => fail("unconsumed claim was ignored")
+  }
+  let incompatible_disposition = try! trust_bundle(
+    @isoassurance.AcceptedVerifierKey,
+  ).verify_disposition(signed_supersession(unrelated, identity), now_ns=200L)
+  try
+    @isoassurance.derive_assurance_grant(
+      policy~,
+      runnable_digest=digest_c(),
+      operation="moonecat.inspect-bus-identity",
+      environment="windows-npcap.i226v-2",
+      claims=[
+        trusted_claim(link),
+        trusted_claim(identity),
+        trusted_claim(unrelated),
+      ],
+      dispositions=[incompatible_disposition],
+      now_ns=200L,
+    )
+  catch {
+    ClaimDispositionMismatch(reason) =>
+      assert_true(reason.has_prefix("invalid-replacement:"))
+    error => fail("unexpected incompatible supersession error: \{Repr(error)}")
+  } noraise {
+    _ => fail("incompatible supersession consumed an unrelated claim")
+  }
+  let unrelated_disposition_body = try! @isoassurance.ClaimDispositionBody::revoke(
+    prior_claim_digest=digest_a(),
+    verifier_id="verifier.primary",
+    key_id="key.primary",
+    issued_at_ns=160L,
+    reason="not part of the requested claim set",
+  )
+  let unrelated_disposition = try! trust_bundle(
+    @isoassurance.AcceptedVerifierKey,
+  ).verify_disposition(
+    try! @isoassurance.SignedClaimDisposition::new(
+      body=unrelated_disposition_body,
+      signature=try! @ed25519.sign(
+        test_seed(),
+        unrelated_disposition_body.signing_bytes(),
+      ),
+    ),
+    now_ns=200L,
+  )
+  try
+    @isoassurance.derive_assurance_grant(
+      policy~,
+      runnable_digest=digest_c(),
+      operation="moonecat.inspect-bus-identity",
+      environment="windows-npcap.i226v-2",
+      claims=[trusted_claim(link), trusted_claim(identity)],
+      dispositions=[unrelated_disposition],
+      now_ns=200L,
+    )
+  catch {
+    UnconsumedDisposition(_) => ()
+    error => fail("unexpected extra-disposition error: \{Repr(error)}")
+  } noraise {
+    _ => fail("unconsumed disposition was ignored")
+  }
 }
 
 ///|
@@ -241,7 +428,7 @@ test "Ed25519 v1 verifies accepted keys and rejects test-only or tampered claims
   }
   inspect(
     claim.digest_hex(),
-    content="a8d20ae6b5aee1f59b1f092a6d61d71be58d621d025d63afad59259c6f1c63b8",
+    content="fceddee36c1ba6218a0fb602058b3b01b812a1f7cbcdca60c0d8624176772a6e",
   )
 }
 
@@ -270,7 +457,7 @@ test "grant rejects ambiguity and signed supersession selects one exact claim" {
   let supersession = signed_supersession(first, second)
   inspect(
     supersession.digest_hex(),
-    content="aa87f33077e56a01e0f3b7b028480ea1b0d7427c3bbd8ddcdc18ea337cc39037",
+    content="7430d0308a115d16fd5e5f2618178718b087ff3622d9c2be1e006693bb5a771f",
   )
   let trusted_disposition = try! trust_bundle(@isoassurance.AcceptedVerifierKey).verify_disposition(
     supersession,
@@ -289,7 +476,7 @@ test "grant rejects ambiguity and signed supersession selects one exact claim" {
   assert_eq(grant.expires_at_ns(), 1_200L)
   inspect(
     grant.digest_hex(),
-    content="65042c2104aa273099f41051d6f8e414307583308ca04665b28f5c7716b6d25d",
+    content="aa0167fe464a90c1507cd99d7e5a060a51434d06313d3ee8097733452856f9e4",
   )
 }
 

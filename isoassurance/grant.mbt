@@ -4,6 +4,13 @@ priv enum AssuranceGrantContentDomain {
 }
 
 ///|
+priv enum TrustedClaimState {
+  ActiveTrustedClaim
+  RevokedTrustedClaim
+  SupersededTrustedClaim(String)
+}
+
+///|
 impl @isocontent.ContentDomain for AssuranceGrantContentDomain with fn separator(
   _self,
 ) {
@@ -38,17 +45,19 @@ pub fn derive_assurance_grant(
   if now_ns < 0L {
     raise InvalidTime("grant issue time must not be negative")
   }
+  if policy.admission_operation() != operation ||
+    policy.admission_environment() != environment {
+    raise GrantMismatch("requested admission does not match policy")
+  }
   let selected : Array[TrustedClaim] = []
   for requirement in policy.requirements() {
-    let required_scope = requirement.scope()
-    if required_scope.operation() != operation ||
-      required_scope.environment() != environment {
-      raise ClaimScopeMismatch(required_scope.canonical_key())
-    }
     let matching = claims.filter(trusted => {
       let body = trusted.claim().body()
+      let scope = body.scope()
       body.policy() == policy.reference() &&
-      body.scope() == required_scope &&
+      scope.subject() == runnable_digest &&
+      scope.operation() == requirement.operation() &&
+      scope.environment() == requirement.environment() &&
       body.verifier_id() == requirement.verifier_id() &&
       body.issued_at_ns() <= now_ns &&
       body.expires_at_ns() > now_ns &&
@@ -67,6 +76,27 @@ pub fn derive_assurance_grant(
   for index in 1..<claim_digests.length() {
     if claim_digests[index - 1] == claim_digests[index] {
       raise DuplicateEntry("grant claim:" + claim_digests[index])
+    }
+  }
+  for trusted in claims {
+    let digest = trusted.digest_hex()
+    if !claim_digests.contains(digest) {
+      let consumed_by_supersession = match
+        trusted_claim_state(trusted, claims, dispositions) {
+        SupersededTrustedClaim(replacement) =>
+          claim_digests.contains(replacement)
+        _ => false
+      }
+      if !consumed_by_supersession {
+        raise UnconsumedClaim(digest)
+      }
+    }
+  }
+  let supplied_claim_digests = claims.map(claim => claim.digest_hex())
+  for trusted in dispositions {
+    let disposition = trusted.disposition()
+    if !supplied_claim_digests.contains(disposition.body().prior_claim_digest()) {
+      raise UnconsumedDisposition(disposition.digest_hex())
     }
   }
   let mut expires_at_ns = now_ns + policy.grant_ttl_ns()
@@ -115,6 +145,18 @@ fn claim_is_active(
   claims : Array[TrustedClaim],
   dispositions : Array[TrustedDisposition],
 ) -> Bool raise AssuranceError {
+  match trusted_claim_state(claim, claims, dispositions) {
+    ActiveTrustedClaim => true
+    RevokedTrustedClaim | SupersededTrustedClaim(_) => false
+  }
+}
+
+///|
+fn trusted_claim_state(
+  claim : TrustedClaim,
+  claims : Array[TrustedClaim],
+  dispositions : Array[TrustedDisposition],
+) -> TrustedClaimState raise AssuranceError {
   let claim_digest = claim.digest_hex()
   let matches = dispositions.filter(trusted => {
     trusted.disposition().body().prior_claim_digest() == claim_digest
@@ -122,7 +164,7 @@ fn claim_is_active(
   if matches.length() > 1 {
     raise AmbiguousClaim("multiple dispositions:" + claim_digest)
   }
-  guard matches is [trusted] else { return true }
+  guard matches is [trusted] else { return ActiveTrustedClaim }
   let disposition = trusted.disposition().body()
   let claim_body = claim.claim().body()
   if disposition.verifier_id() != claim_body.verifier_id() {
@@ -132,7 +174,7 @@ fn claim_is_active(
     raise ClaimDispositionMismatch("disposition-before-claim:" + claim_digest)
   }
   match disposition.kind() {
-    RevokeClaim => false
+    RevokeClaim => RevokedTrustedClaim
     SupersedeClaim => {
       guard disposition.replacement_claim_digest() is Some(replacement_digest) else {
         raise ClaimDispositionMismatch("missing-replacement:" + claim_digest)
@@ -156,7 +198,7 @@ fn claim_is_active(
           "invalid-replacement:" + replacement_digest,
         )
       }
-      false
+      SupersededTrustedClaim(replacement_digest)
     }
   }
 }

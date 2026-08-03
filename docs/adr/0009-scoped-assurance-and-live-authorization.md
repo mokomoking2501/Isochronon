@@ -4,6 +4,10 @@
 
 Accepted — 2026-08-01
 
+Amended — 2026-08-04：policy canonical schema v2 将 runnable-independent claim
+requirement 与 admission scope 分离，消除 policy/runnable digest 循环；不保留 v1
+compatibility alias。
+
 Supersedes ADR-0006 中的全局 evidence level 和 `OperationPermit` 命名；保留 ADR-0006 的单一 `RunArtifactBundle`、三个持久端口和证据/权限分离原则。
 
 ## Context
@@ -21,6 +25,11 @@ Supersedes ADR-0006 中的全局 evidence level 和 `OperationPermit` 命名；�
 5. 所有 live run 都另需一次性 exact `RunPermit`。permit 只授权封闭 `OperationEffect` set，不代表 evidence、capability 或 assurance。
 6. admission 在外部 effect 发生前校验并原子消费 permit；permit 一旦消费，失败也必须留下 incomplete artifact。
 7. runtime/provider/Workbench 不得自签 claim，也不得把 provider observation、capability boolean 或 UI override 当作 assurance。
+8. `ClaimRequirement` 只固定 claim operation、environment 和 verifier；policy 另行固定
+   production admission operation/environment。grant 派生时用请求的 exact runnable
+   digest 合成每个完整 claim scope，wrong subject 和未消费 claim/disposition 都拒绝。
+9. concrete policy 由 deployment/composition root 持有，Project/RunProfile 只保存 exact
+   policy ref。placeholder digest 不能签发可用于 ProductionRun 的 claim。
 
 ## Consequences
 

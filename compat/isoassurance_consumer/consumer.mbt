@@ -13,9 +13,12 @@ fn external_policy() -> @isoassurance.AssurancePolicy {
   try! @isoassurance.AssurancePolicy::new(
     policy_id="policy.external.consumer",
     revision=1,
+    admission_operation="fixture.operation",
+    admission_environment="fixture.environment",
     requirements=[
       try! @isoassurance.ClaimRequirement::new(
-        scope~,
+        operation=scope.operation(),
+        environment=scope.environment(),
         verifier_id="verifier.external",
       ),
     ],
@@ -28,7 +31,11 @@ pub fn external_assurance_contract_gate() -> Bool {
   let policy = external_policy()
   let assessment = try! @isoassurance.AssuranceAssessment::new(
     status=@isoassurance.Passed,
-    scope=policy.requirements()[0].scope(),
+    scope=try! @isoassurance.AssuranceScope::new(
+      subject="fixture.subject",
+      operation=policy.requirements()[0].operation(),
+      environment=policy.requirements()[0].environment(),
+    ),
     policy=policy.reference(),
     verifier_id="verifier.external",
     assessed_at_ns=10L,

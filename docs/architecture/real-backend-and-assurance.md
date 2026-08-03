@@ -127,6 +127,20 @@ Passed | Failed | Incomplete | Untrusted
 
 identity claim 不授权 cyclic exchange。`AssurancePolicy` 对一组 exact claims 做显式匹配；不存在“最高等级”或 latest-wins。`AssuranceGrant` 是短期、确定性派生工件，只对 exact runnable、operation、environment 和 policy 有效。revocation/supersession 是 append-only signed record。
 
+policy canonical schema v2 不把 runnable subject 放进 `ClaimRequirement`：requirement
+只固定 claim operation、environment 和 verifier，policy 另行固定 admission
+operation/environment。derive grant 时才把请求的 exact runnable digest 与每项 requirement
+合成完整 claim scope，从而避免 `policy digest -> runnable digest -> policy digest` 循环。
+wrong runnable/admission、missing/duplicate/unconsumed claim 或 disposition 都 fail closed；
+superseded old claim 只有在 signed disposition 的 owner、policy、scope、时序和 exact
+replacement 全部一致时才算已消费。
+
+concrete policy 由 deployment/composition root 构造并可确定性重建，ProjectDocument 与
+RunProfilePlan 只持有 exact `AssurancePolicyRef`。placeholder id/digest 不能作为
+ProductionRun 输入。首个固定 target policy 为
+`policy.moonecat.windows-npcap.identity` revision `1`，只允许 identity admission，
+同时要求上述 link 与 identity 两项 atomic claims；它不授权 cyclic exchange。
+
 有效 claim 强引用全部证据 blob。任一 blob 缺失、digest 错误或被 quarantine 都阻止新 grant。claim 固定的 blob 不得被 GC。
 
 ## 独立 verifier

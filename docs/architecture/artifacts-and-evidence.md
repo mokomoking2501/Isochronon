@@ -49,6 +49,12 @@ incomplete bundle。
 
 `AssurancePolicy` 对 exact compatible claims 做匹配并派生短期 `AssuranceGrant`。grant 只用于 ProductionRun admission，不授权打开接口或再次执行。runtime/provider/Workbench 不得自签 claim，provider observation 不能单独成为 accepted claim。
 
+policy schema v2 的 requirement 只保存 runnable-independent 的
+operation/environment/verifier，policy 单独保存 admission operation/environment；grant
+派生时以当前 exact runnable digest 合成所需完整 claim scope。这样 policy digest 不反向
+包含 runnable digest。concrete policy 由 deployment/composition root 持有，工程/运行计划
+只保存 ref；wrong subject、placeholder policy、未消费 claim/disposition 均拒绝。
+
 assessment、claim 和 revocation/supersession 在 frozen `RunArtifactBundle` 之后 append，禁止改写运行工件。claim 强引用的 blob 不得被 GC；缺失/corrupt blob 阻止新 grant。
 
 ## OperationEffect 与 RunPermit

@@ -1,4 +1,5 @@
 import {
+  "mokomoking2501/isoassurance",
   "mokomoking2501/lockwire/capture/pcapng",
   "mokomoking2501/workbench_server/ar7v_contract" @contract,
 }

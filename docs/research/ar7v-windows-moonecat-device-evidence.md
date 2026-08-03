@@ -148,6 +148,39 @@ accepted verifier target，不是发布级密钥托管或认证证据。
 生成短期 grant；本次 identity claim 不得授权 cyclic exchange，grant 也不得代替新的
 one-time `RunPermit`。
 
+## AR7VF concrete policy 重验补充
+
+AR7C intake 发现上述首次 claims 引用的是不可重建的
+`policy.offline.default` / `aaaa...` placeholder，因此它们的签名仍是有效历史证据，
+但不能派生 production grant。AR7VF 将 policy schema breaking 升至 v2，以
+runnable-independent requirements 消除 policy/runnable digest 循环，并由 deployment
+固定 concrete identity policy：
+`policy.moonecat.windows-npcap.identity` revision `1`，digest
+`7658529c90a8d2c295c70da0be36d07ec978639517b6a145840fd33a7faf34c4`。
+
+重建 verifier（SHA-256
+`82f02b4d9833912da7731ccd8f9bd96d5510824146c3ffb98f20fdf064fefe7d`）后，
+2026-08-04 在相同“以太网 2”固定 target 上以 fresh permit 重验：
+
+| Artifact | Digest / result |
+| --- | --- |
+| session | `ar7v-67621984000000`，Completed |
+| runnable | `60058b150f509193285ae52084e544ddf377b769e9b0cca4e5dfef610488611a` |
+| bundle | `cfc37e9864e9a6403004fcac65a389ec7cb9858f1defc6523c224164f639c43a` |
+| environment | `e438265c1a25bf6e8ab2ca51de33444d02f774972e5a4173ece7e460cdb56068`，1071 octets |
+| MoonECAT result | `bb2c319e9b0bacd6af425800fe650d19abafec97da811202db9f27c16c57a5cc`，7674 octets |
+| Lockwire trace | `bb994d73a6a0a4a42eea2ac9716d5a16fa71ecac298161d7c87582164c8f1bc1`，46311 octets |
+| pcapng | `284a1578ed14abe8b2910fb4e7b54566ca82866690f6034600686ea0e91185d0`，2736 octets |
+| exact mapping | `c3bca6aed6f45db4b405b7bdb7fb552920f87c530bd6d2d2951e5497f3fb4c4f`，24 packets / 12 transactions |
+| link assessment | `4c480a3c9dd6b056212047caa9e50bde770e80e9a30287ef52e3cdb082434166`，Passed |
+| identity assessment | `ec4c280333187cdd623792858f885b8bb8ffd59b1676174c128995daec89891c`，Passed |
+| link claim | `ad30865d7a90748f2faf09f1618185850186f1c06f3bb8b1e01017436a037b81` |
+| identity claim | `cd9b7fd72b474965cfa272374428bd9b4ecfd11a5599adb73c08df90a9203987` |
+
+CAS 重开确认两份 fresh claim 都 exact 绑定上述 runnable、concrete policy 与
+`windows-npcap.i226v-2`，分别承担 link/identity atomic scope。AR7C 只允许消费这组
+compatible claims；首次 placeholder-policy claims 不得回退使用。
+
 ## 参考资料
 
 - [Beckhoff EtherCAT ESC Technology, Section I](https://download.beckhoff.com/download/document/io/ethercat-development-products/ethercat_esc_datasheet_sec1_technology_v2.5.pdf)

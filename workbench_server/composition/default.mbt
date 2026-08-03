@@ -15,11 +15,7 @@ let default_backend_id : String = "composition.sim"
 
 ///|
 fn default_assurance_policy() -> @isoassurance.AssurancePolicyRef {
-  try! @isoassurance.AssurancePolicyRef::new(
-    policy_id="policy.offline.default",
-    revision=1,
-    digest_hex="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  )
+  try! @ar7v_deployment.ar7v_production_assurance_policy().reference()
 }
 
 ///|

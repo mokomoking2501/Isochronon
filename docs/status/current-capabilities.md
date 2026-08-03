@@ -100,8 +100,11 @@ pcapng，并由独立 verifier/tshark 产生两个 exact claims。结果见
   Ed25519-v1 scoped claim verification、accepted/test-only trust、signed
   revocation/supersession、deterministic short-lived grant 和
   Verification/Production assurance admission。它不依赖 project/protocol/capture/fs/
-  Workbench/NIC，也不公开 signer/private-key API；当前只证明 deterministic fixture，
-  未产生真实 accepted claim。
+  Workbench/NIC，也不公开 signer/private-key API。policy canonical schema v2 将
+  runnable-independent claim requirements 与 admission scope 分离，derive grant 才绑定
+  exact runnable，并拒绝未消费 claim/disposition。AR7VF 已在固定“以太网 2”target
+  的 concrete policy 下产生 link/identity 两个 accepted claims；这仍不等于
+  ProductionRun grant、cyclic/timing 或其他 target evidence。
 - 全局 backend/project evidence rank 已从 Lockwire/IsoProject 删除。`RunPermit` 使用六成员
   closed effect set，固定 purpose、activated/runnable、subject、backend/binding/config、
   target、expiry 和 nonce，并在 provider/runner admission 前 exact one-time consume；

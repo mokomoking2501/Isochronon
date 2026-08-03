@@ -17,10 +17,11 @@ pub(all) suberror AssuranceError {
   SignatureRejected
   ClaimExpired(String)
   ClaimNotYetValid(String)
-  ClaimScopeMismatch(String)
   ClaimDispositionMismatch(String)
   MissingClaim(String)
   AmbiguousClaim(String)
+  UnconsumedClaim(String)
+  UnconsumedDisposition(String)
   GrantRequired
   GrantMismatch(String)
   GrantExpired
@@ -72,11 +73,6 @@ pub fn AssuranceScope::operation(self : AssuranceScope) -> String {
 ///|
 pub fn AssuranceScope::environment(self : AssuranceScope) -> String {
   self.environment
-}
-
-///|
-fn AssuranceScope::canonical_key(self : AssuranceScope) -> String {
-  self.subject + "|" + self.operation + "|" + self.environment
 }
 
 ///|

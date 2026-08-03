@@ -331,7 +331,7 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
       "moonbitlang/core/encoding/utf8", "moonbitlang/core/string", "moonbitlang/x/crypto",
     ]),
     descriptor("workbench_server/ar7v_deployment/moon.pkg", [
-      "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/workbench_server/ar7v_contract",
+      "mokomoking2501/isoassurance", "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/workbench_server/ar7v_contract",
     ]),
     {
       path: "workbench_server/ar7v_host/moon.pkg",

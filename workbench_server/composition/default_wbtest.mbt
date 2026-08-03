@@ -51,6 +51,15 @@ fn default_revision_record_fixture() -> @storage.ProjectRevisionRecord {
 }
 
 ///|
+test "verification runnable pins the deployment-owned concrete policy" {
+  let runnable = try! default_verification_runnable()
+  assert_eq(
+    runnable.activated().plan().assurance_policy(),
+    try! @ar7v_deployment.ar7v_production_assurance_policy().reference(),
+  )
+}
+
+///|
 test "MoonECAT identity composition consumes the exact persisted profile closure" {
   let composition = default_moonecat_identity_composition() catch {
     error => abort("default MoonECAT identity composition: \{Repr(error)}")

@@ -5,3 +5,35 @@ test "AR7V deployment pins one exact verifier image and trust key" {
   assert_eq(tool.sha256(), ar7v_verifier_sha256)
   assert_eq(try! ar7v_verifier_public_key().length(), 32)
 }
+
+///|
+test "AR7V deployment owns one concrete multi-scope identity policy" {
+  let policy = try! ar7v_production_assurance_policy()
+  assert_eq(policy.policy_id(), "policy.moonecat.windows-npcap.identity")
+  assert_eq(policy.revision(), 1)
+  assert_eq(
+    policy.admission_operation(),
+    @contract.ar7v_identity_scope_operation,
+  )
+  assert_eq(policy.admission_environment(), @contract.ar7v_target_identity)
+  let requirements = policy.requirements()
+  assert_eq(requirements.length(), 2)
+  assert_true(
+    requirements.any(item => {
+      item.operation() == @contract.ar7v_link_scope_operation &&
+      item.environment() == @contract.ar7v_target_identity &&
+      item.verifier_id() == @contract.ar7v_verifier_id
+    }),
+  )
+  assert_true(
+    requirements.any(item => {
+      item.operation() == @contract.ar7v_identity_scope_operation &&
+      item.environment() == @contract.ar7v_target_identity &&
+      item.verifier_id() == @contract.ar7v_verifier_id
+    }),
+  )
+  inspect(
+    policy.digest_hex(),
+    content="7658529c90a8d2c295c70da0be36d07ec978639517b6a145840fd33a7faf34c4",
+  )
+}

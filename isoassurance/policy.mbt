@@ -12,22 +12,31 @@ impl @isocontent.ContentDomain for AssurancePolicyContentDomain with fn separato
 
 ///|
 pub struct ClaimRequirement {
-  priv scope : AssuranceScope
+  priv operation : String
+  priv environment : String
   priv verifier_id : String
 } derive(Eq, Debug)
 
 ///|
 pub fn ClaimRequirement::new(
-  scope~ : AssuranceScope,
+  operation~ : String,
+  environment~ : String,
   verifier_id~ : String,
 ) -> ClaimRequirement raise AssuranceError {
+  validate_assurance_identity("requirement operation", operation)
+  validate_assurance_identity("requirement environment", environment)
   validate_assurance_identity("verifier", verifier_id)
-  { scope, verifier_id }
+  { operation, environment, verifier_id }
 }
 
 ///|
-pub fn ClaimRequirement::scope(self : ClaimRequirement) -> AssuranceScope {
-  self.scope
+pub fn ClaimRequirement::operation(self : ClaimRequirement) -> String {
+  self.operation
+}
+
+///|
+pub fn ClaimRequirement::environment(self : ClaimRequirement) -> String {
+  self.environment
 }
 
 ///|
@@ -37,7 +46,7 @@ pub fn ClaimRequirement::verifier_id(self : ClaimRequirement) -> String {
 
 ///|
 fn ClaimRequirement::canonical_key(self : ClaimRequirement) -> String {
-  self.scope.canonical_key() + "|" + self.verifier_id
+  self.operation + "|" + self.environment + "|" + self.verifier_id
 }
 
 ///|
@@ -80,6 +89,8 @@ pub fn AssurancePolicyRef::digest_hex(self : AssurancePolicyRef) -> String {
 pub struct AssurancePolicy {
   priv policy_id : String
   priv revision : Int
+  priv admission_operation : String
+  priv admission_environment : String
   priv requirements : Array[ClaimRequirement]
   priv grant_ttl_ns : Int64
   priv digest : @isocontent.ContentDigest[AssurancePolicyContentDomain]
@@ -89,10 +100,14 @@ pub struct AssurancePolicy {
 pub fn AssurancePolicy::new(
   policy_id~ : String,
   revision~ : Int,
+  admission_operation~ : String,
+  admission_environment~ : String,
   requirements~ : Array[ClaimRequirement],
   grant_ttl_ns~ : Int64,
 ) -> AssurancePolicy raise AssuranceError {
   validate_assurance_identity("policy", policy_id)
+  validate_assurance_identity("admission operation", admission_operation)
+  validate_assurance_identity("admission environment", admission_environment)
   if revision <= 0 || grant_ttl_ns <= 0L {
     raise InvalidTime("policy revision and grant ttl must be positive")
   }
@@ -111,21 +126,25 @@ pub fn AssurancePolicy::new(
     }
   }
   let builder = StringBuilder::new()
-  assurance_field(builder, "scheme", "isochronon.assurance-policy.v1")
+  assurance_field(builder, "scheme", "isochronon.assurance-policy.v2")
   assurance_field(builder, "policy-id", policy_id)
   assurance_field(builder, "revision", revision.to_string())
+  assurance_field(builder, "admission-operation", admission_operation)
+  assurance_field(builder, "admission-environment", admission_environment)
   assurance_field(builder, "grant-ttl-ns", grant_ttl_ns.to_string())
   for requirement in sorted {
     assurance_field(builder, "requirement", requirement.canonical_key())
   }
   let content = try! @isocontent.CanonicalBytes::new(
     AssurancePolicyContent,
-    schema_version=1,
+    schema_version=2,
     @utf8.encode(builder.to_string()),
   )
   {
     policy_id,
     revision,
+    admission_operation,
+    admission_environment,
     requirements: sorted,
     grant_ttl_ns,
     digest: content.digest(),
@@ -140,6 +159,16 @@ pub fn AssurancePolicy::policy_id(self : AssurancePolicy) -> String {
 ///|
 pub fn AssurancePolicy::revision(self : AssurancePolicy) -> Int {
   self.revision
+}
+
+///|
+pub fn AssurancePolicy::admission_operation(self : AssurancePolicy) -> String {
+  self.admission_operation
+}
+
+///|
+pub fn AssurancePolicy::admission_environment(self : AssurancePolicy) -> String {
+  self.admission_environment
 }
 
 ///|
