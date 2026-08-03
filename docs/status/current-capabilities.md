@@ -1,6 +1,6 @@
 # 当前能力基线
 
-本页记录截至 2026-08-04 AR7C 的代码与现场证据事实。规范目标仍以
+本页记录截至 2026-08-04 E5V 的代码与现场证据事实。规范目标仍以
 `docs/architecture/` 为准；历史任务和早期计划不能覆盖当前代码、公开 `.mbti` 与
 `TASKS.md` 的证据。
 
@@ -8,11 +8,11 @@
 
 | 区域 | 当前已有 | 仍未闭合 / 不得声称 |
 | --- | --- | --- |
-| workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend；AR7V 首个 accepted scoped claims；AR7C exact ProductionRun claim/grant/permit gate | 其他 target 与实际 production operation 现场证据 |
+| workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend；AR7V 首个 accepted scoped claims；AR7C exact ProductionRun claim/grant/permit gate；E5V fixed accepted graph 的只读 Workbench projection | 其他 target 与实际 production operation 现场证据 |
 | Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、hardened Windows Npcap transport、bounded pcapng/correlation、固定 identity 的 Windows no-shell host process adapter；AR7V 已实跑 Npcap/dumpcap/tshark | cyclic/timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy；跨 NIC/多从站结论 |
 | backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；AR7V 让 stack-owned identity operation 通过 fixed Windows/Npcap real target；同一 multi-protocol project 另执行 PROFINET offline runner | 现场 cyclic/timing/断线恢复、多从站与设备互操作 |
 | object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；profile 独立持有可复用语义，具体 address/codec binding 由 provider 拥有 | moonchor 执行 adapter、真实运行事实 |
-| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；一次 frozen bundle 显式固定 1..16 个 exact atomic scopes、完整 assessment set 与 per-Passed-scope claims；durable session replay preflight、file-backed bundle/assessment/claim/grant graph；AR7C production admission receipt；Project/Run/Artifact/Host/Verification/Production Admission 六个独立 read model，无 global verified/override | 实际 production provider execution、现场 reconnect/timing |
+| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；一次 frozen bundle 显式固定 1..16 个 exact atomic scopes、完整 assessment set 与 per-Passed-scope claims；durable session replay preflight、file-backed bundle/assessment/claim/grant graph；AR7C production admission receipt；E5V 以启动前闭集 selector 重开 fixed accepted graph 并投影 interface/capture/assessment/claim/historical grant；Project/Run/Artifact/Host/Verification/Production Admission 六个独立 read model，无 global verified/override | 实际 production provider execution、现场 reconnect/timing |
 | live evidence | fixed “以太网 2”/Npcap/MoonECAT identity run：24 packets、12 transactions、trace/pcap/tshark exact mapping、两个 Passed assessment、两个 Ed25519 claims | cyclic PDO、WKC/DC 稳态、真实 timing、multi-slave、Linux/embedded/PROFINET、互操作/认证 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
@@ -195,7 +195,11 @@ pcapng，并由独立 verifier/tshark 产生两个 exact claims。结果见
   `isoproject/production_admission` 只按显式 bounded digest 集 resolve/reconstruct/verify
   graph，新增 `AssuranceGrantNode` 和 canonical receipt；Workbench 只读展示 grant、
   selected claims、consumed permit 与 frozen binding/configuration/target，不得发起 admit、
-  override 或显示 global verified badge。
+  override 或显示 global verified badge。E5V 的 Verification v3 可按 deployment 固定
+  `ar7vf-fixed` snapshot 只读重开同一 CAS graph，并展示 4 个 evidence artifact、固定
+  interface、24-packet capture/125-event trace/36 mapped-I/O correlation、两个 assessment、
+  两个 claim、8 个 frozen stage 和一个 historical grant；它不重跑 NIC/provider/verifier，
+  不读取 signing seed，也不把该 grant 提升为当前 Production Admission。
 
 ## 证据口径
 
@@ -217,7 +221,8 @@ pcapng，并由独立 verifier/tshark 产生两个 exact claims。结果见
   MoonECAT 四后端伪周期 runner 或 string `count_slaves` action；
 - 独立 `compat/workbench_typed_client_consumer` 只从公开 `.mbti` 使用顶层 read model
   和 route-specific codec；frontend 同样只依赖 `workbench_api`，AR7B3 新增独立
-  Verification codec/route，AR7C 新增只读 Production Admission codec/route；
+  Verification codec/route，AR7C 新增只读 Production Admission codec/route，E5V
+  消费 Verification v3 的 evidence/interface/capture/related-grant DTO；
 - 只接受 `127.0.0.1`、拒绝 wildcard/remote bind 的 native localhost server；其
   Hurl/lifecycle gate 覆盖 project/run/artifact/host/verification/production-admission、
   replace/start/poll/cancel、确定性 gzip bundle、typed client、进程和端口清理；
@@ -225,6 +230,10 @@ pcapng，并由独立 verifier/tshark 产生两个 exact claims。结果见
   incomplete 路径；AR7B3 实际浏览器检查另证明第五个 Verification panel 为
   `not-observed`、没有 global verified/override；typed frontend 同时包含只读
   Production Admission panel，页面源无 admission mutation/override；
+- E5V fixed-selector localhost gate 重开 exact AR7VF/AR7C CAS graph，Hurl、typed client、
+  deterministic frontend bundle 与 server/port cleanup 均通过；本轮浏览器控制后端不可用，
+  因而不新增“实际浏览器视觉回归”声明，UI 可见性由 typed frontend panel、codec test 和
+  localhost response gate 证明；
 - Workbench tests 证明 fixed composition、bounded cursor、active
   replacement 不热切换、cancel 只生成一个 incomplete artifact，以及完整
   trace/conformance canonical bundle；

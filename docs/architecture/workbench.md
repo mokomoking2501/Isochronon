@@ -60,7 +60,7 @@ composition root 不属于 `isoproject`。`workbench_server` 或专用 executabl
 
 发布边界至少分为 `workbench_api`、`workbench_server` 和 frontend。前后端共享 typed contract，但不共享可变状态或 provider implementation。
 
-## AR6/AR7B3 当前实现
+## AR6/AR7B3/AR7C/E5V 当前实现
 
 - `workbench_api` 不依赖其他 `mokomoking2501/*` owner package，只公开 Project、
   Run、Artifact、Host、Verification DTO 与逐 route codec；
@@ -99,5 +99,18 @@ consumed permit 和 exact pre-run binding/configuration/target；默认值为 `n
 Workbench application 只能观察 headless gate 已产生的 validated result。API 不定义
 production admission request、claim selector、permit construction 或 override codec，
 对该路径的 POST 不存在。
+
+E5V 将 AR7VF/AR7C 已接受的固定现场 graph 作为 deployment-owned immutable
+snapshot 投影，而不是再次执行 live operation。`workbench_server/e5v_evidence` 只从
+固定 file CAS 重开 exact bundle、authorization、四份 evidence、两个 assessment、
+两个 claim 和 historical grant；同时重新验证 direct references、canonical digest、
+claim trust、grant 派生及 Lockwire trace/pcap correlation。server 启动只接受闭集
+`--evidence-snapshot none|ar7vf-fixed`，不接受路径、digest、latest selector 或上传内容。
+
+Verification read model breaking 升为 v3，增加 bounded `evidence_artifacts`、
+`interface_evidence`、`capture_evidence` 和 `related_grants`。historical grant 显式保留
+issued/expiry，只表示相关历史工件；固定 snapshot 启动时 Production Admission 仍为
+`not-observed`。HTTP 仍只有 GET projection，不存在 load、rerun、sign、admit 或 override
+route；切换只能发生在 server/run 启动前。
 
 AR7 的 VerificationRun、capture、claim/grant 和 pre-run-only switching 见 [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md)。

@@ -328,6 +328,14 @@ server 不 spawn provider CLI，不重新实现 lifecycle、capture、verifier �
 
 Workbench 分别显示 configured、permit、capture、run、assessment、claim、grant 和 artifact 状态，不合成为全局“verified”绿灯，也不提供绕过 permit/grant 的 override button。provider-specific detail 通过编译期注册的有界 projection 显示；frontend/core 不解析具体协议。
 
+E5V 的现场显示不形成第二个执行入口。deployment 固定一个 immutable AR7VF snapshot
+descriptor；composition 只读重开 exact CAS graph，重新校验 authorization、bundle、
+evidence、assessment、claim、grant 和 trace/pcap correlation，再投影 Verification v3。
+server 只允许启动前选择 `none` 或 `ar7vf-fixed`，不接受项目路径、任意 digest、latest
+lookup、上传、重跑、签名或 admission。AR7C historical grant 在该 projection 中保留
+issued/expiry，但没有同进程真实 receipt 时 Production Admission 必须保持
+`not-observed`。
+
 所有 binding/config 切换只允许运行前发生。project replacement 不影响 active session。
 
 ## Embedded、PROFINET 与 802.1AS

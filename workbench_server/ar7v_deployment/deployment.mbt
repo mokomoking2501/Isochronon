@@ -64,3 +64,59 @@ pub fn ar7v_production_trust_bundle() -> @isoassurance.VerifierTrustBundle raise
     ),
   ])
 }
+
+///|
+/// Deployment-owned immutable selection of the accepted AR7VF evidence graph
+/// and its historical AR7C grant. It is not a latest-entry registry.
+pub struct Ar7vEvidenceSnapshotDescriptor {
+  priv bundle_digest : String
+  priv assessment_digests : Array[String]
+  priv claim_digests : Array[String]
+  priv grant_digest : String
+}
+
+///|
+pub fn ar7vf_workbench_evidence_snapshot() -> Ar7vEvidenceSnapshotDescriptor {
+  let assessments = [
+    "4c480a3c9dd6b056212047caa9e50bde770e80e9a30287ef52e3cdb082434166", "ec4c280333187cdd623792858f885b8bb8ffd59b1676174c128995daec89891c",
+  ]
+  assessments.sort()
+  let claims = [
+    "ad30865d7a90748f2faf09f1618185850186f1c06f3bb8b1e01017436a037b81", "cd9b7fd72b474965cfa272374428bd9b4ecfd11a5599adb73c08df90a9203987",
+  ]
+  claims.sort()
+  {
+    bundle_digest: "cfc37e9864e9a6403004fcac65a389ec7cb9858f1defc6523c224164f639c43a",
+    assessment_digests: assessments,
+    claim_digests: claims,
+    grant_digest: "ccb16c8119a2c9eec74a92421c56fc81ee1310bb44556f8b1e0c56c0624f4cab",
+  }
+}
+
+///|
+pub fn Ar7vEvidenceSnapshotDescriptor::bundle_digest(
+  self : Ar7vEvidenceSnapshotDescriptor,
+) -> String {
+  self.bundle_digest
+}
+
+///|
+pub fn Ar7vEvidenceSnapshotDescriptor::assessment_digests(
+  self : Ar7vEvidenceSnapshotDescriptor,
+) -> Array[String] {
+  self.assessment_digests.copy()
+}
+
+///|
+pub fn Ar7vEvidenceSnapshotDescriptor::claim_digests(
+  self : Ar7vEvidenceSnapshotDescriptor,
+) -> Array[String] {
+  self.claim_digests.copy()
+}
+
+///|
+pub fn Ar7vEvidenceSnapshotDescriptor::grant_digest(
+  self : Ar7vEvidenceSnapshotDescriptor,
+) -> String {
+  self.grant_digest
+}

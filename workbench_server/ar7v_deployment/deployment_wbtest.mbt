@@ -38,3 +38,21 @@ test "AR7V deployment owns one concrete multi-scope identity policy" {
     content="7658529c90a8d2c295c70da0be36d07ec978639517b6a145840fd33a7faf34c4",
   )
 }
+
+///|
+test "AR7VF Workbench snapshot selection is exact sorted and defensive" {
+  let snapshot = ar7vf_workbench_evidence_snapshot()
+  assert_eq(
+    snapshot.bundle_digest(),
+    "cfc37e9864e9a6403004fcac65a389ec7cb9858f1defc6523c224164f639c43a",
+  )
+  assert_eq(snapshot.assessment_digests().length(), 2)
+  assert_eq(snapshot.claim_digests().length(), 2)
+  let exported = snapshot.claim_digests()
+  exported.clear()
+  assert_eq(snapshot.claim_digests().length(), 2)
+  assert_eq(
+    snapshot.grant_digest(),
+    "ccb16c8119a2c9eec74a92421c56fc81ee1310bb44556f8b1e0c56c0624f4cab",
+  )
+}

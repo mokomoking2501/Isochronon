@@ -1,6 +1,9 @@
 param(
   [int]$Port = 8976,
-  [string]$OutDir = "_build\workbench-server-lifecycle"
+  [string]$OutDir = "_build\workbench-server-lifecycle",
+  [ValidateSet("none", "ar7vf-fixed")]
+  [string]$EvidenceSnapshot = "none",
+  [string]$HurlFile = "workbench_server\cmd\main\api.hurl"
 )
 
 $ErrorActionPreference = "Stop"
@@ -31,7 +34,10 @@ foreach ($path in @($stdout, $stderr, $hostEvidencePath, $summaryPath)) {
 
 $server = Start-Process `
   -FilePath $serverExe `
-  -ArgumentList @("--host", "127.0.0.1", "--port", "$Port") `
+  -ArgumentList @(
+    "--host", "127.0.0.1", "--port", "$Port",
+    "--evidence-snapshot", $EvidenceSnapshot
+  ) `
   -RedirectStandardOutput $stdout `
   -RedirectStandardError $stderr `
   -WindowStyle Hidden `
@@ -86,7 +92,7 @@ try {
 
   $hurl = Get-Command hurl -ErrorAction SilentlyContinue
   if ($null -eq $hurl) { throw "hurl is required for Workbench lifecycle validation" }
-  & $hurl.Source --test --variable "base_url=$baseUrl" workbench_server\cmd\main\api.hurl
+  & $hurl.Source --test --variable "base_url=$baseUrl" $HurlFile
   if ($LASTEXITCODE -ne 0) { throw "Workbench Hurl suite failed; exit=$LASTEXITCODE" }
 
   $bundleCheckDir = Join-Path $resolvedOutDir "bundle"
@@ -110,7 +116,7 @@ if ($null -ne $listener) {
   throw "Workbench server listener remains on port $Port"
 }
 $summaryLines = @(
-  "schema=isochronon.workbench-server-lifecycle.v1 status=PASS port=$Port server_stopped=true",
+  "schema=isochronon.workbench-server-lifecycle.v1 status=PASS port=$Port server_stopped=true evidence_snapshot=$EvidenceSnapshot",
   "hurl=PASS typed_client=PASS frontend_bundle=PASS host_composition=PASS assurance_projection=scoped"
 )
 [System.IO.File]::WriteAllText(

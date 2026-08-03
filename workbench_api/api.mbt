@@ -244,6 +244,53 @@ pub(all) struct VerificationAssessmentView {
 } derive(Eq, Debug, ToJson, FromJson)
 
 ///|
+pub(all) struct VerificationEvidenceArtifactView {
+  owner : String
+  schema_id : String
+  digest : String
+  octets : Int
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct VerificationInterfaceEvidenceView {
+  evidence_digest : String
+  target_identity : String
+  interface_name : String
+  interface_guid : String
+  interface_index : Int
+  current_mac : String
+  permanent_mac : String
+  link_up : Bool
+  transmit_speed_bps : Int64
+  receive_speed_bps : Int64
+  reobserved_at_ns : Int64
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct VerificationCaptureEvidenceView {
+  capture_digest : String
+  trace_digest : String
+  mapping_digest : String
+  packet_count : Int
+  trace_event_count : Int
+  mapped_io_event_count : Int
+  zero_loss : Bool
+  all_packets_consumed : Bool
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+pub(all) struct VerificationGrantView {
+  grant_digest : String
+  policy_digest : String
+  runnable_digest : String
+  operation : String
+  environment : String
+  claim_digests : Array[String]
+  issued_at_ns : Int64
+  expires_at_ns : Int64
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
 /// Read-only projection of one VerificationRun. The fields intentionally keep
 /// authorization, run terminal, atomic assessments and claims separate; there is no
 /// global verified flag or execution override.
@@ -262,6 +309,10 @@ pub(all) struct VerificationRunReadModel {
   bundle_digest : String?
   assessments : Array[VerificationAssessmentView]
   claims : Array[VerificationClaimView]
+  evidence_artifacts : Array[VerificationEvidenceArtifactView]
+  interface_evidence : VerificationInterfaceEvidenceView?
+  capture_evidence : VerificationCaptureEvidenceView?
+  related_grants : Array[VerificationGrantView]
   stages : Array[VerificationStageView]
 } derive(Eq, Debug, ToJson, FromJson)
 
@@ -727,7 +778,7 @@ pub fn HostReadModel::passes_boundary(self : HostReadModel) -> Bool {
 pub fn VerificationRunReadModel::passes_boundary(
   self : VerificationRunReadModel,
 ) -> Bool {
-  if self.schema != "isochronon.workbench.verification-run.v2" {
+  if self.schema != "isochronon.workbench.verification-run.v3" {
     return false
   }
   if !self.available {
@@ -743,11 +794,15 @@ pub fn VerificationRunReadModel::passes_boundary(
       self.bundle_digest is None &&
       self.assessments.is_empty() &&
       self.claims.is_empty() &&
+      self.evidence_artifacts.is_empty() &&
+      self.interface_evidence is None &&
+      self.capture_evidence is None &&
+      self.related_grants.is_empty() &&
       self.stages.is_empty()
   }
   guard self.session_id is Some(session_id) else { return false }
   guard self.permit_digest is Some(permit_digest) else { return false }
-  if session_id.is_empty() || !valid_digest(permit_digest) {
+  if !valid_verification_text(session_id, 256) || !valid_digest(permit_digest) {
     return false
   }
   if self.authorization_status == "rejected" {
@@ -760,13 +815,21 @@ pub fn VerificationRunReadModel::passes_boundary(
       self.bundle_digest is None &&
       self.assessments.is_empty() &&
       self.claims.is_empty() &&
+      self.evidence_artifacts.is_empty() &&
+      self.interface_evidence is None &&
+      self.capture_evidence is None &&
+      self.related_grants.is_empty() &&
       self.stages.is_empty()
   }
   if self.authorization_status != "accepted" ||
     !self.runnable_digest.map(valid_digest).unwrap_or(false) ||
     !self.bundle_digest.map(valid_digest).unwrap_or(false) ||
-    !self.operation_id.map(value => !value.is_empty()).unwrap_or(false) ||
-    !self.target_identity.map(value => !value.is_empty()).unwrap_or(false) ||
+    !self.operation_id
+    .map(value => valid_verification_text(value, 256))
+    .unwrap_or(false) ||
+    !self.target_identity
+    .map(value => valid_verification_text(value, 256))
+    .unwrap_or(false) ||
     !self.terminal
     .map(value => value == "completed" || value == "incomplete")
     .unwrap_or(false) ||
@@ -775,10 +838,10 @@ pub fn VerificationRunReadModel::passes_boundary(
     !self.assessments.all(item => {
       valid_digest(item.assessment_digest) &&
       valid_digest(item.subject_digest) &&
-      !item.operation.is_empty() &&
-      !item.environment.is_empty() &&
-      !item.verifier_id.is_empty() &&
-      !item.policy_id.is_empty() &&
+      valid_verification_text(item.operation, 256) &&
+      valid_verification_text(item.environment, 256) &&
+      valid_verification_text(item.verifier_id, 256) &&
+      valid_verification_text(item.policy_id, 256) &&
       item.policy_revision > 0 &&
       (
         item.status == "passed" ||
@@ -790,12 +853,29 @@ pub fn VerificationRunReadModel::passes_boundary(
     !self.claims.all(item => {
       valid_digest(item.claim_digest) &&
       valid_digest(item.subject_digest) &&
-      !item.operation.is_empty() &&
-      !item.environment.is_empty() &&
-      !item.verifier_id.is_empty() &&
-      !item.policy_id.is_empty() &&
+      valid_verification_text(item.operation, 256) &&
+      valid_verification_text(item.environment, 256) &&
+      valid_verification_text(item.verifier_id, 256) &&
+      valid_verification_text(item.policy_id, 256) &&
       item.policy_revision > 0 &&
       item.expires_at_ns > 0L
+    }) ||
+    self.evidence_artifacts.length() > 64 ||
+    !self.evidence_artifacts.all(item => {
+      !item.owner.is_empty() &&
+      item.owner.length() <= 256 &&
+      !item.schema_id.is_empty() &&
+      item.schema_id.length() <= 256 &&
+      valid_digest(item.digest) &&
+      item.octets > 0 &&
+      item.octets <= 16 * 1024 * 1024
+    }) ||
+    self.related_grants.length() > 32 ||
+    !self.related_grants.all(grant => {
+      valid_verification_grant_view(grant, self.runnable_digest.unwrap()) &&
+      grant.claim_digests.all(digest => {
+        self.claims.any(claim => claim.claim_digest == digest)
+      })
     }) {
     return false
   }
@@ -867,18 +947,86 @@ pub fn VerificationRunReadModel::passes_boundary(
   if self.claims.length() > self.assessments.length() {
     return false
   }
-  if self.terminal == Some("completed") {
-    if self.failure_stage is Some(_) || self.failure_detail is Some(_) {
+  let mut previous_evidence_key = ""
+  for index, artifact in self.evidence_artifacts {
+    let key = artifact.owner + "|" + artifact.schema_id + "|" + artifact.digest
+    if !previous_evidence_key.is_empty() &&
+      verification_view_text_compare(previous_evidence_key, key) >= 0 {
       return false
     }
-  } else if !self.failure_stage.map(value => !value.is_empty()).unwrap_or(false) ||
-    !self.failure_detail.map(value => !value.is_empty()).unwrap_or(false) {
-    return false
+    previous_evidence_key = key
+    for other_index in (index + 1)..<self.evidence_artifacts.length() {
+      if artifact.digest == self.evidence_artifacts[other_index].digest {
+        return false
+      }
+    }
+  }
+  let mut previous_grant_digest = ""
+  for grant in self.related_grants {
+    if !previous_grant_digest.is_empty() &&
+      previous_grant_digest >= grant.grant_digest {
+      return false
+    }
+    previous_grant_digest = grant.grant_digest
+  }
+  match self.interface_evidence {
+    Some(value) =>
+      if !valid_digest(value.evidence_digest) ||
+        value.target_identity != self.target_identity.unwrap() ||
+        !valid_verification_text(value.interface_name, 1024) ||
+        !valid_verification_text(value.interface_guid, 128) ||
+        value.interface_index <= 0 ||
+        !valid_mac(value.current_mac) ||
+        !valid_mac(value.permanent_mac) ||
+        value.transmit_speed_bps < 0L ||
+        value.receive_speed_bps < 0L ||
+        value.reobserved_at_ns <= 0L ||
+        (
+          value.link_up &&
+          (value.transmit_speed_bps == 0L || value.receive_speed_bps == 0L)
+        ) ||
+        !self.evidence_artifacts.any(item => {
+          item.digest == value.evidence_digest
+        }) {
+        return false
+      }
+    None => ()
+  }
+  match self.capture_evidence {
+    Some(value) =>
+      if !valid_digest(value.capture_digest) ||
+        !valid_digest(value.trace_digest) ||
+        !valid_digest(value.mapping_digest) ||
+        value.packet_count <= 0 ||
+        value.trace_event_count <= 0 ||
+        value.mapped_io_event_count <= 0 ||
+        value.mapped_io_event_count > value.trace_event_count ||
+        !self.evidence_artifacts.any(item => item.digest == value.capture_digest) ||
+        !self.evidence_artifacts.any(item => item.digest == value.trace_digest) ||
+        (
+          !self.claims.is_empty() &&
+          (!value.zero_loss || !value.all_packets_consumed)
+        ) {
+        return false
+      }
+    None => ()
   }
   let allowed_stages = [
     "admission", "capture-start", "environment-sample", "capture-ready", "backend-open",
     "provider-operation", "backend-terminal", "capture-finalize", "bundle-commit",
   ]
+  if self.terminal == Some("completed") {
+    if self.failure_stage is Some(_) || self.failure_detail is Some(_) {
+      return false
+    }
+  } else if !self.failure_stage
+    .map(value => allowed_stages.contains(value))
+    .unwrap_or(false) ||
+    !self.failure_detail
+    .map(value => valid_verification_text(value, 1024))
+    .unwrap_or(false) {
+    return false
+  }
   let allowed_dispositions = [
     "completed", "failed-after-permit", "rejected-before-permit", "skipped",
   ]
@@ -888,7 +1036,7 @@ pub fn VerificationRunReadModel::passes_boundary(
     if index is None ||
       index.unwrap() <= previous ||
       !allowed_dispositions.contains(stage.disposition) ||
-      stage.detail.is_empty() {
+      !valid_verification_text(stage.detail, 1024) {
       return false
     }
     previous = index.unwrap()
@@ -1278,4 +1426,54 @@ fn valid_permit_effects(effects : Array[String]) -> Bool {
   !effects.is_empty() &&
   effects.all(effect => allowed.contains(effect)) &&
   effects.copy().deduplicate().length() == effects.length()
+}
+
+///|
+fn valid_verification_grant_view(
+  grant : VerificationGrantView,
+  runnable_digest : String,
+) -> Bool {
+  valid_digest(grant.grant_digest) &&
+  valid_digest(grant.policy_digest) &&
+  grant.runnable_digest == runnable_digest &&
+  valid_verification_text(grant.operation, 256) &&
+  valid_verification_text(grant.environment, 256) &&
+  valid_sorted_digests(grant.claim_digests, 32) &&
+  grant.issued_at_ns >= 0L &&
+  grant.expires_at_ns > grant.issued_at_ns
+}
+
+///|
+fn valid_verification_text(value : String, maximum : Int) -> Bool {
+  !value.is_empty() && value.length() <= maximum
+}
+
+///|
+fn valid_sorted_digests(values : Array[String], maximum : Int) -> Bool {
+  if values.is_empty() || values.length() > maximum || !values.all(valid_digest) {
+    return false
+  }
+  for index in 1..<values.length() {
+    if values[index - 1] >= values[index] {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn valid_mac(value : String) -> Bool {
+  if value.length() != 17 {
+    return false
+  }
+  for index, char in value {
+    if index % 3 == 2 {
+      if char != ':' {
+        return false
+      }
+    } else if !((char >= '0' && char <= '9') || (char >= 'a' && char <= 'f')) {
+      return false
+    }
+  }
+  true
 }

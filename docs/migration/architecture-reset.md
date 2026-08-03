@@ -54,6 +54,11 @@ scope 各取得 Passed assessment 和 signed claim。该纵切不包含 cyclic�
 zero-copy、多从站或 production admission；完整记录见
 [`ar7v-windows-moonecat-device-evidence.md`](../research/ar7v-windows-moonecat-device-evidence.md)。
 
+2026-08-04，E5V 已把 AR7VF/AR7C 的 fixed accepted CAS graph 接入只读 Workbench
+Verification v3 projection。它只允许 server 启动前选择 deployment-owned
+`ar7vf-fixed`，不重跑现场 operation、不签 claim、不执行 admission，historical grant
+也不改变 Production Admission 的 `not-observed` 状态。
+
 ## 阶段依赖
 
 ```text
@@ -81,7 +86,7 @@ AR7V 已只对首个 exact target 解除对应 blocker，其他 hardware rows �
 | `CH1B`–`CH5` | AR3 / AR5 / AR7 | GlobalProtocol owner 和 moonchor implementation 分离；不保留 ObserverBackend |
 | `E5C3B2A1` | AR7B | 历史 `count_slaves` 被 typed `inspect-bus-identity` + VerificationRunApplication 取代 |
 | `E5C3B2A2` | AR7B / AR7C | runner assignment 已由 AR5/AR6 固定；真实 provider lifecycle 和 production gate 进入 AR7 |
-| `E5V`、`D1V`、`D57V` 等 | AR7V / AR7EV | AR7V 已覆盖 fixed Windows/Npcap/MoonECAT identity slice；E5V 转为消费该 graph 的 projection 工作，D1V/D57V 的 Linux/embedded/zero-copy/cyclic/timing 等剩余 scope 仍独立 Blocked |
+| `E5V`、`D1V`、`D57V` 等 | AR7V / E5V / AR7EV | AR7V 已覆盖 fixed Windows/Npcap/MoonECAT identity slice，E5V 已闭合该 graph 的只读 Workbench projection；D1V/D57V 的 Linux/embedded/zero-copy/cyclic/timing 等剩余 scope 仍独立 Blocked |
 | `R1V` | AR7D / target-specific follow-up | 不恢复通用 reactor；只验收具体 target lifecycle/timing owner |
 | `E17` | AR4 / AR5 | 保留已证明的 closed-world/deterministic selection 测试意图，替换 text/source-symbol asset model |
 | `fieldbus_core` profile/provider rows | AR5 | 逐 owner 迁移后删除过渡 module，不做 re-export |
@@ -109,9 +114,10 @@ AR7V 已只对首个 exact target 解除对应 blocker，其他 hardware rows �
 3. MoonECAT stack-owned `DeviceProfile`/ESI、provider operation/result/assurance integration；
 4. `AR7V`：在 fresh exact permit 下取得 Windows/Npcap/MoonECAT 真实设备 evidence；
 5. `AR7C`：用 exact claims/grant 建立 ProductionRun gate；
-6. `AR7D`/`AR7EV`：embedded runtime/file store 与外部设备证据；
-7. `AR7T1`/`AR7T2`/`AR7TV`：分开实现 IEEE 802.1AS core、assurance integration 与 hardware evidence；
-8. `AR7P1`/`AR7P2`/`AR7PV`：分开提交 PROFINET stack owner、root composition migration 与 live AR/RT evidence。
+6. `E5V`：只读投影 fixed accepted graph，不形成第二个执行/签名/admission 入口；
+7. `AR7D`/`AR7EV`：embedded runtime/file store 与外部设备证据；
+8. `AR7T1`/`AR7T2`/`AR7TV`：分开实现 IEEE 802.1AS core、assurance integration 与 hardware evidence；
+9. `AR7P1`/`AR7P2`/`AR7PV`：分开提交 PROFINET stack owner、root composition migration 与 live AR/RT evidence。
 
 每个步骤继续拆成一任务一提交；无 live 子任务不得打开 NIC、启动 capture 或连接设备。
 

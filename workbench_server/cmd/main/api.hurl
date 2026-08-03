@@ -31,13 +31,17 @@ jsonpath "$.available" == false
 GET {{base_url}}/api/verification
 HTTP 200
 [Asserts]
-jsonpath "$.schema" == "isochronon.workbench.verification-run.v2"
+jsonpath "$.schema" == "isochronon.workbench.verification-run.v3"
 jsonpath "$.available" == false
 jsonpath "$.authorization_status" == "not-observed"
 jsonpath "$.failure_stage" not exists
 jsonpath "$.failure_detail" not exists
 jsonpath "$.assessments" count == 0
 jsonpath "$.claims" count == 0
+jsonpath "$.evidence_artifacts" count == 0
+jsonpath "$.interface_evidence" not exists
+jsonpath "$.capture_evidence" not exists
+jsonpath "$.related_grants" count == 0
 jsonpath "$.stages" count == 0
 
 GET {{base_url}}/api/production-admission

@@ -3,6 +3,11 @@ test "AR7V environment evidence accepts the fixed host and UTC observation" {
   let evidence = Ar7vEnvironmentEvidence::parse(
     ar7v_environment_fixture("1785781427829804300"),
   )
+  assert_eq(evidence.target_identity(), ar7v_target_identity)
+  assert_eq(evidence.interface_index(), 14)
+  assert_eq(evidence.current_mac(), "c8:ff:bf:03:53:af")
+  assert_true(evidence.link_up())
+  assert_eq(evidence.transmit_speed_bps(), 100_000_000L)
   assert_eq(
     evidence.capture_interface(),
     "\\Device\\NPF_{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",

@@ -45,8 +45,10 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   `127.0.0.1` 的 native localhost server；从 exact
   Activated/Runnable/assignment/selected provider 建立固定 session，
   生成唯一 terminal/incomplete `RunArtifactBundle`，并单独投影 bounded
-  Verification assessment/claim arrays 与只读 Production Admission receipt/grant/permit，
-  不合成 global verified，也不提供 admission override；
+  Verification assessment/claim arrays 与只读 Production Admission receipt/grant/permit；
+  E5V 可在 server 启动前用闭集 `ar7vf-fixed` selector 只读重开 exact accepted CAS graph，
+  投影 interface/capture/evidence/historical grant，但不重跑现场 operation，也不把历史
+  grant 变成当前 admission；不合成 global verified，也不提供 admission override；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 

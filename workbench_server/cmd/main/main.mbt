@@ -377,6 +377,7 @@ async fn main {
   let args = @env.args()
   let host = parse_option(args, "--host", "127.0.0.1")
   let port = parse_option(args, "--port", "8765")
+  let evidence_snapshot = parse_option(args, "--evidence-snapshot", "none")
   if !is_loopback_host(host) {
     println(
       "schema=isochronon.workbench-server.start.v1 status=failed error=host-must-be-127.0.0.1",
@@ -392,12 +393,39 @@ async fn main {
       return
     }
   }
+  match evidence_snapshot {
+    "none" => ()
+    "ar7vf-fixed" => {
+      let projection = @e5v_evidence.load_ar7vf_fixed_projection() catch {
+        error => {
+          println(
+            "schema=isochronon.workbench-server.start.v1 status=failed error=evidence-snapshot-rejected detail=\{Repr(error)}",
+          )
+          return
+        }
+      }
+      app.observe_stored_verification(projection) catch {
+        error => {
+          println(
+            "schema=isochronon.workbench-server.start.v1 status=failed error=evidence-projection-rejected detail=\{Repr(error)}",
+          )
+          return
+        }
+      }
+    }
+    value => {
+      println(
+        "schema=isochronon.workbench-server.start.v1 status=failed error=unknown-evidence-snapshot value=\{value}",
+      )
+      return
+    }
+  }
   let mutex = @async.Mutex()
   let server = @http.Server(@socket.Addr::parse(address), reuse_addr=true, headers={
     "Server": "isochronon-workbench-server",
   })
   println(
-    "schema=isochronon.workbench-server.start.v1 status=listening addr=http://\{address} assurance_projection=scoped",
+    "schema=isochronon.workbench-server.start.v1 status=listening addr=http://\{address} assurance_projection=scoped evidence_snapshot=\{evidence_snapshot}",
   )
   @async.with_task_group(_root => {
     server.run_forever((request, body, conn) => {

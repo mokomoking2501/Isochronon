@@ -558,6 +558,102 @@ pub fn VerificationAuthorizationAudit::digest_hex(
 }
 
 ///|
+/// Restart-safe read-only reconstruction of an authorization audit. It does
+/// not recreate or consume a RunPermit.
+pub struct VerificationAuthorizationAuditView {
+  priv session_id : String
+  priv permit_digest : String
+  priv permit_nonce : String
+  priv accepted : Bool
+  priv detail : String
+  priv canonical_bytes : Bytes
+  priv digest : String
+}
+
+///|
+pub fn VerificationAuthorizationAuditView::from_canonical_bytes(
+  canonical_bytes : Bytes,
+) -> VerificationAuthorizationAuditView raise VerificationRunError {
+  let fields = verification_parse_canonical_fields(canonical_bytes)
+  if fields.length() != 6 ||
+    fields[0] != "isochronon.verification-run-authorization.v1" ||
+    !verification_identity_valid(fields[1]) ||
+    !verification_digest_valid(fields[2]) ||
+    !verification_identity_valid(fields[3]) ||
+    !(fields[4] == "accepted" || fields[4] == "rejected") ||
+    fields[5].is_empty() ||
+    fields[5].length() > 1024 {
+    raise InvalidVerificationRequest("authorization audit is invalid")
+  }
+  let canonical = @isocontent.CanonicalBytes::new(
+    VerificationAuthorizationContent,
+    schema_version=1,
+    canonical_bytes,
+  ) catch {
+    error =>
+      raise InvalidVerificationRequest("authorization content: \{Repr(error)}")
+  }
+  {
+    session_id: fields[1],
+    permit_digest: fields[2],
+    permit_nonce: fields[3],
+    accepted: fields[4] == "accepted",
+    detail: fields[5],
+    canonical_bytes: verification_copy_bytes(canonical_bytes),
+    digest: canonical.digest().to_hex(),
+  }
+}
+
+///|
+pub fn VerificationAuthorizationAuditView::session_id(
+  self : VerificationAuthorizationAuditView,
+) -> String {
+  self.session_id
+}
+
+///|
+pub fn VerificationAuthorizationAuditView::permit_digest(
+  self : VerificationAuthorizationAuditView,
+) -> String {
+  self.permit_digest
+}
+
+///|
+pub fn VerificationAuthorizationAuditView::permit_nonce(
+  self : VerificationAuthorizationAuditView,
+) -> String {
+  self.permit_nonce
+}
+
+///|
+pub fn VerificationAuthorizationAuditView::accepted(
+  self : VerificationAuthorizationAuditView,
+) -> Bool {
+  self.accepted
+}
+
+///|
+pub fn VerificationAuthorizationAuditView::detail(
+  self : VerificationAuthorizationAuditView,
+) -> String {
+  self.detail
+}
+
+///|
+pub fn VerificationAuthorizationAuditView::canonical_bytes(
+  self : VerificationAuthorizationAuditView,
+) -> Bytes {
+  verification_copy_bytes(self.canonical_bytes)
+}
+
+///|
+pub fn VerificationAuthorizationAuditView::digest_hex(
+  self : VerificationAuthorizationAuditView,
+) -> String {
+  self.digest
+}
+
+///|
 pub(all) enum VerificationRunTerminal {
   VerificationCompleted
   VerificationIncomplete
@@ -840,6 +936,7 @@ pub struct VerificationRunBundleView {
   priv failure_detail : String
   priv scopes : Array[@isoassurance.AssuranceScope]
   priv evidence : Array[VerificationEvidenceReference]
+  priv stage_records : Array[VerificationStageRecord]
   priv canonical_bytes : Bytes
   priv digest : String
 }
@@ -931,6 +1028,7 @@ pub fn VerificationRunBundleView::from_canonical_bytes(
   }
   let record_count = verification_parse_count(fields[cursor], 1, 32)
   cursor += 1
+  let stage_records : Array[VerificationStageRecord] = []
   for _ in 0..<record_count {
     if cursor + 3 > fields.length() ||
       !verification_stage_label_valid(fields[cursor]) ||
@@ -939,6 +1037,13 @@ pub fn VerificationRunBundleView::from_canonical_bytes(
         "verification bundle stage record is invalid",
       )
     }
+    stage_records.push(
+      VerificationStageRecord::new(
+        verification_stage_from_label(fields[cursor]),
+        verification_disposition_from_label(fields[cursor + 1]),
+        fields[cursor + 2],
+      ),
+    )
     cursor += 3
   }
   if cursor != fields.length() {
@@ -965,6 +1070,7 @@ pub fn VerificationRunBundleView::from_canonical_bytes(
     failure_detail: fields[13],
     scopes,
     evidence,
+    stage_records,
     canonical_bytes: verification_copy_bytes(canonical_bytes),
     digest: canonical.digest().to_hex(),
   }
@@ -1059,6 +1165,13 @@ pub fn VerificationRunBundleView::evidence(
   self : VerificationRunBundleView,
 ) -> Array[VerificationEvidenceReference] {
   self.evidence.copy()
+}
+
+///|
+pub fn VerificationRunBundleView::stage_records(
+  self : VerificationRunBundleView,
+) -> Array[VerificationStageRecord] {
+  self.stage_records.copy()
 }
 
 ///|
@@ -1311,4 +1424,29 @@ fn verification_disposition_label_valid(value : String) -> Bool {
   value == "rejected-before-permit" ||
   value == "failed-after-permit" ||
   value == "skipped"
+}
+
+///|
+fn verification_stage_from_label(
+  value : String,
+) -> VerificationRunStage raise VerificationRunError {
+  for stage in verification_run_stage_order() {
+    if stage.label() == value {
+      return stage
+    }
+  }
+  raise InvalidVerificationRequest("verification stage label")
+}
+
+///|
+fn verification_disposition_from_label(
+  value : String,
+) -> VerificationStageDisposition raise VerificationRunError {
+  match value {
+    "completed" => StageCompleted
+    "rejected-before-permit" => StageRejectedBeforePermit
+    "failed-after-permit" => StageFailedAfterPermit
+    "skipped" => StageSkipped
+    _ => raise InvalidVerificationRequest("verification disposition label")
+  }
 }

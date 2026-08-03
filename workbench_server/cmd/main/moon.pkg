@@ -2,6 +2,7 @@ import {
   "mokomoking2501/workbench_api" @api,
   "mokomoking2501/workbench_server/application",
   "mokomoking2501/workbench_server/composition",
+  "mokomoking2501/workbench_server/e5v_evidence",
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/async",

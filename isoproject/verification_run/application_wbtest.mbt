@@ -729,6 +729,24 @@ test "verification application owns fixed success lifecycle and freezes before v
   assert_eq(reopened.digest_hex(), result.bundle().unwrap().digest_hex())
   assert_eq(reopened.scopes(), result.bundle().unwrap().expected_scopes())
   assert_eq(reopened.assurance_policy(), result.assessments()[0].policy())
+  assert_eq(
+    reopened.stage_records().map(record => record.stage().label()),
+    result
+    .bundle()
+    .unwrap()
+    .stage_records()
+    .map(record => record.stage().label()),
+  )
+  let authorization = try! VerificationAuthorizationAuditView::from_canonical_bytes(
+    result.authorization().canonical_bytes(),
+  )
+  assert_eq(authorization.digest_hex(), result.authorization().digest_hex())
+  assert_eq(authorization.session_id(), result.authorization().session_id())
+  assert_eq(
+    authorization.permit_digest(),
+    result.authorization().permit_digest(),
+  )
+  assert_true(authorization.accepted())
 }
 
 ///|

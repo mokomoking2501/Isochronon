@@ -23,6 +23,127 @@ test "external workspace consumes only concrete Workbench API types" {
     ),
     production,
   )
+  let verification : @api.VerificationRunReadModel = {
+    schema: "isochronon.workbench.verification-run.v3",
+    available: true,
+    session_id: Some("external-e5v-session"),
+    authorization_status: "accepted",
+    permit_digest: Some(digest_a()),
+    runnable_digest: Some(digest_e()),
+    operation_id: Some("inspect-bus-identity"),
+    target_identity: Some("windows-npcap.i226v-2"),
+    terminal: Some("completed"),
+    failure_stage: None,
+    failure_detail: None,
+    bundle_digest: Some(digest_b()),
+    assessments: [
+      {
+        assessment_digest: digest_c(),
+        status: "passed",
+        subject_digest: digest_e(),
+        operation: "moonecat.inspect-bus-identity",
+        environment: "windows-npcap.i226v-2",
+        verifier_id: "verifier.primary",
+        policy_id: "policy.identity",
+        policy_revision: 1,
+      },
+    ],
+    claims: [
+      {
+        claim_digest: digest_d(),
+        subject_digest: digest_e(),
+        operation: "moonecat.inspect-bus-identity",
+        environment: "windows-npcap.i226v-2",
+        verifier_id: "verifier.primary",
+        policy_id: "policy.identity",
+        policy_revision: 1,
+        expires_at_ns: 200L,
+      },
+    ],
+    evidence_artifacts: [
+      {
+        owner: "lockwire.capture.pcapng",
+        schema_id: "lockwire.pcapng-capture.v1",
+        digest: digest_a(),
+        octets: 2736,
+      },
+      {
+        owner: "lockwire.native.npcap.environment",
+        schema_id: "isochronon.ar7v.windows-npcap-environment.v1",
+        digest: digest_b(),
+        octets: 1071,
+      },
+      {
+        owner: "lockwire.trace",
+        schema_id: "lockwire.run-trace-artifact.v2",
+        digest: digest_c(),
+        octets: 46311,
+      },
+    ],
+    interface_evidence: Some({
+      evidence_digest: digest_b(),
+      target_identity: "windows-npcap.i226v-2",
+      interface_name: "\\Device\\NPF_fixture",
+      interface_guid: "{fixture-guid}",
+      interface_index: 14,
+      current_mac: "c8:ff:bf:03:53:af",
+      permanent_mac: "c8:ff:bf:03:53:af",
+      link_up: true,
+      transmit_speed_bps: 100_000_000L,
+      receive_speed_bps: 100_000_000L,
+      reobserved_at_ns: 100L,
+    }),
+    capture_evidence: Some({
+      capture_digest: digest_a(),
+      trace_digest: digest_c(),
+      mapping_digest: digest_d(),
+      packet_count: 24,
+      trace_event_count: 125,
+      mapped_io_event_count: 36,
+      zero_loss: true,
+      all_packets_consumed: true,
+    }),
+    related_grants: [
+      {
+        grant_digest: digest_e(),
+        policy_digest: digest_a(),
+        runnable_digest: digest_e(),
+        operation: "moonecat.inspect-bus-identity",
+        environment: "windows-npcap.i226v-2",
+        claim_digests: [digest_d()],
+        issued_at_ns: 100L,
+        expires_at_ns: 200L,
+      },
+    ],
+    stages: [
+      { stage: "admission", disposition: "completed", detail: "accepted" },
+      { stage: "capture-start", disposition: "completed", detail: "started" },
+      {
+        stage: "environment-sample",
+        disposition: "completed",
+        detail: "sampled",
+      },
+      { stage: "capture-ready", disposition: "completed", detail: "ready" },
+      { stage: "backend-open", disposition: "completed", detail: "opened" },
+      {
+        stage: "provider-operation",
+        disposition: "completed",
+        detail: "executed",
+      },
+      { stage: "backend-terminal", disposition: "completed", detail: "closed" },
+      {
+        stage: "capture-finalize",
+        disposition: "completed",
+        detail: "finalized",
+      },
+    ],
+  }
+  assert_eq(
+    try! @api.decode_verification_response(
+      @api.encode_verification_response(verification),
+    ),
+    verification,
+  )
 }
 
 ///|
@@ -106,7 +227,9 @@ test "artifact codec rejects broken verdict report and assurance scope" {
     }),
   }
   try
-    @api.decode_artifact_response(@api.encode_artifact_response(wrong_assurance))
+    @api.decode_artifact_response(
+      @api.encode_artifact_response(wrong_assurance),
+    )
   catch {
     @api.InvalidBoundary("artifact") => ()
     error => fail("unexpected assurance scope error: \{Repr(error)}")

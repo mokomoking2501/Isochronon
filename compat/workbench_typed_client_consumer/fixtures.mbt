@@ -226,12 +226,7 @@ fn artifact_fixture() -> @api.ArtifactReadModel {
         },
       ],
     }),
-    assurance: Some({
-      assessments: [],
-      claims: [],
-      grants: [],
-      permit: None,
-    }),
+    assurance: Some({ assessments: [], claims: [], grants: [], permit: None }),
   }
 }
 

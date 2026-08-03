@@ -30,7 +30,15 @@ pub fn ar7v_raw_sha256_hex(value : Bytes) -> String {
 
 ///|
 pub struct Ar7vEnvironmentEvidence {
+  priv target_identity : String
   priv capture_interface : String
+  priv interface_guid : String
+  priv interface_index : Int
+  priv current_mac : String
+  priv permanent_mac : String
+  priv link_up : Bool
+  priv transmit_speed_bps : Int64
+  priv receive_speed_bps : Int64
   priv expected_topology_digest : String
   priv expected_policy_digest : String
   priv reobserved_at_ns : Int64
@@ -92,7 +100,15 @@ pub fn Ar7vEnvironmentEvidence::parse(
     )
   }
   {
+    target_identity: fields[1],
     capture_interface: fields[2],
+    interface_guid: fields[3],
+    interface_index: 14,
+    current_mac: fields[6],
+    permanent_mac: fields[7],
+    link_up: true,
+    transmit_speed_bps: 100_000_000L,
+    receive_speed_bps: 100_000_000L,
     expected_topology_digest: fields[27],
     expected_policy_digest: fields[28],
     reobserved_at_ns,
@@ -100,10 +116,64 @@ pub fn Ar7vEnvironmentEvidence::parse(
 }
 
 ///|
+pub fn Ar7vEnvironmentEvidence::target_identity(
+  self : Ar7vEnvironmentEvidence,
+) -> String {
+  self.target_identity
+}
+
+///|
 pub fn Ar7vEnvironmentEvidence::capture_interface(
   self : Ar7vEnvironmentEvidence,
 ) -> String {
   self.capture_interface
+}
+
+///|
+pub fn Ar7vEnvironmentEvidence::interface_guid(
+  self : Ar7vEnvironmentEvidence,
+) -> String {
+  self.interface_guid
+}
+
+///|
+pub fn Ar7vEnvironmentEvidence::interface_index(
+  self : Ar7vEnvironmentEvidence,
+) -> Int {
+  self.interface_index
+}
+
+///|
+pub fn Ar7vEnvironmentEvidence::current_mac(
+  self : Ar7vEnvironmentEvidence,
+) -> String {
+  self.current_mac
+}
+
+///|
+pub fn Ar7vEnvironmentEvidence::permanent_mac(
+  self : Ar7vEnvironmentEvidence,
+) -> String {
+  self.permanent_mac
+}
+
+///|
+pub fn Ar7vEnvironmentEvidence::link_up(self : Ar7vEnvironmentEvidence) -> Bool {
+  self.link_up
+}
+
+///|
+pub fn Ar7vEnvironmentEvidence::transmit_speed_bps(
+  self : Ar7vEnvironmentEvidence,
+) -> Int64 {
+  self.transmit_speed_bps
+}
+
+///|
+pub fn Ar7vEnvironmentEvidence::receive_speed_bps(
+  self : Ar7vEnvironmentEvidence,
+) -> Int64 {
+  self.receive_speed_bps
 }
 
 ///|

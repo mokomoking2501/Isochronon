@@ -1027,7 +1027,7 @@ pub fn WorkbenchApplication::verification(
     Some(value) => value
     None =>
       {
-        schema: "isochronon.workbench.verification-run.v2",
+        schema: "isochronon.workbench.verification-run.v3",
         available: false,
         session_id: None,
         authorization_status: "not-observed",
@@ -1041,9 +1041,30 @@ pub fn WorkbenchApplication::verification(
         bundle_digest: None,
         assessments: [],
         claims: [],
+        evidence_artifacts: [],
+        interface_evidence: None,
+        capture_evidence: None,
+        related_grants: [],
         stages: [],
       }
   }
+}
+
+///|
+/// Observe a restart-safe read-only projection prepared by the composition
+/// evidence loader. HTTP/UI code cannot call this through a route.
+pub fn WorkbenchApplication::observe_stored_verification(
+  self : WorkbenchApplication,
+  projection : @workbench_api.VerificationRunReadModel,
+) -> Unit raise WorkbenchApplicationError {
+  if !projection.available ||
+    projection.authorization_status != "accepted" ||
+    !projection.passes_boundary() {
+    raise InvalidApplicationState(
+      "stored verification projection failed boundary",
+    )
+  }
+  self.last_verification = Some(projection)
 }
 
 ///|
@@ -1054,7 +1075,7 @@ fn verification_run_projection(
   match result.bundle() {
     None =>
       {
-        schema: "isochronon.workbench.verification-run.v2",
+        schema: "isochronon.workbench.verification-run.v3",
         available: true,
         session_id: Some(authorization.session_id()),
         authorization_status: "rejected",
@@ -1068,11 +1089,15 @@ fn verification_run_projection(
         bundle_digest: None,
         assessments: [],
         claims: [],
+        evidence_artifacts: [],
+        interface_evidence: None,
+        capture_evidence: None,
+        related_grants: [],
         stages: [],
       }
     Some(bundle) =>
       {
-        schema: "isochronon.workbench.verification-run.v2",
+        schema: "isochronon.workbench.verification-run.v3",
         available: true,
         session_id: Some(bundle.session_id()),
         authorization_status: if authorization.accepted() {
@@ -1125,6 +1150,21 @@ fn verification_run_projection(
             expires_at_ns: body.expires_at_ns(),
           }
         }),
+        evidence_artifacts: {
+          let artifacts : Array[@workbench_api.VerificationEvidenceArtifactView] = bundle
+            .evidence()
+            .map(value => {
+              owner: value.owner(),
+              schema_id: value.schema_id(),
+              digest: value.digest_hex(),
+              octets: value.canonical_bytes().length(),
+            })
+          sort_verification_evidence_views(artifacts)
+          artifacts
+        },
+        interface_evidence: None,
+        capture_evidence: None,
+        related_grants: [],
         stages: bundle
         .stage_records()
         .map(record => {
@@ -1133,6 +1173,53 @@ fn verification_run_projection(
           detail: record.detail(),
         }),
       }
+  }
+}
+
+///|
+fn sort_verification_evidence_views(
+  values : Array[@workbench_api.VerificationEvidenceArtifactView],
+) -> Unit {
+  for index in 1..<values.length() {
+    let mut cursor = index
+    while cursor > 0 {
+      let left = values[cursor - 1]
+      let right = values[cursor]
+      let left_key = left.owner + "|" + left.schema_id + "|" + left.digest
+      let right_key = right.owner + "|" + right.schema_id + "|" + right.digest
+      if verification_view_text_compare(left_key, right_key) <= 0 {
+        break
+      }
+      values[cursor - 1] = right
+      values[cursor] = left
+      cursor -= 1
+    }
+  }
+}
+
+///|
+fn verification_view_text_compare(left : String, right : String) -> Int {
+  let left_bytes = @utf8.encode(left)
+  let right_bytes = @utf8.encode(right)
+  let limit = if left_bytes.length() < right_bytes.length() {
+    left_bytes.length()
+  } else {
+    right_bytes.length()
+  }
+  for index in 0..<limit {
+    if left_bytes[index] < right_bytes[index] {
+      return -1
+    }
+    if left_bytes[index] > right_bytes[index] {
+      return 1
+    }
+  }
+  if left_bytes.length() < right_bytes.length() {
+    -1
+  } else if left_bytes.length() > right_bytes.length() {
+    1
+  } else {
+    0
   }
 }
 

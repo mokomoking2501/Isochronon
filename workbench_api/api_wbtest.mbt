@@ -213,7 +213,7 @@ test "verification boundary separates authorization run assessment and claim" {
   let claim_digest = "b".repeat(64)
   let subject_digest = "c".repeat(64)
   let unavailable : VerificationRunReadModel = {
-    schema: "isochronon.workbench.verification-run.v2",
+    schema: "isochronon.workbench.verification-run.v3",
     available: false,
     session_id: None,
     authorization_status: "not-observed",
@@ -227,6 +227,10 @@ test "verification boundary separates authorization run assessment and claim" {
     bundle_digest: None,
     assessments: [],
     claims: [],
+    evidence_artifacts: [],
+    interface_evidence: None,
+    capture_evidence: None,
+    related_grants: [],
     stages: [],
   }
   assert_eq(
@@ -234,7 +238,7 @@ test "verification boundary separates authorization run assessment and claim" {
     unavailable,
   )
   let completed : VerificationRunReadModel = {
-    schema: "isochronon.workbench.verification-run.v2",
+    schema: "isochronon.workbench.verification-run.v3",
     available: true,
     session_id: Some("verification-session"),
     authorization_status: "accepted",
@@ -268,6 +272,61 @@ test "verification boundary separates authorization run assessment and claim" {
         policy_id: "policy.moonecat.identity",
         policy_revision: 1,
         expires_at_ns: 1_000L,
+      },
+    ],
+    evidence_artifacts: [
+      {
+        owner: "lockwire.capture.pcapng",
+        schema_id: "lockwire.pcapng-capture.v1",
+        digest: "d".repeat(64),
+        octets: 2736,
+      },
+      {
+        owner: "lockwire.native.npcap.environment",
+        schema_id: "isochronon.ar7v.windows-npcap-environment.v1",
+        digest: "e".repeat(64),
+        octets: 1071,
+      },
+      {
+        owner: "lockwire.trace",
+        schema_id: "lockwire.run-trace-artifact.v2",
+        digest: "f".repeat(64),
+        octets: 46311,
+      },
+    ],
+    interface_evidence: Some({
+      evidence_digest: "e".repeat(64),
+      target_identity: "windows-npcap.i226v-2",
+      interface_name: "\\Device\\NPF_fixture",
+      interface_guid: "{fixture-guid}",
+      interface_index: 14,
+      current_mac: "c8:ff:bf:03:53:af",
+      permanent_mac: "c8:ff:bf:03:53:af",
+      link_up: true,
+      transmit_speed_bps: 100_000_000L,
+      receive_speed_bps: 100_000_000L,
+      reobserved_at_ns: 100L,
+    }),
+    capture_evidence: Some({
+      capture_digest: "d".repeat(64),
+      trace_digest: "f".repeat(64),
+      mapping_digest: "8".repeat(64),
+      packet_count: 24,
+      trace_event_count: 48,
+      mapped_io_event_count: 24,
+      zero_loss: true,
+      all_packets_consumed: true,
+    }),
+    related_grants: [
+      {
+        grant_digest: "9".repeat(64),
+        policy_digest: "7".repeat(64),
+        runnable_digest: digest,
+        operation: "moonecat.inspect-bus-identity",
+        environment: "windows-npcap.i226v-2",
+        claim_digests: [claim_digest],
+        issued_at_ns: 100L,
+        expires_at_ns: 200L,
       },
     ],
     stages: [
@@ -364,6 +423,21 @@ test "verification boundary separates authorization run assessment and claim" {
   assert_false(
     {
       ..completed,
+      evidence_artifacts: completed.evidence_artifacts.copy().rev(),
+    }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..completed,
+      capture_evidence: completed.capture_evidence.map(value => {
+        ..value,
+        zero_loss: false,
+      }),
+    }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..completed,
       assessments: [{ ..completed.assessments[0], status: "failed" }],
     }.passes_boundary(),
   )
@@ -378,6 +452,7 @@ test "verification boundary separates authorization run assessment and claim" {
       failure_detail: Some("capture cleanup failed"),
       assessments: [{ ..completed.assessments[0], status: "incomplete" }],
       claims: [],
+      related_grants: [],
     }.passes_boundary(),
   )
   assert_false(
@@ -392,6 +467,40 @@ test "verification boundary separates authorization run assessment and claim" {
     {
       ..completed,
       assessments: [completed.assessments[0], completed.assessments[0]],
+    }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..completed,
+      assessments: [{ ..completed.assessments[0], operation: "x".repeat(257) }],
+    }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..completed,
+      related_grants: [
+        { ..completed.related_grants[0], environment: "x".repeat(257) },
+      ],
+    }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..completed,
+      stages: [
+        { ..completed.stages[0], detail: "x".repeat(1025) },
+        ..completed.stages[1:],
+      ],
+    }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..completed,
+      terminal: Some("incomplete"),
+      failure_stage: Some("unknown-stage"),
+      failure_detail: Some("failed"),
+      assessments: [{ ..completed.assessments[0], status: "incomplete" }],
+      claims: [],
+      related_grants: [],
     }.passes_boundary(),
   )
 }
