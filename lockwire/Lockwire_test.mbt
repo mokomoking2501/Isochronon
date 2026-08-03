@@ -7,7 +7,8 @@ pub(all) extenum @fault.FaultKind += {
 test "root facade exposes only stable protocol neutral packages" {
   assert_eq(@lockwire.project_name, "Lockwire")
   assert_eq(@lockwire.framework_name, "Isochronon")
-  assert_eq(@lockwire.package_ids().length(), 9)
+  assert_eq(@lockwire.package_ids().length(), 10)
+  assert_true(@lockwire.package_ids().contains("lockwire/capture/pcapng"))
   assert_eq(
     @lockwire.m0_scope(),
     "Protocol-neutral deterministic run-test substrate",

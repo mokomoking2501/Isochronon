@@ -1,6 +1,7 @@
 import {
   "mokomoking2501/lockwire/backends",
   "mokomoking2501/lockwire/clock",
+  "mokomoking2501/lockwire/capture/pcapng",
   "mokomoking2501/lockwire/core",
   "mokomoking2501/lockwire/fault",
   "mokomoking2501/lockwire/resource",

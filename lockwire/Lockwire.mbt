@@ -20,6 +20,7 @@ pub fn package_ids() -> Array[String] {
   [
     @core.package_id(),
     @clock.package_id(),
+    @pcapng.package_id(),
     @runtime.package_id(),
     @trace.package_id(),
     @fault.package_id(),
@@ -28,6 +29,34 @@ pub fn package_ids() -> Array[String] {
     @resource.package_id(),
     @backends.package_id(),
   ]
+}
+
+///|
+pub using @pcapng {
+  type CaptureCorrelationReport,
+  type CaptureRelationKind,
+  type CaptureReplayArtifact,
+  type CaptureTraceMappingEntry,
+  type DumpcapCapturePlan,
+  type HostProcessExit,
+  type HostProcessId,
+  trait HostProcessPort,
+  type HostProcessRequest,
+  type HostToolIdentity,
+  type HostToolKind,
+  type PcapngByteOrder,
+  type PcapngCaptureArtifact,
+  type PcapngCapturePolicy,
+  type PcapngDirection,
+  type PcapngError,
+  type PcapngInterface,
+  type PcapngPacket,
+  type PcapngStreamParser,
+  type PcapngU64,
+  type ProviderCaptureFilterAsset,
+  type TsharkOraclePlan,
+  correlate_capture_trace,
+  parse_pcapng_capture,
 }
 
 ///|

@@ -51,3 +51,32 @@ pub fn configured_decorator_labels() -> Array[String] {
   }
   labels
 }
+
+///|
+pub fn capture_process_contract_fixture() -> (String, Array[String]) raise @lockwire.PcapngError {
+  let policy = @lockwire.PcapngCapturePolicy::verification_target(
+    "\\Device\\NPF_{11111111-2222-3333-4444-555555555555}",
+  )
+  let filter = @lockwire.ProviderCaptureFilterAsset::new(
+    provider_id="external.provider",
+    operation_id="inspect-link-identity",
+    asset_id="link-identity-v1",
+    canonical_bpf="ether broadcast",
+  )
+  let plan = @lockwire.DumpcapCapturePlan::new(
+    tool=@lockwire.HostToolIdentity::windows_dumpcap(
+      absolute_path="C:\\Program Files\\Wireshark\\dumpcap.exe",
+      version="4.6.7",
+      sha256="0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+    ),
+    policy~,
+    capture_filter=filter,
+  )
+  let request = plan.request(
+    @lockwire.DomainInstant::new(
+      domain=@lockwire.DomainId::new(name="host-monotonic"),
+      ns=10_000_000_000L,
+    ),
+  )
+  (plan.capture_filter().digest_hex(), request.argv())
+}

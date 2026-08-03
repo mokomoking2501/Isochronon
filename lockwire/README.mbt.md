@@ -162,3 +162,21 @@ the interface through `MIB_IF_ROW2`/`GetIfEntry2`, and stores errors and RX
 metadata per thread/handle. The automated tests compile this boundary but do
 not enumerate or open an interface; live device and capture evidence remain
 reserved for the explicitly permitted verification task.
+
+## Bounded pcapng capture contract
+
+`lockwire/capture/pcapng` is the protocol-neutral capture boundary. It parses
+one bounded pcapng section with one exact target IDB, ordered EPBs and a final
+ISB. The verification policy fixes Ethernet link type, full 262144-byte
+snaplen, 10 seconds, 4096 packets and 16 MiB. It rejects truncation, nonzero
+aggregate `isb_ifdrop`, optional nonzero `isb_osdrop`, packet loss, unsupported
+blocks, extra interfaces/sections and unconsumed trace or capture entries.
+
+The package also defines composition-owned path/version/SHA-256
+`HostToolIdentity`, no-shell typed
+process requests, immutable provider-owned BPF assets and fixed dumpcap/tshark
+argv plans. It does not implement a process adapter and does not start either
+tool or verify an executable identity yet. Capture timestamps remain in a separate clock domain; correlation uses
+explicit trace-event/packet mappings and exact frame bytes, never cross-clock
+subtraction. A derived replay artifact pins the run trace, pcapng blob and
+canonical mapping together; pcapng alone is never replay or run truth.

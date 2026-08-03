@@ -15,6 +15,8 @@
 
 report、timeline、metrics、download view 和 UI read model 是 bundle projection。live capture pcapng 是由 bundle 强引用的独立 content-addressed blob，不是运行 truth 或 replay authority。不得把 report、capture 或 evidence package 作为第二个运行真相。
 
+AR7B2 的 `PcapngCaptureArtifact` 只产生独立 capture blob/facts；它不拥有第四个 store。只有 `RunTraceArtifact`、该 pcapng blob 与显式 canonical mapping 全部通过消费/歧义检查后，才能派生同时固定三个 digest 的 `CaptureReplayArtifact`。单独 pcap、tshark 文本或 capture timestamp 都不能重建或覆盖运行 truth。
+
 AR6 的 canonical bundle 同时保存 Lockwire owner 产生并用于 typed trace digest 的
 canonical trace bytes，以及完整 trace header、event、含未被 event 引用项的
 content-addressed blob table、terminal/loss、conformance evidence、violation 和

@@ -220,6 +220,8 @@ packet correlation 使用 canonical frame bytes/digest、global capture ordinal 
 
 pcapng 是独立 content-addressed capture blob，不是运行或 replay 的单一真相。`RunTraceArtifact`/`RunArtifactBundle` 保留运行 truth；由 capture 构造 ReplayArtifact 需要 trace、pcap 和显式 mapping，不能直接把 pcap 当 replay。
 
+AR7B2 已落地 pure/no-live `lockwire/capture/pcapng`：bounded streaming readiness、单 section/interface parser、defensive capture/packet facts、provider-owned immutable BPF asset、固定绝对路径/version/SHA-256 及 domain-separated digest 的 host tool identity、无 shell typed process port、显式 trace-event/capture-ordinal correlation 与 trace+pcap+mapping 三重 pin replay artifact。当前 package 只有 process contract，没有 dumpcap/tshark adapter，也没有读取/验证本机 executable；自动测试没有启动工具或打开 NIC。dumpcap 当前把系统与自身 drop 聚合进必需的 `isb_ifdrop`，因此 parser 要求该字段存在且为零；optional `isb_osdrop` 出现时也必须为零。
+
 ## 生命周期与失败工件
 
 live verification 的固定顺序是：
