@@ -13,6 +13,8 @@
 
 #define LOCKWIRE_PCAP_ERRBUF_SIZE 256
 #define LOCKWIRE_PCAP_CHAR_ENC_LOCAL 0
+#define LOCKWIRE_PCAP_CHAR_ENC_UTF_8 1
+#define LOCKWIRE_DLT_EN10MB 1
 #define LOCKWIRE_MAX_NPCAP_LIVE_HANDLES 32
 #define LOCKWIRE_NPCAP_LIVE_MAX_FRAME_SIZE 65536
 #define LOCKWIRE_NPCAP_FILTER_MAX_EXPR_SIZE 4096
@@ -52,9 +54,12 @@ int lockwire_native_npcap_findalldevs(struct lockwire_pcap_if **alldevs,
                                       char *errbuf);
 void lockwire_native_npcap_freealldevs(struct lockwire_pcap_if *alldevs);
 int lockwire_native_npcap_live_ensure(void);
+int lockwire_native_npcap_configure_loader(
+    const char *wpcap_path, const char *wpcap_digest,
+    const char *packet_path, const char *packet_digest);
 struct lockwire_pcap *lockwire_native_npcap_open_live_handle(
     const char *name, int snaplen, int promiscuous, int timeout_ms,
-    char *errbuf);
+    int buffer_octets, int immediate_mode, int timestamp_type, char *errbuf);
 void lockwire_native_npcap_close_handle(struct lockwire_pcap *handle);
 int lockwire_native_npcap_sendpacket_handle(struct lockwire_pcap *handle,
                                             const unsigned char *data,
@@ -71,11 +76,26 @@ int lockwire_native_npcap_setfilter_handle(
     struct lockwire_pcap *handle, struct lockwire_bpf_program *program);
 void lockwire_native_npcap_freecode_handle(
     struct lockwire_bpf_program *program);
+int lockwire_native_npcap_setnonblock_handle(
+    struct lockwire_pcap *handle, int enable, char *errbuf);
 struct lockwire_pcap *lockwire_native_npcap_live_handle_get(int32_t fd);
 int lockwire_native_npcap_live_handle_alloc(struct lockwire_pcap *handle);
-void lockwire_native_npcap_live_handle_release(int32_t fd);
+int lockwire_native_npcap_live_handle_close(int32_t fd);
+int lockwire_native_npcap_live_record_rx(int32_t fd, int64_t timestamp_micros,
+                                         int32_t captured_length,
+                                         int32_t original_length,
+                                         int32_t direction);
+int64_t lockwire_native_npcap_live_last_timestamp(int32_t fd);
+int32_t lockwire_native_npcap_live_last_original_length(int32_t fd);
+int32_t lockwire_native_npcap_live_last_direction(int32_t fd);
 int lockwire_native_npcap_copy_moonbit_bytes_to_c_string(
     const char *src, char *dst, int32_t capacity);
+int lockwire_native_npcap_verify_interface_identity(
+    const char *name, const char *guid, const char *luid,
+    int32_t interface_index, const char *current_mac,
+    const char *permanent_mac, int32_t physical_medium,
+    int32_t media_connect_state,
+    int64_t transmit_speed_bps, int64_t receive_speed_bps);
 
 #endif
 

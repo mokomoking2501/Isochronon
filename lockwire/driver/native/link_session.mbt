@@ -27,6 +27,9 @@ pub(all) struct NativeLinkSessionConfig {
   snaplen : Int
   open_timeout_ms : Int
   receive_timeout_ms : Int
+  capture_buffer_octets : Int
+  immediate_mode : Bool
+  timestamp_type : Int
   filter_expression : String
   allow_live_open : Bool
 } derive(Eq, Debug)
@@ -97,8 +100,8 @@ pub(all) struct NativeUdpLinkSessionSmokeReport {
 } derive(Eq, Debug)
 
 ///|
-pub(all) struct NativeNpcapLinkSession {
-  adapter : NativeNpcapLiveAdapter
+pub struct NativeNpcapLinkSession {
+  priv adapter : NativeNpcapLiveAdapter
 } derive(Eq, Debug)
 
 ///|
@@ -129,6 +132,9 @@ pub fn native_link_session_config(
     snaplen: 65_535,
     open_timeout_ms: 50,
     receive_timeout_ms: 50,
+    capture_buffer_octets: 4 * 1024 * 1024,
+    immediate_mode: true,
+    timestamp_type: 0,
     filter_expression: "",
     allow_live_open: false,
   }
@@ -331,6 +337,30 @@ pub fn NativeNpcapLinkSession::open(
 }
 
 ///|
+pub fn NativeNpcapLinkSession::open_resolved(
+  config : NativeLinkSessionConfig,
+  facts : NativeNpcapBindingFacts,
+) -> NativeNpcapLinkSession raise NativeLinkError {
+  if config.kind != NativeSessionNpcap || !config.allow_live_open {
+    raise link_session_error(
+      "npcap_link_session_open", -90, "resolved live-open permission and Npcap kind are required",
+    )
+  }
+  let adapter = NativeNpcapLiveAdapter::open_resolved(config, facts)
+  if config.filter_expression != "" {
+    adapter.set_filter(config.filter_expression) catch {
+      error => {
+        adapter.close() catch {
+          _ => ()
+        }
+        raise error
+      }
+    }
+  }
+  { adapter, }
+}
+
+///|
 pub fn NativeNpcapLinkSession::send_frame(
   self : NativeNpcapLinkSession,
   frame : Bytes,
@@ -339,11 +369,11 @@ pub fn NativeNpcapLinkSession::send_frame(
 }
 
 ///|
-pub fn NativeNpcapLinkSession::receive_frame(
+pub fn NativeNpcapLinkSession::receive_until(
   self : NativeNpcapLinkSession,
-  timeout_ms? : Int = 50,
+  deadline_micros : Int64,
 ) -> Bytes raise NativeLinkError {
-  self.adapter.capture_one(timeout_ms~)
+  self.adapter.capture_one_until(deadline_micros)
 }
 
 ///|

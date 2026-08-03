@@ -1021,10 +1021,12 @@ pub fn native_stub_capability_ledger() -> Array[NativeStubCapabilityLedgerEntry]
       fallback_ffi_file: "ffi_npcap_fallback.mbt",
       public_symbols: [
         "lockwire_native_npcap_local_mac", "lockwire_native_npcap_last_capture_micros",
+        "lockwire_native_npcap_last_original_length", "lockwire_native_npcap_last_direction",
         "lockwire_native_npcap_set_nonblock",
       ],
       ffi_wrappers: [
         "ffi_npcap_local_mac", "ffi_npcap_last_capture_micros", "ffi_npcap_set_nonblock",
+        "ffi_npcap_last_original_length", "ffi_npcap_last_direction",
       ],
       helper_only: false,
       fallback_mirror_exports: true,

@@ -130,10 +130,58 @@ pub fn native_stub_source_token_rules() -> Array[NativeStubSourceTokenRule] {
     source_token_rule("stub_frame_pool_common.c", [], ["MOONBIT_FFI_EXPORT"]),
   )
   rules.push(
-    source_token_rule("stub_npcap_windows_common.c", [], ["MOONBIT_FFI_EXPORT"]),
+    source_token_rule(
+      "stub_npcap_windows_loader.c",
+      [
+        "LoadLibraryExW", "LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR", "BCryptHashData", "pcap_create",
+        "pcap_activate", "pcap_datalink", "LOCKWIRE_DLT_EN10MB", "loaded_path_matches",
+        "sha256_file(path, actual_digest)",
+      ],
+      ["SetDllDirectoryA", "LoadLibraryA", "pcap_open_live", "GetModuleHandleA"],
+    ),
   )
   rules.push(
-    source_token_rule("stub_common_status.c", ["#include <string.h>"], []),
+    source_token_rule(
+      "stub_npcap_windows_common.c",
+      [
+        "owner_thread_id", "generation", "last_timestamp_micros", "if (!slot->active)",
+        "slot->active = 0",
+      ],
+      ["MOONBIT_FFI_EXPORT"],
+    ),
+  )
+  rules.push(
+    source_token_rule(
+      "stub_npcap_windows_live_capture.c",
+      [
+        "deadline_micros", "QueryPerformanceCounter", "lockwire_native_npcap_live_record_rx",
+      ],
+      ["g_lockwire_npcap_last_capture_micros", "GetTickCount"],
+    ),
+  )
+  rules.push(
+    source_token_rule(
+      "stub_npcap_windows_local_mac.c",
+      [
+        "MIB_IF_ROW2", "GetIfEntry2", "PermanentPhysicalAddress", "InterfaceGuid",
+        "MediaConnectState", "TransmitLinkSpeed", "ReceiveLinkSpeed",
+      ],
+      ["GetAdaptersInfo", "LoadLibraryA"],
+    ),
+  )
+  rules.push(
+    source_token_rule(
+      "stub_npcap_windows_listing.c",
+      ["GetIfTable2", "FreeMibTable"],
+      ["pcap_findalldevs", "lockwire_native_npcap_ensure"],
+    ),
+  )
+  rules.push(
+    source_token_rule(
+      "stub_common_status.c",
+      ["#include <string.h>", "LOCKWIRE_THREAD_LOCAL"],
+      [],
+    ),
   )
   rules.push(
     source_token_rule("stub_clock_windows.c", ["QueryPerformanceCounter"], []),

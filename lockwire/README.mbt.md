@@ -22,7 +22,11 @@ The order is part of `RunConfiguration` and `RunTraceHeader`; it cannot be
 reordered by a composition root. Backend selection is resolved from an explicit
 immutable `BackendCatalog` before `LinkSession::prepare`. A
 `BackendRegistration` is the sole source of backend mode and clock domain;
-`RunConfiguration` selects it by exact backend identity.
+it contains no interface or loader choice. `RunConfiguration` additionally
+pins an immutable `ResolvedBackendBinding` by backend id, interface version,
+owner schema and domain-separated digest. A live registration rejects a
+missing binding, and the selected binding cannot be re-resolved or switched
+after session preparation.
 
 The public I/O lifecycle is lease-oriented:
 
@@ -36,6 +40,15 @@ release_rx
 drain
 close
 ```
+
+Every receive takes a caller-owned absolute `DomainInstant`. `RxObservation`
+keeps captured/original/logical length, the observation clock domain,
+optional direction, backend sequence and buffer provenance; its byte views are
+defensive. TX leases separately expose capacity, logical length, wire length
+and tailroom. Ethernet registrations may pad a short frame to 60 bytes without
+FCS, while `TxSubmitted` retains the logical input and
+`TxAcceptedByBackend` pins the exact padded bytes accepted by the driver. That
+event is not a wire-completion claim.
 
 `Copied`, `PoolBacked`, and `HardwareZeroCopy` are distinct capabilities.
 They describe the transfer mechanism only. Backend registration does not carry
@@ -122,7 +135,10 @@ test {
   let tx = session.acquire_tx(64)
   tx.write(b"frame")
   session.submit_tx(tx)
-  guard session.poll_rx() is Some(rx) else {
+  guard session.poll_rx(
+      deadline=session.now().add(Duration::from_ns(1_000_000L)),
+    )
+    is Some(rx) else {
     abort("expected contract loopback")
   }
   assert_eq(rx.read(), b"frame")
@@ -135,3 +151,14 @@ test {
 The native-contract backend opens no NIC and proves no device, timing,
 zero-copy, pcap, or interoperability evidence. Real target registrations and
 their evidence remain separate work.
+
+The Windows `native.npcap` registration remains a `Copied` backend. Its
+run-before-start binding fixes the exact NPF GUID/LUID/index, current and
+permanent MAC, connected Ethernet/media/speed facts, Npcap configuration, and
+absolute `wpcap.dll`/`Packet.dll` paths plus SHA-256. The native boundary uses
+restricted `LoadLibraryExW`, verifies loaded paths and post-load digests,
+configures `pcap_create` before activation, requires `DLT_EN10MB`, validates
+the interface through `MIB_IF_ROW2`/`GetIfEntry2`, and stores errors and RX
+metadata per thread/handle. The automated tests compile this boundary but do
+not enumerate or open an interface; live device and capture evidence remain
+reserved for the explicitly permitted verification task.

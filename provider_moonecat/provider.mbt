@@ -148,8 +148,12 @@ impl @hal.Nic for LinkSessionNic with fn send(self, data) {
 
 ///|
 impl @hal.Nic for LinkSessionNic with fn recv(self, timeout~) {
-  ignore(timeout)
-  let lease = self.session.poll_rx() catch {
+  let timeout_ns = match timeout {
+    @hal.Duration(value) => value
+  }
+  let lease = self.session.poll_rx(
+    deadline=self.session.now().add(@core.Duration::from_ns(timeout_ns)),
+  ) catch {
     error => raise @hal.EcError::RecvFailed("\{Repr(error)}")
   }
   guard lease is Some(value) else { raise @hal.EcError::RecvTimeout }

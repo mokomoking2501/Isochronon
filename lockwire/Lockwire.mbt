@@ -69,8 +69,13 @@ pub using @runtime {
   type LinkBackendState,
   type LinkSession,
   type LinkSessionState,
+  type ResolvedBackendBinding,
+  type ResolvedBackendBindingDomain,
   type RunConfiguration,
+  type RxBufferProvenance,
+  type RxDirection,
   type RxLease,
+  type RxObservation,
   type TxLease,
 }
 

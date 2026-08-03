@@ -114,6 +114,14 @@ pub fn DomainInstant::ns(self : DomainInstant) -> Int64 {
 }
 
 ///|
+pub fn DomainInstant::add(
+  self : DomainInstant,
+  delta : @core.Duration,
+) -> DomainInstant {
+  { domain: self.domain, ns: self.ns + delta.ns() }
+}
+
+///|
 pub(all) struct Uncertain[T] {
   value : T
   bound : @core.Duration

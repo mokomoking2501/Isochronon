@@ -94,7 +94,7 @@ pub(all) enum RunEventKind {
   BackendOpen
   TxAcquired
   TxSubmitted
-  TxCompleted
+  TxAcceptedByBackend
   RxPolled
   RxReleased
   FaultDecision
@@ -134,7 +134,7 @@ pub fn RunEventKind::label(self : RunEventKind) -> String {
     BackendOpen => "backend-open"
     TxAcquired => "tx-acquired"
     TxSubmitted => "tx-submitted"
-    TxCompleted => "tx-completed"
+    TxAcceptedByBackend => "tx-accepted-by-backend"
     RxPolled => "rx-polled"
     RxReleased => "rx-released"
     FaultDecision => "fault-decision"

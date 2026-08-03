@@ -25,6 +25,7 @@ pub(all) struct NativeLiveCapabilityReport {
   raw_socket_live_ext_capability_count : Int
   local_mac_capability_count : Int
   last_capture_capability_count : Int
+  rx_metadata_capability_count : Int
   nonblock_capability_count : Int
   all_fallbacks_return_not_implemented : Bool
   all_implemented_probes_present : Bool
@@ -90,6 +91,24 @@ pub fn native_live_capability_catalog() -> Array[NativeLiveCapability] {
       requirement_id: "native.requirement.npcap.nonblocking",
     },
     {
+      id: "native.live-capability.npcap-original-length",
+      capability_family: "npcap-rx-metadata",
+      native_symbol: "lockwire_native_npcap_last_original_length",
+      fallback_returns_not_implemented: true,
+      implemented_probe_symbol: "ffi_npcap_last_original_length",
+      platform_scope: "windows+unsupported-fallback",
+      requirement_id: "native.requirement.npcap.original-length",
+    },
+    {
+      id: "native.live-capability.npcap-direction",
+      capability_family: "npcap-rx-metadata",
+      native_symbol: "lockwire_native_npcap_last_direction",
+      fallback_returns_not_implemented: true,
+      implemented_probe_symbol: "ffi_npcap_last_direction",
+      platform_scope: "windows+unsupported-fallback",
+      requirement_id: "native.requirement.npcap.optional-direction",
+    },
+    {
       id: "native.live-capability.raw-socket-local-mac",
       capability_family: "raw-socket-local-mac",
       native_symbol: "lockwire_native_raw_socket_local_mac",
@@ -123,13 +142,14 @@ pub fn native_live_capability_catalog() -> Array[NativeLiveCapability] {
 pub fn NativeLiveCapabilityReport::passes(
   self : NativeLiveCapabilityReport,
 ) -> Bool {
-  self.capability_count == 9 &&
+  self.capability_count == 11 &&
   self.clock_capability_count == 2 &&
   self.rt_affinity_capability_count == 1 &&
-  self.npcap_live_ext_capability_count == 3 &&
+  self.npcap_live_ext_capability_count == 5 &&
   self.raw_socket_live_ext_capability_count == 3 &&
   self.local_mac_capability_count == 2 &&
   self.last_capture_capability_count == 2 &&
+  self.rx_metadata_capability_count == 2 &&
   self.nonblock_capability_count == 2 &&
   self.all_fallbacks_return_not_implemented &&
   self.all_implemented_probes_present &&
@@ -163,6 +183,7 @@ pub fn native_live_capability_report() -> NativeLiveCapabilityReport {
     rt_affinity_capability_count: count("rt-affinity"),
     npcap_live_ext_capability_count: count("npcap-local-mac") +
     count("npcap-last-capture") +
+    count("npcap-rx-metadata") +
     count("npcap-nonblock"),
     raw_socket_live_ext_capability_count: count("raw-socket-local-mac") +
     count("raw-socket-last-capture") +
@@ -171,6 +192,7 @@ pub fn native_live_capability_report() -> NativeLiveCapabilityReport {
     count("raw-socket-local-mac"),
     last_capture_capability_count: count("npcap-last-capture") +
     count("raw-socket-last-capture"),
+    rx_metadata_capability_count: count("npcap-rx-metadata"),
     nonblock_capability_count: count("npcap-nonblock") +
     count("raw-socket-nonblock"),
     all_fallbacks_return_not_implemented: catalog.all(fn(entry) {
@@ -181,6 +203,7 @@ pub fn native_live_capability_report() -> NativeLiveCapabilityReport {
     contains_family("rt-affinity") &&
     contains_family("npcap-local-mac") &&
     contains_family("npcap-last-capture") &&
+    contains_family("npcap-rx-metadata") &&
     contains_family("npcap-nonblock") &&
     contains_family("raw-socket-local-mac") &&
     contains_family("raw-socket-last-capture") &&
@@ -217,7 +240,7 @@ pub fn native_npcap_local_mac(interface_name : String) -> Bytes {
 
 ///|
 pub fn native_npcap_last_capture_micros() -> Int64 {
-  ffi_npcap_last_capture_micros()
+  ffi_npcap_last_capture_micros(-1)
 }
 
 ///|
@@ -231,8 +254,25 @@ pub fn NativeNpcapLiveAdapter::local_mac(
 pub fn NativeNpcapLiveAdapter::last_capture_micros(
   self : NativeNpcapLiveAdapter,
 ) -> Int64 {
-  ignore(self)
-  ffi_npcap_last_capture_micros()
+  ffi_npcap_last_capture_micros(self.fd)
+}
+
+///|
+pub fn NativeNpcapLiveAdapter::last_original_length(
+  self : NativeNpcapLiveAdapter,
+) -> Int {
+  ffi_npcap_last_original_length(self.fd)
+}
+
+///|
+pub fn NativeNpcapLiveAdapter::last_direction(
+  self : NativeNpcapLiveAdapter,
+) -> @runtime.RxDirection {
+  match ffi_npcap_last_direction(self.fd) {
+    1 => @runtime.Ingress
+    2 => @runtime.Egress
+    _ => @runtime.UnknownDirection
+  }
 }
 
 ///|
@@ -247,7 +287,7 @@ pub fn NativeNpcapLiveAdapter::set_nonblock(
 pub fn NativeNpcapLiveAdapter::try_capture(
   self : NativeNpcapLiveAdapter,
 ) -> Bytes raise NativeLinkError {
-  let frame = ffi_npcap_capture_one(self.fd, 0)
+  let frame = ffi_npcap_capture_one(self.fd, highres_micros())
   if frame.is_empty() && native_last_error_code() < 0 {
     raise native_link_error("npcap_try_capture")
   }

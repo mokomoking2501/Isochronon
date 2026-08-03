@@ -19,7 +19,10 @@ fn run_protocol_neutral_fixture(
   let tx = session.acquire_tx(64)
   tx.write(b"protocol-neutral-frame")
   session.submit_tx(tx)
-  guard session.poll_rx() is Some(rx) else {
+  guard session.poll_rx(
+      deadline=session.now().add(@core.Duration::from_ns(1_000_000L)),
+    )
+    is Some(rx) else {
     abort("expected protocol-neutral RX")
   }
   if rx.read() != expected_rx {

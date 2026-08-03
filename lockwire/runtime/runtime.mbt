@@ -69,6 +69,7 @@ pub struct BackendCapabilities {
   priv max_frame_octets : Int
   priv max_tx_leases : Int
   priv max_rx_leases : Int
+  priv minimum_wire_octets : Int
   priv copy_capability : BufferCopyCapability
   priv deterministic : Bool
   priv live_io : Bool
@@ -79,6 +80,7 @@ pub fn BackendCapabilities::new(
   max_frame_octets~ : Int,
   max_tx_leases~ : Int,
   max_rx_leases~ : Int,
+  minimum_wire_octets~ : Int,
   copy_capability~ : BufferCopyCapability,
   deterministic~ : Bool,
   live_io~ : Bool,
@@ -86,10 +88,14 @@ pub fn BackendCapabilities::new(
   if max_frame_octets <= 0 || max_tx_leases <= 0 || max_rx_leases <= 0 {
     raise InvalidCapabilities("frame and lease limits must be positive")
   }
+  if minimum_wire_octets < 0 || minimum_wire_octets > max_frame_octets {
+    raise InvalidCapabilities("minimum wire length is outside frame limits")
+  }
   {
     max_frame_octets,
     max_tx_leases,
     max_rx_leases,
+    minimum_wire_octets,
     copy_capability,
     deterministic,
     live_io,
@@ -112,6 +118,13 @@ pub fn BackendCapabilities::max_rx_leases(self : BackendCapabilities) -> Int {
 }
 
 ///|
+pub fn BackendCapabilities::minimum_wire_octets(
+  self : BackendCapabilities,
+) -> Int {
+  self.minimum_wire_octets
+}
+
+///|
 pub fn BackendCapabilities::copy_capability(
   self : BackendCapabilities,
 ) -> BufferCopyCapability {
@@ -131,6 +144,140 @@ pub fn BackendCapabilities::has_live_io(self : BackendCapabilities) -> Bool {
 }
 
 ///|
+pub(all) enum RxDirection {
+  Ingress
+  Egress
+  UnknownDirection
+} derive(Eq, Debug)
+
+///|
+pub fn RxDirection::label(self : RxDirection) -> String {
+  match self {
+    Ingress => "ingress"
+    Egress => "egress"
+    UnknownDirection => "unknown"
+  }
+}
+
+///|
+pub(all) enum RxBufferProvenance {
+  CopiedBuffer
+  PoolBackedBuffer
+  HardwareZeroCopyBuffer
+} derive(Eq, Debug)
+
+///|
+pub fn RxBufferProvenance::label(self : RxBufferProvenance) -> String {
+  match self {
+    CopiedBuffer => "copied"
+    PoolBackedBuffer => "pool-backed"
+    HardwareZeroCopyBuffer => "hardware-zero-copy"
+  }
+}
+
+///|
+/// Transport-owned RX facts. The payload and every exported byte view are
+/// defensive copies; protocol meaning remains outside Lockwire.
+pub struct RxObservation {
+  priv payload : Bytes
+  priv captured_length : Int
+  priv original_length : Int
+  priv logical_length : Int
+  priv timestamp : @clock.DomainInstant
+  priv direction : RxDirection
+  priv backend_sequence : Int64
+  priv provenance : RxBufferProvenance
+}
+
+///|
+pub fn RxObservation::new(
+  payload~ : Bytes,
+  captured_length~ : Int,
+  original_length~ : Int,
+  logical_length~ : Int,
+  timestamp~ : @clock.DomainInstant,
+  direction~ : RxDirection,
+  backend_sequence~ : Int64,
+  provenance~ : RxBufferProvenance,
+) -> RxObservation raise BackendError {
+  if payload.is_empty() ||
+    captured_length != payload.length() ||
+    logical_length <= 0 ||
+    logical_length > captured_length ||
+    original_length < captured_length ||
+    backend_sequence <= 0L {
+    raise InvalidLease("RX observation lengths/sequence are invalid")
+  }
+  {
+    payload: runtime_copy_bytes(payload),
+    captured_length,
+    original_length,
+    logical_length,
+    timestamp,
+    direction,
+    backend_sequence,
+    provenance,
+  }
+}
+
+///|
+pub fn RxObservation::payload(self : RxObservation) -> Bytes {
+  runtime_copy_bytes(self.payload)
+}
+
+///|
+pub fn RxObservation::captured_length(self : RxObservation) -> Int {
+  self.captured_length
+}
+
+///|
+pub fn RxObservation::original_length(self : RxObservation) -> Int {
+  self.original_length
+}
+
+///|
+pub fn RxObservation::logical_length(self : RxObservation) -> Int {
+  self.logical_length
+}
+
+///|
+pub fn RxObservation::timestamp(self : RxObservation) -> @clock.DomainInstant {
+  self.timestamp
+}
+
+///|
+pub fn RxObservation::direction(self : RxObservation) -> RxDirection {
+  self.direction
+}
+
+///|
+pub fn RxObservation::backend_sequence(self : RxObservation) -> Int64 {
+  self.backend_sequence
+}
+
+///|
+pub fn RxObservation::provenance(self : RxObservation) -> RxBufferProvenance {
+  self.provenance
+}
+
+///|
+pub fn RxObservation::with_copied_payload(
+  self : RxObservation,
+  payload : Bytes,
+) -> RxObservation raise BackendError {
+  RxObservation::new(
+    payload~,
+    captured_length=payload.length(),
+    original_length=payload.length(),
+    logical_length=payload.length(),
+    timestamp=self.timestamp,
+    direction=self.direction,
+    backend_sequence=self.backend_sequence,
+    provenance=CopiedBuffer,
+  )
+}
+
+///|
 /// Target-owned driver operations captured by one explicit registration.
 ///
 /// Bytes are deliberately below the public lease seam. Protocol consumers only
@@ -139,7 +286,7 @@ pub struct BackendDriver {
   priv open_fn : () -> Unit raise BackendError
   priv delay_fn : (@core.Duration) -> Unit raise BackendError
   priv submit_fn : (Bytes) -> Unit raise BackendError
-  priv poll_fn : () -> Bytes? raise BackendError
+  priv poll_fn : (@clock.DomainInstant) -> RxObservation? raise BackendError
   priv drain_fn : () -> Unit raise BackendError
   priv close_fn : () -> Unit raise BackendError
   priv now_fn : () -> @clock.DomainInstant
@@ -150,12 +297,126 @@ pub fn BackendDriver::new(
   open_fn~ : () -> Unit raise BackendError,
   delay_fn~ : (@core.Duration) -> Unit raise BackendError,
   submit_fn~ : (Bytes) -> Unit raise BackendError,
-  poll_fn~ : () -> Bytes? raise BackendError,
+  poll_fn~ : (@clock.DomainInstant) -> RxObservation? raise BackendError,
   drain_fn~ : () -> Unit raise BackendError,
   close_fn~ : () -> Unit raise BackendError,
   now_fn~ : () -> @clock.DomainInstant,
 ) -> BackendDriver {
   { open_fn, delay_fn, submit_fn, poll_fn, drain_fn, close_fn, now_fn }
+}
+
+///|
+pub(all) enum ResolvedBackendBindingDomain {
+  ResolvedBackendBindingContent
+}
+
+///|
+impl @isocontent.ContentDomain for ResolvedBackendBindingDomain with fn separator(
+  _self,
+) {
+  "lockwire.resolved-backend-binding"
+}
+
+///|
+/// Immutable run-before-start backend selection. Backends own the canonical
+/// configuration schema, while runtime owns identity/version pinning.
+pub struct ResolvedBackendBinding {
+  priv backend_id : BackendId
+  priv interface_version : Int
+  priv schema_id : String
+  priv canonical_config : Bytes
+  priv digest : @isocontent.ContentDigest[ResolvedBackendBindingDomain]
+}
+
+///|
+pub fn ResolvedBackendBinding::new(
+  backend_id~ : BackendId,
+  interface_version~ : Int,
+  schema_id~ : String,
+  canonical_config~ : Bytes,
+) -> ResolvedBackendBinding raise BackendError {
+  if interface_version <= 0 ||
+    !valid_identity(schema_id) ||
+    canonical_config.length() > 1024 * 1024 {
+    raise InvalidIdentity("resolved backend binding identity is invalid")
+  }
+  let config = runtime_copy_bytes(canonical_config)
+  let builder = StringBuilder::new()
+  runtime_canonical_field(builder, "backend", backend_id.value())
+  runtime_canonical_field(
+    builder,
+    "interface-version",
+    interface_version.to_string(),
+  )
+  runtime_canonical_field(builder, "schema", schema_id)
+  let prefix = @utf8.encode(builder.to_string())
+  let bytes : Array[Byte] = []
+  for byte in prefix {
+    bytes.push(byte)
+  }
+  for byte in config {
+    bytes.push(byte)
+  }
+  let canonical = try! @isocontent.CanonicalBytes::new(
+    ResolvedBackendBindingContent,
+    schema_version=1,
+    Bytes::from_array(bytes),
+  )
+  {
+    backend_id,
+    interface_version,
+    schema_id,
+    canonical_config: config,
+    digest: canonical.digest(),
+  }
+}
+
+///|
+pub fn ResolvedBackendBinding::for_static_registration(
+  backend_id~ : BackendId,
+  interface_version~ : Int,
+) -> ResolvedBackendBinding raise BackendError {
+  ResolvedBackendBinding::new(
+    backend_id~,
+    interface_version~,
+    schema_id="lockwire.static-binding.v1",
+    canonical_config=b"",
+  )
+}
+
+///|
+pub fn ResolvedBackendBinding::backend_id(
+  self : ResolvedBackendBinding,
+) -> BackendId {
+  self.backend_id
+}
+
+///|
+pub fn ResolvedBackendBinding::interface_version(
+  self : ResolvedBackendBinding,
+) -> Int {
+  self.interface_version
+}
+
+///|
+pub fn ResolvedBackendBinding::schema_id(
+  self : ResolvedBackendBinding,
+) -> String {
+  self.schema_id
+}
+
+///|
+pub fn ResolvedBackendBinding::canonical_config(
+  self : ResolvedBackendBinding,
+) -> Bytes {
+  runtime_copy_bytes(self.canonical_config)
+}
+
+///|
+pub fn ResolvedBackendBinding::digest(
+  self : ResolvedBackendBinding,
+) -> @isocontent.ContentDigest[ResolvedBackendBindingDomain] {
+  self.digest
 }
 
 ///|
@@ -165,7 +426,7 @@ pub struct BackendRegistration {
   priv mode : @core.BackendMode
   priv clock_domain : @clock.DomainId
   priv capabilities : BackendCapabilities
-  priv construct_fn : (Int64) -> BackendDriver raise BackendError
+  priv construct_fn : (Int64, ResolvedBackendBinding) -> BackendDriver raise BackendError
 }
 
 ///|
@@ -175,7 +436,7 @@ pub fn BackendRegistration::new(
   mode~ : @core.BackendMode,
   clock_domain~ : @clock.DomainId,
   capabilities~ : BackendCapabilities,
-  construct_fn~ : (Int64) -> BackendDriver raise BackendError,
+  construct_fn~ : (Int64, ResolvedBackendBinding) -> BackendDriver raise BackendError,
 ) -> BackendRegistration raise BackendError {
   if interface_version <= 0 {
     raise InvalidCapabilities("backend interface version must be positive")
@@ -187,6 +448,19 @@ pub fn BackendRegistration::new(
     raise InvalidCapabilities("only native mode may declare live I/O")
   }
   { id, interface_version, mode, clock_domain, capabilities, construct_fn }
+}
+
+///|
+fn BackendRegistration::validate_binding(
+  self : BackendRegistration,
+  binding : ResolvedBackendBinding,
+) -> Unit raise BackendError {
+  if !self.id.equals(binding.backend_id()) ||
+    self.interface_version != binding.interface_version() {
+    raise InvalidIdentity(
+      "resolved backend binding does not match registration",
+    )
+  }
 }
 
 ///|
@@ -302,6 +576,7 @@ pub struct RunConfiguration {
   priv backend_id : BackendId
   priv backend_mode : @core.BackendMode
   priv backend_catalog_digest : @isocontent.ContentDigest[BackendCatalogDomain]
+  priv backend_binding : ResolvedBackendBinding
   priv clock_domain : @clock.DomainId
   priv fault_program : @fault.FaultProgram
   priv fault_permit : @fault.FaultPermit?
@@ -319,11 +594,27 @@ pub fn RunConfiguration::new(
   fault_program~ : @fault.FaultProgram,
   fault_permit~ : @fault.FaultPermit?,
   allow_native_execution~ : Bool,
+  backend_binding? : ResolvedBackendBinding? = None,
 ) -> RunConfiguration raise BackendError {
   if session_id == "" || generation <= 0L {
     raise InvalidIdentity("run session/generation is invalid")
   }
   let registration = catalog.resolve(backend_id)
+  let resolved_binding = match backend_binding {
+    Some(binding) => binding
+    None => {
+      if registration.capabilities().has_live_io() {
+        raise InvalidIdentity(
+          "live backend requires an explicit resolved binding",
+        )
+      }
+      ResolvedBackendBinding::for_static_registration(
+        backend_id=registration.id(),
+        interface_version=registration.interface_version(),
+      )
+    }
+  }
+  registration.validate_binding(resolved_binding)
   let backend_catalog_digest = catalog.digest()
   if registration.mode() != @core.NativeMode && allow_native_execution {
     raise BackendModeMismatch
@@ -350,7 +641,7 @@ pub fn RunConfiguration::new(
   let clock_domain = registration.clock_domain()
   let canonical = canonical_run_configuration(
     session_id, generation, registration, backend_catalog_digest, fault_program,
-    fault_permit, allow_native_execution, decorator_order,
+    fault_permit, allow_native_execution, decorator_order, resolved_binding,
   )
   {
     session_id,
@@ -358,6 +649,7 @@ pub fn RunConfiguration::new(
     backend_id,
     backend_mode: registration.mode(),
     backend_catalog_digest,
+    backend_binding: resolved_binding,
     clock_domain,
     fault_program,
     fault_permit,
@@ -394,6 +686,13 @@ pub fn RunConfiguration::backend_catalog_digest(
   self : RunConfiguration,
 ) -> @isocontent.ContentDigest[BackendCatalogDomain] {
   self.backend_catalog_digest
+}
+
+///|
+pub fn RunConfiguration::backend_binding(
+  self : RunConfiguration,
+) -> ResolvedBackendBinding {
+  self.backend_binding
 }
 
 ///|
@@ -448,6 +747,8 @@ pub struct TxLease {
   priv id : Int64
   priv capacity : Int
   priv buffer : Array[Byte]
+  priv mut logical_length : Int
+  priv mut wire_length : Int
   priv mut trace_parent_id : Int64?
   priv mut state : LeaseState
 }
@@ -464,7 +765,22 @@ pub fn TxLease::capacity(self : TxLease) -> Int {
 
 ///|
 pub fn TxLease::used_octets(self : TxLease) -> Int {
-  self.buffer.length()
+  self.logical_length
+}
+
+///|
+pub fn TxLease::logical_length(self : TxLease) -> Int {
+  self.logical_length
+}
+
+///|
+pub fn TxLease::wire_length(self : TxLease) -> Int {
+  self.wire_length
+}
+
+///|
+pub fn TxLease::tailroom(self : TxLease) -> Int {
+  self.capacity - self.wire_length
 }
 
 ///|
@@ -486,6 +802,8 @@ pub fn TxLease::write(
   for byte in payload {
     self.buffer.push(byte)
   }
+  self.logical_length = self.buffer.length()
+  self.wire_length = self.logical_length
 }
 
 ///|
@@ -493,7 +811,7 @@ pub struct RxLease {
   priv lease_owner : Array[Unit]
   priv backend_generation : Int64
   priv id : Int64
-  priv mut payload : Bytes
+  priv mut observation : RxObservation
   priv mut trace_parent_id : Int64?
   priv mut state : LeaseState
 }
@@ -505,7 +823,7 @@ pub fn RxLease::id(self : RxLease) -> Int64 {
 
 ///|
 pub fn RxLease::octet_count(self : RxLease) -> Int {
-  self.payload.length()
+  self.observation.logical_length()
 }
 
 ///|
@@ -513,7 +831,15 @@ pub fn RxLease::read(self : RxLease) -> Bytes raise BackendError {
   if self.state != LeaseAcquired {
     raise InvalidLease("RX lease is no longer readable")
   }
-  self.payload
+  self.observation.payload()
+}
+
+///|
+pub fn RxLease::observation(self : RxLease) -> RxObservation raise BackendError {
+  if self.state != LeaseAcquired {
+    raise InvalidLease("RX lease is no longer observable")
+  }
+  self.observation
 }
 
 ///|
@@ -548,14 +874,16 @@ pub struct LinkBackend {
 fn BackendRegistration::construct(
   self : BackendRegistration,
   generation : Int64,
+  binding : ResolvedBackendBinding,
 ) -> LinkBackend raise BackendError {
+  self.validate_binding(binding)
   {
     id: self.id,
     generation,
     mode: self.mode,
     clock_domain: self.clock_domain,
     capabilities: self.capabilities,
-    driver: (self.construct_fn)(generation),
+    driver: (self.construct_fn)(generation, binding),
     lease_owner: [],
     tx_records: [],
     rx_records: [],
@@ -641,6 +969,8 @@ pub fn LinkBackend::acquire_tx(
     id,
     capacity,
     buffer: [],
+    logical_length: 0,
+    wire_length: 0,
     trace_parent_id: None,
     state: LeaseAcquired,
   }
@@ -666,6 +996,16 @@ pub fn LinkBackend::submit_tx(
   if lease.buffer.is_empty() {
     raise InvalidLease("empty TX lease cannot be submitted")
   }
+  let minimum_wire_octets = self.capabilities.minimum_wire_octets()
+  if lease.buffer.length() < minimum_wire_octets {
+    if lease.capacity < minimum_wire_octets {
+      raise LeaseCapacityExceeded
+    }
+    while lease.buffer.length() < minimum_wire_octets {
+      lease.buffer.push(b'\x00')
+    }
+  }
+  lease.wire_length = lease.buffer.length()
   self.tx_records[index].state = LeaseSubmitted
   lease.state = LeaseSubmitted
   (self.driver.submit_fn)(Bytes::from_array(lease.buffer))
@@ -692,25 +1032,42 @@ fn LinkBackend::consume_tx(
     raise InvalidLease("empty TX lease cannot be consumed")
   }
   let payload = Bytes::from_array(lease.buffer)
+  let minimum_wire_octets = self.capabilities.minimum_wire_octets()
+  lease.wire_length = if lease.logical_length < minimum_wire_octets {
+    minimum_wire_octets
+  } else {
+    lease.logical_length
+  }
   self.tx_records[index].state = LeaseSubmitted
   lease.state = LeaseSubmitted
   payload
 }
 
 ///|
-pub fn LinkBackend::poll_rx(self : LinkBackend) -> RxLease? raise BackendError {
+pub fn LinkBackend::poll_rx(
+  self : LinkBackend,
+  deadline~ : @clock.DomainInstant,
+) -> RxLease? raise BackendError {
   self.require_open()
+  let now = self.now()
+  if deadline.domain() != self.clock_domain {
+    raise InvalidCapabilities("RX deadline uses a different clock domain")
+  }
+  if deadline.ns() < now.ns() {
+    return None
+  }
   if self.outstanding_rx_count() >= self.capabilities.max_rx_leases() {
     raise TooManyLeases
   }
-  match (self.driver.poll_fn)() {
+  match (self.driver.poll_fn)(deadline) {
     None => None
-    Some(payload) => {
-      if payload.is_empty() ||
-        payload.length() > self.capabilities.max_frame_octets() {
+    Some(observation) => {
+      if observation.timestamp().domain() != self.clock_domain ||
+        observation.timestamp().ns() > deadline.ns() ||
+        observation.captured_length() > self.capabilities.max_frame_octets() {
         raise InvalidLease("driver returned an empty or oversized RX frame")
       }
-      Some(self.adopt_rx(payload))
+      Some(self.adopt_rx(observation))
     }
   }
 }
@@ -718,11 +1075,11 @@ pub fn LinkBackend::poll_rx(self : LinkBackend) -> RxLease? raise BackendError {
 ///|
 fn LinkBackend::adopt_rx(
   self : LinkBackend,
-  payload : Bytes,
+  observation : RxObservation,
 ) -> RxLease raise BackendError {
   self.require_open()
-  if payload.is_empty() ||
-    payload.length() > self.capabilities.max_frame_octets() {
+  if observation.timestamp().domain() != self.clock_domain ||
+    observation.captured_length() > self.capabilities.max_frame_octets() {
     raise InvalidLease("RX payload is outside backend limits")
   }
   if self.outstanding_rx_count() >= self.capabilities.max_rx_leases() {
@@ -735,7 +1092,7 @@ fn LinkBackend::adopt_rx(
     lease_owner: self.lease_owner,
     backend_generation: self.generation,
     id,
-    payload,
+    observation,
     trace_parent_id: None,
     state: LeaseAcquired,
   }
@@ -871,7 +1228,7 @@ pub(all) enum LinkSessionState {
 
 ///|
 struct PendingRx {
-  payload : Bytes
+  observation : RxObservation
   parent_event_id : Int64
 }
 
@@ -904,7 +1261,10 @@ pub fn LinkSession::prepare(
       raise NativeExecutionDenied
     }
   }
-  let backend = registration.construct(configuration.generation())
+  let backend = registration.construct(
+    configuration.generation(),
+    configuration.backend_binding(),
+  )
   let fault_engine = if registration.mode() == @core.NativeMode &&
     registration.capabilities().has_live_io() &&
     configuration.fault_program.rule_count() > 0 {
@@ -957,6 +1317,11 @@ pub fn LinkSession::capabilities(self : LinkSession) -> BackendCapabilities {
 }
 
 ///|
+pub fn LinkSession::now(self : LinkSession) -> @clock.DomainInstant {
+  self.backend.now()
+}
+
+///|
 pub fn LinkSession::open(self : LinkSession) -> Unit raise BackendError {
   if self.state != SessionPrepared {
     raise BackendAlreadyOpen
@@ -989,7 +1354,13 @@ pub fn LinkSession::acquire_tx(
   capacity : Int,
 ) -> TxLease raise BackendError {
   self.require_running()
-  let lease = self.backend.acquire_tx(capacity)
+  let backend_capacity = if capacity <
+    self.backend.capabilities().minimum_wire_octets() {
+    self.backend.capabilities().minimum_wire_octets()
+  } else {
+    capacity
+  }
+  let lease = self.backend.acquire_tx(backend_capacity)
   let acquired = self.record(
     parent_id=None,
     kind=@trace.TxAcquired,
@@ -1031,29 +1402,51 @@ pub fn LinkSession::submit_tx(
     detail=fault_outcome_detail(outcome),
   )
   for frame in outcome.frames {
-    let backend_lease = self.backend.acquire_tx(frame.length())
+    let backend_capacity = if frame.length() <
+      self.backend.capabilities().minimum_wire_octets() {
+      self.backend.capabilities().minimum_wire_octets()
+    } else {
+      frame.length()
+    }
+    let backend_lease = self.backend.acquire_tx(backend_capacity)
     backend_lease.write(frame)
     self.backend.submit_tx(backend_lease)
+    let wire_payload = Bytes::from_array(backend_lease.buffer)
+    let frame_digest = self.record_blob(wire_payload)
+    ignore(
+      self.record(
+        parent_id=Some(fault_decision),
+        kind=@trace.TxAcceptedByBackend,
+        direction=@trace.TxDirection,
+        lease_id=Some(lease.id()),
+        blob_digest=Some(frame_digest),
+        detail="logical=" +
+          backend_lease.logical_length().to_string() +
+          ";wire=" +
+          backend_lease.wire_length().to_string(),
+      ),
+    )
   }
-  ignore(
-    self.record(
-      parent_id=Some(fault_decision),
-      kind=@trace.TxCompleted,
-      direction=@trace.TxDirection,
-      lease_id=Some(lease.id()),
-      blob_digest=None,
-      detail=outcome.frames.length().to_string(),
-    ),
-  )
 }
 
 ///|
-pub fn LinkSession::poll_rx(self : LinkSession) -> RxLease? raise BackendError {
+pub fn LinkSession::poll_rx(
+  self : LinkSession,
+  deadline~ : @clock.DomainInstant,
+) -> RxLease? raise BackendError {
   self.require_running()
+  let now = self.backend.now()
+  if deadline.domain() != self.configuration.clock_domain() {
+    raise InvalidCapabilities("RX deadline uses a different clock domain")
+  }
+  if deadline.ns() < now.ns() {
+    return None
+  }
   if !self.pending_rx.is_empty() {
     let queued = self.pending_rx.remove(0)
-    let pending = self.backend.adopt_rx(queued.payload)
-    let digest = self.record_blob(queued.payload)
+    let pending = self.backend.adopt_rx(queued.observation)
+    let payload = queued.observation.payload()
+    let digest = self.record_blob(payload)
     let polled = self.record(
       parent_id=Some(queued.parent_event_id),
       kind=@trace.RxPolled,
@@ -1065,7 +1458,7 @@ pub fn LinkSession::poll_rx(self : LinkSession) -> RxLease? raise BackendError {
     pending.trace_parent_id = Some(polled)
     return Some(pending)
   }
-  match self.backend.poll_rx() {
+  match self.backend.poll_rx(deadline~) {
     None => None
     Some(raw) => {
       let raw_payload = raw.read()
@@ -1086,10 +1479,12 @@ pub fn LinkSession::poll_rx(self : LinkSession) -> RxLease? raise BackendError {
         None
       } else {
         let payload = outcome.frames[0]
-        raw.payload = payload
+        raw.observation = raw.observation.with_copied_payload(payload)
         for index in 1..<outcome.frames.length() {
           self.pending_rx.push({
-            payload: outcome.frames[index],
+            observation: raw.observation.with_copied_payload(
+              outcome.frames[index],
+            ),
             parent_event_id: fault_decision,
           })
         }
@@ -1318,6 +1713,7 @@ fn canonical_run_configuration(
   fault_permit : @fault.FaultPermit?,
   allow_native_execution : Bool,
   decorator_order : Array[@trace.TraceDecoratorStage],
+  backend_binding : ResolvedBackendBinding,
 ) -> Bytes {
   let builder = StringBuilder::new()
   runtime_canonical_field(builder, "session", session_id)
@@ -1325,6 +1721,16 @@ fn canonical_run_configuration(
   runtime_canonical_field(builder, "backend", registration.id().value())
   runtime_canonical_field(builder, "mode", registration.mode().label())
   runtime_canonical_field(builder, "catalog", catalog_digest.to_hex())
+  runtime_canonical_field(
+    builder,
+    "backend-binding-schema",
+    backend_binding.schema_id(),
+  )
+  runtime_canonical_field(
+    builder,
+    "backend-binding",
+    backend_binding.digest().to_hex(),
+  )
   runtime_canonical_field(builder, "clock", registration.clock_domain().name())
   runtime_canonical_field(builder, "fault", fault_program.digest().to_hex())
   match fault_permit {
@@ -1401,6 +1807,11 @@ fn registration_canonical_entry(registration : BackendRegistration) -> String {
   )
   runtime_canonical_field(
     builder,
+    "minimum-wire-octets",
+    registration.capabilities().minimum_wire_octets().to_string(),
+  )
+  runtime_canonical_field(
+    builder,
     "copy-capability",
     registration.capabilities().copy_capability().label(),
   )
@@ -1423,6 +1834,15 @@ fn registration_canonical_entry(registration : BackendRegistration) -> String {
     },
   )
   builder.to_string()
+}
+
+///|
+fn runtime_copy_bytes(source : Bytes) -> Bytes {
+  let copy : Array[Byte] = []
+  for byte in source {
+    copy.push(byte)
+  }
+  Bytes::from_array(copy)
 }
 
 ///|

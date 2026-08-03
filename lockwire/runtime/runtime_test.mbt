@@ -5,6 +5,7 @@ fn contract_registration(
   rx : Array[Bytes],
   deterministic? : Bool = true,
   live_io? : Bool = false,
+  rx_timestamp_ns? : Int64 = 10L,
 ) -> @runtime.BackendRegistration raise @runtime.BackendError {
   let clock = @clock.DomainId::new(name="contract")
   @runtime.BackendRegistration::new(
@@ -16,21 +17,40 @@ fn contract_registration(
       max_frame_octets=256,
       max_tx_leases=8,
       max_rx_leases=8,
+      minimum_wire_octets=0,
       copy_capability=@runtime.Copied,
       deterministic~,
       live_io~,
     ),
-    construct_fn=fn(_generation) {
+    construct_fn=fn(_generation, _binding) {
       let pending = rx.copy()
+      let next_sequence = [1L]
       @runtime.BackendDriver::new(
         open_fn=fn() { () },
         delay_fn=fn(_duration) { () },
         submit_fn=fn(payload) { pending.push(payload) },
-        poll_fn=fn() {
+        poll_fn=_deadline => {
           if pending.is_empty() {
             None
           } else {
-            Some(pending.remove(0))
+            let payload = pending.remove(0)
+            let sequence = next_sequence[0]
+            next_sequence[0] += 1L
+            Some(
+              @runtime.RxObservation::new(
+                payload~,
+                captured_length=payload.length(),
+                original_length=payload.length(),
+                logical_length=payload.length(),
+                timestamp=@clock.DomainInstant::new(
+                  domain=clock,
+                  ns=rx_timestamp_ns,
+                ),
+                direction=@runtime.UnknownDirection,
+                backend_sequence=sequence,
+                provenance=@runtime.CopiedBuffer,
+              ),
+            )
           }
         },
         drain_fn=fn() { () },
@@ -38,6 +58,24 @@ fn contract_registration(
         now_fn=fn() { @clock.DomainInstant::new(domain=clock, ns=10L) },
       )
     },
+  )
+}
+
+///|
+fn contract_deadline() -> @clock.DomainInstant {
+  @clock.DomainInstant::new(
+    domain=@clock.DomainId::new(name="contract"),
+    ns=1_000L,
+  )
+}
+
+///|
+fn explicit_binding(
+  registration : @runtime.BackendRegistration,
+) -> @runtime.ResolvedBackendBinding raise @runtime.BackendError {
+  @runtime.ResolvedBackendBinding::for_static_registration(
+    backend_id=registration.id(),
+    interface_version=registration.interface_version(),
   )
 }
 
@@ -87,16 +125,17 @@ test "catalog and run identities frame arbitrary clock and session text" {
       max_frame_octets=256,
       max_tx_leases=8,
       max_rx_leases=8,
+      minimum_wire_octets=0,
       copy_capability=@runtime.Copied,
       deterministic=true,
       live_io=false,
     ),
-    construct_fn=fn(_generation) {
+    construct_fn=fn(_generation, _binding) {
       @runtime.BackendDriver::new(
         open_fn=fn() { () },
         delay_fn=fn(_duration) { () },
         submit_fn=fn(_payload) { () },
-        poll_fn=fn() { None },
+        poll_fn=fn(_deadline) { None },
         drain_fn=fn() { () },
         close_fn=fn() { () },
         now_fn=fn() {
@@ -159,6 +198,7 @@ test "run configuration identity covers exact live fault permit" {
       ),
     ),
     allow_native_execution=true,
+    backend_binding=Some(explicit_binding(registration)),
   )
   let two = @runtime.RunConfiguration::new(
     session_id="permit-fixture",
@@ -176,6 +216,7 @@ test "run configuration identity covers exact live fault permit" {
       ),
     ),
     allow_native_execution=true,
+    backend_binding=Some(explicit_binding(registration)),
   )
   assert_true(one.digest().to_hex() != two.digest().to_hex())
 }
@@ -201,12 +242,18 @@ test "LinkSession enforces lease path and emits one RunTrace" {
   let tx = session.acquire_tx(32)
   tx.write(b"request")
   session.submit_tx(tx)
-  guard session.poll_rx() is Some(rx) else { fail("expected initial RX") }
+  guard session.poll_rx(deadline=contract_deadline()) is Some(rx) else {
+    fail("expected initial RX")
+  }
   assert_eq(rx.read(), b"initial")
   session.release_rx(rx)
   let artifact = session.finish()
   assert_true(@trace.TraceChecker::new(artifact).passes())
   assert_eq(@trace.MetricProjection::new(artifact).count(@trace.TxSubmitted), 1)
+  assert_eq(
+    @trace.MetricProjection::new(artifact).count(@trace.TxAcceptedByBackend),
+    1,
+  )
   assert_eq(artifact.header().decorator_order().length(), 3)
 }
 
@@ -241,7 +288,9 @@ test "lease ownership rejects same-generation cross-session handles" {
     _ => fail("expected cross-session TX rejection")
   }
   left.submit_tx(foreign_tx)
-  guard left.poll_rx() is Some(left_rx) else { fail("expected left RX") }
+  guard left.poll_rx(deadline=contract_deadline()) is Some(left_rx) else {
+    fail("expected left RX")
+  }
   try right.release_rx(left_rx) catch {
     @runtime.InvalidLease(_) => ()
     _ => fail("unexpected cross-session RX error")
@@ -279,8 +328,12 @@ test "dropped submissions consume outer TX leases without capacity leak" {
     lease.write(Bytes::from_array([index.to_byte()]))
     session.submit_tx(lease)
   }
-  assert_true(session.poll_rx() is None)
-  ignore(session.finish())
+  assert_true(session.poll_rx(deadline=contract_deadline()) is None)
+  let artifact = session.finish()
+  assert_eq(
+    @trace.MetricProjection::new(artifact).count(@trace.TxAcceptedByBackend),
+    0,
+  )
 }
 
 ///|
@@ -304,17 +357,39 @@ test "RX duplicate outcomes remain leased and observable" {
   )
   let session = @runtime.LinkSession::prepare(configuration, catalog)
   session.open()
-  guard session.poll_rx() is Some(first) else {
+  guard session.poll_rx(deadline=contract_deadline()) is Some(first) else {
     fail("expected first duplicate")
   }
   assert_eq(first.read(), b"input")
   session.release_rx(first)
-  guard session.poll_rx() is Some(second) else {
+  try
+    session.poll_rx(
+      deadline=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="other-clock"),
+        ns=100L,
+      ),
+    )
+  catch {
+    @runtime.InvalidCapabilities(_) => ()
+    _ => fail("unexpected pending deadline-domain error")
+  } noraise {
+    _ => fail("pending RX must reject another clock domain")
+  }
+  assert_true(
+    session.poll_rx(
+      deadline=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="contract"),
+        ns=-1L,
+      ),
+    )
+    is None,
+  )
+  guard session.poll_rx(deadline=contract_deadline()) is Some(second) else {
     fail("expected queued duplicate")
   }
   assert_eq(second.read(), b"input")
   session.release_rx(second)
-  assert_true(session.poll_rx() is None)
+  assert_true(session.poll_rx(deadline=contract_deadline()) is None)
   ignore(session.finish())
 }
 
@@ -345,17 +420,23 @@ test "reorder swaps adjacent TX payloads and abort records held loss" {
   let second = session.acquire_tx(8)
   second.write(b"second")
   session.submit_tx(second)
-  guard session.poll_rx() is Some(second_rx) else {
+  guard session.poll_rx(deadline=contract_deadline()) is Some(second_rx) else {
     fail("expected reordered second payload")
   }
   assert_eq(second_rx.read(), b"second")
   session.release_rx(second_rx)
-  guard session.poll_rx() is Some(first_rx) else {
+  guard session.poll_rx(deadline=contract_deadline()) is Some(first_rx) else {
     fail("expected reordered first payload")
   }
   assert_eq(first_rx.read(), b"first")
   session.release_rx(first_rx)
-  ignore(session.finish())
+  let reordered_artifact = session.finish()
+  assert_eq(
+    @trace.MetricProjection::new(reordered_artifact).count(
+      @trace.TxAcceptedByBackend,
+    ),
+    2,
+  )
 
   let held = @runtime.LinkSession::prepare(configuration, catalog)
   held.open()
@@ -387,7 +468,7 @@ test "abort revokes outstanding TX and RX leases into explicit loss" {
   let submitted = session.acquire_tx(8)
   submitted.write(b"rx")
   session.submit_tx(submitted)
-  guard session.poll_rx() is Some(_rx) else {
+  guard session.poll_rx(deadline=contract_deadline()) is Some(_rx) else {
     abort("expected outstanding RX lease")
   }
   let artifact = session.abort("caller-cancelled")
@@ -395,4 +476,266 @@ test "abort revokes outstanding TX and RX leases into explicit loss" {
   assert_eq(artifact.terminal().loss_count(), 2)
   assert_true(@trace.TraceChecker::new(artifact).passes())
   assert_eq(session.state(), @runtime.SessionTerminal)
+}
+
+///|
+test "resolved binding is immutable and part of run identity" {
+  let registration = contract_registration(
+    "sim.binding",
+    @core.SimulationMode,
+    [],
+  )
+  let catalog = @runtime.BackendCatalog::new([registration])
+  let mutable_config : Array[Byte] = [b'a']
+  let first_binding = @runtime.ResolvedBackendBinding::new(
+    backend_id=registration.id(),
+    interface_version=registration.interface_version(),
+    schema_id="fixture.binding.v1",
+    canonical_config=Bytes::from_array(mutable_config),
+  )
+  mutable_config[0] = b'z'
+  assert_eq(first_binding.canonical_config(), b"a")
+  let second_binding = @runtime.ResolvedBackendBinding::new(
+    backend_id=registration.id(),
+    interface_version=registration.interface_version(),
+    schema_id="fixture.binding.v1",
+    canonical_config=b"b",
+  )
+  let first = @runtime.RunConfiguration::new(
+    session_id="binding-fixture",
+    generation=1L,
+    backend_id=registration.id(),
+    catalog~,
+    fault_program=@fault.FaultPlan::new(seed=0).compile(),
+    fault_permit=None,
+    allow_native_execution=false,
+    backend_binding=Some(first_binding),
+  )
+  let second = @runtime.RunConfiguration::new(
+    session_id="binding-fixture",
+    generation=1L,
+    backend_id=registration.id(),
+    catalog~,
+    fault_program=@fault.FaultPlan::new(seed=0).compile(),
+    fault_permit=None,
+    allow_native_execution=false,
+    backend_binding=Some(second_binding),
+  )
+  assert_true(first.digest().to_hex() != second.digest().to_hex())
+  try
+    @runtime.RunConfiguration::new(
+      session_id="binding-mismatch",
+      generation=1L,
+      backend_id=registration.id(),
+      catalog~,
+      fault_program=@fault.FaultPlan::new(seed=0).compile(),
+      fault_permit=None,
+      allow_native_execution=false,
+      backend_binding=Some(
+        @runtime.ResolvedBackendBinding::for_static_registration(
+          backend_id=@runtime.BackendId::new("sim.other"),
+          interface_version=1,
+        ),
+      ),
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected binding mismatch error")
+  } noraise {
+    _ => fail("expected exact binding identity rejection")
+  }
+}
+
+///|
+test "live registration requires an explicit pre-run binding" {
+  let registration = contract_registration(
+    "native.explicit-binding",
+    @core.NativeMode,
+    [],
+    deterministic=false,
+    live_io=true,
+  )
+  let catalog = @runtime.BackendCatalog::new([registration])
+  try
+    @runtime.RunConfiguration::new(
+      session_id="live-binding-required",
+      generation=1L,
+      backend_id=registration.id(),
+      catalog~,
+      fault_program=@fault.FaultPlan::new(seed=0).compile(),
+      fault_permit=None,
+      allow_native_execution=true,
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected live binding error")
+  } noraise {
+    _ => fail("expected missing live binding rejection")
+  }
+}
+
+///|
+test "RX observation preserves deadline domain lengths and provenance" {
+  let registration = contract_registration(
+    "sim.observation",
+    @core.SimulationMode,
+    [b"observed"],
+  )
+  let catalog = @runtime.BackendCatalog::new([registration])
+  let configuration = @runtime.RunConfiguration::new(
+    session_id="observation-fixture",
+    generation=1L,
+    backend_id=registration.id(),
+    catalog~,
+    fault_program=@fault.FaultPlan::new(seed=0).compile(),
+    fault_permit=None,
+    allow_native_execution=false,
+  )
+  let session = @runtime.LinkSession::prepare(configuration, catalog)
+  session.open()
+  assert_true(
+    session.poll_rx(
+      deadline=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="contract"),
+        ns=9L,
+      ),
+    )
+    is None,
+  )
+  try
+    session.poll_rx(
+      deadline=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="other-clock"),
+        ns=100L,
+      ),
+    )
+  catch {
+    @runtime.InvalidCapabilities(_) => ()
+    _ => fail("unexpected deadline-domain error")
+  } noraise {
+    _ => fail("expected deadline-domain rejection")
+  }
+  guard session.poll_rx(deadline=contract_deadline()) is Some(rx) else {
+    fail("expected observation")
+  }
+  let observation = rx.observation()
+  assert_eq(observation.payload(), b"observed")
+  assert_eq(observation.captured_length(), 8)
+  assert_eq(observation.original_length(), 8)
+  assert_eq(observation.logical_length(), 8)
+  assert_eq(observation.timestamp().domain().name(), "contract")
+  assert_eq(observation.direction(), @runtime.UnknownDirection)
+  assert_eq(observation.backend_sequence(), 1L)
+  assert_eq(observation.provenance(), @runtime.CopiedBuffer)
+  session.release_rx(rx)
+  ignore(session.finish())
+}
+
+///|
+test "RX observation after the caller deadline is rejected" {
+  let registration = contract_registration(
+    "sim.late-observation",
+    @core.SimulationMode,
+    [b"late"],
+    rx_timestamp_ns=12L,
+  )
+  let catalog = @runtime.BackendCatalog::new([registration])
+  let configuration = @runtime.RunConfiguration::new(
+    session_id="late-observation",
+    generation=1L,
+    backend_id=registration.id(),
+    catalog~,
+    fault_program=@fault.FaultPlan::new(seed=0).compile(),
+    fault_permit=None,
+    allow_native_execution=false,
+  )
+  let session = @runtime.LinkSession::prepare(configuration, catalog)
+  session.open()
+  try
+    session.poll_rx(
+      deadline=@clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="contract"),
+        ns=11L,
+      ),
+    )
+  catch {
+    @runtime.InvalidLease(_) => ()
+    _ => fail("unexpected late-observation error")
+  } noraise {
+    _ => fail("expected observation after deadline rejection")
+  }
+  ignore(session.abort("late-observation"))
+}
+
+///|
+test "Ethernet TX lease separates logical wire length and tailroom" {
+  let clock = @clock.DomainId::new(name="ethernet-contract")
+  let accepted : Array[Bytes] = []
+  let registration = @runtime.BackendRegistration::new(
+    id=@runtime.BackendId::new("sim.ethernet-padding"),
+    interface_version=1,
+    mode=@core.SimulationMode,
+    clock_domain=clock,
+    capabilities=@runtime.BackendCapabilities::new(
+      max_frame_octets=1518,
+      max_tx_leases=8,
+      max_rx_leases=8,
+      minimum_wire_octets=60,
+      copy_capability=@runtime.Copied,
+      deterministic=true,
+      live_io=false,
+    ),
+    construct_fn=fn(_generation, _binding) {
+      @runtime.BackendDriver::new(
+        open_fn=fn() { () },
+        delay_fn=fn(_duration) { () },
+        submit_fn=fn(payload) { accepted.push(payload) },
+        poll_fn=fn(_deadline) { None },
+        drain_fn=fn() { () },
+        close_fn=fn() { () },
+        now_fn=fn() { @clock.DomainInstant::new(domain=clock, ns=0L) },
+      )
+    },
+  )
+  let catalog = @runtime.BackendCatalog::new([registration])
+  let configuration = @runtime.RunConfiguration::new(
+    session_id="ethernet-padding",
+    generation=1L,
+    backend_id=registration.id(),
+    catalog~,
+    fault_program=@fault.FaultPlan::new(seed=0).compile(),
+    fault_permit=None,
+    allow_native_execution=false,
+  )
+  let session = @runtime.LinkSession::prepare(configuration, catalog)
+  session.open()
+  let lease = session.acquire_tx(8)
+  assert_eq(lease.capacity(), 60)
+  lease.write(b"tiny")
+  assert_eq(lease.logical_length(), 4)
+  assert_eq(lease.wire_length(), 4)
+  assert_eq(lease.tailroom(), 56)
+  session.submit_tx(lease)
+  assert_eq(lease.logical_length(), 4)
+  assert_eq(lease.wire_length(), 60)
+  assert_eq(lease.tailroom(), 0)
+  assert_eq(accepted.length(), 1)
+  assert_eq(accepted[0].length(), 60)
+  assert_eq(accepted[0][:4], b"tiny")
+  for byte in accepted[0][4:] {
+    assert_eq(byte, b'\x00')
+  }
+  let artifact = session.finish()
+  let accepted_events = @trace.JournalProjection::new(artifact).events_of_kind(
+    @trace.TxAcceptedByBackend,
+  )
+  assert_eq(accepted_events.length(), 1)
+  guard accepted_events[0].blob_digest() is Some(wire_digest) else {
+    fail("accepted TX must pin exact backend bytes")
+  }
+  guard artifact.blob(wire_digest) is Some(wire_blob) else {
+    fail("accepted TX wire blob is missing")
+  }
+  assert_eq(wire_blob.length(), 60)
+  assert_eq(wire_blob[:4], b"tiny")
 }

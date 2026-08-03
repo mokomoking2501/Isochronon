@@ -10,7 +10,7 @@ test "native source function policy accepts expected helper facts" {
   assert_eq(report.rule_count, native_source_function_rules().length())
   assert_eq(report.rule_count, 30)
   assert_eq(report.actual_file_count, report.rule_count)
-  assert_eq(report.expected_symbol_count, 104)
+  assert_eq(report.expected_symbol_count, 118)
   assert_eq(report.missing_file_count, 0)
   assert_eq(report.extra_file_count, 0)
   assert_eq(report.missing_symbol_count, 0)

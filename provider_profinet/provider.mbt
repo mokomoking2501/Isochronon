@@ -128,7 +128,9 @@ fn prepare_profinet_cycle(
         error =>
           raise @provider_contracts.ProviderExecutionFailed("\{Repr(error)}")
       }
-      let polled = session.poll_rx() catch {
+      let polled = session.poll_rx(
+        deadline=session.now().add(@core.Duration::from_ns(1_000_000L)),
+      ) catch {
         error =>
           raise @provider_contracts.ProviderExecutionFailed("\{Repr(error)}")
       }

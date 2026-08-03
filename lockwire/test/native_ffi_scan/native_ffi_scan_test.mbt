@@ -7,10 +7,10 @@ test "native ffi shim policy accepts expected facts" {
     "lockwire.native-ffi-shim-policy.v1",
   )
   assert_true(report.passes())
-  assert_eq(report.expected_fact_count, 106)
+  assert_eq(report.expected_fact_count, 111)
   assert_eq(report.actual_fact_count, report.expected_fact_count)
-  assert_eq(report.native_fact_count, 53)
-  assert_eq(report.fallback_fact_count, 53)
+  assert_eq(report.native_fact_count, 56)
+  assert_eq(report.fallback_fact_count, 55)
   assert_eq(report.missing_fact_count, 0)
   assert_eq(report.extra_fact_count, 0)
   assert_eq(report.duplicate_fact_count, 0)

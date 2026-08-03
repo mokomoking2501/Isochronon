@@ -16,6 +16,30 @@ Lockwire 仍只负责“怎么跑”：帧/字节传输、时间、事件顺序�
 
 禁止用一个全局证据等级、`verified=true`、backend capability 或 UI badge 替代以上任一项。`BackendEvidenceLevel`、`RequiredEvidenceLevel` 和全局 `DeviceVerified` 不属于目标架构。
 
+## 当前实现事实
+
+截至 AR7B1，Lockwire 已实现静态 `BackendRegistration` 与运行前冻结的
+`ResolvedBackendBinding` 分离：live registration 必须取得 exact binding，binding 的
+backend/interface version、owner schema、canonical config 和 digest 进入
+`RunConfiguration`，active session 不再捕获或重解析 native config。通用 I/O seam 已
+使用 caller-owned absolute deadline、`RxObservation`、TX logical/wire/tailroom 和
+`TxAcceptedByBackend`；fault drop 不产生伪 accepted event，实际 accepted event 固定
+driver 收到的完整 wire bytes。
+
+Windows `native.npcap` 已在代码和 no-live/native compile tests 中完成 fixed absolute
+DLL path + SHA-256、restricted `LoadLibraryExW`、loaded path 与 post-load digest、
+`pcap_create -> configure -> activate`、`DLT_EN10MB`、nonblocking absolute deadline、
+owner-thread handle、TLS error、per-handle RX metadata，以及 Windows SDK
+`MIB_IF_ROW2`/`GetIfEntry2` 对 GUID/LUID/index、current/permanent MAC、Ethernet type、
+physical medium、media connected/oper up 和 TX/RX speed 的 exact gate。Npcap 仍诚实
+声明为 `Copied`，timestamp 是 Lockwire monotonic observation time，direction 未知时保持
+`Unknown`。
+
+这些事实只证明 pure contract、source-policy oracle 和 Windows C/FFI 可构建；AR7B1
+没有枚举或打开“以太网 2”或其他接口，没有加载本机 Npcap DLL、收发 frame、连接设备、
+生成 pcap，也没有取得 wire-completed、device、timing、zero-copy 或 production
+evidence。独立 capture/correlation 属于 AR7B2，真实目标验证仍只属于 AR7V。
+
 ## 运行目的与准入
 
 IsoProject application 定义两个不同目的：

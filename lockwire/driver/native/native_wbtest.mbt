@@ -267,3 +267,27 @@ test "native raw socket invalid handle fails without opening nic" {
     fail("expected invalid raw socket adapter handle error")
   }
 }
+
+///|
+test "npcap live adapter invalid handle fails without opening nic" {
+  let adapter = NativeNpcapLiveAdapter::{ fd: -1, interface_name: "invalid" }
+  let result : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
+    err => Result::Err(err)
+  }
+  guard result is Err(NativeLinkError::SystemError("npcap_close_live", _, _)) else {
+    fail("expected invalid npcap live adapter handle error")
+  }
+}
+
+///|
+test "npcap live adapter invalid handle rejects filter without opening nic" {
+  let adapter = NativeNpcapLiveAdapter::{ fd: -1, interface_name: "invalid" }
+  let result : Result[Unit, Error] = Result::Ok(
+    adapter.set_filter("ether proto 0x88b5"),
+  ) catch {
+    err => Result::Err(err)
+  }
+  guard result is Err(NativeLinkError::SystemError("npcap_set_filter", _, _)) else {
+    fail("expected invalid npcap filter handle error")
+  }
+}

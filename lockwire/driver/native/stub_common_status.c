@@ -2,8 +2,14 @@
 
 #include <string.h>
 
-static int32_t g_last_error_code = LOCKWIRE_NATIVE_OK;
-static char g_last_error_message[512] = "ok";
+#if defined(_MSC_VER)
+#define LOCKWIRE_THREAD_LOCAL __declspec(thread)
+#else
+#define LOCKWIRE_THREAD_LOCAL _Thread_local
+#endif
+
+static LOCKWIRE_THREAD_LOCAL int32_t g_last_error_code = LOCKWIRE_NATIVE_OK;
+static LOCKWIRE_THREAD_LOCAL char g_last_error_message[512] = "ok";
 
 void lockwire_native_set_error(int32_t code, const char *message)
 {

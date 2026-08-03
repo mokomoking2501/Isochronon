@@ -65,6 +65,187 @@ test "raw socket link session refuses live open by default" {
 }
 
 ///|
+fn npcap_binding_fixture(
+  allow_live_open? : Bool = false,
+) -> (NativeLinkSessionConfig, NativeNpcapBindingFacts) {
+  let mut config = native_link_session_config(NativeSessionNpcap)
+  config = {
+    ..config,
+    interface_name: "\\Device\\NPF_{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
+    allow_live_open,
+  }
+  let facts : NativeNpcapBindingFacts = {
+    npf_interface_name: config.interface_name,
+    interface_guid: "{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
+    interface_luid: "123456",
+    interface_index: 9,
+    current_mac: "c8:ff:bf:03:53:af",
+    permanent_mac: "c8:ff:bf:03:53:af",
+    interface_type: 6,
+    physical_medium: 14,
+    media_connect_state: 1,
+    link_up: true,
+    transmit_speed_bps: 100_000_000L,
+    receive_speed_bps: 100_000_000L,
+    wpcap_path: "C:\\Windows\\System32\\Npcap\\wpcap.dll",
+    wpcap_sha256: "cc843f391bda19188e900f66aaa409e3a1a89f50070d0da58d81c571e1cb3678",
+    packet_path: "C:\\Windows\\System32\\Npcap\\Packet.dll",
+    packet_sha256: "6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb",
+  }
+  (config, facts)
+}
+
+///|
+test "resolved Npcap binding is canonical defensive and registration exact" {
+  let (config, facts) = npcap_binding_fixture()
+  let first = resolve_native_backend_binding(config, npcap=Some(facts))
+  let second = resolve_native_backend_binding(config, npcap=Some(facts))
+  assert_eq(first.digest().to_hex(), second.digest().to_hex())
+  assert_eq(first.backend_id().value(), "native.npcap")
+  assert_eq(first.interface_version(), 2)
+  assert_eq(first.schema_id(), "lockwire.native-link-session.v2")
+  let registration = native_backend_registration(NativeSessionNpcap)
+  let catalog = @runtime.BackendCatalog::new([registration])
+  let configuration = @runtime.RunConfiguration::new(
+    session_id="npcap-no-live-binding",
+    generation=1L,
+    backend_id=registration.id(),
+    catalog~,
+    fault_program=@fault.FaultPlan::new(seed=0).compile(),
+    fault_permit=None,
+    allow_native_execution=true,
+    backend_binding=Some(first),
+  )
+  let session = @runtime.LinkSession::prepare(configuration, catalog)
+  assert_eq(session.state(), @runtime.SessionPrepared)
+  assert_eq(session.capabilities().copy_capability(), @runtime.Copied)
+  assert_eq(session.capabilities().minimum_wire_octets(), 60)
+}
+
+///|
+test "resolved Npcap binding rejects ambiguous or weakened identity" {
+  let (config, facts) = npcap_binding_fixture()
+  try resolve_native_backend_binding(config) catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected missing-facts error")
+  } noraise {
+    _ => fail("expected missing Npcap facts rejection")
+  }
+  try
+    resolve_native_backend_binding(
+      config,
+      npcap=Some({ ..facts, permanent_mac: "00:11:22:33:44:55" }),
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected MAC mismatch error")
+  } noraise {
+    _ => fail("expected current/permanent MAC rejection")
+  }
+  try
+    resolve_native_backend_binding(
+      config,
+      npcap=Some({ ..facts, wpcap_sha256: facts.wpcap_sha256.to_upper() }),
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected digest error")
+  } noraise {
+    _ => fail("expected non-canonical DLL digest rejection")
+  }
+  try
+    resolve_native_backend_binding(
+      config,
+      npcap=Some({
+        ..facts,
+        interface_guid: "{82A62AE6-53AD-431E-8283-4E7F3F2CE4BZ}",
+      }),
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected GUID error")
+  } noraise {
+    _ => fail("expected malformed GUID rejection")
+  }
+  try
+    resolve_native_backend_binding(
+      config,
+      npcap=Some({ ..facts, interface_luid: "18446744073709551616" }),
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected LUID error")
+  } noraise {
+    _ => fail("expected overflowing LUID rejection")
+  }
+  try
+    resolve_native_backend_binding(
+      config,
+      npcap=Some({ ..facts, wpcap_path: "C:\\Windows\\Npcap:alias\\wpcap.dll" }),
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected DLL path error")
+  } noraise {
+    _ => fail("expected ambiguous DLL path rejection")
+  }
+  try
+    resolve_native_backend_binding(
+      config,
+      npcap=Some({ ..facts, physical_medium: -1 }),
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected physical-medium error")
+  } noraise {
+    _ => fail("expected negative physical-medium rejection")
+  }
+  try
+    resolve_native_backend_binding(
+      config,
+      npcap=Some({ ..facts, media_connect_state: 2 }),
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected media-connect-state error")
+  } noraise {
+    _ => fail("expected disconnected media rejection")
+  }
+  try
+    resolve_native_backend_binding(
+      { ..config, bind_ip: b"bad" },
+      npcap=Some(facts),
+    )
+  catch {
+    @runtime.InvalidCapabilities(_) => ()
+    _ => fail("unexpected bounded-config error")
+  } noraise {
+    _ => fail("expected malformed native config rejection")
+  }
+  let raw = native_link_session_config(NativeSessionRawSocket)
+  try resolve_native_backend_binding(raw, npcap=Some(facts)) catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected cross-backend facts error")
+  } noraise {
+    _ => fail("expected cross-backend Npcap facts rejection")
+  }
+}
+
+///|
+test "legacy bare Npcap adapter open is fail closed without loader activity" {
+  let result : Result[NativeNpcapLiveAdapter, Error] = Result::Ok(
+    NativeNpcapLiveAdapter::open(
+      "\\Device\\NPF_{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
+    ),
+  ) catch {
+    error => Result::Err(error)
+  }
+  guard result is Err(NativeLinkError::SystemError("npcap_open_live", -97, _)) else {
+    fail("expected resolved binding requirement")
+  }
+}
+
+///|
 test "native link stub report keeps live adapters locked" {
   let report = native_link_stub_report()
   assert_true(report.passes_local_smoke_boundary())
@@ -87,30 +268,6 @@ test "native link stub report keeps live adapters locked" {
   assert_true(live.passes_surface_boundary())
   assert_true(!live.live_capture_evidence)
   assert_true(live.manual_interface_required)
-}
-
-///|
-test "npcap live adapter invalid handle fails without opening nic" {
-  let adapter = NativeNpcapLiveAdapter::{ fd: -1, interface_name: "invalid" }
-  let result : Result[Unit, Error] = Result::Ok(adapter.close()) catch {
-    err => Result::Err(err)
-  }
-  guard result is Err(NativeLinkError::SystemError("npcap_close_live", _, _)) else {
-    fail("expected invalid npcap live adapter handle error")
-  }
-}
-
-///|
-test "npcap live adapter invalid handle rejects filter without opening nic" {
-  let adapter = NativeNpcapLiveAdapter::{ fd: -1, interface_name: "invalid" }
-  let result : Result[Unit, Error] = Result::Ok(
-    adapter.set_filter("ether proto 0x88b5"),
-  ) catch {
-    err => Result::Err(err)
-  }
-  guard result is Err(NativeLinkError::SystemError("npcap_set_filter", _, _)) else {
-    fail("expected invalid npcap filter handle error")
-  }
 }
 
 ///|
@@ -2534,16 +2691,17 @@ fn find_ledger_entry(id : String) -> NativeStubCapabilityLedgerEntry raise {
 }
 
 ///|
-test "native live capability catalog covers six lockwire live capabilities" {
+test "native live capability catalog covers protocol-neutral live contracts" {
   let report = native_live_capability_report()
   assert_true(report.passes())
-  assert_eq(report.capability_count, 9)
+  assert_eq(report.capability_count, 11)
   assert_eq(report.clock_capability_count, 2)
   assert_eq(report.rt_affinity_capability_count, 1)
-  assert_eq(report.npcap_live_ext_capability_count, 3)
+  assert_eq(report.npcap_live_ext_capability_count, 5)
   assert_eq(report.raw_socket_live_ext_capability_count, 3)
   assert_eq(report.local_mac_capability_count, 2)
   assert_eq(report.last_capture_capability_count, 2)
+  assert_eq(report.rx_metadata_capability_count, 2)
   assert_eq(report.nonblock_capability_count, 2)
   assert_true(report.all_fallbacks_return_not_implemented)
   assert_true(report.all_implemented_probes_present)

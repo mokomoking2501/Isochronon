@@ -16,6 +16,8 @@ int64_t lockwire_native_highres_micros(void)
     return 0;
   }
   lockwire_native_set_error(LOCKWIRE_NATIVE_OK, "ok");
-  return (int64_t)((counter.QuadPart * 1000000LL) / frequency.QuadPart);
+  return (int64_t)(counter.QuadPart / frequency.QuadPart) * 1000000LL +
+         (int64_t)((counter.QuadPart % frequency.QuadPart) * 1000000LL /
+                   frequency.QuadPart);
 }
 #endif

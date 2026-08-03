@@ -50,13 +50,16 @@ pub fn native_stub_source_phase_rules() -> Array[NativeStubSourcePhaseRule] {
       files: ["stub_npcap_windows_loader.c", "stub_npcap_windows_common.c"],
       expected_symbols: [
         "lockwire_native_npcap_ensure", "lockwire_native_npcap_findalldevs", "lockwire_native_npcap_freealldevs",
-        "lockwire_native_npcap_live_ensure", "lockwire_native_npcap_open_live_handle",
-        "lockwire_native_npcap_close_handle", "lockwire_native_npcap_sendpacket_handle",
-        "lockwire_native_npcap_next_ex_handle", "lockwire_native_npcap_geterr_handle",
-        "lockwire_native_npcap_compile_filter_handle", "lockwire_native_npcap_setfilter_handle",
-        "lockwire_native_npcap_freecode_handle", "lockwire_native_npcap_probe_implemented",
+        "lockwire_native_npcap_live_ensure", "lockwire_native_npcap_configure_loader",
+        "lockwire_native_npcap_open_live_handle", "lockwire_native_npcap_close_handle",
+        "lockwire_native_npcap_sendpacket_handle", "lockwire_native_npcap_next_ex_handle",
+        "lockwire_native_npcap_geterr_handle", "lockwire_native_npcap_compile_filter_handle",
+        "lockwire_native_npcap_setfilter_handle", "lockwire_native_npcap_freecode_handle",
+        "lockwire_native_npcap_setnonblock_handle", "lockwire_native_npcap_probe_implemented",
         "lockwire_native_npcap_runtime_available", "lockwire_native_npcap_live_handle_get",
-        "lockwire_native_npcap_live_handle_alloc", "lockwire_native_npcap_live_handle_release",
+        "lockwire_native_npcap_live_handle_alloc", "lockwire_native_npcap_live_handle_close",
+        "lockwire_native_npcap_live_record_rx", "lockwire_native_npcap_live_last_timestamp",
+        "lockwire_native_npcap_live_last_original_length", "lockwire_native_npcap_live_last_direction",
         "lockwire_native_npcap_copy_moonbit_bytes_to_c_string",
       ],
     },
@@ -70,6 +73,8 @@ pub fn native_stub_source_phase_rules() -> Array[NativeStubSourcePhaseRule] {
         "lockwire_native_npcap_list_interfaces_text", "lockwire_native_npcap_live_adapter_implemented",
         "lockwire_native_npcap_open_live", "lockwire_native_npcap_close_live", "lockwire_native_npcap_send_packet",
         "lockwire_native_npcap_set_filter", "lockwire_native_npcap_capture_one",
+        "lockwire_native_npcap_last_capture_micros", "lockwire_native_npcap_last_original_length",
+        "lockwire_native_npcap_last_direction",
       ],
     },
     {
@@ -87,16 +92,19 @@ pub fn native_stub_expected_source_phase_facts() -> Array[
   let facts : Array[NativeStubSourceFunctionFact] = []
   push_source_phase_file_facts(facts, "stub_npcap_windows_loader.c", [
     "lockwire_native_npcap_ensure", "lockwire_native_npcap_findalldevs", "lockwire_native_npcap_freealldevs",
-    "lockwire_native_npcap_live_ensure", "lockwire_native_npcap_open_live_handle",
-    "lockwire_native_npcap_close_handle", "lockwire_native_npcap_sendpacket_handle",
-    "lockwire_native_npcap_next_ex_handle", "lockwire_native_npcap_geterr_handle",
-    "lockwire_native_npcap_compile_filter_handle", "lockwire_native_npcap_setfilter_handle",
-    "lockwire_native_npcap_freecode_handle", "lockwire_native_npcap_probe_implemented",
+    "lockwire_native_npcap_live_ensure", "lockwire_native_npcap_configure_loader",
+    "lockwire_native_npcap_open_live_handle", "lockwire_native_npcap_close_handle",
+    "lockwire_native_npcap_sendpacket_handle", "lockwire_native_npcap_next_ex_handle",
+    "lockwire_native_npcap_geterr_handle", "lockwire_native_npcap_compile_filter_handle",
+    "lockwire_native_npcap_setfilter_handle", "lockwire_native_npcap_freecode_handle",
+    "lockwire_native_npcap_setnonblock_handle", "lockwire_native_npcap_probe_implemented",
     "lockwire_native_npcap_runtime_available",
   ])
   push_source_phase_file_facts(facts, "stub_npcap_windows_common.c", [
     "lockwire_native_npcap_live_handle_get", "lockwire_native_npcap_live_handle_alloc",
-    "lockwire_native_npcap_live_handle_release", "lockwire_native_npcap_copy_moonbit_bytes_to_c_string",
+    "lockwire_native_npcap_live_handle_close", "lockwire_native_npcap_live_record_rx",
+    "lockwire_native_npcap_live_last_timestamp", "lockwire_native_npcap_live_last_original_length",
+    "lockwire_native_npcap_live_last_direction", "lockwire_native_npcap_copy_moonbit_bytes_to_c_string",
   ])
   push_source_phase_file_facts(facts, "stub_npcap_windows_listing.c", [
     "lockwire_native_npcap_list_interfaces_text",
@@ -112,7 +120,8 @@ pub fn native_stub_expected_source_phase_facts() -> Array[
     "lockwire_native_npcap_set_filter",
   ])
   push_source_phase_file_facts(facts, "stub_npcap_windows_live_capture.c", [
-    "lockwire_native_npcap_capture_one",
+    "lockwire_native_npcap_capture_one", "lockwire_native_npcap_last_capture_micros",
+    "lockwire_native_npcap_last_original_length", "lockwire_native_npcap_last_direction",
   ])
   push_source_phase_file_facts(
     facts,

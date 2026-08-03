@@ -22,9 +22,9 @@ pub(all) struct NativeUdpSocket {
 } derive(Eq, Debug)
 
 ///|
-pub(all) struct NativeNpcapLiveAdapter {
-  fd : Int
-  interface_name : String
+pub struct NativeNpcapLiveAdapter {
+  priv fd : Int
+  priv interface_name : String
 } derive(Eq, Debug)
 
 ///|
@@ -636,20 +636,62 @@ pub fn NativeNpcapLiveAdapter::open(
   promiscuous? : Bool = true,
   timeout_ms? : Int = 50,
 ) -> NativeNpcapLiveAdapter raise NativeLinkError {
+  ignore(interface_name)
+  ignore(snaplen)
+  ignore(promiscuous)
+  ignore(timeout_ms)
+  raise link_session_error(
+    "npcap_open_live", -97, "resolved Npcap binding is required",
+  )
+}
+
+///|
+pub fn NativeNpcapLiveAdapter::open_resolved(
+  config : NativeLinkSessionConfig,
+  facts : NativeNpcapBindingFacts,
+) -> NativeNpcapLiveAdapter raise NativeLinkError {
+  ignore(
+    resolve_native_backend_binding(config, npcap=Some(facts)) catch {
+      _ =>
+        raise link_session_error(
+          "npcap_open_live", -98, "resolved Npcap binding validation failed",
+        )
+    },
+  )
   let fd = ffi_npcap_open_live(
-    @utf8.encode(interface_name),
-    snaplen,
-    if promiscuous {
+    @utf8.encode(config.interface_name),
+    config.snaplen,
+    if config.promiscuous {
       1
     } else {
       0
     },
-    timeout_ms,
+    config.open_timeout_ms,
+    config.capture_buffer_octets,
+    if config.immediate_mode {
+      1
+    } else {
+      0
+    },
+    config.timestamp_type,
+    @utf8.encode(facts.wpcap_path),
+    @utf8.encode(facts.wpcap_sha256),
+    @utf8.encode(facts.packet_path),
+    @utf8.encode(facts.packet_sha256),
+    @utf8.encode(facts.interface_guid),
+    @utf8.encode(facts.interface_luid),
+    facts.interface_index,
+    @utf8.encode(facts.current_mac),
+    @utf8.encode(facts.permanent_mac),
+    facts.physical_medium,
+    facts.media_connect_state,
+    facts.transmit_speed_bps,
+    facts.receive_speed_bps,
   )
   if fd < 0 {
     raise native_link_error("npcap_open_live")
   }
-  { fd, interface_name }
+  { fd, interface_name: config.interface_name }
 }
 
 ///|
@@ -687,15 +729,25 @@ pub fn NativeNpcapLiveAdapter::set_filter(
 }
 
 ///|
-pub fn NativeNpcapLiveAdapter::capture_one(
+pub fn NativeNpcapLiveAdapter::capture_one_until(
   self : NativeNpcapLiveAdapter,
-  timeout_ms? : Int = 0,
+  deadline_micros : Int64,
 ) -> Bytes raise NativeLinkError {
-  let frame = ffi_npcap_capture_one(self.fd, timeout_ms)
+  let frame = ffi_npcap_capture_one(self.fd, deadline_micros)
   if frame.is_empty() && native_last_error_code() < 0 {
     raise native_link_error("npcap_capture_one")
   }
   frame
+}
+
+///|
+/// Legacy relative wrapper retained only for manual smoke surfaces. New
+/// runtime code always calls capture_one_until with its pinned clock deadline.
+pub fn NativeNpcapLiveAdapter::capture_one(
+  self : NativeNpcapLiveAdapter,
+  timeout_ms? : Int = 0,
+) -> Bytes raise NativeLinkError {
+  self.capture_one_until(highres_micros() + Int64::from_int(timeout_ms) * 1000L)
 }
 
 ///|

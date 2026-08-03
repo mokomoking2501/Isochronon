@@ -2,12 +2,13 @@
 test "embedded registration requires explicit board facilities" {
   let facilities = @embedded.EmbeddedBackendFacilities::new(construct_fn=fn(
     _generation,
+    _binding,
   ) {
     @runtime.BackendDriver::new(
       open_fn=fn() { () },
       delay_fn=fn(_duration) { () },
       submit_fn=fn(_payload) { () },
-      poll_fn=fn() { None },
+      poll_fn=fn(_deadline) { None },
       drain_fn=fn() { () },
       close_fn=fn() { () },
       now_fn=fn() {

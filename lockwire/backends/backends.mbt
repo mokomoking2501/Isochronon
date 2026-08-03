@@ -21,16 +21,18 @@ pub fn simulation_backend_registration(
       max_frame_octets=1518,
       max_tx_leases=64,
       max_rx_leases=64,
+      minimum_wire_octets=0,
       copy_capability=@runtime.Copied,
       deterministic=true,
       live_io=false,
     ),
-    construct_fn=_generation => {
+    construct_fn=(_generation, _binding) => {
       let kernel = @sim.SimulationKernel::new(domain=clock_domain, seed~)
       let medium = @sim.segment_medium(propagation_ns~) catch {
         _ => raise @runtime.DriverFailure("invalid simulation medium")
       }
       let next_submission = [1L]
+      let next_rx_sequence = [1L]
       @runtime.BackendDriver::new(
         open_fn=fn() { () },
         delay_fn=duration => {
@@ -66,8 +68,11 @@ pub fn simulation_backend_registration(
             _ => raise @runtime.DriverFailure("simulation schedule failed")
           }
         },
-        poll_fn=() => {
+        poll_fn=deadline => {
           guard medium.lookahead() is Some(ready_at) else { return None }
+          if ready_at > deadline.ns() {
+            return None
+          }
           kernel.advance(ready_at) catch {
             _ =>
               raise @runtime.DriverFailure("simulation kernel advance failed")
@@ -77,7 +82,23 @@ pub fn simulation_backend_registration(
           }
           ignore(kernel.next_ready())
           match medium.next_outcome() {
-            Some(outcome) => Some(outcome.payload())
+            Some(outcome) => {
+              let payload = outcome.payload()
+              let sequence = next_rx_sequence[0]
+              next_rx_sequence[0] += 1L
+              Some(
+                @runtime.RxObservation::new(
+                  payload~,
+                  captured_length=payload.length(),
+                  original_length=payload.length(),
+                  logical_length=payload.length(),
+                  timestamp=kernel.now(),
+                  direction=@runtime.UnknownDirection,
+                  backend_sequence=sequence,
+                  provenance=@runtime.CopiedBuffer,
+                ),
+              )
+            }
             None => None
           }
         },
@@ -112,15 +133,17 @@ pub fn replay_backend_registration(
       max_frame_octets=1518,
       max_tx_leases=64,
       max_rx_leases=64,
+      minimum_wire_octets=0,
       copy_capability=@runtime.Copied,
       deterministic=true,
       live_io=false,
     ),
-    construct_fn=_generation => {
+    construct_fn=(_generation, _binding) => {
       let expected = expected_snapshot.copy()
       let rx = rx_snapshot.copy()
       let tx_index = [0]
       let now_ns = [0L]
+      let next_rx_sequence = [1L]
       @runtime.BackendDriver::new(
         open_fn=fn() { () },
         delay_fn=fn(duration) { now_ns[0] += duration.ns() },
@@ -132,12 +155,31 @@ pub fn replay_backend_registration(
           tx_index[0] += 1
           now_ns[0] += 1L
         },
-        poll_fn=fn() {
+        poll_fn=deadline => {
           if rx.is_empty() {
+            None
+          } else if now_ns[0] + 1L > deadline.ns() {
             None
           } else {
             now_ns[0] += 1L
-            Some(rx.remove(0))
+            let payload = rx.remove(0)
+            let sequence = next_rx_sequence[0]
+            next_rx_sequence[0] += 1L
+            Some(
+              @runtime.RxObservation::new(
+                payload~,
+                captured_length=payload.length(),
+                original_length=payload.length(),
+                logical_length=payload.length(),
+                timestamp=@clock.DomainInstant::new(
+                  domain=clock_domain,
+                  ns=now_ns[0],
+                ),
+                direction=@runtime.UnknownDirection,
+                backend_sequence=sequence,
+                provenance=@runtime.CopiedBuffer,
+              ),
+            )
           }
         },
         drain_fn=() => {
@@ -171,13 +213,15 @@ pub fn native_contract_backend_registration(
       max_frame_octets=1518,
       max_tx_leases=64,
       max_rx_leases=64,
+      minimum_wire_octets=0,
       copy_capability=@runtime.Copied,
       deterministic=true,
       live_io=false,
     ),
-    construct_fn=fn(_generation) {
+    construct_fn=fn(_generation, _binding) {
       let loopback : Array[Bytes] = []
       let now_ns = [0L]
+      let next_rx_sequence = [1L]
       @runtime.BackendDriver::new(
         open_fn=fn() { () },
         delay_fn=fn(duration) { now_ns[0] += duration.ns() },
@@ -185,12 +229,31 @@ pub fn native_contract_backend_registration(
           loopback.push(payload)
           now_ns[0] += 1L
         },
-        poll_fn=fn() {
+        poll_fn=deadline => {
           if loopback.is_empty() {
+            None
+          } else if now_ns[0] + 1L > deadline.ns() {
             None
           } else {
             now_ns[0] += 1L
-            Some(loopback.remove(0))
+            let payload = loopback.remove(0)
+            let sequence = next_rx_sequence[0]
+            next_rx_sequence[0] += 1L
+            Some(
+              @runtime.RxObservation::new(
+                payload~,
+                captured_length=payload.length(),
+                original_length=payload.length(),
+                logical_length=payload.length(),
+                timestamp=@clock.DomainInstant::new(
+                  domain=clock_domain,
+                  ns=now_ns[0],
+                ),
+                direction=@runtime.UnknownDirection,
+                backend_sequence=sequence,
+                provenance=@runtime.CopiedBuffer,
+              ),
+            )
           }
         },
         drain_fn=() => {

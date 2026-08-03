@@ -147,7 +147,7 @@ pub fn native_stub_source_function_rules() -> Array[
   )
   rules.push(
     source_function_rule("stub_npcap_windows_local_mac.c", [
-      "lockwire_native_npcap_local_mac",
+      "lockwire_native_npcap_verify_interface_identity", "lockwire_native_npcap_local_mac",
     ]),
   )
   rules.push(
@@ -158,6 +158,7 @@ pub fn native_stub_source_function_rules() -> Array[
   rules.push(
     source_function_rule("stub_npcap_unsupported_live_ext.c", [
       "lockwire_native_npcap_local_mac", "lockwire_native_npcap_last_capture_micros",
+      "lockwire_native_npcap_last_original_length", "lockwire_native_npcap_last_direction",
       "lockwire_native_npcap_set_nonblock",
     ]),
   )
@@ -261,13 +262,16 @@ fn frame_pool_helper_symbols() -> Array[String] {
 fn npcap_header_symbols() -> Array[String] {
   [
     "lockwire_native_npcap_ensure", "lockwire_native_npcap_findalldevs", "lockwire_native_npcap_freealldevs",
-    "lockwire_native_npcap_live_ensure", "lockwire_native_npcap_open_live_handle",
-    "lockwire_native_npcap_close_handle", "lockwire_native_npcap_sendpacket_handle",
-    "lockwire_native_npcap_next_ex_handle", "lockwire_native_npcap_geterr_handle",
-    "lockwire_native_npcap_compile_filter_handle", "lockwire_native_npcap_setfilter_handle",
-    "lockwire_native_npcap_freecode_handle", "lockwire_native_npcap_live_handle_get",
-    "lockwire_native_npcap_live_handle_alloc", "lockwire_native_npcap_live_handle_release",
-    "lockwire_native_npcap_copy_moonbit_bytes_to_c_string",
+    "lockwire_native_npcap_live_ensure", "lockwire_native_npcap_configure_loader",
+    "lockwire_native_npcap_open_live_handle", "lockwire_native_npcap_close_handle",
+    "lockwire_native_npcap_sendpacket_handle", "lockwire_native_npcap_next_ex_handle",
+    "lockwire_native_npcap_geterr_handle", "lockwire_native_npcap_compile_filter_handle",
+    "lockwire_native_npcap_setfilter_handle", "lockwire_native_npcap_freecode_handle",
+    "lockwire_native_npcap_setnonblock_handle", "lockwire_native_npcap_live_handle_get",
+    "lockwire_native_npcap_live_handle_alloc", "lockwire_native_npcap_live_handle_close",
+    "lockwire_native_npcap_live_record_rx", "lockwire_native_npcap_live_last_timestamp",
+    "lockwire_native_npcap_live_last_original_length", "lockwire_native_npcap_live_last_direction",
+    "lockwire_native_npcap_copy_moonbit_bytes_to_c_string", "lockwire_native_npcap_verify_interface_identity",
   ]
 }
 
@@ -275,7 +279,9 @@ fn npcap_header_symbols() -> Array[String] {
 fn npcap_common_helper_symbols() -> Array[String] {
   [
     "lockwire_native_npcap_live_handle_get", "lockwire_native_npcap_live_handle_alloc",
-    "lockwire_native_npcap_live_handle_release", "lockwire_native_npcap_copy_moonbit_bytes_to_c_string",
+    "lockwire_native_npcap_live_handle_close", "lockwire_native_npcap_live_record_rx",
+    "lockwire_native_npcap_live_last_timestamp", "lockwire_native_npcap_live_last_original_length",
+    "lockwire_native_npcap_live_last_direction", "lockwire_native_npcap_copy_moonbit_bytes_to_c_string",
   ]
 }
 
