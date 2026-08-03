@@ -18,7 +18,7 @@ Lockwire 仍只负责“怎么跑”：帧/字节传输、时间、事件顺序�
 
 ## 当前实现事实
 
-截至 AR7B1，Lockwire 已实现静态 `BackendRegistration` 与运行前冻结的
+截至 AR7B3，Lockwire 已实现静态 `BackendRegistration` 与运行前冻结的
 `ResolvedBackendBinding` 分离：live registration 必须取得 exact binding，binding 的
 backend/interface version、owner schema、canonical config 和 digest 进入
 `RunConfiguration`，active session 不再捕获或重解析 native config。通用 I/O seam 已
@@ -35,10 +35,17 @@ physical medium、media connected/oper up 和 TX/RX speed 的 exact gate。Npcap
 声明为 `Copied`，timestamp 是 Lockwire monotonic observation time，direction 未知时保持
 `Unknown`。
 
-这些事实只证明 pure contract、source-policy oracle 和 Windows C/FFI 可构建；AR7B1
-没有枚举或打开“以太网 2”或其他接口，没有加载本机 Npcap DLL、收发 frame、连接设备、
-生成 pcap，也没有取得 wire-completed、device、timing、zero-copy 或 production
-evidence。独立 capture/correlation 属于 AR7B2，真实目标验证仍只属于 AR7V。
+AR7B2 已增加 bounded pcapng parser/correlation 与固定 host-tool/process contract；
+AR7B3 已增加 IsoProject `VerificationRunApplication`、file/in-memory persistence mapping、
+dumpcap streaming capture port，以及 Windows native no-shell process adapter。该 adapter
+在 spawn 前后核对固定 absolute path、file version 和 SHA-256，使用显式继承 handle list、
+空环境、job-object kill-on-close、有界 stdout/stderr 和 absolute monotonic deadline。
+
+这些事实只证明 pure/no-live contract、C/FFI 可构建、fixture lifecycle 和 localhost
+Workbench projection；AR7B3 没有枚举或打开“以太网 2”或其他接口，没有启动真实
+dumpcap capture、收发 frame、连接设备或签发 accepted claim，也没有取得
+wire-completed、device、timing、zero-copy 或 production evidence。真实目标验证仍只属于
+AR7V。
 
 ## 运行目的与准入
 
@@ -220,7 +227,7 @@ packet correlation 使用 canonical frame bytes/digest、global capture ordinal 
 
 pcapng 是独立 content-addressed capture blob，不是运行或 replay 的单一真相。`RunTraceArtifact`/`RunArtifactBundle` 保留运行 truth；由 capture 构造 ReplayArtifact 需要 trace、pcap 和显式 mapping，不能直接把 pcap 当 replay。
 
-AR7B2 已落地 pure/no-live `lockwire/capture/pcapng`：bounded streaming readiness、单 section/interface parser、defensive capture/packet facts、provider-owned immutable BPF asset、固定绝对路径/version/SHA-256 及 domain-separated digest 的 host tool identity、无 shell typed process port、显式 trace-event/capture-ordinal correlation 与 trace+pcap+mapping 三重 pin replay artifact。当前 package 只有 process contract，没有 dumpcap/tshark adapter，也没有读取/验证本机 executable；自动测试没有启动工具或打开 NIC。dumpcap 当前把系统与自身 drop 聚合进必需的 `isb_ifdrop`，因此 parser 要求该字段存在且为零；optional `isb_osdrop` 出现时也必须为零。
+AR7B2 已落地 pure/no-live `lockwire/capture/pcapng`：bounded streaming readiness、单 section/interface parser、defensive capture/packet facts、provider-owned immutable BPF asset、固定绝对路径/version/SHA-256 及 domain-separated digest 的 host tool identity、无 shell typed process port、显式 trace-event/capture-ordinal correlation 与 trace+pcap+mapping 三重 pin replay artifact。AR7B3 的 `lockwire/capture/native_process` 实现该 process port，`isoproject/verification_run` 以 dumpcap stdout 流式等待 exact target IDB 并在退出后完整 drain；`--ifname` 未用于 physical capture，因为本机 dumpcap help 明确它只适用于 pipe capture。tshark/verifier concrete composition 和真实工具成功执行仍由 AR7V 闭合；自动测试只覆盖 fixed-identity rejection 与 fake process/pcapng，不打开 NIC。dumpcap 当前把系统与自身 drop 聚合进必需的 `isb_ifdrop`，因此 parser 要求该字段存在且为零；optional `isb_osdrop` 出现时也必须为零。
 
 ## 生命周期与失败工件
 
@@ -228,7 +235,9 @@ live verification 的固定顺序是：
 
 ```text
 validate grant when applicable
-  -> atomically consume RunPermit and acquire run/interface lease
+  -> validate exact RunPermit and durable session nonce
+  -> acquire cooperative run/interface lease
+  -> re-check trusted clock/session and atomically consume RunPermit
   -> start capture
   -> sample environment
   -> wait capture ready
@@ -241,9 +250,16 @@ validate grant when applicable
   -> append assessment and optional signed claim
 ```
 
-permit 消费前拒绝只写 authorization audit，不伪造 run artifact。permit 一旦消费或 capture 一旦开始，任何失败都必须提交 `Incomplete` terminal bundle。host crash 不恢复 live session；lease 被释放/过期，原 permit 不可重用。
+permit 消费前拒绝只写 authorization audit，不伪造 run artifact。application 在 lease
+前后都检查现有 journal session，且 session identity 等于 permit nonce；因此重启后重建
+同 nonce permit 也在任何外部 effect 前 fail closed。permit 一旦消费，任何 execution、
+cleanup 或 bundle freeze 前 persistence 失败都必须提交 `Incomplete` terminal bundle。
+host crash 不恢复 live session；lease 被释放/过期，原 permit 不可重用。
 
-assurance assessment/claim 在 frozen run bundle 之后单独 append，禁止改写 bundle。corrupt CAS blob 被 quarantine；不得用同一 digest 覆盖“修复”。
+assurance assessment/claim 在 frozen run bundle 之后单独 append，禁止改写 bundle。verifier
+拒绝、输出不匹配或不可用时 append 独立 `Incomplete` assessment，而不是把已冻结的
+execution bundle 改写成另一 digest；只有 `Passed` assessment 才能进入 optional claim
+issuer。corrupt CAS blob 被 quarantine；不得用同一 digest 覆盖“修复”。
 
 ## 文件存储
 
@@ -267,7 +283,11 @@ run artifact 分别作为传递/永久 GC root。
 
 ## Headless application 与 Workbench
 
-`VerificationRunApplication` 属于 IsoProject application layer，并被 CLI 和 Workbench 直接调用。Workbench server 不 spawn provider CLI，不重新实现 lifecycle、capture、verifier 或 claim policy。
+`VerificationRunApplication` 属于 IsoProject application layer，并被 CLI 和 Workbench
+通过同一 `VerificationRunEntryPoint` 直接调用。它固定 admission、capture、environment、
+backend/provider、cleanup、bundle、verifier、assessment 和 optional claim 顺序；provider
+wrapper 只接受已经消费且逐字段匹配的 receipt，不再拥有 permit consumption。Workbench
+server 不 spawn provider CLI，不重新实现 lifecycle、capture、verifier 或 claim policy。
 
 Workbench 分别显示 configured、permit、capture、run、assessment、claim、grant 和 artifact 状态，不合成为全局“verified”绿灯，也不提供绕过 permit/grant 的 override button。provider-specific detail 通过编译期注册的有界 projection 显示；frontend/core 不解析具体协议。
 

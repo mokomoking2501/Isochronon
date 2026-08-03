@@ -597,6 +597,7 @@ fn count_native_stub_placement(
   for pkg in packages {
     if pkg.declares_native_stub &&
       pkg.path != "lockwire/driver/native/moon.pkg" &&
+      pkg.path != "lockwire/capture/native_process/moon.pkg" &&
       pkg.path != "isoproject/storage/native/moon.pkg" {
       count += 1
     }
@@ -612,6 +613,7 @@ fn count_native_ffi_target_placement(
   for pkg in packages {
     if pkg.declares_native_ffi_target &&
       pkg.path != "lockwire/driver/native/moon.pkg" &&
+      pkg.path != "lockwire/capture/native_process/moon.pkg" &&
       pkg.path != "isoproject/storage/native/moon.pkg" {
       count += 1
     }

@@ -372,6 +372,13 @@ pub fn DumpcapCapturePlan::capture_filter(
 }
 
 ///|
+pub fn DumpcapCapturePlan::policy(
+  self : DumpcapCapturePlan,
+) -> PcapngCapturePolicy {
+  self.policy
+}
+
+///|
 pub fn DumpcapCapturePlan::request(
   self : DumpcapCapturePlan,
   deadline : @clock.DomainInstant,
@@ -380,8 +387,6 @@ pub fn DumpcapCapturePlan::request(
     tool=self.tool,
     argv=[
       "-i",
-      self.policy.target_interface_name(),
-      "--ifname",
       self.policy.target_interface_name(),
       "-f",
       self.capture_filter.canonical_bpf(),

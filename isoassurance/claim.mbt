@@ -127,13 +127,14 @@ pub fn VerificationClaimBody::expires_at_ns(
 pub fn VerificationClaimBody::signing_bytes(
   self : VerificationClaimBody,
 ) -> Bytes {
-  self.signing_bytes
+  Bytes::from_array(self.signing_bytes.to_array())
 }
 
 ///|
 pub struct VerificationClaim {
   priv body : VerificationClaimBody
   priv signature : Bytes
+  priv canonical_bytes : Bytes
   priv digest : @isocontent.ContentDigest[VerificationClaimContentDomain]
 }
 
@@ -145,19 +146,21 @@ pub fn VerificationClaim::new(
   if signature.length() != 64 {
     raise InvalidSignatureLength(signature.length())
   }
+  let signature_copy = Bytes::from_array(signature.to_array())
   let payload : Array[Byte] = []
   for byte in body.signing_bytes() {
     payload.push(byte)
   }
-  for byte in signature {
+  for byte in signature_copy {
     payload.push(byte)
   }
+  let canonical_bytes = Bytes::from_array(payload)
   let content = try! @isocontent.CanonicalBytes::new(
     VerificationClaimContent,
     schema_version=1,
-    Bytes::from_array(payload),
+    canonical_bytes,
   )
-  { body, signature, digest: content.digest() }
+  { body, signature: signature_copy, canonical_bytes, digest: content.digest() }
 }
 
 ///|
@@ -169,7 +172,12 @@ pub fn VerificationClaim::body(
 
 ///|
 pub fn VerificationClaim::signature(self : VerificationClaim) -> Bytes {
-  self.signature
+  Bytes::from_array(self.signature.to_array())
+}
+
+///|
+pub fn VerificationClaim::canonical_bytes(self : VerificationClaim) -> Bytes {
+  Bytes::from_array(self.canonical_bytes.to_array())
 }
 
 ///|
@@ -210,7 +218,14 @@ pub fn VerifierKey::new(
   if valid_from_ns < 0L || valid_until_ns <= valid_from_ns {
     raise InvalidTime("verifier key lifetime is invalid")
   }
-  { verifier_id, key_id, public_key, trust, valid_from_ns, valid_until_ns }
+  {
+    verifier_id,
+    key_id,
+    public_key: Bytes::from_array(public_key.to_array()),
+    trust,
+    valid_from_ns,
+    valid_until_ns,
+  }
 }
 
 ///|
@@ -225,7 +240,7 @@ pub fn VerifierKey::key_id(self : VerifierKey) -> String {
 
 ///|
 pub fn VerifierKey::public_key(self : VerifierKey) -> Bytes {
-  self.public_key
+  Bytes::from_array(self.public_key.to_array())
 }
 
 ///|

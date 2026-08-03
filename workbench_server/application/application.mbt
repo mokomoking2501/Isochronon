@@ -249,6 +249,7 @@ pub struct WorkbenchApplication {
   priv mut catalog : @activation.ProjectCompilationCatalog
   priv mut active : ActiveSession?
   priv mut last_bundle : RunArtifactBundle?
+  priv mut last_verification : @workbench_api.VerificationRunReadModel?
   priv used_session_ids : Array[String]
   priv mut last_state : @workbench_api.RunSessionState
   priv mut failure : String?
@@ -298,6 +299,7 @@ pub fn WorkbenchApplication::new(
     catalog,
     active: None,
     last_bundle: None,
+    last_verification: None,
     used_session_ids: [],
     last_state: @workbench_api.RunIdle,
     failure: None,
@@ -992,6 +994,118 @@ pub fn WorkbenchApplication::latest_artifact_bundle(
   self : WorkbenchApplication,
 ) -> RunArtifactBundle? {
   self.last_bundle
+}
+
+///|
+/// Workbench calls the same headless entry point as CLI. HTTP/UI layers do not
+/// receive provider process, permit override or lifecycle callbacks.
+pub fn[E : @verification_run.VerificationRunEntryPoint] WorkbenchApplication::execute_verification(
+  self : WorkbenchApplication,
+  entry : E,
+  request : @verification_run.VerificationRunRequest,
+) -> @workbench_api.VerificationRunReadModel raise WorkbenchApplicationError {
+  let result = @verification_run.VerificationRunEntryPoint::execute(
+    entry, request,
+  ) catch {
+    error => raise InvalidApplicationState("verification run: \{Repr(error)}")
+  }
+  let projection = verification_run_projection(result)
+  if !projection.passes_boundary() {
+    raise InvalidApplicationState("verification projection failed boundary")
+  }
+  self.last_verification = Some(projection)
+  projection
+}
+
+///|
+pub fn WorkbenchApplication::verification(
+  self : WorkbenchApplication,
+) -> @workbench_api.VerificationRunReadModel {
+  match self.last_verification {
+    Some(value) => value
+    None =>
+      {
+        schema: "isochronon.workbench.verification-run.v1",
+        available: false,
+        session_id: None,
+        authorization_status: "not-observed",
+        permit_digest: None,
+        runnable_digest: None,
+        operation_id: None,
+        target_identity: None,
+        terminal: None,
+        failure_stage: None,
+        failure_detail: None,
+        bundle_digest: None,
+        assessment_status: None,
+        assessment_digest: None,
+        claim_digest: None,
+        stages: [],
+      }
+  }
+}
+
+///|
+fn verification_run_projection(
+  result : @verification_run.VerificationRunResult,
+) -> @workbench_api.VerificationRunReadModel {
+  let authorization = result.authorization()
+  match result.bundle() {
+    None =>
+      {
+        schema: "isochronon.workbench.verification-run.v1",
+        available: true,
+        session_id: Some(authorization.session_id()),
+        authorization_status: "rejected",
+        permit_digest: Some(authorization.permit_digest()),
+        runnable_digest: None,
+        operation_id: None,
+        target_identity: None,
+        terminal: None,
+        failure_stage: None,
+        failure_detail: None,
+        bundle_digest: None,
+        assessment_status: None,
+        assessment_digest: None,
+        claim_digest: None,
+        stages: [],
+      }
+    Some(bundle) => {
+      let assessment = result.assessment()
+      {
+        schema: "isochronon.workbench.verification-run.v1",
+        available: true,
+        session_id: Some(bundle.session_id()),
+        authorization_status: if authorization.accepted() {
+          "accepted"
+        } else {
+          "rejected"
+        },
+        permit_digest: Some(bundle.permit_digest()),
+        runnable_digest: Some(bundle.runnable_digest()),
+        operation_id: Some(bundle.operation_id()),
+        target_identity: Some(bundle.target_identity()),
+        terminal: Some(bundle.terminal().label()),
+        failure_stage: bundle.failure_stage().map(stage => stage.label()),
+        failure_detail: if bundle.failure_detail().is_empty() {
+          None
+        } else {
+          Some(bundle.failure_detail())
+        },
+        bundle_digest: Some(bundle.digest_hex()),
+        assessment_status: assessment.map(value => value.status().label()),
+        assessment_digest: assessment.map(value => value.digest_hex()),
+        claim_digest: result.claim().map(value => value.digest_hex()),
+        stages: bundle
+        .stage_records()
+        .map(record => {
+          stage: record.stage().label(),
+          disposition: record.disposition().label(),
+          detail: record.detail(),
+        }),
+      }
+    }
+  }
 }
 
 ///|

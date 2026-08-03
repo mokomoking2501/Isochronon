@@ -128,6 +128,125 @@ test "requests are route-specific and strict" {
 }
 
 ///|
+test "verification boundary separates authorization run assessment and claim" {
+  let digest = "a".repeat(64)
+  let unavailable : VerificationRunReadModel = {
+    schema: "isochronon.workbench.verification-run.v1",
+    available: false,
+    session_id: None,
+    authorization_status: "not-observed",
+    permit_digest: None,
+    runnable_digest: None,
+    operation_id: None,
+    target_identity: None,
+    terminal: None,
+    failure_stage: None,
+    failure_detail: None,
+    bundle_digest: None,
+    assessment_status: None,
+    assessment_digest: None,
+    claim_digest: None,
+    stages: [],
+  }
+  assert_eq(
+    try! decode_verification_response(encode_verification_response(unavailable)),
+    unavailable,
+  )
+  let completed : VerificationRunReadModel = {
+    schema: "isochronon.workbench.verification-run.v1",
+    available: true,
+    session_id: Some("verification-session"),
+    authorization_status: "accepted",
+    permit_digest: Some(digest),
+    runnable_digest: Some(digest),
+    operation_id: Some("inspect-bus-identity"),
+    target_identity: Some("windows-npcap.i226v-2"),
+    terminal: Some("completed"),
+    failure_stage: None,
+    failure_detail: None,
+    bundle_digest: Some(digest),
+    assessment_status: Some("passed"),
+    assessment_digest: Some(digest),
+    claim_digest: Some(digest),
+    stages: [
+      {
+        stage: "admission",
+        disposition: "completed",
+        detail: "permit-consumed-and-lease-acquired",
+      },
+      {
+        stage: "capture-start",
+        disposition: "completed",
+        detail: "capture-started",
+      },
+      {
+        stage: "environment-sample",
+        disposition: "completed",
+        detail: "environment-sampled",
+      },
+      {
+        stage: "capture-ready",
+        disposition: "completed",
+        detail: "capture-ready",
+      },
+      {
+        stage: "backend-open",
+        disposition: "completed",
+        detail: "backend-opened",
+      },
+      {
+        stage: "provider-operation",
+        disposition: "completed",
+        detail: "provider-operation-completed",
+      },
+      {
+        stage: "backend-terminal",
+        disposition: "completed",
+        detail: "backend-terminal-and-closed",
+      },
+      {
+        stage: "capture-finalize",
+        disposition: "completed",
+        detail: "capture-finalized",
+      },
+    ],
+  }
+  assert_true(completed.passes_boundary())
+  assert_false(
+    {
+      ..completed,
+      terminal: Some("incomplete"),
+      failure_stage: Some("capture-finalize"),
+      failure_detail: Some("capture cleanup failed"),
+      assessment_status: Some("passed"),
+    }.passes_boundary(),
+  )
+  assert_false(
+    { ..completed, authorization_status: "verified" }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..completed,
+      assessment_status: Some("failed"),
+      claim_digest: Some(digest),
+    }.passes_boundary(),
+  )
+  assert_false(
+    { ..completed, stages: [completed.stages[0], completed.stages[0]] }.passes_boundary(),
+  )
+  assert_true(
+    {
+      ..completed,
+      terminal: Some("incomplete"),
+      failure_stage: Some("capture-finalize"),
+      failure_detail: Some("capture cleanup failed"),
+      assessment_status: Some("incomplete"),
+      claim_digest: None,
+    }.passes_boundary(),
+  )
+}
+
+///|
 test "run state and stream identity must be internally consistent" {
   let digest = digest_fixture()
   let completed : RunReadModel = {

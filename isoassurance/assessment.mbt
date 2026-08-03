@@ -39,6 +39,7 @@ pub struct AssuranceAssessment {
   priv assessed_at_ns : Int64
   priv artifact_digests : Array[String]
   priv detail : String
+  priv canonical_bytes : Bytes
   priv digest : @isocontent.ContentDigest[AssuranceAssessmentContentDomain]
 }
 
@@ -75,10 +76,11 @@ pub fn AssuranceAssessment::new(
     assurance_field(builder, "artifact-digest", digest)
   }
   assurance_field(builder, "detail", detail)
+  let canonical_bytes = @utf8.encode(builder.to_string())
   let content = try! @isocontent.CanonicalBytes::new(
     AssuranceAssessmentContent,
     schema_version=1,
-    @utf8.encode(builder.to_string()),
+    canonical_bytes,
   )
   {
     status,
@@ -88,6 +90,7 @@ pub fn AssuranceAssessment::new(
     assessed_at_ns,
     artifact_digests: artifacts,
     detail,
+    canonical_bytes,
     digest: content.digest(),
   }
 }
@@ -131,6 +134,13 @@ pub fn AssuranceAssessment::artifact_digests(
 ///|
 pub fn AssuranceAssessment::detail(self : AssuranceAssessment) -> String {
   self.detail
+}
+
+///|
+pub fn AssuranceAssessment::canonical_bytes(
+  self : AssuranceAssessment,
+) -> Bytes {
+  Bytes::from_array(self.canonical_bytes.to_array())
 }
 
 ///|

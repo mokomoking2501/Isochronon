@@ -35,6 +35,9 @@ Workbench、CLI 和 runner preparation 只能投影或消费该结果，不能�
 - `storage/native`：composition-owned host directory adapter，使用实际 file flush；root
   不来自 `ProjectDocument`。`StorageFileSystem` 只是基础设施 capability，不是第四个
   domain store；嵌入式 BSP 实现同一 capability。
+- `verification_run`：协议中立 headless application；固定 permit/session preflight、
+  cooperative lease、capture/environment/backend/provider/cleanup、frozen bundle、独立
+  assessment 与 optional claim 顺序。CLI 和 Workbench 只复用同一 typed entry。
 - 根 package：窄 facade 和协议中立 fixture。
 
 ## Canonical document
@@ -78,6 +81,8 @@ ports。
 
 `RunPreset` 只固定 `AssurancePolicyRef`，不保存 claim、grant 或授权。一次执行的
 `RunPermit` 在 run admission 前单独核对并原子消费；它不进入 `RunnableRevision`，
-也不由 project promotion 代为授权。当前一次性状态是同一进程内 `RunPermit` 对象的
-原子状态；持久 nonce 防重放、消费审计和“消费后失败必须提交 Incomplete artifact”由
-后续 application/file-storage 纵切闭合，不能从本 contract 单独宣称跨进程防重放。
+也不由 project promotion 代为授权。`VerificationRunApplication` 把 session identity
+固定为 permit nonce，并在 lease 前后查询持久 journal；消费前拒绝只写 authorization
+audit，消费后的 execution/cleanup/pre-freeze persistence failure 固定为 terminal
+`Incomplete` bundle。frozen bundle 后的 verifier failure 追加独立 `Incomplete`
+assessment，不改写已有 bundle。

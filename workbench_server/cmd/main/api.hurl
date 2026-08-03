@@ -28,6 +28,16 @@ HTTP 200
 jsonpath "$.schema" == "isochronon.workbench.artifact.v2"
 jsonpath "$.available" == false
 
+GET {{base_url}}/api/verification
+HTTP 200
+[Asserts]
+jsonpath "$.schema" == "isochronon.workbench.verification-run.v1"
+jsonpath "$.available" == false
+jsonpath "$.authorization_status" == "not-observed"
+jsonpath "$.failure_stage" not exists
+jsonpath "$.failure_detail" not exists
+jsonpath "$.stages" count == 0
+
 POST {{base_url}}/api/project/replace
 Content-Type: application/json
 file,replace-project-valid.json;

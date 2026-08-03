@@ -1,0 +1,825 @@
+///|
+priv enum VerificationEvidenceContentDomain {
+  VerificationEvidenceContent
+}
+
+///|
+priv enum VerificationBundleContentDomain {
+  VerificationBundleContent
+}
+
+///|
+priv enum VerificationAuthorizationContentDomain {
+  VerificationAuthorizationContent
+}
+
+///|
+impl @isocontent.ContentDomain for VerificationEvidenceContentDomain with fn separator(
+  _,
+) {
+  "isochronon.verification-run-evidence"
+}
+
+///|
+impl @isocontent.ContentDomain for VerificationBundleContentDomain with fn separator(
+  _,
+) {
+  "isochronon.verification-run-bundle"
+}
+
+///|
+impl @isocontent.ContentDomain for VerificationAuthorizationContentDomain with fn separator(
+  _,
+) {
+  "isochronon.verification-run-authorization"
+}
+
+///|
+pub(all) suberror VerificationRunError {
+  InvalidVerificationRequest(String)
+  AuthorizationRejected(String)
+  StageRejected(VerificationRunStage, String)
+  PersistenceRejected(String)
+  VerifierRejected(String)
+  ClaimIssuerRejected(String)
+} derive(Eq, Debug)
+
+///|
+pub(all) enum VerificationRunStage {
+  AdmissionStage
+  CaptureStartStage
+  EnvironmentSampleStage
+  CaptureReadyStage
+  BackendOpenStage
+  ProviderOperationStage
+  BackendTerminalStage
+  CaptureFinalizeStage
+  BundleCommitStage
+  VerifierStage
+  AssessmentAppendStage
+  ClaimAppendStage
+} derive(Eq, Debug)
+
+///|
+pub fn VerificationRunStage::label(self : VerificationRunStage) -> String {
+  match self {
+    AdmissionStage => "admission"
+    CaptureStartStage => "capture-start"
+    EnvironmentSampleStage => "environment-sample"
+    CaptureReadyStage => "capture-ready"
+    BackendOpenStage => "backend-open"
+    ProviderOperationStage => "provider-operation"
+    BackendTerminalStage => "backend-terminal"
+    CaptureFinalizeStage => "capture-finalize"
+    BundleCommitStage => "bundle-commit"
+    VerifierStage => "verifier"
+    AssessmentAppendStage => "assessment-append"
+    ClaimAppendStage => "claim-append"
+  }
+}
+
+///|
+pub fn verification_run_stage_order() -> Array[VerificationRunStage] {
+  [
+    AdmissionStage,
+    CaptureStartStage,
+    EnvironmentSampleStage,
+    CaptureReadyStage,
+    BackendOpenStage,
+    ProviderOperationStage,
+    BackendTerminalStage,
+    CaptureFinalizeStage,
+    BundleCommitStage,
+    VerifierStage,
+    AssessmentAppendStage,
+    ClaimAppendStage,
+  ]
+}
+
+///|
+pub(all) enum VerificationStageDisposition {
+  StageCompleted
+  StageRejectedBeforePermit
+  StageFailedAfterPermit
+  StageSkipped
+} derive(Eq, Debug)
+
+///|
+pub fn VerificationStageDisposition::label(
+  self : VerificationStageDisposition,
+) -> String {
+  match self {
+    StageCompleted => "completed"
+    StageRejectedBeforePermit => "rejected-before-permit"
+    StageFailedAfterPermit => "failed-after-permit"
+    StageSkipped => "skipped"
+  }
+}
+
+///|
+pub struct VerificationStageRecord {
+  priv stage : VerificationRunStage
+  priv disposition : VerificationStageDisposition
+  priv detail : String
+}
+
+///|
+fn VerificationStageRecord::new(
+  stage : VerificationRunStage,
+  disposition : VerificationStageDisposition,
+  detail : String,
+) -> VerificationStageRecord {
+  { stage, disposition, detail }
+}
+
+///|
+pub fn VerificationStageRecord::stage(
+  self : VerificationStageRecord,
+) -> VerificationRunStage {
+  self.stage
+}
+
+///|
+pub fn VerificationStageRecord::disposition(
+  self : VerificationStageRecord,
+) -> VerificationStageDisposition {
+  self.disposition
+}
+
+///|
+pub fn VerificationStageRecord::detail(
+  self : VerificationStageRecord,
+) -> String {
+  self.detail
+}
+
+///|
+pub struct VerificationEvidenceArtifact {
+  priv owner : String
+  priv schema_id : String
+  priv canonical_bytes : Bytes
+  priv digest : String
+}
+
+///|
+pub fn VerificationEvidenceArtifact::new(
+  owner~ : String,
+  schema_id~ : String,
+  canonical_bytes~ : Bytes,
+) -> VerificationEvidenceArtifact raise VerificationRunError {
+  if !verification_identity_valid(owner) ||
+    !verification_identity_valid(schema_id) ||
+    canonical_bytes.is_empty() ||
+    canonical_bytes.length() > 16 * 1024 * 1024 {
+    raise InvalidVerificationRequest("verification evidence is invalid")
+  }
+  let owned = verification_copy_bytes(canonical_bytes)
+  let canonical = try! @isocontent.CanonicalBytes::new(
+    VerificationEvidenceContent,
+    schema_version=1,
+    verification_canonical_bytes([owner, schema_id], payload=owned),
+  )
+  {
+    owner,
+    schema_id,
+    canonical_bytes: owned,
+    digest: canonical.digest().to_hex(),
+  }
+}
+
+///|
+/// Wraps an artifact whose content identity is owned by another bounded
+/// domain such as Lockwire pcapng or a stack-owned provider result. The
+/// independent verifier must recompute that owner digest from the bytes.
+pub fn VerificationEvidenceArtifact::from_content_address(
+  owner~ : String,
+  schema_id~ : String,
+  content_digest~ : String,
+  canonical_bytes~ : Bytes,
+) -> VerificationEvidenceArtifact raise VerificationRunError {
+  if !verification_identity_valid(owner) ||
+    !verification_identity_valid(schema_id) ||
+    !verification_digest_valid(content_digest) ||
+    canonical_bytes.is_empty() ||
+    canonical_bytes.length() > 16 * 1024 * 1024 {
+    raise InvalidVerificationRequest(
+      "content-addressed verification evidence is invalid",
+    )
+  }
+  {
+    owner,
+    schema_id,
+    canonical_bytes: verification_copy_bytes(canonical_bytes),
+    digest: content_digest,
+  }
+}
+
+///|
+pub fn VerificationEvidenceArtifact::owner(
+  self : VerificationEvidenceArtifact,
+) -> String {
+  self.owner
+}
+
+///|
+pub fn VerificationEvidenceArtifact::schema_id(
+  self : VerificationEvidenceArtifact,
+) -> String {
+  self.schema_id
+}
+
+///|
+pub fn VerificationEvidenceArtifact::canonical_bytes(
+  self : VerificationEvidenceArtifact,
+) -> Bytes {
+  verification_copy_bytes(self.canonical_bytes)
+}
+
+///|
+pub fn VerificationEvidenceArtifact::digest_hex(
+  self : VerificationEvidenceArtifact,
+) -> String {
+  self.digest
+}
+
+///|
+pub struct VerificationRunRequest {
+  priv session_id : String
+  priv runnable : @activation.RunnableRevision
+  priv permit : @activation.RunPermit
+  priv operation_id : String
+  priv backend_id : @model.BackendId
+  priv resolved_backend_binding_digest : String
+  priv run_configuration_digest : String
+  priv target_identity : String
+  priv verifier_id : String
+  priv effects : Array[@activation.OperationEffect]
+  priv now_ns : Int64
+  priv deadline_ns : Int64
+}
+
+///|
+pub fn VerificationRunRequest::new(
+  session_id~ : String,
+  runnable~ : @activation.RunnableRevision,
+  permit~ : @activation.RunPermit,
+  operation_id~ : String,
+  backend_id~ : @model.BackendId,
+  resolved_backend_binding_digest~ : String,
+  run_configuration_digest~ : String,
+  target_identity~ : String,
+  verifier_id~ : String,
+  effects~ : Array[@activation.OperationEffect],
+  now_ns~ : Int64,
+  deadline_ns~ : Int64,
+) -> VerificationRunRequest raise VerificationRunError {
+  if !verification_identity_valid(session_id) ||
+    !verification_identity_valid(operation_id) ||
+    !verification_identity_valid(target_identity) ||
+    !verification_identity_valid(verifier_id) ||
+    !verification_digest_valid(resolved_backend_binding_digest) ||
+    !verification_digest_valid(run_configuration_digest) ||
+    now_ns < 0L ||
+    deadline_ns <= now_ns ||
+    effects.is_empty() {
+    raise InvalidVerificationRequest("verification request is invalid")
+  }
+  if session_id != permit.nonce() {
+    raise InvalidVerificationRequest(
+      "verification session must be the one-time permit nonce",
+    )
+  }
+  let effect_copy = effects.copy()
+  effect_copy.sort_by((left, right) => left.label().compare(right.label()))
+  for index in 1..<effect_copy.length() {
+    if effect_copy[index - 1] == effect_copy[index] {
+      raise InvalidVerificationRequest("verification effects contain duplicate")
+    }
+  }
+  {
+    session_id,
+    runnable,
+    permit,
+    operation_id,
+    backend_id,
+    resolved_backend_binding_digest,
+    run_configuration_digest,
+    target_identity,
+    verifier_id,
+    effects: effect_copy,
+    now_ns,
+    deadline_ns,
+  }
+}
+
+///|
+pub fn VerificationRunRequest::session_id(
+  self : VerificationRunRequest,
+) -> String {
+  self.session_id
+}
+
+///|
+pub fn VerificationRunRequest::runnable(
+  self : VerificationRunRequest,
+) -> @activation.RunnableRevision {
+  self.runnable
+}
+
+///|
+pub fn VerificationRunRequest::operation_id(
+  self : VerificationRunRequest,
+) -> String {
+  self.operation_id
+}
+
+///|
+pub fn VerificationRunRequest::backend_id(
+  self : VerificationRunRequest,
+) -> @model.BackendId {
+  self.backend_id
+}
+
+///|
+pub fn VerificationRunRequest::resolved_backend_binding_digest(
+  self : VerificationRunRequest,
+) -> String {
+  self.resolved_backend_binding_digest
+}
+
+///|
+pub fn VerificationRunRequest::run_configuration_digest(
+  self : VerificationRunRequest,
+) -> String {
+  self.run_configuration_digest
+}
+
+///|
+pub fn VerificationRunRequest::target_identity(
+  self : VerificationRunRequest,
+) -> String {
+  self.target_identity
+}
+
+///|
+pub fn VerificationRunRequest::verifier_id(
+  self : VerificationRunRequest,
+) -> String {
+  self.verifier_id
+}
+
+///|
+pub fn VerificationRunRequest::effects(
+  self : VerificationRunRequest,
+) -> Array[@activation.OperationEffect] {
+  self.effects.copy()
+}
+
+///|
+pub fn VerificationRunRequest::now_ns(self : VerificationRunRequest) -> Int64 {
+  self.now_ns
+}
+
+///|
+pub fn VerificationRunRequest::deadline_ns(
+  self : VerificationRunRequest,
+) -> Int64 {
+  self.deadline_ns
+}
+
+///|
+fn VerificationRunRequest::validate_permit(
+  self : VerificationRunRequest,
+  admission_now_ns : Int64,
+) -> Unit raise VerificationRunError {
+  self.permit.validate_for_provider_operation(
+    purpose=@isoassurance.VerificationRun,
+    runnable=self.runnable,
+    operation_id=self.operation_id,
+    backend_id=self.backend_id,
+    resolved_backend_binding_digest=self.resolved_backend_binding_digest,
+    run_configuration_digest=self.run_configuration_digest,
+    target_identity=self.target_identity,
+    effects=self.effects,
+    now_ns=admission_now_ns,
+  ) catch {
+    error => raise AuthorizationRejected("\{Repr(error)}")
+  }
+}
+
+///|
+fn VerificationRunRequest::consume_permit(
+  self : VerificationRunRequest,
+  admission_now_ns : Int64,
+) -> @activation.ConsumedRunPermit raise VerificationRunError {
+  self.permit.consume_for_provider_operation(
+    purpose=@isoassurance.VerificationRun,
+    runnable=self.runnable,
+    operation_id=self.operation_id,
+    backend_id=self.backend_id,
+    resolved_backend_binding_digest=self.resolved_backend_binding_digest,
+    run_configuration_digest=self.run_configuration_digest,
+    target_identity=self.target_identity,
+    effects=self.effects,
+    now_ns=admission_now_ns,
+  ) catch {
+    error => raise AuthorizationRejected("\{Repr(error)}")
+  }
+}
+
+///|
+pub struct VerificationAuthorizationAudit {
+  priv session_id : String
+  priv permit_digest : String
+  priv permit_nonce : String
+  priv accepted : Bool
+  priv detail : String
+  priv canonical_bytes : Bytes
+  priv digest : String
+}
+
+///|
+fn VerificationAuthorizationAudit::new(
+  request : VerificationRunRequest,
+  accepted : Bool,
+  detail : String,
+) -> VerificationAuthorizationAudit {
+  let fields = [
+    "isochronon.verification-run-authorization.v1",
+    request.session_id,
+    request.permit.digest_hex(),
+    request.permit.nonce(),
+    if accepted {
+      "accepted"
+    } else {
+      "rejected"
+    },
+    detail,
+  ]
+  let canonical_bytes = verification_canonical_bytes(fields)
+  let canonical = try! @isocontent.CanonicalBytes::new(
+    VerificationAuthorizationContent,
+    schema_version=1,
+    canonical_bytes,
+  )
+  {
+    session_id: request.session_id,
+    permit_digest: request.permit.digest_hex(),
+    permit_nonce: request.permit.nonce(),
+    accepted,
+    detail,
+    canonical_bytes,
+    digest: canonical.digest().to_hex(),
+  }
+}
+
+///|
+pub fn VerificationAuthorizationAudit::accepted(
+  self : VerificationAuthorizationAudit,
+) -> Bool {
+  self.accepted
+}
+
+///|
+pub fn VerificationAuthorizationAudit::session_id(
+  self : VerificationAuthorizationAudit,
+) -> String {
+  self.session_id
+}
+
+///|
+pub fn VerificationAuthorizationAudit::detail(
+  self : VerificationAuthorizationAudit,
+) -> String {
+  self.detail
+}
+
+///|
+pub fn VerificationAuthorizationAudit::permit_digest(
+  self : VerificationAuthorizationAudit,
+) -> String {
+  self.permit_digest
+}
+
+///|
+pub fn VerificationAuthorizationAudit::permit_nonce(
+  self : VerificationAuthorizationAudit,
+) -> String {
+  self.permit_nonce
+}
+
+///|
+pub fn VerificationAuthorizationAudit::canonical_bytes(
+  self : VerificationAuthorizationAudit,
+) -> Bytes {
+  verification_copy_bytes(self.canonical_bytes)
+}
+
+///|
+pub fn VerificationAuthorizationAudit::digest_hex(
+  self : VerificationAuthorizationAudit,
+) -> String {
+  self.digest
+}
+
+///|
+pub(all) enum VerificationRunTerminal {
+  VerificationCompleted
+  VerificationIncomplete
+} derive(Eq, Debug)
+
+///|
+pub fn VerificationRunTerminal::label(self : VerificationRunTerminal) -> String {
+  match self {
+    VerificationCompleted => "completed"
+    VerificationIncomplete => "incomplete"
+  }
+}
+
+///|
+pub struct VerificationRunBundle {
+  priv session_id : String
+  priv runnable_pin : @activation.RunnableRevisionPin
+  priv runnable_digest : String
+  priv operation_id : String
+  priv target_identity : String
+  priv permit_digest : String
+  priv authorization : VerificationAuthorizationAudit
+  priv terminal : VerificationRunTerminal
+  priv failure_stage : VerificationRunStage?
+  priv failure_detail : String
+  priv evidence : Array[VerificationEvidenceArtifact]
+  priv stage_records : Array[VerificationStageRecord]
+  priv canonical_bytes : Bytes
+  priv digest : String
+}
+
+///|
+fn VerificationRunBundle::new(
+  request : VerificationRunRequest,
+  permit_digest : String,
+  authorization : VerificationAuthorizationAudit,
+  terminal : VerificationRunTerminal,
+  failure_stage : VerificationRunStage?,
+  failure_detail : String,
+  evidence : Array[VerificationEvidenceArtifact],
+  stage_records : Array[VerificationStageRecord],
+) -> VerificationRunBundle {
+  let fields : Array[String] = [
+    "isochronon.verification-run-bundle.v1",
+    request.session_id,
+    request.runnable.pin().digest_hex(),
+    request.operation_id,
+    request.target_identity,
+    permit_digest,
+    authorization.digest_hex(),
+    terminal.label(),
+    match failure_stage {
+      Some(stage) => stage.label()
+      None => "none"
+    },
+    failure_detail,
+  ]
+  for item in evidence {
+    fields.push(item.owner())
+    fields.push(item.schema_id())
+    fields.push(item.digest_hex())
+  }
+  for record in stage_records {
+    fields.push(record.stage().label())
+    fields.push(record.disposition().label())
+    fields.push(record.detail())
+  }
+  let canonical_bytes = verification_canonical_bytes(fields)
+  let canonical = try! @isocontent.CanonicalBytes::new(
+    VerificationBundleContent,
+    schema_version=1,
+    canonical_bytes,
+  )
+  {
+    session_id: request.session_id,
+    runnable_pin: request.runnable.pin(),
+    runnable_digest: request.runnable.pin().digest_hex(),
+    operation_id: request.operation_id,
+    target_identity: request.target_identity,
+    permit_digest,
+    authorization,
+    terminal,
+    failure_stage,
+    failure_detail,
+    evidence: evidence.copy(),
+    stage_records: stage_records.copy(),
+    canonical_bytes,
+    digest: canonical.digest().to_hex(),
+  }
+}
+
+///|
+pub fn VerificationRunBundle::session_id(
+  self : VerificationRunBundle,
+) -> String {
+  self.session_id
+}
+
+///|
+pub fn VerificationRunBundle::runnable_digest(
+  self : VerificationRunBundle,
+) -> String {
+  self.runnable_digest
+}
+
+///|
+pub fn VerificationRunBundle::runnable_pin(
+  self : VerificationRunBundle,
+) -> @activation.RunnableRevisionPin {
+  self.runnable_pin
+}
+
+///|
+pub fn VerificationRunBundle::operation_id(
+  self : VerificationRunBundle,
+) -> String {
+  self.operation_id
+}
+
+///|
+pub fn VerificationRunBundle::target_identity(
+  self : VerificationRunBundle,
+) -> String {
+  self.target_identity
+}
+
+///|
+pub fn VerificationRunBundle::permit_digest(
+  self : VerificationRunBundle,
+) -> String {
+  self.permit_digest
+}
+
+///|
+pub fn VerificationRunBundle::authorization_digest(
+  self : VerificationRunBundle,
+) -> String {
+  self.authorization.digest_hex()
+}
+
+///|
+pub fn VerificationRunBundle::authorization(
+  self : VerificationRunBundle,
+) -> VerificationAuthorizationAudit {
+  self.authorization
+}
+
+///|
+pub fn VerificationRunBundle::terminal(
+  self : VerificationRunBundle,
+) -> VerificationRunTerminal {
+  self.terminal
+}
+
+///|
+pub fn VerificationRunBundle::failure_stage(
+  self : VerificationRunBundle,
+) -> VerificationRunStage? {
+  self.failure_stage
+}
+
+///|
+pub fn VerificationRunBundle::failure_detail(
+  self : VerificationRunBundle,
+) -> String {
+  self.failure_detail
+}
+
+///|
+pub fn VerificationRunBundle::evidence(
+  self : VerificationRunBundle,
+) -> Array[VerificationEvidenceArtifact] {
+  self.evidence.copy()
+}
+
+///|
+pub fn VerificationRunBundle::stage_records(
+  self : VerificationRunBundle,
+) -> Array[VerificationStageRecord] {
+  self.stage_records.copy()
+}
+
+///|
+pub fn VerificationRunBundle::canonical_bytes(
+  self : VerificationRunBundle,
+) -> Bytes {
+  verification_copy_bytes(self.canonical_bytes)
+}
+
+///|
+pub fn VerificationRunBundle::digest_hex(
+  self : VerificationRunBundle,
+) -> String {
+  self.digest
+}
+
+///|
+pub struct VerificationRunResult {
+  priv authorization : VerificationAuthorizationAudit
+  priv bundle : VerificationRunBundle?
+  priv assessment : @isoassurance.AssuranceAssessment?
+  priv claim : @isoassurance.VerificationClaim?
+}
+
+///|
+fn VerificationRunResult::make(
+  authorization : VerificationAuthorizationAudit,
+  bundle : VerificationRunBundle?,
+  assessment : @isoassurance.AssuranceAssessment?,
+  claim : @isoassurance.VerificationClaim?,
+) -> VerificationRunResult {
+  { authorization, bundle, assessment, claim }
+}
+
+///|
+pub fn VerificationRunResult::authorization(
+  self : VerificationRunResult,
+) -> VerificationAuthorizationAudit {
+  self.authorization
+}
+
+///|
+pub fn VerificationRunResult::bundle(
+  self : VerificationRunResult,
+) -> VerificationRunBundle? {
+  self.bundle
+}
+
+///|
+pub fn VerificationRunResult::assessment(
+  self : VerificationRunResult,
+) -> @isoassurance.AssuranceAssessment? {
+  self.assessment
+}
+
+///|
+pub fn VerificationRunResult::claim(
+  self : VerificationRunResult,
+) -> @isoassurance.VerificationClaim? {
+  self.claim
+}
+
+///|
+fn verification_identity_valid(value : String) -> Bool {
+  let bytes = @utf8.encode(value)
+  if bytes.is_empty() || bytes.length() > 256 {
+    return false
+  }
+  for byte in bytes {
+    if byte < 0x21 || byte > 0x7e {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn verification_digest_valid(value : String) -> Bool {
+  let bytes = @utf8.encode(value)
+  if bytes.length() != 64 {
+    return false
+  }
+  for byte in bytes {
+    if !((byte >= b'0' && byte <= b'9') || (byte >= b'a' && byte <= b'f')) {
+      return false
+    }
+  }
+  true
+}
+
+///|
+fn verification_copy_bytes(value : Bytes) -> Bytes {
+  Bytes::makei(value.length(), index => value[index])
+}
+
+///|
+fn verification_write_field(output : Array[Byte], value : Bytes) -> Unit {
+  for byte in @utf8.encode(value.length().to_string()) {
+    output.push(byte)
+  }
+  output.push(b':')
+  for byte in value {
+    output.push(byte)
+  }
+}
+
+///|
+fn verification_canonical_bytes(
+  fields : Array[String],
+  payload? : Bytes = b"",
+) -> Bytes {
+  let output : Array[Byte] = []
+  for field in fields {
+    verification_write_field(output, @utf8.encode(field))
+  }
+  if !payload.is_empty() {
+    verification_write_field(output, payload)
+  }
+  Bytes::from_array(output)
+}

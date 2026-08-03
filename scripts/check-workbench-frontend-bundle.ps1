@@ -77,10 +77,12 @@ foreach ($token in @(
   "runDecoder",
   "artifactDecoder",
   "hostDecoder",
+  "verificationDecoder",
   'exact("/api/project"',
   'exact("/api/run?cursor=1"',
   'exact("/api/artifact"',
   'exact("/api/host"',
+  'exact("/api/verification"',
   "response.text()",
   "isochronon.workbench.start-run.v1",
   "isochronon.workbench.cancel-run.v1"

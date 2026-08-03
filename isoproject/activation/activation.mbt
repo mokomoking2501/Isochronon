@@ -356,13 +356,11 @@ pub fn RunPermit::new(
     "resolved backend binding", resolved_backend_binding_digest,
   )
   validate_catalog_digest("run configuration", run_configuration_digest)
-  match (subject.kind(), runnable_digest) {
-    (RunnerExecutionSubject, Some(value)) =>
-      validate_catalog_digest("runnable revision", value)
-    (ProviderOperationSubject, None) => ()
-    _ =>
+  match runnable_digest {
+    Some(value) => validate_catalog_digest("runnable revision", value)
+    None =>
       raise InvalidCatalog(
-        "runner permit requires runnable digest and provider operation permit forbids it",
+        "run permit requires one exact runnable revision digest",
       )
   }
   if effects.is_empty() || expires_at_ns <= 0L {
@@ -492,6 +490,13 @@ pub fn RunPermit::is_consumed(self : RunPermit) -> Bool {
 pub struct ConsumedRunPermit {
   priv permit_digest : String
   priv purpose : @isoassurance.RunPurpose
+  priv activated_pin : ActivatedRevisionPin
+  priv runnable_digest : String
+  priv backend_id : @model.BackendId
+  priv subject : RunPermitSubject
+  priv resolved_backend_binding_digest : String
+  priv run_configuration_digest : String
+  priv target_identity : String
   priv effects : Array[OperationEffect]
   priv nonce : String
 }
@@ -506,6 +511,49 @@ pub fn ConsumedRunPermit::purpose(
   self : ConsumedRunPermit,
 ) -> @isoassurance.RunPurpose {
   self.purpose
+}
+
+///|
+pub fn ConsumedRunPermit::activated_pin(
+  self : ConsumedRunPermit,
+) -> ActivatedRevisionPin {
+  self.activated_pin
+}
+
+///|
+pub fn ConsumedRunPermit::runnable_digest(self : ConsumedRunPermit) -> String {
+  self.runnable_digest
+}
+
+///|
+pub fn ConsumedRunPermit::backend_id(
+  self : ConsumedRunPermit,
+) -> @model.BackendId {
+  self.backend_id
+}
+
+///|
+pub fn ConsumedRunPermit::subject(self : ConsumedRunPermit) -> RunPermitSubject {
+  self.subject
+}
+
+///|
+pub fn ConsumedRunPermit::resolved_backend_binding_digest(
+  self : ConsumedRunPermit,
+) -> String {
+  self.resolved_backend_binding_digest
+}
+
+///|
+pub fn ConsumedRunPermit::run_configuration_digest(
+  self : ConsumedRunPermit,
+) -> String {
+  self.run_configuration_digest
+}
+
+///|
+pub fn ConsumedRunPermit::target_identity(self : ConsumedRunPermit) -> String {
+  self.target_identity
 }
 
 ///|
@@ -524,7 +572,7 @@ pub fn ConsumedRunPermit::nonce(self : ConsumedRunPermit) -> String {
 pub fn RunPermit::consume_for_provider_operation(
   self : RunPermit,
   purpose~ : @isoassurance.RunPurpose,
-  activated~ : ActivatedProjectRevision,
+  runnable~ : RunnableRevision,
   operation_id~ : String,
   backend_id~ : @model.BackendId,
   resolved_backend_binding_digest~ : String,
@@ -535,8 +583,38 @@ pub fn RunPermit::consume_for_provider_operation(
 ) -> ConsumedRunPermit raise ProjectCompilationError {
   self.consume_exact(
     purpose~,
-    activated_pin=activated.pin(),
-    runnable_digest=None,
+    activated_pin=runnable.activated().pin(),
+    runnable_digest=Some(runnable.pin().digest_hex()),
+    subject=RunPermitSubject::provider_operation(operation_id),
+    backend_id~,
+    resolved_backend_binding_digest~,
+    run_configuration_digest~,
+    target_identity~,
+    effects~,
+    now_ns~,
+  )
+}
+
+///|
+/// Checks the exact provider-operation admission tuple without consuming the
+/// permit. This lets an application validate first, acquire its cooperative
+/// interface lease, and then consume without opening the backend in between.
+pub fn RunPermit::validate_for_provider_operation(
+  self : RunPermit,
+  purpose~ : @isoassurance.RunPurpose,
+  runnable~ : RunnableRevision,
+  operation_id~ : String,
+  backend_id~ : @model.BackendId,
+  resolved_backend_binding_digest~ : String,
+  run_configuration_digest~ : String,
+  target_identity~ : String,
+  effects~ : Array[OperationEffect],
+  now_ns~ : Int64,
+) -> Unit raise ProjectCompilationError {
+  self.validate_exact(
+    purpose~,
+    activated_pin=runnable.activated().pin(),
+    runnable_digest=Some(runnable.pin().digest_hex()),
     subject=RunPermitSubject::provider_operation(operation_id),
     backend_id~,
     resolved_backend_binding_digest~,
@@ -588,6 +666,51 @@ fn RunPermit::consume_exact(
   effects~ : Array[OperationEffect],
   now_ns~ : Int64,
 ) -> ConsumedRunPermit raise ProjectCompilationError {
+  self.validate_exact(
+    purpose~,
+    activated_pin~,
+    runnable_digest~,
+    subject~,
+    backend_id~,
+    resolved_backend_binding_digest~,
+    run_configuration_digest~,
+    target_identity~,
+    effects~,
+    now_ns~,
+  )
+  guard runnable_digest is Some(exact_runnable_digest) else {
+    raise RunPermitMismatch
+  }
+  self.consumed = true
+  {
+    permit_digest: self.digest.to_hex(),
+    purpose: self.purpose,
+    activated_pin: self.activated_pin,
+    runnable_digest: exact_runnable_digest,
+    backend_id: self.backend_id,
+    subject: self.subject,
+    resolved_backend_binding_digest: self.resolved_backend_binding_digest,
+    run_configuration_digest: self.run_configuration_digest,
+    target_identity: self.target_identity,
+    effects: self.effects.copy(),
+    nonce: self.nonce,
+  }
+}
+
+///|
+fn RunPermit::validate_exact(
+  self : RunPermit,
+  purpose~ : @isoassurance.RunPurpose,
+  activated_pin~ : ActivatedRevisionPin,
+  runnable_digest~ : String?,
+  subject~ : RunPermitSubject,
+  backend_id~ : @model.BackendId,
+  resolved_backend_binding_digest~ : String,
+  run_configuration_digest~ : String,
+  target_identity~ : String,
+  effects~ : Array[OperationEffect],
+  now_ns~ : Int64,
+) -> Unit raise ProjectCompilationError {
   if self.consumed {
     raise RunPermitConsumed
   }
@@ -611,13 +734,6 @@ fn RunPermit::consume_exact(
   }
   if now_ns < 0L {
     raise RunPermitMismatch
-  }
-  self.consumed = true
-  {
-    permit_digest: self.digest.to_hex(),
-    purpose: self.purpose,
-    effects: self.effects.copy(),
-    nonce: self.nonce,
   }
 }
 

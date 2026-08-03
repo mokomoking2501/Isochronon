@@ -178,6 +178,16 @@ moon run --target native lockwire/cmd/main -- npcap-list-ifaces `
 The resolved form pins and verifies both DLLs but still does not call
 `pcap_create`, open an interface, or send/capture frames.
 
+`lockwire/capture/pcapng` provides bounded pcapng parsing/correlation and typed
+dumpcap/tshark process plans. `lockwire/capture/native_process` implements the
+Windows process boundary with no shell or inherited environment: exact absolute
+image path, file version and SHA-256 are checked before and after suspended
+spawn; only stdin/stdout/stderr handles are inherited; a kill-on-close job owns
+the process; output and deadlines are bounded. `isoproject/verification_run`
+uses this seam to stream dumpcap stdout and wait for the exact target IDB. The
+automated AR7B3 tests use fake capture bytes or reject a missing tool identity;
+they do not start a real capture or prove hardware behavior.
+
 ## Bounded pcapng capture contract
 
 `lockwire/capture/pcapng` is the protocol-neutral capture boundary. It parses

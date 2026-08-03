@@ -13,6 +13,7 @@ const routes = [
   ["run", "/api/run?cursor=1"],
   ["artifact", "/api/artifact"],
   ["host", "/api/host"],
+  ["verification", "/api/verification"],
 ];
 for (const [kind, path] of routes) {
   const response = await fetch(baseUrl + path);
@@ -23,4 +24,4 @@ for (const [kind, path] of routes) {
     throw new Error(`${kind} decoder did not return a typed read model`);
   }
 }
-console.log("schema=isochronon.workbench-typed-client-check.v1 status=PASS routes=4 generic_decode=false");
+console.log("schema=isochronon.workbench-typed-client-check.v1 status=PASS routes=5 generic_decode=false");

@@ -1,6 +1,6 @@
 # 当前能力基线
 
-本页记录 2026-08-01 AR7 裁决基线核对后的代码事实。规范目标仍以
+本页记录截至 2026-08-03 AR7B3 的代码事实。规范目标仍以
 `docs/architecture/` 为准；历史任务和早期计划不能覆盖当前代码、公开 `.mbti` 与
 `TASKS.md` 的证据。
 
@@ -8,11 +8,11 @@
 
 | 区域 | 当前已有 | 仍未闭合 / 不得声称 |
 | --- | --- | --- |
-| workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend | file-backed storage、VerificationRun application、真实 scoped claims 与 ProductionRun 现场准入 |
-| Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、真实 Windows Npcap transport implementation、其他 native/embedded registration | hardened Npcap binding/capture、真实设备/timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy |
+| workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend | AR7V 真实 scoped claims 与 ProductionRun 现场准入 |
+| Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、hardened Windows Npcap transport、bounded pcapng/correlation、固定 identity 的 Windows no-shell host process adapter、其他 native/embedded registration | 真实 dumpcap/tshark/Npcap/device run、timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy |
 | backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；同一 multi-protocol project 另执行 PROFINET offline runner | Npcap/MoonECAT 实机证据、现场 timing/断线恢复与设备互操作 |
 | object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；profile 独立持有可复用语义，具体 address/codec binding 由 provider 拥有 | moonchor 执行 adapter、真实运行事实 |
-| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；project preset 固定 exact `AssurancePolicyRef`；Project/Run/Artifact/Host 四 read model；artifact 将 assessment/claim/grant/permit 分开投影且 Host 无全局 verified flags；固定多 provider session、有界 cursor stream、cancel、原子 replacement、唯一 terminal/incomplete artifact；严格 typed API/client/frontend 与 localhost server | `VerificationRunApplication`、file-backed assurance graph、host discovery/commissioning 纵切；真实 provider runtime、现场 reconnect/timing |
+| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；durable session replay preflight、file-backed bundle/assessment/claim graph；Project/Run/Artifact/Host/Verification 五个独立 read model，无 global verified/override；严格 typed API/client/frontend 与 localhost server | AR7V concrete provider operation/verifier/signing composition；真实 provider runtime、现场 reconnect/timing |
 | live evidence | native C/FFI 资产、现有 Npcap open/send/capture/close 路径、显式 registration、no-live readiness/plan/checker/handoff | accepted signed claim、provider/device identity、真实 NIC/device timing、独立 pcap/tshark、板级/互操作/认证 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
@@ -70,18 +70,21 @@ Legacy、V2 或 compatibility alias。包边界 oracle 会拒绝重新 import �
 Npcap open/send/capture/close。该事实只证明实现路径存在，不证明本机 NIC、从站或 wire
 behavior 已被本轮运行验证。
 
-当前实现仍有下列已定位缺口：
+AR7B1/B2 已闭合的实现包括：
 
-- 使用 `pcap_open_live`，未固定完整 activation 参数和 `DLT_EN10MB` gate；
-- loader 使用 process DLL search mutation/bare DLL name，尚未固定 loaded path/digest；
-- adapter MAC helper 的 handwritten `IP_ADAPTER_INFO` layout 错误，尚未改为
-  `MIB_IF_ROW2/GetIfEntry2`；
-- receive 仍有 `Bytes` copy、process-global timestamp 和缺失 original length；
-- MoonECAT live integration 仍有 fixed source MAC、忽略 caller timeout、未恢复 own-TX
-  echo classification 等迁移缺口；
-- 当前 Npcap 路径正确声明为 `Copied`，不能称 DMA/AF_XDP/end-to-end zero-copy。
+- `pcap_create -> configure -> activate`、完整 applied facts 和 `DLT_EN10MB` gate；
+- restricted fixed-path Npcap DLL loader、loaded path/post-load digest；
+- `MIB_IF_ROW2/GetIfEntry2` exact interface identity/MAC/media/speed gate；
+- caller absolute deadline、per-handle RX metadata/original length 与 own-TX echo seam；
+- bounded pcapng/correlation contract、fixed host-tool identity 和 AR7B3 native process adapter。
 
-2026-08-01 只做了 read-only intake：目标接口为 GUID
+仍未闭合的是 AR7V concrete MoonECAT operation/backend/capture/verifier/signing composition 与
+真实运行证据；当前 Npcap 路径正确声明为 `Copied`，不能称
+DMA/AF_XDP/end-to-end zero-copy。
+
+2026-08-01 只做了 read-only intake；2026-08-03 的 AR7B1F 又以 fixed-path/digest
+校验后的 Npcap loader 完成 resolved discovery，精确找到目标 NPF interface，但仍未调用
+`pcap_create`。目标接口为 GUID
 `{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}`、permanent MAC
 `C8-FF-BF-03-53-AF`；目标 ESI SHA-256 为
 `B43DB4729C60F4DE54B4C769D4D0E308B0884FAE66D85BF45ECCAE4A3A417FC2`。
@@ -99,8 +102,9 @@ behavior 已被本轮运行验证。
   closed effect set，固定 purpose、activated/runnable、subject、backend/binding/config、
   target、expiry 和 nonce，并在 provider/runner admission 前 exact one-time consume；
   `RunnableRevision` 不携带 permit，`AssuranceGrant` 也不授权 external effect。
-  当前 one-time 只对同一进程内的 permit 对象成立；持久 nonce replay protection、消费
-  audit 和消费后失败的 Incomplete artifact 仍由 AR7A2/AR7B3 闭合。signed disposition
+  AR7B3 将 session identity 固定为 permit nonce，并在 lease 前后查询持久 journal；重启后
+  重建同 nonce permit 也在消费前拒绝。消费前只写 authorization audit，消费后的 execution/
+  cleanup/pre-freeze persistence failure 固定一个 Incomplete terminal bundle。signed disposition
   只能处置同一 verifier 的 claim，supersession 必须点名同 scope/policy/verifier 的 exact
   newer replacement，不能退化为 latest-wins。
 
@@ -149,8 +153,10 @@ behavior 已被本轮运行验证。
   缺失、错配或未消费的 selected MoonECAT profile fail closed；该 operation 不进入
   `RunProfilePlan` 或 runner assignment。PROFINET provider 当前只运行 `profinet_master/simulation` fixture，
   不代表 live AR/RT session。
-- `isoproject` 不依赖 `fieldbus_core`、Lockwire 或 `isoconformance`。validated
-  `ProjectDocument` 不保存 backend/path/symbol；单一 compiler 在不可变
+- IsoProject 的 document/model/compiler 不依赖 `fieldbus_core`、Lockwire 或
+  `isoconformance`；module 内独立 application package `verification_run` 只依赖 Lockwire
+  的 protocol-neutral capture/clock seam。validated `ProjectDocument` 不保存
+  backend/path/symbol；单一 compiler 在不可变
   `BackendCompositionPin` 下解析 dependency、link、plan 和 exact runner
   assignment。`RunnerOffer` 是注册能力，`RunnerAssignmentOffer` 是 exact
   per-revision 选择，terminal `RunnerAssignment` 固定 activated pin、plan digest
@@ -173,8 +179,9 @@ behavior 已被本轮运行验证。
   rename，并支持 recovery/quarantine、claim graph resolution、claim-pin/run-artifact
   GC roots 和 active-run GC guard。all-target power-cut memory contract 与 native host
   directory/flush contract 已通过；recovery 不自动恢复 live。失败重试不重复 provider stop/cancel/cleanup。report、timeline 只从该
-  bundle 投影；scoped assurance projection 当前为空，等待后续 application/storage
-  追加 assessment/claim/grant/permit。当前没有 AR7 accepted signed
+  bundle 投影。AR7B3 的独立 VerificationRun bundle/assessment/claim graph 已可经同三个
+  store 持久化，Workbench Verification projection 默认 `not-observed`，只在同一 headless
+  entry 实际执行后更新；当前仍没有 AR7 accepted signed
   `VerificationClaim`。
 
 ## 证据口径
@@ -195,13 +202,15 @@ behavior 已被本轮运行验证。
   stack-owned MoonECAT package/operation/result/filter/policy/topology 与 exact persisted
   profile closure 一致，同时只执行 selected PROFINET offline runner；不再保留旧
   MoonECAT 四后端伪周期 runner 或 string `count_slaves` action；
-- 独立 `compat/workbench_typed_client_consumer` 只从公开 `.mbti` 使用四个顶层
-  read model 和 route-specific codec；frontend 同样只依赖 `workbench_api`；
+- 独立 `compat/workbench_typed_client_consumer` 只从公开 `.mbti` 使用顶层 read model
+  和 route-specific codec；frontend 同样只依赖 `workbench_api`，AR7B3 新增独立
+  Verification codec/route；
 - 只接受 `127.0.0.1`、拒绝 wildcard/remote bind 的 native localhost server；其
-  Hurl/lifecycle gate 覆盖 project/run/artifact/host、
+  Hurl/lifecycle gate 覆盖 project/run/artifact/host/verification、
   replace/start/poll/cancel、确定性 gzip bundle、typed client、进程和端口清理；
-- 历史浏览器回归覆盖四 read model、Start/Poll terminal 与 Cancel incomplete
-  路径，console warning/error 为 0 且无横向溢出；
+- 历史浏览器回归覆盖 Project/Run/Artifact/Host、Start/Poll terminal 与 Cancel
+  incomplete 路径；AR7B3 实际浏览器检查另证明第五个 Verification panel 为
+  `not-observed`、没有 global verified/override，页面源无 warning/error；
 - Workbench tests 证明 fixed composition、bounded cursor、active
   replacement 不热切换、cancel 只生成一个 incomplete artifact，以及完整
   trace/conformance canonical bundle；

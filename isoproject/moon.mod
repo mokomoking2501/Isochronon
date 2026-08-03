@@ -7,6 +7,7 @@ import {
   "mokomoking2501/isoassurance@0.1.0",
   "mokomoking2501/isocontent@0.1.0",
   "mokomoking2501/isocontract@0.1.0",
+  "mokomoking2501/lockwire@0.1.0",
 }
 
 readme = "README.mbt.md"

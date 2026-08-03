@@ -400,35 +400,39 @@ pub fn SelectedCommissioningAction::resolved_backend_binding_digest(
 }
 
 ///|
-fn CommissioningActionRegistration::execute_internal(
+fn CommissioningActionRegistration::execute_admitted_internal(
   self : CommissioningActionRegistration,
   provider_bundle_digest : String,
-  purpose~ : @isoassurance.RunPurpose,
-  activated~ : @activation.ActivatedProjectRevision,
-  permit~ : @activation.RunPermit,
+  runnable~ : @activation.RunnableRevision,
+  consumed~ : @activation.ConsumedRunPermit,
   target_identity~ : String,
-  now_ns~ : Int64,
   configuration~ : @runtime.RunConfiguration,
   catalog~ : @runtime.BackendCatalog,
 ) -> CommissioningActionReceipt raise ProviderCompositionError {
+  let activated = runnable.activated()
   let plan = activated.plan()
   let route = self.resolved_route(activated, configuration, catalog)
   let binding_digest = commissioning_action_binding_digest(
     self, provider_bundle_digest, activated, route, target_identity, configuration,
     catalog,
   )
-  let consumed = permit.consume_for_provider_operation(
-    purpose~,
-    activated~,
-    operation_id=self.action_id,
-    backend_id=plan.backend_id(),
-    resolved_backend_binding_digest=binding_digest,
-    run_configuration_digest=configuration.digest().to_hex(),
-    target_identity~,
-    effects=self.effects,
-    now_ns~,
+  let expected_subject = @activation.RunPermitSubject::provider_operation(
+    self.action_id,
   ) catch {
     error => raise CommissioningPermitRejected("\{Repr(error)}")
+  }
+  if consumed.purpose() != @isoassurance.VerificationRun ||
+    !consumed.activated_pin().equals(activated.pin()) ||
+    consumed.runnable_digest() != runnable.pin().digest_hex() ||
+    consumed.backend_id() != plan.backend_id() ||
+    consumed.subject() != expected_subject ||
+    consumed.resolved_backend_binding_digest() != binding_digest ||
+    consumed.run_configuration_digest() != configuration.digest().to_hex() ||
+    consumed.target_identity() != target_identity ||
+    consumed.effects() != self.effects {
+    raise CommissioningPermitRejected(
+      "admitted permit does not match commissioning action",
+    )
   }
   let work = (self.execute_fn)(configuration, catalog)
   {
@@ -442,7 +446,7 @@ fn CommissioningActionRegistration::execute_internal(
     lockwire_backend_id: configuration.backend_id(),
     run_configuration_digest: configuration.digest().to_hex(),
     activated_revision_digest: activated.pin().digest_hex(),
-    run_purpose: purpose,
+    run_purpose: consumed.purpose(),
     permit_digest: consumed.permit_digest(),
     summary: work.summary(),
     facts: work.facts(),
@@ -451,23 +455,19 @@ fn CommissioningActionRegistration::execute_internal(
 }
 
 ///|
-pub fn SelectedCommissioningAction::execute(
+pub fn SelectedCommissioningAction::execute_admitted(
   self : SelectedCommissioningAction,
-  purpose~ : @isoassurance.RunPurpose,
-  activated~ : @activation.ActivatedProjectRevision,
-  permit~ : @activation.RunPermit,
+  runnable~ : @activation.RunnableRevision,
+  consumed~ : @activation.ConsumedRunPermit,
   target_identity~ : String,
-  now_ns~ : Int64,
   configuration~ : @runtime.RunConfiguration,
   catalog~ : @runtime.BackendCatalog,
 ) -> CommissioningActionReceipt raise ProviderCompositionError {
-  self.registration.execute_internal(
+  self.registration.execute_admitted_internal(
     self.provider_bundle_digest,
-    purpose~,
-    activated~,
-    permit~,
+    runnable~,
+    consumed~,
     target_identity~,
-    now_ns~,
     configuration~,
     catalog~,
   )

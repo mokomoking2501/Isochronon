@@ -458,6 +458,15 @@ test "native promotion is structural and exact run permit consumes at admission"
     now_ns=100L,
   )
   assert_eq(consumed.nonce(), "permit-1")
+  assert_true(consumed.activated_pin().equals(activated.pin()))
+  assert_eq(consumed.runnable_digest(), runnable.pin().digest_hex())
+  assert_eq(consumed.backend_id(), activated.plan().backend_id())
+  assert_eq(consumed.resolved_backend_binding_digest(), activation_digest('e'))
+  assert_eq(consumed.run_configuration_digest(), activation_digest('f'))
+  assert_eq(consumed.target_identity(), "windows-npcap.i226v-2")
+  let exported_effects = consumed.effects()
+  exported_effects.clear()
+  assert_eq(consumed.effects().length(), 2)
   assert_true(permit.is_consumed())
   try
     permit.consume_for_runner_execution(

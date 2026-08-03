@@ -1,0 +1,15 @@
+import {
+  "mokomoking2501/lockwire/capture/pcapng",
+  "mokomoking2501/lockwire/clock",
+  "moonbitlang/core/encoding/utf8",
+}
+
+options(
+  "native-stub": [ "native_process.c" ],
+  targets: {
+    "native.mbt": [ "native" ],
+    "ffi_process_native.mbt": [ "native" ],
+    "fallback.mbt": [ "not", "native" ],
+    "native_wbtest.mbt": [ "native" ],
+  },
+)

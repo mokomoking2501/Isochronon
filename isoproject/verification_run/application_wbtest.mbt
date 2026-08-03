@@ -1,0 +1,1014 @@
+///|
+fn verification_test_digest(char : Char) -> String {
+  char.to_string().repeat(64)
+}
+
+///|
+fn verification_test_policy() -> @isoassurance.AssurancePolicyRef {
+  try! @isoassurance.AssurancePolicyRef::new(
+    policy_id="policy.live.fixture",
+    revision=1,
+    digest_hex=verification_test_digest('a'),
+  )
+}
+
+///|
+fn verification_test_runnable() -> @activation.RunnableRevision {
+  let project = try! @model.ProjectDocument::new(
+    id="verification-project",
+    name="Verification Project",
+    devices=[try! @model.DeviceNode::new(id="host", label="Host")],
+    applications=[try! @model.Application::new(id="app", label="App")],
+    deployments=[
+      try! @model.ApplicationDeployment::new(
+        id="deployment",
+        application_id="app",
+        device_id="host",
+        task_bindings=[
+          try! @model.TaskBinding::new(
+            id="binding",
+            task_config_id="task",
+            link_requirement_id="link",
+          ),
+        ],
+      ),
+    ],
+    timing_requirements=[
+      try! @model.TimingRequirement::new(id="timing", period_ns=1_000L),
+    ],
+    tasks=[
+      try! @model.TaskConfig::new(id="task", timing_requirement_id="timing"),
+    ],
+    link_requirements=[
+      try! @model.LinkRequirement::new(
+        id="link",
+        single_initiator=true,
+        bounded_delay=true,
+        total_order_delivery=true,
+        partition_possible=false,
+        clock_sync=@model.Causal,
+        max_frame_octets=1518,
+      ),
+    ],
+    dependencies=try! @model.ProjectDependencies::new(),
+    run_presets=[
+      try! @model.RunPreset::new(
+        id="live",
+        mode=@model.Native,
+        target=@model.NativeHost,
+        deployment_ids=["deployment"],
+        assurance_policy=verification_test_policy(),
+        budget=try! @model.RunBudget::new(
+          max_trace_events=128,
+          max_frames=64,
+          max_frame_octets=1518,
+          max_duration_ns=10_000_000_000L,
+        ),
+      ),
+    ],
+  )
+  let backend = try! @activation.BackendOffer::new(
+    backend_id="native.npcap",
+    mode=@model.Native,
+    target=@model.NativeHost,
+    single_initiator=true,
+    bounded_delay=true,
+    total_order_delivery=true,
+    partition_possible=false,
+    clock_sync=@model.Causal,
+    budget=try! @model.RunBudget::new(
+      max_trace_events=256,
+      max_frames=128,
+      max_frame_octets=2048,
+      max_duration_ns=20_000_000_000L,
+    ),
+  )
+  let catalog = try! @activation.ProjectCompilationCatalog::new(
+    generation=1L,
+    backends=[backend],
+    runners=[],
+  )
+  let activated = try! @activation.activate_project(
+    @activation.inspect_project(
+      project,
+      try! @document.ProjectRevision::new(1L),
+      catalog,
+      "live",
+    ),
+  )
+  try! @activation.promote_runnable_revision(
+    activated,
+    try! @activation.RuntimeAvailability::new(
+      composition_pin=catalog.pin(),
+      backend_ids=[try! @model.backend_id("native.npcap")],
+      runner_ids=[],
+      service_budget=try! @model.RunBudget::new(
+        max_trace_events=256,
+        max_frames=128,
+        max_frame_octets=2048,
+        max_duration_ns=20_000_000_000L,
+      ),
+    ),
+    now_ns=1L,
+  )
+}
+
+///|
+fn verification_test_request(
+  nonce? : String = "verification-session-1",
+  expires_at_ns? : Int64 = 1_000L,
+  now_ns? : Int64 = 100L,
+) -> VerificationRunRequest {
+  let runnable = verification_test_runnable()
+  let effects = [
+    @activation.OpenExternalInterface,
+    @activation.TransmitExternalData,
+    @activation.MutateVolatileExternalState,
+  ]
+  let permit = try! @activation.RunPermit::new(
+    purpose=@isoassurance.VerificationRun,
+    activated_pin=runnable.activated().pin(),
+    runnable_digest=runnable.pin().digest_hex(),
+    backend_id=try! @model.backend_id("native.npcap"),
+    subject=try! @activation.RunPermitSubject::provider_operation(
+      "inspect-bus-identity",
+    ),
+    resolved_backend_binding_digest=verification_test_digest('b'),
+    run_configuration_digest=verification_test_digest('c'),
+    target_identity="windows-npcap.i226v-2",
+    effects~,
+    expires_at_ns~,
+    nonce~,
+  )
+  try! VerificationRunRequest::new(
+    session_id=nonce,
+    runnable~,
+    permit~,
+    operation_id="inspect-bus-identity",
+    backend_id=try! @model.backend_id("native.npcap"),
+    resolved_backend_binding_digest=verification_test_digest('b'),
+    run_configuration_digest=verification_test_digest('c'),
+    target_identity="windows-npcap.i226v-2",
+    verifier_id="verifier.fixture",
+    effects~,
+    now_ns~,
+    deadline_ns=900L,
+  )
+}
+
+///|
+fn verification_test_artifact(owner : String) -> VerificationEvidenceArtifact {
+  try! VerificationEvidenceArtifact::new(
+    owner~,
+    schema_id="fixture.v1",
+    canonical_bytes=@utf8.encode(owner + "-evidence"),
+  )
+}
+
+///|
+struct FixedAdmissionClock {
+  now_ns : Int64
+}
+
+///|
+impl VerificationAdmissionClockPort for FixedAdmissionClock with fn now_ns(self) {
+  self.now_ns
+}
+
+///|
+struct AdvancingAdmissionClock {
+  instants : Array[Int64]
+  mut index : Int
+}
+
+///|
+impl VerificationAdmissionClockPort for AdvancingAdmissionClock with fn now_ns(
+  self,
+) {
+  if self.index >= self.instants.length() {
+    raise AuthorizationRejected("fixture clock exhausted")
+  }
+  let value = self.instants[self.index]
+  self.index = self.index + 1
+  value
+}
+
+///|
+struct ScriptedLeasePort {
+  log : Array[String]
+  fail_stage : VerificationRunStage?
+}
+
+///|
+impl VerificationLeasePort for ScriptedLeasePort with fn acquire(self, _request) {
+  self.log.push("lease-acquire")
+  if self.fail_stage == Some(AdmissionStage) {
+    raise StageRejected(AdmissionStage, "injected lease failure")
+  }
+  VerificationRunLease::new("lease-1")
+}
+
+///|
+impl VerificationLeasePort for ScriptedLeasePort with fn release(self, _lease) {
+  self.log.push("lease-release")
+  if self.fail_stage == Some(CaptureFinalizeStage) {
+    raise StageRejected(CaptureFinalizeStage, "injected lease cleanup failure")
+  }
+}
+
+///|
+struct ScriptedCapturePort {
+  log : Array[String]
+  fail_stage : VerificationRunStage?
+}
+
+///|
+impl VerificationCapturePort for ScriptedCapturePort with fn start(
+  self,
+  _request,
+  _lease,
+) {
+  self.log.push("capture-start")
+  if self.fail_stage == Some(CaptureStartStage) {
+    raise StageRejected(CaptureStartStage, "injected capture start failure")
+  }
+  VerificationCaptureHandle::new("capture-1")
+}
+
+///|
+impl VerificationCapturePort for ScriptedCapturePort with fn await_ready(
+  self,
+  _capture,
+  _deadline_ns,
+) {
+  self.log.push("capture-ready")
+  if self.fail_stage == Some(CaptureReadyStage) {
+    raise StageRejected(CaptureReadyStage, "injected capture ready failure")
+  }
+}
+
+///|
+impl VerificationCapturePort for ScriptedCapturePort with fn finish(
+  self,
+  _capture,
+) {
+  self.log.push("capture-finish")
+  if self.fail_stage == Some(CaptureFinalizeStage) {
+    raise StageRejected(CaptureFinalizeStage, "injected capture finish failure")
+  }
+  verification_test_artifact("capture")
+}
+
+///|
+impl VerificationCapturePort for ScriptedCapturePort with fn abort(
+  self,
+  _capture,
+) {
+  self.log.push("capture-abort")
+  if self.fail_stage == Some(EnvironmentSampleStage) {
+    raise StageRejected(
+      CaptureFinalizeStage,
+      "injected capture cleanup failure",
+    )
+  }
+  Some(verification_test_artifact("partial-capture"))
+}
+
+///|
+struct ScriptedEnvironmentPort {
+  log : Array[String]
+  fail_stage : VerificationRunStage?
+}
+
+///|
+impl VerificationEnvironmentPort for ScriptedEnvironmentPort with fn sample(
+  self,
+  _request,
+  _lease,
+) {
+  self.log.push("environment-sample")
+  if self.fail_stage == Some(EnvironmentSampleStage) {
+    raise StageRejected(EnvironmentSampleStage, "injected environment failure")
+  }
+  verification_test_artifact("environment")
+}
+
+///|
+struct ScriptedOperationPort {
+  log : Array[String]
+  fail_stage : VerificationRunStage?
+  duplicate_evidence : Bool
+}
+
+///|
+impl VerificationOperationPort for ScriptedOperationPort with fn open_backend(
+  self,
+  _request,
+  _lease,
+) {
+  self.log.push("backend-open")
+  if self.fail_stage == Some(BackendOpenStage) {
+    raise StageRejected(BackendOpenStage, "injected backend open failure")
+  }
+  VerificationBackendHandle::new("backend-1")
+}
+
+///|
+impl VerificationOperationPort for ScriptedOperationPort with fn execute(
+  self,
+  _request,
+  _consumed,
+  _backend,
+) {
+  self.log.push("provider-operation")
+  if self.fail_stage == Some(ProviderOperationStage) {
+    raise StageRejected(
+      ProviderOperationStage,
+      "injected provider operation failure",
+    )
+  }
+  verification_test_artifact(
+    if self.duplicate_evidence {
+      "environment"
+    } else {
+      "provider"
+    },
+  )
+}
+
+///|
+impl VerificationOperationPort for ScriptedOperationPort with fn reach_terminal(
+  self,
+  _backend,
+) {
+  self.log.push("backend-terminal")
+  if self.fail_stage == Some(BackendTerminalStage) {
+    raise StageRejected(
+      BackendTerminalStage,
+      "injected backend terminal failure",
+    )
+  }
+  Some(verification_test_artifact("backend-terminal"))
+}
+
+///|
+impl VerificationOperationPort for ScriptedOperationPort with fn abort_backend(
+  self,
+  _backend,
+) {
+  self.log.push("backend-abort")
+  if self.fail_stage == Some(ProviderOperationStage) {
+    raise StageRejected(
+      BackendTerminalStage,
+      "injected backend cleanup failure",
+    )
+  }
+  Some(verification_test_artifact("backend-abort"))
+}
+
+///|
+struct ScriptedPersistencePort {
+  log : Array[String]
+  mut commit_failures_remaining : Int
+  bundles : Array[VerificationRunBundle]
+  assessments : Array[@isoassurance.AssuranceAssessment]
+  claims : Array[@isoassurance.VerificationClaim]
+}
+
+///|
+fn ScriptedPersistencePort::new(
+  log : Array[String],
+  commit_failures? : Int = 0,
+) -> ScriptedPersistencePort {
+  {
+    log,
+    commit_failures_remaining: commit_failures,
+    bundles: [],
+    assessments: [],
+    claims: [],
+  }
+}
+
+///|
+impl VerificationPersistencePort for ScriptedPersistencePort with fn record_authorization(
+  self,
+  _authorization,
+) {
+  self.log.push("authorization")
+}
+
+///|
+impl VerificationPersistencePort for ScriptedPersistencePort with fn ensure_session_available(
+  _self,
+  _request,
+) {
+  ()
+}
+
+///|
+impl VerificationPersistencePort for ScriptedPersistencePort with fn record_admission(
+  self,
+  _request,
+  _consumed,
+  _lease,
+) {
+  self.log.push("admission-record")
+}
+
+///|
+impl VerificationPersistencePort for ScriptedPersistencePort with fn commit_bundle(
+  self,
+  bundle,
+) {
+  self.log.push("bundle-commit")
+  if self.commit_failures_remaining > 0 {
+    self.commit_failures_remaining = self.commit_failures_remaining - 1
+    raise PersistenceRejected("injected bundle commit failure")
+  }
+  self.bundles.push(bundle)
+}
+
+///|
+impl VerificationPersistencePort for ScriptedPersistencePort with fn append_assessment(
+  self,
+  _bundle,
+  assessment,
+) {
+  self.log.push("assessment-append")
+  self.assessments.push(assessment)
+}
+
+///|
+impl VerificationPersistencePort for ScriptedPersistencePort with fn append_claim(
+  self,
+  _bundle,
+  claim,
+) {
+  self.log.push("claim-append")
+  self.claims.push(claim)
+}
+
+///|
+struct ScriptedVerifierPort {
+  log : Array[String]
+  reject : Bool
+  status_override : @isoassurance.AssuranceAssessmentStatus?
+}
+
+///|
+impl VerificationVerifierPort for ScriptedVerifierPort with fn assess(
+  self,
+  request,
+  bundle,
+) {
+  self.log.push("verifier")
+  if self.reject {
+    raise VerifierRejected("injected verifier failure")
+  }
+  try! @isoassurance.AssuranceAssessment::new(
+    status=match self.status_override {
+      Some(status) => status
+      None =>
+        if bundle.terminal() == VerificationCompleted {
+          @isoassurance.Passed
+        } else {
+          @isoassurance.Incomplete
+        }
+    },
+    scope=verification_expected_scope(request),
+    policy=request.runnable().activated().plan().assurance_policy(),
+    verifier_id=request.verifier_id(),
+    assessed_at_ns=request.now_ns(),
+    artifact_digests=[bundle.digest_hex()],
+    detail="scripted independent assessment",
+  )
+}
+
+///|
+struct ScriptedClaimIssuer {
+  log : Array[String]
+}
+
+///|
+impl VerificationClaimIssuerPort for ScriptedClaimIssuer with fn issue(
+  self,
+  _request,
+  _bundle,
+  assessment,
+) {
+  self.log.push("claim-issue")
+  let body = try! @isoassurance.VerificationClaimBody::from_passed_assessment(
+    assessment~,
+    key_id="fixture-key",
+    issued_at_ns=assessment.assessed_at_ns(),
+    expires_at_ns=assessment.assessed_at_ns() + 100L,
+  )
+  Some(
+    try! @isoassurance.VerificationClaim::new(
+      body~,
+      signature=Bytes::make(64, b'\x00'),
+    ),
+  )
+}
+
+///|
+fn verification_scripted_run(
+  request : VerificationRunRequest,
+  failure? : VerificationRunStage,
+  commit_failures? : Int = 0,
+  verifier_reject? : Bool = false,
+  duplicate_evidence? : Bool = false,
+  assessment_status? : @isoassurance.AssuranceAssessmentStatus,
+  admission_now_ns? : Int64,
+) -> (VerificationRunResult, Array[String], ScriptedPersistencePort) {
+  let log : Array[String] = []
+  let persistence = ScriptedPersistencePort::new(log, commit_failures~)
+  let lease : ScriptedLeasePort = { log, fail_stage: failure }
+  let capture : ScriptedCapturePort = { log, fail_stage: failure }
+  let environment : ScriptedEnvironmentPort = { log, fail_stage: failure }
+  let operation : ScriptedOperationPort = {
+    log,
+    fail_stage: failure,
+    duplicate_evidence,
+  }
+  let verifier : ScriptedVerifierPort = {
+    log,
+    reject: verifier_reject,
+    status_override: assessment_status,
+  }
+  let issuer : ScriptedClaimIssuer = { log, }
+  let result = try! VerificationRunApplication::new().run(
+    request,
+    clock_port=FixedAdmissionClock::{
+      now_ns: admission_now_ns.unwrap_or(request.now_ns()),
+    },
+    lease_port=lease,
+    capture_port=capture,
+    environment_port=environment,
+    operation_port=operation,
+    persistence_port=persistence,
+    verifier_port=verifier,
+    claim_issuer=issuer,
+  )
+  (result, log, persistence)
+}
+
+///|
+fn[P : VerificationPersistencePort] verification_run_with_persistence(
+  request : VerificationRunRequest,
+  persistence : P,
+) -> VerificationRunResult {
+  let log : Array[String] = []
+  let lease : ScriptedLeasePort = { log, fail_stage: None }
+  let capture : ScriptedCapturePort = { log, fail_stage: None }
+  let environment : ScriptedEnvironmentPort = { log, fail_stage: None }
+  let operation : ScriptedOperationPort = {
+    log,
+    fail_stage: None,
+    duplicate_evidence: false,
+  }
+  let verifier : ScriptedVerifierPort = {
+    log,
+    reject: false,
+    status_override: None,
+  }
+  let issuer : ScriptedClaimIssuer = { log, }
+  try! VerificationRunApplication::new().run(
+    request,
+    clock_port=FixedAdmissionClock::{ now_ns: request.now_ns() },
+    lease_port=lease,
+    capture_port=capture,
+    environment_port=environment,
+    operation_port=operation,
+    persistence_port=persistence,
+    verifier_port=verifier,
+    claim_issuer=issuer,
+  )
+}
+
+///|
+test "verification application owns fixed success lifecycle and freezes before verifier" {
+  let (result, log, persistence) = verification_scripted_run(
+    verification_test_request(),
+  )
+  assert_eq(log, [
+    "lease-acquire", "authorization", "admission-record", "capture-start", "environment-sample",
+    "capture-ready", "backend-open", "provider-operation", "backend-terminal", "capture-finish",
+    "lease-release", "bundle-commit", "verifier", "assessment-append", "claim-issue",
+    "claim-append",
+  ])
+  assert_true(result.authorization().accepted())
+  assert_eq(result.bundle().unwrap().terminal(), VerificationCompleted)
+  assert_eq(result.assessment().unwrap().status(), @isoassurance.Passed)
+  assert_true(result.claim() is Some(_))
+  assert_eq(persistence.bundles.length(), 1)
+  assert_eq(persistence.assessments.length(), 1)
+  assert_eq(persistence.claims.length(), 1)
+}
+
+///|
+test "each consumed lifecycle failure commits one incomplete terminal bundle" {
+  for
+    stage in [
+      CaptureStartStage,
+      EnvironmentSampleStage,
+      CaptureReadyStage,
+      BackendOpenStage,
+      ProviderOperationStage,
+      BackendTerminalStage,
+      CaptureFinalizeStage,
+    ] {
+    let (result, log, persistence) = verification_scripted_run(
+      verification_test_request(nonce="session-" + stage.label()),
+      failure=stage,
+    )
+    assert_true(result.authorization().accepted())
+    assert_eq(result.bundle().unwrap().terminal(), VerificationIncomplete)
+    assert_eq(result.assessment().unwrap().status(), @isoassurance.Incomplete)
+    assert_true(result.claim() is None)
+    assert_eq(persistence.bundles.length(), 1)
+    assert_true(log.contains("bundle-commit"))
+    if stage == ProviderOperationStage || stage == BackendTerminalStage {
+      assert_true(log.contains("backend-abort"))
+    }
+    if stage != CaptureStartStage {
+      assert_true(log.contains("capture-abort"))
+    }
+    if stage == ProviderOperationStage {
+      assert_true(
+        result
+        .bundle()
+        .unwrap()
+        .failure_detail()
+        .contains("backend cleanup failed"),
+      )
+      assert_true(log.contains("capture-abort"))
+      assert_true(log.contains("lease-release"))
+    }
+    if stage == EnvironmentSampleStage {
+      assert_true(
+        result
+        .bundle()
+        .unwrap()
+        .failure_detail()
+        .contains("capture cleanup failed"),
+      )
+      assert_true(log.contains("lease-release"))
+    }
+    if stage == CaptureFinalizeStage {
+      assert_true(
+        result
+        .bundle()
+        .unwrap()
+        .failure_detail()
+        .contains("lease cleanup failed"),
+      )
+    }
+  }
+}
+
+///|
+test "lease failure stays before permit consumption and records audit only" {
+  let request = verification_test_request(nonce="lease-rejected-session")
+  let (rejected, log, persistence) = verification_scripted_run(
+    request,
+    failure=AdmissionStage,
+  )
+  assert_false(rejected.authorization().accepted())
+  assert_false(request.permit.is_consumed())
+  assert_true(rejected.bundle() is None)
+  assert_eq(log, ["lease-acquire", "authorization"])
+  assert_eq(persistence.bundles.length(), 0)
+}
+
+///|
+test "duplicate evidence address fails the owning stage and freezes incomplete" {
+  let (result, _, persistence) = verification_scripted_run(
+    verification_test_request(nonce="duplicate-evidence-session"),
+    duplicate_evidence=true,
+  )
+  let bundle = result.bundle().unwrap()
+  assert_eq(bundle.terminal(), VerificationIncomplete)
+  assert_eq(bundle.failure_stage(), Some(ProviderOperationStage))
+  assert_true(bundle.failure_detail().contains("duplicate evidence"))
+  assert_eq(persistence.bundles.length(), 1)
+}
+
+///|
+test "failed and untrusted assessments never invoke the optional claim issuer" {
+  for status in [@isoassurance.Failed, @isoassurance.Untrusted] {
+    let (result, log, persistence) = verification_scripted_run(
+      verification_test_request(nonce="assessment-" + status.label()),
+      assessment_status=status,
+    )
+    assert_eq(result.assessment().unwrap().status(), status)
+    assert_true(result.claim() is None)
+    assert_false(log.contains("claim-issue"))
+    assert_eq(persistence.claims.length(), 0)
+  }
+}
+
+///|
+test "verification result collections and canonical bytes are defensive" {
+  let (result, _, _) = verification_scripted_run(
+    verification_test_request(nonce="defensive-copy-session"),
+  )
+  let bundle = result.bundle().unwrap()
+  let evidence = bundle.evidence()
+  let evidence_count = evidence.length()
+  evidence.clear()
+  assert_eq(bundle.evidence().length(), evidence_count)
+  let records = bundle.stage_records()
+  let record_count = records.length()
+  records.clear()
+  assert_eq(bundle.stage_records().length(), record_count)
+  let canonical = bundle.canonical_bytes().to_array()
+  let first = canonical[0]
+  canonical[0] = b'X'
+  assert_eq(bundle.canonical_bytes()[0], first)
+  let claim_signature = result.claim().unwrap().signature().to_array()
+  claim_signature[0] = b'X'
+  assert_eq(result.claim().unwrap().signature()[0], b'\x00')
+}
+
+///|
+test "authorization rejection records audit only and permit replay stays rejected" {
+  let expired = verification_test_request(
+    nonce="expired-session",
+    expires_at_ns=100L,
+    now_ns=100L,
+  )
+  let (rejected, log, persistence) = verification_scripted_run(expired)
+  assert_false(rejected.authorization().accepted())
+  assert_true(rejected.bundle() is None)
+  assert_eq(log, ["authorization"])
+  assert_eq(persistence.bundles.length(), 0)
+
+  let request = verification_test_request(nonce="one-time-session")
+  let (first, _, _) = verification_scripted_run(request)
+  assert_true(first.authorization().accepted())
+  let (second, replay_log, replay_persistence) = verification_scripted_run(
+    request,
+  )
+  assert_false(second.authorization().accepted())
+  assert_eq(replay_log, ["authorization"])
+  assert_eq(replay_persistence.bundles.length(), 0)
+}
+
+///|
+test "trusted admission clock rejects a stale caller timestamp before lease" {
+  let stale = verification_test_request(
+    nonce="stale-request-time-session",
+    expires_at_ns=150L,
+    now_ns=100L,
+  )
+  let (rejected, log, persistence) = verification_scripted_run(
+    stale,
+    admission_now_ns=200L,
+  )
+  assert_false(rejected.authorization().accepted())
+  assert_false(stale.permit.is_consumed())
+  assert_eq(log, ["authorization"])
+  assert_eq(persistence.bundles.length(), 0)
+}
+
+///|
+test "permit remains reusable when the deadline expires while acquiring lease" {
+  let request = verification_test_request(nonce="lease-expiry-session")
+  let log : Array[String] = []
+  let persistence = ScriptedPersistencePort::new(log)
+  let result = try! VerificationRunApplication::new().run(
+    request,
+    clock_port=AdvancingAdmissionClock::{
+      instants: [100L, request.deadline_ns()],
+      index: 0,
+    },
+    lease_port=ScriptedLeasePort::{ log, fail_stage: None },
+    capture_port=ScriptedCapturePort::{ log, fail_stage: None },
+    environment_port=ScriptedEnvironmentPort::{ log, fail_stage: None },
+    operation_port=ScriptedOperationPort::{
+      log,
+      fail_stage: None,
+      duplicate_evidence: false,
+    },
+    persistence_port=persistence,
+    verifier_port=ScriptedVerifierPort::{
+      log,
+      reject: false,
+      status_override: None,
+    },
+    claim_issuer=ScriptedClaimIssuer::{ log, },
+  )
+  assert_false(result.authorization().accepted())
+  assert_false(request.permit.is_consumed())
+  assert_eq(log, ["lease-acquire", "lease-release", "authorization"])
+  assert_eq(persistence.bundles.length(), 0)
+}
+
+///|
+test "failed first bundle commit retries only as incomplete" {
+  let (result, log, persistence) = verification_scripted_run(
+    verification_test_request(nonce="commit-failure-session"),
+    commit_failures=1,
+  )
+  assert_eq(result.bundle().unwrap().terminal(), VerificationIncomplete)
+  assert_eq(log.filter(item => item == "bundle-commit").length(), 2)
+  assert_eq(persistence.bundles.length(), 1)
+  assert_eq(persistence.bundles[0].terminal(), VerificationIncomplete)
+  assert_eq(persistence.assessments[0].status(), @isoassurance.Incomplete)
+}
+
+///|
+test "verifier rejection appends incomplete assessment without rewriting frozen bundle" {
+  let (result, _, persistence) = verification_scripted_run(
+    verification_test_request(nonce="verifier-failure-session"),
+    verifier_reject=true,
+  )
+  assert_eq(result.bundle().unwrap().terminal(), VerificationCompleted)
+  assert_eq(result.assessment().unwrap().status(), @isoassurance.Incomplete)
+  assert_true(result.claim() is None)
+  assert_eq(persistence.bundles.length(), 1)
+  assert_eq(persistence.assessments.length(), 1)
+}
+
+///|
+test "request binds durable session key to one-time permit nonce" {
+  let runnable = verification_test_runnable()
+  let permit = try! @activation.RunPermit::new(
+    purpose=@isoassurance.VerificationRun,
+    activated_pin=runnable.activated().pin(),
+    runnable_digest=runnable.pin().digest_hex(),
+    backend_id=try! @model.backend_id("native.npcap"),
+    subject=try! @activation.RunPermitSubject::provider_operation(
+      "inspect-bus-identity",
+    ),
+    resolved_backend_binding_digest=verification_test_digest('b'),
+    run_configuration_digest=verification_test_digest('c'),
+    target_identity="windows-npcap.i226v-2",
+    effects=[@activation.OpenExternalInterface],
+    expires_at_ns=1_000L,
+    nonce="permit-nonce",
+  )
+  try
+    VerificationRunRequest::new(
+      session_id="different-session",
+      runnable~,
+      permit~,
+      operation_id="inspect-bus-identity",
+      backend_id=try! @model.backend_id("native.npcap"),
+      resolved_backend_binding_digest=verification_test_digest('b'),
+      run_configuration_digest=verification_test_digest('c'),
+      target_identity="windows-npcap.i226v-2",
+      verifier_id="verifier.fixture",
+      effects=[@activation.OpenExternalInterface],
+      now_ns=100L,
+      deadline_ns=900L,
+    )
+  catch {
+    InvalidVerificationRequest(_) => ()
+    error => fail("unexpected session binding error: \{Repr(error)}")
+  } noraise {
+    _ => fail("request accepted a session different from permit nonce")
+  }
+}
+
+///|
+test "in-memory adapter closes journal and stores the complete claim graph" {
+  let persistence = InMemoryVerificationPersistence::new()
+  let result = verification_run_with_persistence(
+    verification_test_request(nonce="memory-storage-session"),
+    persistence,
+  )
+  let bundle = result.bundle().unwrap()
+  let assessment = result.assessment().unwrap()
+  let claim = result.claim().unwrap()
+  let entries = try! persistence.journal_entries("memory-storage-session")
+  assert_eq(entries.length(), 2)
+  assert_false(entries[0].is_terminal())
+  assert_true(entries[1].is_terminal())
+  assert_eq(
+    try! persistence.artifact(bundle.digest_hex()).unwrap().kind(),
+    @storage.RunArtifactNode,
+  )
+  assert_eq(
+    try! persistence.artifact(assessment.digest_hex()).unwrap().kind(),
+    @storage.AssuranceAssessmentNode,
+  )
+  assert_eq(
+    try! persistence.artifact(claim.digest_hex()).unwrap().kind(),
+    @storage.VerificationClaimNode,
+  )
+  let reachable = try! persistence
+    .resolve_claim_graph(claim.digest_hex())
+    .reachable_digests()
+  assert_true(reachable.contains(bundle.digest_hex()))
+  assert_true(reachable.contains(bundle.authorization_digest()))
+  for artifact in bundle.evidence() {
+    assert_true(reachable.contains(artifact.digest_hex()))
+  }
+}
+
+///|
+test "basic filesystem adapter survives reboot with one terminal bundle" {
+  let filesystem = @storage.MemoryStorageFileSystem::new()
+  let persistence = FileVerificationPersistence::new(
+    @storage.FileStorage::new(filesystem),
+  )
+  let result = verification_run_with_persistence(
+    verification_test_request(nonce="file-storage-session"),
+    persistence,
+  )
+  let bundle = result.bundle().unwrap()
+  let claim = result.claim().unwrap()
+  let reopened = FileVerificationPersistence::new(
+    @storage.FileStorage::new(filesystem.reboot()),
+  )
+  let entries = try! reopened.journal_entries("file-storage-session")
+  assert_eq(entries.length(), 2)
+  assert_true(entries[1].is_terminal())
+  assert_eq(
+    try! reopened.artifact(bundle.digest_hex()).unwrap().canonical_payload(),
+    bundle.canonical_bytes(),
+  )
+  assert_true(
+    (try! reopened.resolve_claim_graph(claim.digest_hex()))
+    .reachable_digests()
+    .contains(bundle.digest_hex()),
+  )
+}
+
+///|
+test "reopened file storage rejects a recreated permit nonce before lease and consumption" {
+  let filesystem = @storage.MemoryStorageFileSystem::new()
+  let first_persistence = FileVerificationPersistence::new(
+    @storage.FileStorage::new(filesystem),
+  )
+  ignore(
+    verification_run_with_persistence(
+      verification_test_request(nonce="durable-replay-session"),
+      first_persistence,
+    ),
+  )
+  let reopened = FileVerificationPersistence::new(
+    @storage.FileStorage::new(filesystem.reboot()),
+  )
+  let replay_request = verification_test_request(nonce="durable-replay-session")
+  let log : Array[String] = []
+  let replay = try! VerificationRunApplication::new().run(
+    replay_request,
+    clock_port=FixedAdmissionClock::{ now_ns: 100L },
+    lease_port=ScriptedLeasePort::{ log, fail_stage: None },
+    capture_port=ScriptedCapturePort::{ log, fail_stage: None },
+    environment_port=ScriptedEnvironmentPort::{ log, fail_stage: None },
+    operation_port=ScriptedOperationPort::{
+      log,
+      fail_stage: None,
+      duplicate_evidence: false,
+    },
+    persistence_port=reopened,
+    verifier_port=ScriptedVerifierPort::{
+      log,
+      reject: false,
+      status_override: None,
+    },
+    claim_issuer=ScriptedClaimIssuer::{ log, },
+  )
+  assert_false(replay.authorization().accepted())
+  assert_true(replay.bundle() is None)
+  assert_false(replay_request.permit.is_consumed())
+  assert_false(log.contains("lease-acquire"))
+  assert_eq(try! reopened.journal_entries("durable-replay-session").length(), 2)
+}
+
+///|
+test "CLI adapter executes the same application entry point" {
+  let log : Array[String] = []
+  let persistence = ScriptedPersistencePort::new(log)
+  let entry = VerificationRunApplicationEntry::new(
+    clock_port=FixedAdmissionClock::{ now_ns: 100L },
+    lease_port=ScriptedLeasePort::{ log, fail_stage: None },
+    capture_port=ScriptedCapturePort::{ log, fail_stage: None },
+    environment_port=ScriptedEnvironmentPort::{ log, fail_stage: None },
+    operation_port=ScriptedOperationPort::{
+      log,
+      fail_stage: None,
+      duplicate_evidence: false,
+    },
+    persistence_port=persistence,
+    verifier_port=ScriptedVerifierPort::{
+      log,
+      reject: false,
+      status_override: None,
+    },
+    claim_issuer=ScriptedClaimIssuer::{ log, },
+  )
+  let result = try! execute_verification_from_cli(
+    entry,
+    verification_test_request(nonce="cli-entry-session"),
+  )
+  assert_eq(result.bundle().unwrap().terminal(), VerificationCompleted)
+  assert_eq(log[0], "lease-acquire")
+  assert_eq(log[1], "authorization")
+  assert_true(log.contains("provider-operation"))
+  assert_true(log.contains("verifier"))
+}

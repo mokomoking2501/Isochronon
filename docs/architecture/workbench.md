@@ -39,12 +39,13 @@ core validated object 与 wire DTO 分离。所有 persistent payload 采用 ver
 
 ## Read model
 
-Workbench 只维护四个顶层 read model：
+Workbench 只维护五个顶层 read model：
 
 - Project
 - Run
 - Artifact
 - Host
+- Verification
 
 每个 read model 显式携带适用 pin。Validation、Libraries、Protocols、Profiles 是 Project read model 的投影；Tasks、Diagnostics、Objects 是 Run 投影；Reports、Timeline、Evidence 是 Artifact 投影；Interfaces/Permissions 是 Host 投影。
 
@@ -58,10 +59,10 @@ composition root 不属于 `isoproject`。`workbench_server` 或专用 executabl
 
 发布边界至少分为 `workbench_api`、`workbench_server` 和 frontend。前后端共享 typed contract，但不共享可变状态或 provider implementation。
 
-## AR6 当前实现
+## AR6/AR7B3 当前实现
 
 - `workbench_api` 不依赖其他 `mokomoking2501/*` owner package，只公开 Project、
-  Run、Artifact、Host DTO 与逐 route codec；
+  Run、Artifact、Host、Verification DTO 与逐 route codec；
 - `workbench_server/application` 依赖 owner contracts 和 provider-neutral
   `provider_contracts`，不导入具体 provider/profile；
 - `workbench_server/composition` 显式注册 MoonECAT、PROFINET 和额外未选 Modbus
@@ -85,5 +86,10 @@ pending intent：已取得的 contribution、cleanup 和 provider lifecycle even
 Host 当前只投影 composition/provider 和 listener 事实，所有 NIC/device/pcap/tshark/
 802.1AS/live 字段为 false；host discovery 和 commissioning application 纵切仍是独立
 后续任务，不能由静态 registration 冒充。
+
+AR7B3 的 Verification read model 独立投影 authorization、execution terminal、
+assessment、claim 和 frozen execution stage records；默认值是 `not-observed`。Workbench
+application 的执行方法与 CLI helper 都依赖同一 `VerificationRunEntryPoint`，server route
+只读取 projection，不接收 provider executable、permit override 或 signing key。
 
 AR7 的 VerificationRun、capture、claim/grant 和 pre-run-only switching 见 [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md)。

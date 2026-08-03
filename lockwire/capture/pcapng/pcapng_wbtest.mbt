@@ -286,8 +286,6 @@ test "dumpcap plan owns exact argv bounds without shell" {
   assert_eq(request.argv(), [
     "-i",
     fixture_interface(),
-    "--ifname",
-    fixture_interface(),
     "-f",
     "ether broadcast",
     "-F",

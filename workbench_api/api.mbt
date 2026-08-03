@@ -225,6 +225,36 @@ pub(all) struct HostReadModel {
 } derive(Eq, Debug, ToJson, FromJson)
 
 ///|
+pub(all) struct VerificationStageView {
+  stage : String
+  disposition : String
+  detail : String
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
+/// Read-only projection of one VerificationRun. The fields intentionally keep
+/// authorization, run terminal, assessment and claim separate; there is no
+/// global verified flag or execution override.
+pub(all) struct VerificationRunReadModel {
+  schema : String
+  available : Bool
+  session_id : String?
+  authorization_status : String
+  permit_digest : String?
+  runnable_digest : String?
+  operation_id : String?
+  target_identity : String?
+  terminal : String?
+  failure_stage : String?
+  failure_detail : String?
+  bundle_digest : String?
+  assessment_status : String?
+  assessment_digest : String?
+  claim_digest : String?
+  stages : Array[VerificationStageView]
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
 pub(all) struct StartRunRequest {
   schema : String
   session_id : String
@@ -669,6 +699,114 @@ pub fn HostReadModel::passes_boundary(self : HostReadModel) -> Bool {
 }
 
 ///|
+pub fn VerificationRunReadModel::passes_boundary(
+  self : VerificationRunReadModel,
+) -> Bool {
+  if self.schema != "isochronon.workbench.verification-run.v1" {
+    return false
+  }
+  if !self.available {
+    return self.session_id is None &&
+      self.authorization_status == "not-observed" &&
+      self.permit_digest is None &&
+      self.runnable_digest is None &&
+      self.operation_id is None &&
+      self.target_identity is None &&
+      self.terminal is None &&
+      self.failure_stage is None &&
+      self.failure_detail is None &&
+      self.bundle_digest is None &&
+      self.assessment_status is None &&
+      self.assessment_digest is None &&
+      self.claim_digest is None &&
+      self.stages.is_empty()
+  }
+  guard self.session_id is Some(session_id) else { return false }
+  guard self.permit_digest is Some(permit_digest) else { return false }
+  if session_id.is_empty() || !valid_digest(permit_digest) {
+    return false
+  }
+  if self.authorization_status == "rejected" {
+    return self.runnable_digest is None &&
+      self.operation_id is None &&
+      self.target_identity is None &&
+      self.terminal is None &&
+      self.failure_stage is None &&
+      self.failure_detail is None &&
+      self.bundle_digest is None &&
+      self.assessment_status is None &&
+      self.assessment_digest is None &&
+      self.claim_digest is None &&
+      self.stages.is_empty()
+  }
+  if self.authorization_status != "accepted" ||
+    !self.runnable_digest.map(valid_digest).unwrap_or(false) ||
+    !self.bundle_digest.map(valid_digest).unwrap_or(false) ||
+    !self.assessment_digest.map(valid_digest).unwrap_or(false) ||
+    !self.operation_id.map(value => !value.is_empty()).unwrap_or(false) ||
+    !self.target_identity.map(value => !value.is_empty()).unwrap_or(false) ||
+    !self.terminal
+    .map(value => value == "completed" || value == "incomplete")
+    .unwrap_or(false) ||
+    !self.assessment_status
+    .map(value => {
+      value == "passed" ||
+      value == "failed" ||
+      value == "incomplete" ||
+      value == "untrusted"
+    })
+    .unwrap_or(false) ||
+    !self.claim_digest.map(valid_digest).unwrap_or(true) {
+    return false
+  }
+  if self.terminal == Some("incomplete") &&
+    self.assessment_status == Some("passed") {
+    return false
+  }
+  if self.assessment_status != Some("passed") && self.claim_digest is Some(_) {
+    return false
+  }
+  if self.terminal == Some("completed") {
+    if self.failure_stage is Some(_) || self.failure_detail is Some(_) {
+      return false
+    }
+  } else if !self.failure_stage.map(value => !value.is_empty()).unwrap_or(false) ||
+    !self.failure_detail.map(value => !value.is_empty()).unwrap_or(false) {
+    return false
+  }
+  let allowed_stages = [
+    "admission", "capture-start", "environment-sample", "capture-ready", "backend-open",
+    "provider-operation", "backend-terminal", "capture-finalize", "bundle-commit",
+  ]
+  let allowed_dispositions = [
+    "completed", "failed-after-permit", "rejected-before-permit", "skipped",
+  ]
+  let mut previous = -1
+  for stage in self.stages {
+    let index = allowed_stages.search(stage.stage)
+    if index is None ||
+      index.unwrap() <= previous ||
+      !allowed_dispositions.contains(stage.disposition) ||
+      stage.detail.is_empty() {
+      return false
+    }
+    previous = index.unwrap()
+  }
+  if self.terminal == Some("completed") {
+    if self.stages.length() != 8 {
+      return false
+    }
+    for index, stage in self.stages {
+      if stage.stage != allowed_stages[index] ||
+        stage.disposition != "completed" {
+        return false
+      }
+    }
+  }
+  true
+}
+
+///|
 fn[T : Eq] Array::deduplicate(self : Array[T]) -> Array[T] {
   let result : Array[T] = []
   for value in self {
@@ -794,6 +932,22 @@ pub fn decode_host_response(
   let value : HostReadModel = decode_canonical(text)
   if !value.passes_boundary() {
     raise InvalidBoundary("host")
+  }
+  value
+}
+
+///|
+pub fn encode_verification_response(value : VerificationRunReadModel) -> String {
+  value.to_json().stringify()
+}
+
+///|
+pub fn decode_verification_response(
+  text : String,
+) -> VerificationRunReadModel raise WorkbenchApiError {
+  let value : VerificationRunReadModel = decode_canonical(text)
+  if !value.passes_boundary() {
+    raise InvalidBoundary("verification-run")
   }
   value
 }
