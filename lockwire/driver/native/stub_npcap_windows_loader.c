@@ -361,6 +361,32 @@ int lockwire_native_npcap_configure_loader(
   return ok;
 }
 
+MOONBIT_FFI_EXPORT
+int32_t lockwire_native_npcap_configure_resolved_loader(
+    const char *wpcap_path, const char *wpcap_digest, const char *packet_path,
+    const char *packet_digest)
+{
+  char wpcap_path_buffer[1024];
+  char wpcap_digest_buffer[65];
+  char packet_path_buffer[1024];
+  char packet_digest_buffer[65];
+#define COPY_LOADER_ARGUMENT(source, target)                                   \
+  if (!lockwire_native_npcap_copy_moonbit_bytes_to_c_string(                  \
+          source, target, (int32_t)sizeof(target)))                            \
+  {                                                                            \
+    lockwire_native_set_error(-37, "invalid resolved Npcap loader argument"); \
+    return 0;                                                                  \
+  }
+  COPY_LOADER_ARGUMENT(wpcap_path, wpcap_path_buffer);
+  COPY_LOADER_ARGUMENT(wpcap_digest, wpcap_digest_buffer);
+  COPY_LOADER_ARGUMENT(packet_path, packet_path_buffer);
+  COPY_LOADER_ARGUMENT(packet_digest, packet_digest_buffer);
+#undef COPY_LOADER_ARGUMENT
+  return lockwire_native_npcap_configure_loader(
+      wpcap_path_buffer, wpcap_digest_buffer, packet_path_buffer,
+      packet_digest_buffer);
+}
+
 int lockwire_native_npcap_ensure(void)
 {
   int initialized;

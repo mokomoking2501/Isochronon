@@ -567,7 +567,7 @@ pub fn native_npcap_parse_interfaces_text(
 ///|
 pub fn native_npcap_interface_list_report() -> NativeNpcapInterfaceListReport {
   let probe = native_npcap_runtime_probe()
-  let text = if probe.npcap_runtime_available {
+  let text = if probe.interface_listing_supported {
     native_npcap_list_interfaces_text()
   } else {
     ""
@@ -585,6 +585,37 @@ pub fn native_npcap_interface_list_report() -> NativeNpcapInterfaceListReport {
     last_error_message: native_last_error_message(),
     evidence_label: "native.npcap.interface-list",
   }
+}
+
+///|
+/// Configures the process-wide secure loader with an exact immutable identity,
+/// then performs the existing no-live interface discovery. This function may
+/// load and verify the declared DLLs, but it never opens an adapter.
+pub fn native_npcap_resolved_interface_list_report(
+  identity : NativeNpcapLoaderIdentity,
+) -> NativeNpcapInterfaceListReport {
+  let configured = ffi_npcap_configure_resolved_loader(
+      @utf8.encode(identity.wpcap_path()),
+      @utf8.encode(identity.wpcap_sha256()),
+      @utf8.encode(identity.packet_path()),
+      @utf8.encode(identity.packet_sha256()),
+    ) >
+    0
+  if !configured {
+    return {
+      native_backend_present: native_stub_version() > 0,
+      npcap_runtime_available: false,
+      interface_listing_supported: false,
+      interfaces: [],
+      interface_count: 0,
+      listing_digest: bytes_digest(b""),
+      live_capture_evidence: false,
+      last_error_code: native_last_error_code(),
+      last_error_message: native_last_error_message(),
+      evidence_label: "native.npcap.interface-list",
+    }
+  }
+  native_npcap_interface_list_report()
 }
 
 ///|
@@ -857,8 +888,8 @@ pub fn native_npcap_runtime_probe() -> NativeNpcapProbeReport {
   let native_present = native_stub_version() > 0
   let implemented = ffi_npcap_probe_implemented() > 0
   let available = implemented && ffi_npcap_runtime_available() > 0
-  let listing = if available { ffi_npcap_list_interfaces_text() } else { b"" }
-  let listing_supported = available && native_last_error_code() > 0
+  let listing = if implemented { ffi_npcap_list_interfaces_text() } else { b"" }
+  let listing_supported = implemented && native_last_error_code() > 0
   {
     native_backend_present: native_present,
     npcap_probe_implemented: implemented,

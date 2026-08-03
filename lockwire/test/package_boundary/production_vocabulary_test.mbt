@@ -138,7 +138,7 @@ test "production vocabulary json parser fails closed" {
   )
   assert_false(malformed.passes())
   let report = @package_boundary.lockwire_production_vocabulary_report_from_json(
-    "[{\"path\":\"lockwire/pkg.generated.mbti\",\"content\":\"package \\\"mokomoking2501/lockwire\\\"\\nimport {\\n  \\\"mokomoking2501/lockwire/clock\\\",\\n  \\\"mokomoking2501/lockwire/core\\\",\\n  \\\"mokomoking2501/lockwire/fault\\\",\\n  \\\"mokomoking2501/lockwire/resource\\\",\\n  \\\"mokomoking2501/lockwire/runtime\\\",\\n  \\\"mokomoking2501/lockwire/scenario\\\",\\n  \\\"mokomoking2501/lockwire/sim\\\",\\n  \\\"mokomoking2501/lockwire/trace\\\",\\n}\",\"generated_interface_required\":true,\"generated_interface_present\":true}]",
+    "[{\"path\":\"lockwire/pkg.generated.mbti\",\"content\":\"package \\\"mokomoking2501/lockwire\\\"\\nimport {\\n  \\\"mokomoking2501/lockwire/capture/pcapng\\\",\\n  \\\"mokomoking2501/lockwire/clock\\\",\\n  \\\"mokomoking2501/lockwire/core\\\",\\n  \\\"mokomoking2501/lockwire/fault\\\",\\n  \\\"mokomoking2501/lockwire/resource\\\",\\n  \\\"mokomoking2501/lockwire/runtime\\\",\\n  \\\"mokomoking2501/lockwire/scenario\\\",\\n  \\\"mokomoking2501/lockwire/sim\\\",\\n  \\\"mokomoking2501/lockwire/trace\\\",\\n}\",\"generated_interface_required\":true,\"generated_interface_present\":true}]",
   )
   assert_true(report.passes())
 }
@@ -234,6 +234,7 @@ test "IsoProject vocabulary rejects a domain store hidden beside filesystem capa
 fn neutral_root_interface() -> String {
   "package \"mokomoking2501/lockwire\"\n" +
   "import {\n" +
+  "  \"mokomoking2501/lockwire/capture/pcapng\",\n" +
   "  \"mokomoking2501/lockwire/clock\",\n" +
   "  \"mokomoking2501/lockwire/core\",\n" +
   "  \"mokomoking2501/lockwire/fault\",\n" +

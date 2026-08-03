@@ -5,6 +5,15 @@ extern "c" fn npcap_probe_implemented_ffi() -> Int = "lockwire_native_npcap_prob
 extern "c" fn npcap_runtime_available_ffi() -> Int = "lockwire_native_npcap_runtime_available"
 
 ///|
+#borrow(wpcap_path, wpcap_sha256, packet_path, packet_sha256)
+extern "c" fn npcap_configure_resolved_loader_ffi(
+  wpcap_path : Bytes,
+  wpcap_sha256 : Bytes,
+  packet_path : Bytes,
+  packet_sha256 : Bytes,
+) -> Int = "lockwire_native_npcap_configure_resolved_loader"
+
+///|
 extern "c" fn npcap_list_interfaces_text_ffi() -> Bytes = "lockwire_native_npcap_list_interfaces_text"
 
 ///|
@@ -62,6 +71,18 @@ fn ffi_npcap_probe_implemented() -> Int {
 ///|
 fn ffi_npcap_runtime_available() -> Int {
   npcap_runtime_available_ffi()
+}
+
+///|
+fn ffi_npcap_configure_resolved_loader(
+  wpcap_path : Bytes,
+  wpcap_sha256 : Bytes,
+  packet_path : Bytes,
+  packet_sha256 : Bytes,
+) -> Int {
+  npcap_configure_resolved_loader_ffi(
+    wpcap_path, wpcap_sha256, packet_path, packet_sha256,
+  )
 }
 
 ///|

@@ -21,9 +21,47 @@ fn main {
     return
   }
   if args.length() >= 2 && args[1] == "npcap-list-ifaces" {
-    println(
-      npcap_interface_list_text(@native.native_npcap_interface_list_report()),
-    )
+    let wpcap_path = parse_text_option(args, "--wpcap-path", default="")
+    let wpcap_sha256 = parse_text_option(args, "--wpcap-sha256", default="")
+    let packet_path = parse_text_option(args, "--packet-path", default="")
+    let packet_sha256 = parse_text_option(args, "--packet-sha256", default="")
+    let loader_supplied = wpcap_path != "" ||
+      wpcap_sha256 != "" ||
+      packet_path != "" ||
+      packet_sha256 != ""
+    if loader_supplied {
+      let resolved : Result[@native.NativeNpcapInterfaceListReport, Error] = Result::Ok(
+        @native.native_npcap_resolved_interface_list_report(
+          @native.NativeNpcapLoaderIdentity::new(
+            wpcap_path~,
+            wpcap_sha256~,
+            packet_path~,
+            packet_sha256~,
+          ),
+        ),
+      ) catch {
+        err => Result::Err(err)
+      }
+      match resolved {
+        Ok(report) =>
+          println(
+            npcap_interface_list_text(
+              report,
+              loader_identity_supplied=true,
+              loader_identity_accepted=report.npcap_runtime_available,
+            ),
+          )
+        Err(_) => println(npcap_invalid_loader_identity_line())
+      }
+    } else {
+      println(
+        npcap_interface_list_text(
+          @native.native_npcap_interface_list_report(),
+          loader_identity_supplied=false,
+          loader_identity_accepted=false,
+        ),
+      )
+    }
     return
   }
   if args.length() >= 2 && args[1] == "raw-socket-list-ifaces" {
@@ -199,7 +237,9 @@ fn main {
   }
   println("commands:")
   println("  - m5-digest --seed N")
-  println("  - npcap-list-ifaces")
+  println(
+    "  - npcap-list-ifaces [--wpcap-path PATH --wpcap-sha256 HEX --packet-path PATH --packet-sha256 HEX]",
+  )
   println("  - raw-socket-list-ifaces")
   println("  - udp-loopback-smoke --timeout-ms N")
   println(
@@ -419,6 +459,8 @@ fn npcap_live_smoke_line(
 ///|
 fn npcap_interface_list_text(
   report : @native.NativeNpcapInterfaceListReport,
+  loader_identity_supplied~ : Bool,
+  loader_identity_accepted~ : Bool,
 ) -> String {
   let buf = StringBuilder::new()
   buf.write_string("npcap-list-ifaces count=")
@@ -429,6 +471,10 @@ fn npcap_interface_list_text(
   buf.write_string(bool_text(report.interface_listing_supported))
   buf.write_string(" live_capture_evidence=")
   buf.write_string(bool_text(report.live_capture_evidence))
+  buf.write_string(" loader_identity_supplied=")
+  buf.write_string(bool_text(loader_identity_supplied))
+  buf.write_string(" loader_identity_accepted=")
+  buf.write_string(bool_text(loader_identity_accepted))
   buf.write_string(" label=")
   buf.write_string(report.evidence_label)
   for index, iface in report.interfaces {
@@ -440,6 +486,11 @@ fn npcap_interface_list_text(
     buf.write_string(iface.description)
   }
   buf.to_string()
+}
+
+///|
+fn npcap_invalid_loader_identity_line() -> String {
+  "npcap-list-ifaces count=0 runtime_available=false listing_supported=false live_capture_evidence=false loader_identity_supplied=true loader_identity_accepted=false label=native.npcap.interface-list"
 }
 
 ///|

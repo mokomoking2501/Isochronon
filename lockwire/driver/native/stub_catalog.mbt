@@ -437,9 +437,10 @@ pub fn native_stub_capability_ledger() -> Array[NativeStubCapabilityLedgerEntry]
       fallback_ffi_file: "ffi_npcap_fallback.mbt",
       public_symbols: [
         "lockwire_native_npcap_probe_implemented", "lockwire_native_npcap_runtime_available",
+        "lockwire_native_npcap_configure_resolved_loader",
       ],
       ffi_wrappers: [
-        "ffi_npcap_probe_implemented", "ffi_npcap_runtime_available",
+        "ffi_npcap_probe_implemented", "ffi_npcap_runtime_available", "ffi_npcap_configure_resolved_loader",
       ],
       helper_only: false,
       fallback_mirror_exports: false,
@@ -544,14 +545,16 @@ pub fn native_stub_capability_ledger() -> Array[NativeStubCapabilityLedgerEntry]
       fallback_ffi_file: "ffi_npcap_fallback.mbt",
       public_symbols: [
         "lockwire_native_npcap_probe_implemented", "lockwire_native_npcap_runtime_available",
-        "lockwire_native_npcap_list_interfaces_text", "lockwire_native_npcap_live_adapter_implemented",
-        "lockwire_native_npcap_open_live", "lockwire_native_npcap_send_packet", "lockwire_native_npcap_set_filter",
+        "lockwire_native_npcap_configure_resolved_loader", "lockwire_native_npcap_list_interfaces_text",
+        "lockwire_native_npcap_live_adapter_implemented", "lockwire_native_npcap_open_live",
+        "lockwire_native_npcap_send_packet", "lockwire_native_npcap_set_filter",
         "lockwire_native_npcap_capture_one", "lockwire_native_npcap_close_live",
       ],
       ffi_wrappers: [
         "ffi_npcap_probe_implemented", "ffi_npcap_runtime_available", "ffi_npcap_list_interfaces_text",
-        "ffi_npcap_live_adapter_implemented", "ffi_npcap_open_live", "ffi_npcap_send_packet",
-        "ffi_npcap_set_filter", "ffi_npcap_capture_one", "ffi_npcap_close_live",
+        "ffi_npcap_configure_resolved_loader", "ffi_npcap_live_adapter_implemented",
+        "ffi_npcap_open_live", "ffi_npcap_send_packet", "ffi_npcap_set_filter", "ffi_npcap_capture_one",
+        "ffi_npcap_close_live",
       ],
       helper_only: false,
       fallback_mirror_exports: true,

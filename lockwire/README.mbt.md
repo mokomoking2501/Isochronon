@@ -163,6 +163,21 @@ metadata per thread/handle. The automated tests compile this boundary but do
 not enumerate or open an interface; live device and capture evidence remain
 reserved for the explicitly permitted verification task.
 
+`npcap-list-ifaces` without loader arguments is only an SDK Ethernet inventory
+and keeps `runtime_available=false`. To prove the secure Npcap runtime in the
+current process without opening an adapter, pass all four exact loader fields:
+
+```powershell
+moon run --target native lockwire/cmd/main -- npcap-list-ifaces `
+  --wpcap-path 'C:\Windows\System32\Npcap\wpcap.dll' `
+  --wpcap-sha256 '<lowercase sha256>' `
+  --packet-path 'C:\Windows\System32\Npcap\Packet.dll' `
+  --packet-sha256 '<lowercase sha256>'
+```
+
+The resolved form pins and verifies both DLLs but still does not call
+`pcap_create`, open an interface, or send/capture frames.
+
 ## Bounded pcapng capture contract
 
 `lockwire/capture/pcapng` is the protocol-neutral capture boundary. It parses

@@ -421,9 +421,9 @@ fn root_facade_import_allowed(line : String) -> Bool {
 ///|
 fn root_facade_allowed_imports() -> Array[String] {
   [
-    "mokomoking2501/lockwire/clock", "mokomoking2501/lockwire/core", "mokomoking2501/lockwire/fault",
-    "mokomoking2501/lockwire/resource", "mokomoking2501/lockwire/runtime", "mokomoking2501/lockwire/scenario",
-    "mokomoking2501/lockwire/sim", "mokomoking2501/lockwire/trace",
+    "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/lockwire/clock", "mokomoking2501/lockwire/core",
+    "mokomoking2501/lockwire/fault", "mokomoking2501/lockwire/resource", "mokomoking2501/lockwire/runtime",
+    "mokomoking2501/lockwire/scenario", "mokomoking2501/lockwire/sim", "mokomoking2501/lockwire/trace",
   ]
 }
 

@@ -9,6 +9,20 @@ fn ffi_npcap_runtime_available() -> Int {
 }
 
 ///|
+fn ffi_npcap_configure_resolved_loader(
+  wpcap_path : Bytes,
+  wpcap_sha256 : Bytes,
+  packet_path : Bytes,
+  packet_sha256 : Bytes,
+) -> Int {
+  ignore(wpcap_path)
+  ignore(wpcap_sha256)
+  ignore(packet_path)
+  ignore(packet_sha256)
+  0
+}
+
+///|
 fn ffi_npcap_list_interfaces_text() -> Bytes {
   b""
 }

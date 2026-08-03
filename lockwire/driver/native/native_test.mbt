@@ -96,6 +96,73 @@ fn npcap_binding_fixture(
 }
 
 ///|
+test "resolved Npcap loader identity is exact and canonical" {
+  let identity = NativeNpcapLoaderIdentity::new(
+    wpcap_path="C:\\Windows\\System32\\Npcap\\wpcap.dll",
+    wpcap_sha256="cc843f391bda19188e900f66aaa409e3a1a89f50070d0da58d81c571e1cb3678",
+    packet_path="C:\\Windows\\System32\\Npcap\\Packet.dll",
+    packet_sha256="6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb",
+  )
+  assert_eq(identity.wpcap_path(), "C:\\Windows\\System32\\Npcap\\wpcap.dll")
+  assert_eq(
+    identity.packet_sha256(),
+    "6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb",
+  )
+  try
+    NativeNpcapLoaderIdentity::new(
+      wpcap_path="wpcap.dll",
+      wpcap_sha256="cc843f391bda19188e900f66aaa409e3a1a89f50070d0da58d81c571e1cb3678",
+      packet_path="C:\\Windows\\System32\\Npcap\\Packet.dll",
+      packet_sha256="6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb",
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected relative loader path error")
+  } noraise {
+    _ => fail("expected relative loader path rejection")
+  }
+  try
+    NativeNpcapLoaderIdentity::new(
+      wpcap_path="C:\\Windows\\System32\\Npcap\\renamed.dll",
+      wpcap_sha256="cc843f391bda19188e900f66aaa409e3a1a89f50070d0da58d81c571e1cb3678",
+      packet_path="C:\\Windows\\System32\\Npcap\\Packet.dll",
+      packet_sha256="6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb",
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected loader basename error")
+  } noraise {
+    _ => fail("expected fixed loader basename rejection")
+  }
+  try
+    NativeNpcapLoaderIdentity::new(
+      wpcap_path="C:\\Windows\\System32\\Npcap\\wpcap.dll",
+      wpcap_sha256="CC843F391BDA19188E900F66AAA409E3A1A89F50070D0DA58D81C571E1CB3678",
+      packet_path="C:\\Windows\\System32\\Npcap\\Packet.dll",
+      packet_sha256="6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb",
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected uppercase loader digest error")
+  } noraise {
+    _ => fail("expected uppercase loader digest rejection")
+  }
+  try
+    NativeNpcapLoaderIdentity::new(
+      wpcap_path="C:\\Windows\\System32\\Npcap\\wpcap.dll",
+      wpcap_sha256="cc843f391bda19188e900f66aaa409e3a1a89f50070d0da58d81c571e1cb3678",
+      packet_path="C:\\Windows\\System32\\Packet.dll",
+      packet_sha256="6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb",
+    )
+  catch {
+    @runtime.InvalidIdentity(_) => ()
+    _ => fail("unexpected split loader directory error")
+  } noraise {
+    _ => fail("expected same-directory loader rejection")
+  }
+}
+
+///|
 test "resolved Npcap binding is canonical defensive and registration exact" {
   let (config, facts) = npcap_binding_fixture()
   let first = resolve_native_backend_binding(config, npcap=Some(facts))
@@ -1904,9 +1971,10 @@ fn common_byte_order_helper_symbols() -> Array[String] {
 fn npcap_symbol_roster() -> Array[String] {
   [
     "lockwire_native_npcap_probe_implemented", "lockwire_native_npcap_runtime_available",
-    "lockwire_native_npcap_list_interfaces_text", "lockwire_native_npcap_live_adapter_implemented",
-    "lockwire_native_npcap_open_live", "lockwire_native_npcap_send_packet", "lockwire_native_npcap_set_filter",
-    "lockwire_native_npcap_capture_one", "lockwire_native_npcap_close_live",
+    "lockwire_native_npcap_configure_resolved_loader", "lockwire_native_npcap_list_interfaces_text",
+    "lockwire_native_npcap_live_adapter_implemented", "lockwire_native_npcap_open_live",
+    "lockwire_native_npcap_send_packet", "lockwire_native_npcap_set_filter", "lockwire_native_npcap_capture_one",
+    "lockwire_native_npcap_close_live",
   ]
 }
 
@@ -2005,6 +2073,12 @@ fn npcap_ffi_bindings() -> Array[NpcapFfiBinding] {
       shim_file: "ffi_npcap_native.mbt",
     },
     {
+      symbol: "lockwire_native_npcap_configure_resolved_loader",
+      file: "stub_npcap_windows_loader.c",
+      phase: "phase1-platform",
+      shim_file: "ffi_npcap_native.mbt",
+    },
+    {
       symbol: "lockwire_native_npcap_list_interfaces_text",
       file: "stub_npcap_windows_listing.c",
       phase: "phase2-execution",
@@ -2060,6 +2134,12 @@ fn npcap_fallback_ffi_bindings() -> Array[NpcapFfiBinding] {
     },
     {
       symbol: "lockwire_native_npcap_runtime_available",
+      file: "stub_npcap_unsupported.c",
+      phase: "phase3-fallback",
+      shim_file: "ffi_npcap_fallback.mbt",
+    },
+    {
+      symbol: "lockwire_native_npcap_configure_resolved_loader",
       file: "stub_npcap_unsupported.c",
       phase: "phase3-fallback",
       shim_file: "ffi_npcap_fallback.mbt",
@@ -2191,6 +2271,7 @@ fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
       helper_only: false,
       expected_symbols: [
         "lockwire_native_npcap_probe_implemented", "lockwire_native_npcap_runtime_available",
+        "lockwire_native_npcap_configure_resolved_loader",
       ],
     },
     {
@@ -2252,8 +2333,9 @@ fn npcap_split_responsibilities() -> Array[NpcapSplitResponsibility] {
       helper_only: false,
       expected_symbols: [
         "lockwire_native_npcap_probe_implemented", "lockwire_native_npcap_runtime_available",
-        "lockwire_native_npcap_list_interfaces_text", "lockwire_native_npcap_live_adapter_implemented",
-        "lockwire_native_npcap_open_live", "lockwire_native_npcap_send_packet", "lockwire_native_npcap_set_filter",
+        "lockwire_native_npcap_configure_resolved_loader", "lockwire_native_npcap_list_interfaces_text",
+        "lockwire_native_npcap_live_adapter_implemented", "lockwire_native_npcap_open_live",
+        "lockwire_native_npcap_send_packet", "lockwire_native_npcap_set_filter",
         "lockwire_native_npcap_capture_one", "lockwire_native_npcap_close_live",
       ],
     },

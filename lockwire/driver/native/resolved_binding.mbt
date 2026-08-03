@@ -2,6 +2,60 @@
 const NATIVE_BINDING_SCHEMA : String = "lockwire.native-link-session.v2"
 
 ///|
+/// Exact, immutable identity of the Npcap loader pair. Constructing this value
+/// performs the same structural validation as a resolved live binding, but it
+/// deliberately carries no interface facts and cannot authorize a NIC open.
+pub struct NativeNpcapLoaderIdentity {
+  priv wpcap_path : String
+  priv wpcap_sha256 : String
+  priv packet_path : String
+  priv packet_sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub fn NativeNpcapLoaderIdentity::new(
+  wpcap_path~ : String,
+  wpcap_sha256~ : String,
+  packet_path~ : String,
+  packet_sha256~ : String,
+) -> NativeNpcapLoaderIdentity raise @runtime.BackendError {
+  if !valid_npcap_loader_identity(
+      wpcap_path, wpcap_sha256, packet_path, packet_sha256,
+    ) {
+    raise @runtime.InvalidIdentity("Npcap DLL identity is invalid")
+  }
+  { wpcap_path, wpcap_sha256, packet_path, packet_sha256 }
+}
+
+///|
+pub fn NativeNpcapLoaderIdentity::wpcap_path(
+  self : NativeNpcapLoaderIdentity,
+) -> String {
+  self.wpcap_path
+}
+
+///|
+pub fn NativeNpcapLoaderIdentity::wpcap_sha256(
+  self : NativeNpcapLoaderIdentity,
+) -> String {
+  self.wpcap_sha256
+}
+
+///|
+pub fn NativeNpcapLoaderIdentity::packet_path(
+  self : NativeNpcapLoaderIdentity,
+) -> String {
+  self.packet_path
+}
+
+///|
+pub fn NativeNpcapLoaderIdentity::packet_sha256(
+  self : NativeNpcapLoaderIdentity,
+) -> String {
+  self.packet_sha256
+}
+
+///|
 /// Windows SDK facts resolved before a run. These are declarations until the
 /// native open path re-reads and compares the actual interface.
 pub(all) struct NativeNpcapBindingFacts {
@@ -206,13 +260,28 @@ fn validate_npcap_facts(
       "Npcap current/permanent MAC must be the same six-byte address",
     )
   }
-  if !valid_fixed_dll_path(facts.wpcap_path, "wpcap.dll") ||
-    !valid_fixed_dll_path(facts.packet_path, "packet.dll") ||
-    dll_parent(facts.wpcap_path) != dll_parent(facts.packet_path) ||
-    !valid_sha256(facts.wpcap_sha256) ||
-    !valid_sha256(facts.packet_sha256) {
+  if !valid_npcap_loader_identity(
+      facts.wpcap_path,
+      facts.wpcap_sha256,
+      facts.packet_path,
+      facts.packet_sha256,
+    ) {
     raise @runtime.InvalidIdentity("Npcap DLL identity is invalid")
   }
+}
+
+///|
+fn valid_npcap_loader_identity(
+  wpcap_path : String,
+  wpcap_sha256 : String,
+  packet_path : String,
+  packet_sha256 : String,
+) -> Bool {
+  valid_fixed_dll_path(wpcap_path, "wpcap.dll") &&
+  valid_fixed_dll_path(packet_path, "packet.dll") &&
+  dll_parent(wpcap_path) == dll_parent(packet_path) &&
+  valid_sha256(wpcap_sha256) &&
+  valid_sha256(packet_sha256)
 }
 
 ///|

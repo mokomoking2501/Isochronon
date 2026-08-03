@@ -17,6 +17,19 @@ int32_t lockwire_native_npcap_runtime_available(void)
 }
 
 MOONBIT_FFI_EXPORT
+int32_t lockwire_native_npcap_configure_resolved_loader(
+    const char *wpcap_path, const char *wpcap_digest, const char *packet_path,
+    const char *packet_digest)
+{
+  (void)wpcap_path;
+  (void)wpcap_digest;
+  (void)packet_path;
+  (void)packet_digest;
+  lockwire_native_set_error(-30, "Npcap loader is only available on Windows");
+  return 0;
+}
+
+MOONBIT_FFI_EXPORT
 moonbit_bytes_t lockwire_native_npcap_list_interfaces_text(void)
 {
   lockwire_native_set_error(-30, "Npcap listing is only available on Windows");
