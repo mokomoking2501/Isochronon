@@ -34,13 +34,16 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   `provider_moonecat` 已删除；`provider_profinet` 仍是待迁移的根 integration；
 - `isoproject`：canonical 工程文档、检查、激活、运行许可与三个持久化端口；
   file adapter 已覆盖 immutable revision closure、checksum transaction、CAS claim
-  graph、recovery/quarantine 和 pin-aware GC，filesystem capability 不新增 domain port；
-- `workbench_api`：不依赖 framework owner 的四个顶层 read model、route-specific
+  graph、recovery/quarantine 和 pin-aware GC；`VerificationRunApplication` 在同一
+  frozen bundle 上固定 1..16 个 exact atomic scopes，并分别追加 assessment/claim；
+  filesystem capability 不新增 domain port；
+- `workbench_api`：不依赖 framework owner 的五个顶层 read model、route-specific
   request/response codec 与 typed client contract；
 - `workbench_server`：headless application、composition root 和只接受
   `127.0.0.1` 的 native localhost server；从 exact
   Activated/Runnable/assignment/selected provider 建立固定 session，
-  生成唯一 terminal/incomplete `RunArtifactBundle`；
+  生成唯一 terminal/incomplete `RunArtifactBundle`，并单独投影 bounded
+  Verification assessment/claim arrays，不合成 global verified；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 

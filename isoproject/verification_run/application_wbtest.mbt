@@ -118,6 +118,13 @@ fn verification_test_request(
   nonce? : String = "verification-session-1",
   expires_at_ns? : Int64 = 1_000L,
   now_ns? : Int64 = 100L,
+  expected_scopes? : Array[@isoassurance.AssuranceScope] = [
+    try! @isoassurance.AssuranceScope::new(
+      subject=verification_test_digest('d'),
+      operation="moonecat.inspect-bus-identity",
+      environment="windows-npcap.i226v-2",
+    ),
+  ],
 ) -> VerificationRunRequest {
   let runnable = verification_test_runnable()
   let effects = [
@@ -150,6 +157,7 @@ fn verification_test_request(
     run_configuration_digest=verification_test_digest('c'),
     target_identity="windows-npcap.i226v-2",
     verifier_id="verifier.fixture",
+    expected_scopes~,
     effects~,
     now_ns~,
     deadline_ns=900L,
@@ -465,23 +473,107 @@ impl VerificationVerifierPort for ScriptedVerifierPort with fn assess(
   if self.reject {
     raise VerifierRejected("injected verifier failure")
   }
+  request
+  .expected_scopes()
+  .map(scope => {
+    try! @isoassurance.AssuranceAssessment::new(
+      status=match self.status_override {
+        Some(status) => status
+        None =>
+          if bundle.terminal() == VerificationCompleted {
+            @isoassurance.Passed
+          } else {
+            @isoassurance.Incomplete
+          }
+      },
+      scope~,
+      policy=request.runnable().activated().plan().assurance_policy(),
+      verifier_id=request.verifier_id(),
+      assessed_at_ns=request.now_ns(),
+      artifact_digests=[bundle.digest_hex()],
+      detail="scripted independent assessment",
+    )
+  })
+}
+
+///|
+enum ScriptedAssessmentBatchMode {
+  ExactReversedBatch
+  MixedBatch
+  MissingBatch
+  DuplicateBatch
+  ExtraBatch
+} derive(Eq, Debug)
+
+///|
+struct ScriptedAssessmentBatchVerifier {
+  log : Array[String]
+  mode : ScriptedAssessmentBatchMode
+}
+
+///|
+fn scripted_scope_assessment(
+  request : VerificationRunRequest,
+  bundle : VerificationRunBundle,
+  scope : @isoassurance.AssuranceScope,
+  status : @isoassurance.AssuranceAssessmentStatus,
+) -> @isoassurance.AssuranceAssessment {
   try! @isoassurance.AssuranceAssessment::new(
-    status=match self.status_override {
-      Some(status) => status
-      None =>
-        if bundle.terminal() == VerificationCompleted {
-          @isoassurance.Passed
-        } else {
-          @isoassurance.Incomplete
-        }
-    },
-    scope=verification_expected_scope(request),
+    status~,
+    scope~,
     policy=request.runnable().activated().plan().assurance_policy(),
     verifier_id=request.verifier_id(),
     assessed_at_ns=request.now_ns(),
     artifact_digests=[bundle.digest_hex()],
-    detail="scripted independent assessment",
+    detail="scripted bounded scope assessment",
   )
+}
+
+///|
+impl VerificationVerifierPort for ScriptedAssessmentBatchVerifier with fn assess(
+  self,
+  request,
+  bundle,
+) {
+  self.log.push("verifier")
+  let scopes = request.expected_scopes()
+  guard scopes.length() == 2 else {
+    raise VerifierRejected("batch fixture requires two expected scopes")
+  }
+  let first = scripted_scope_assessment(
+    request,
+    bundle,
+    scopes[0],
+    @isoassurance.Passed,
+  )
+  let second = scripted_scope_assessment(
+    request,
+    bundle,
+    scopes[1],
+    if self.mode == MixedBatch {
+      @isoassurance.Failed
+    } else {
+      @isoassurance.Passed
+    },
+  )
+  match self.mode {
+    ExactReversedBatch | MixedBatch => [second, first]
+    MissingBatch => [first]
+    DuplicateBatch => [first, first]
+    ExtraBatch => {
+      let extra = scripted_scope_assessment(
+        request,
+        bundle,
+        try! @isoassurance.AssuranceScope::new(
+          subject="unexpected-scope",
+          operation="unexpected.operation",
+          environment="windows-npcap.i226v-2",
+        ),
+        @isoassurance.Passed,
+      )
+      [first, second, extra]
+    }
+  }
 }
 
 ///|
@@ -554,6 +646,31 @@ fn verification_scripted_run(
 }
 
 ///|
+fn verification_batch_run(
+  request : VerificationRunRequest,
+  mode : ScriptedAssessmentBatchMode,
+) -> (VerificationRunResult, Array[String], ScriptedPersistencePort) {
+  let log : Array[String] = []
+  let persistence = ScriptedPersistencePort::new(log)
+  let result = try! VerificationRunApplication::new().run(
+    request,
+    clock_port=FixedAdmissionClock::{ now_ns: request.now_ns() },
+    lease_port=ScriptedLeasePort::{ log, fail_stage: None },
+    capture_port=ScriptedCapturePort::{ log, fail_stage: None },
+    environment_port=ScriptedEnvironmentPort::{ log, fail_stage: None },
+    operation_port=ScriptedOperationPort::{
+      log,
+      fail_stage: None,
+      duplicate_evidence: false,
+    },
+    persistence_port=persistence,
+    verifier_port=ScriptedAssessmentBatchVerifier::{ log, mode },
+    claim_issuer=ScriptedClaimIssuer::{ log, },
+  )
+  (result, log, persistence)
+}
+
+///|
 fn[P : VerificationPersistencePort] verification_run_with_persistence(
   request : VerificationRunRequest,
   persistence : P,
@@ -599,8 +716,8 @@ test "verification application owns fixed success lifecycle and freezes before v
   ])
   assert_true(result.authorization().accepted())
   assert_eq(result.bundle().unwrap().terminal(), VerificationCompleted)
-  assert_eq(result.assessment().unwrap().status(), @isoassurance.Passed)
-  assert_true(result.claim() is Some(_))
+  assert_eq(result.assessments()[0].status(), @isoassurance.Passed)
+  assert_eq(result.claims().length(), 1)
   assert_eq(persistence.bundles.length(), 1)
   assert_eq(persistence.assessments.length(), 1)
   assert_eq(persistence.claims.length(), 1)
@@ -624,8 +741,8 @@ test "each consumed lifecycle failure commits one incomplete terminal bundle" {
     )
     assert_true(result.authorization().accepted())
     assert_eq(result.bundle().unwrap().terminal(), VerificationIncomplete)
-    assert_eq(result.assessment().unwrap().status(), @isoassurance.Incomplete)
-    assert_true(result.claim() is None)
+    assert_eq(result.assessments()[0].status(), @isoassurance.Incomplete)
+    assert_true(result.claims().is_empty())
     assert_eq(persistence.bundles.length(), 1)
     assert_true(log.contains("bundle-commit"))
     if stage == ProviderOperationStage || stage == BackendTerminalStage {
@@ -701,8 +818,8 @@ test "failed and untrusted assessments never invoke the optional claim issuer" {
       verification_test_request(nonce="assessment-" + status.label()),
       assessment_status=status,
     )
-    assert_eq(result.assessment().unwrap().status(), status)
-    assert_true(result.claim() is None)
+    assert_eq(result.assessments()[0].status(), status)
+    assert_true(result.claims().is_empty())
     assert_false(log.contains("claim-issue"))
     assert_eq(persistence.claims.length(), 0)
   }
@@ -726,9 +843,15 @@ test "verification result collections and canonical bytes are defensive" {
   let first = canonical[0]
   canonical[0] = b'X'
   assert_eq(bundle.canonical_bytes()[0], first)
-  let claim_signature = result.claim().unwrap().signature().to_array()
+  let assessments = result.assessments()
+  assessments.clear()
+  assert_eq(result.assessments().length(), 1)
+  let claims = result.claims()
+  claims.clear()
+  assert_eq(result.claims().length(), 1)
+  let claim_signature = result.claims()[0].signature().to_array()
   claim_signature[0] = b'X'
-  assert_eq(result.claim().unwrap().signature()[0], b'\x00')
+  assert_eq(result.claims()[0].signature()[0], b'\x00')
 }
 
 ///|
@@ -825,10 +948,108 @@ test "verifier rejection appends incomplete assessment without rewriting frozen 
     verifier_reject=true,
   )
   assert_eq(result.bundle().unwrap().terminal(), VerificationCompleted)
-  assert_eq(result.assessment().unwrap().status(), @isoassurance.Incomplete)
-  assert_true(result.claim() is None)
+  assert_eq(result.assessments()[0].status(), @isoassurance.Incomplete)
+  assert_true(result.claims().is_empty())
   assert_eq(persistence.bundles.length(), 1)
   assert_eq(persistence.assessments.length(), 1)
+}
+
+///|
+test "one frozen bundle preserves a bounded declaration-order-independent scope set" {
+  let link_scope = try! @isoassurance.AssuranceScope::new(
+    subject=verification_test_digest('e'),
+    operation="lockwire.windows-npcap.link-io",
+    environment="windows-npcap.i226v-2",
+  )
+  let identity_scope = try! @isoassurance.AssuranceScope::new(
+    subject=verification_test_digest('d'),
+    operation="moonecat.inspect-bus-identity",
+    environment="windows-npcap.i226v-2",
+  )
+  let declared = [link_scope, identity_scope]
+  let request = verification_test_request(
+    nonce="two-scope-exact-session",
+    expected_scopes=declared,
+  )
+  declared.clear()
+  assert_eq(request.expected_scopes(), [identity_scope, link_scope])
+  let (result, log, persistence) = verification_batch_run(
+    request,
+    ExactReversedBatch,
+  )
+  let bundle = result.bundle().unwrap()
+  assert_eq(bundle.expected_scopes(), [identity_scope, link_scope])
+  let bundle_scopes = bundle.expected_scopes()
+  bundle_scopes.clear()
+  assert_eq(bundle.expected_scopes().length(), 2)
+  assert_eq(result.assessments().map(value => value.scope()), [
+    identity_scope, link_scope,
+  ])
+  assert_eq(result.claims().length(), 2)
+  assert_eq(persistence.assessments.length(), 2)
+  assert_eq(persistence.claims.length(), 2)
+  assert_eq(log.filter(item => item == "assessment-append").length(), 2)
+  assert_eq(log.filter(item => item == "claim-issue").length(), 2)
+  assert_eq(log.filter(item => item == "claim-append").length(), 2)
+}
+
+///|
+test "mixed atomic assessments issue a claim only for the passed scope" {
+  let request = verification_test_request(nonce="two-scope-mixed-session", expected_scopes=[
+    try! @isoassurance.AssuranceScope::new(
+      subject=verification_test_digest('e'),
+      operation="lockwire.windows-npcap.link-io",
+      environment="windows-npcap.i226v-2",
+    ),
+    try! @isoassurance.AssuranceScope::new(
+      subject=verification_test_digest('d'),
+      operation="moonecat.inspect-bus-identity",
+      environment="windows-npcap.i226v-2",
+    ),
+  ])
+  let (result, log, persistence) = verification_batch_run(request, MixedBatch)
+  assert_eq(result.assessments().map(value => value.status()), [
+    @isoassurance.Passed,
+    @isoassurance.Failed,
+  ])
+  assert_eq(result.claims().length(), 1)
+  assert_eq(result.claims()[0].body().scope(), result.assessments()[0].scope())
+  assert_eq(persistence.assessments.length(), 2)
+  assert_eq(persistence.claims.length(), 1)
+  assert_eq(log.filter(item => item == "claim-issue").length(), 1)
+}
+
+///|
+test "missing duplicate and extra verifier scopes fail closed as per-scope incomplete" {
+  for index, mode in [MissingBatch, DuplicateBatch, ExtraBatch] {
+    let request = verification_test_request(
+      nonce="invalid-scope-batch-" + index.to_string(),
+      expected_scopes=[
+        try! @isoassurance.AssuranceScope::new(
+          subject=verification_test_digest('e'),
+          operation="lockwire.windows-npcap.link-io",
+          environment="windows-npcap.i226v-2",
+        ),
+        try! @isoassurance.AssuranceScope::new(
+          subject=verification_test_digest('d'),
+          operation="moonecat.inspect-bus-identity",
+          environment="windows-npcap.i226v-2",
+        ),
+      ],
+    )
+    let (result, log, persistence) = verification_batch_run(request, mode)
+    assert_eq(result.bundle().unwrap().terminal(), VerificationCompleted)
+    assert_eq(result.assessments().length(), 2)
+    assert_true(
+      result
+      .assessments()
+      .all(value => value.status() == @isoassurance.Incomplete),
+    )
+    assert_true(result.claims().is_empty())
+    assert_eq(persistence.assessments.length(), 2)
+    assert_eq(persistence.claims.length(), 0)
+    assert_false(log.contains("claim-issue"))
+  }
 }
 
 ///|
@@ -860,6 +1081,13 @@ test "request binds durable session key to one-time permit nonce" {
       run_configuration_digest=verification_test_digest('c'),
       target_identity="windows-npcap.i226v-2",
       verifier_id="verifier.fixture",
+      expected_scopes=[
+        try! @isoassurance.AssuranceScope::new(
+          subject=verification_test_digest('d'),
+          operation="moonecat.inspect-bus-identity",
+          environment="windows-npcap.i226v-2",
+        ),
+      ],
       effects=[@activation.OpenExternalInterface],
       now_ns=100L,
       deadline_ns=900L,
@@ -873,6 +1101,71 @@ test "request binds durable session key to one-time permit nonce" {
 }
 
 ///|
+test "request rejects duplicate and over-limit expected scope sets" {
+  let original = verification_test_request(nonce="scope-request-template")
+  let scope = original.expected_scopes()[0]
+  try
+    VerificationRunRequest::new(
+      session_id=original.session_id(),
+      runnable=original.runnable(),
+      permit=original.permit,
+      operation_id=original.operation_id(),
+      backend_id=original.backend_id(),
+      resolved_backend_binding_digest=original.resolved_backend_binding_digest(),
+      run_configuration_digest=original.run_configuration_digest(),
+      target_identity=original.target_identity(),
+      verifier_id=original.verifier_id(),
+      expected_scopes=[scope, scope],
+      effects=original.effects(),
+      now_ns=original.now_ns(),
+      deadline_ns=original.deadline_ns(),
+    )
+  catch {
+    InvalidVerificationRequest(_) => ()
+    error => fail("unexpected duplicate scope error: \{Repr(error)}")
+  } noraise {
+    _ => fail("request accepted duplicate expected scopes")
+  }
+  let too_many : Array[@isoassurance.AssuranceScope] = []
+  for index in 0..<17 {
+    let suffix = if index < 10 {
+      "0" + index.to_string()
+    } else {
+      index.to_string()
+    }
+    too_many.push(
+      try! @isoassurance.AssuranceScope::new(
+        subject="0".repeat(62) + suffix,
+        operation="scope.operation",
+        environment="windows-npcap.i226v-2",
+      ),
+    )
+  }
+  try
+    VerificationRunRequest::new(
+      session_id=original.session_id(),
+      runnable=original.runnable(),
+      permit=original.permit,
+      operation_id=original.operation_id(),
+      backend_id=original.backend_id(),
+      resolved_backend_binding_digest=original.resolved_backend_binding_digest(),
+      run_configuration_digest=original.run_configuration_digest(),
+      target_identity=original.target_identity(),
+      verifier_id=original.verifier_id(),
+      expected_scopes=too_many,
+      effects=original.effects(),
+      now_ns=original.now_ns(),
+      deadline_ns=original.deadline_ns(),
+    )
+  catch {
+    InvalidVerificationRequest(_) => ()
+    error => fail("unexpected over-limit scope error: \{Repr(error)}")
+  } noraise {
+    _ => fail("request accepted more than sixteen expected scopes")
+  }
+}
+
+///|
 test "in-memory adapter closes journal and stores the complete claim graph" {
   let persistence = InMemoryVerificationPersistence::new()
   let result = verification_run_with_persistence(
@@ -880,8 +1173,8 @@ test "in-memory adapter closes journal and stores the complete claim graph" {
     persistence,
   )
   let bundle = result.bundle().unwrap()
-  let assessment = result.assessment().unwrap()
-  let claim = result.claim().unwrap()
+  let assessment = result.assessments()[0]
+  let claim = result.claims()[0]
   let entries = try! persistence.journal_entries("memory-storage-session")
   assert_eq(entries.length(), 2)
   assert_false(entries[0].is_terminal())
@@ -919,7 +1212,7 @@ test "basic filesystem adapter survives reboot with one terminal bundle" {
     persistence,
   )
   let bundle = result.bundle().unwrap()
-  let claim = result.claim().unwrap()
+  let claim = result.claims()[0]
   let reopened = FileVerificationPersistence::new(
     @storage.FileStorage::new(filesystem.reboot()),
   )

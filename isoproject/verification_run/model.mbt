@@ -253,6 +253,7 @@ pub struct VerificationRunRequest {
   priv run_configuration_digest : String
   priv target_identity : String
   priv verifier_id : String
+  priv expected_scopes : Array[@isoassurance.AssuranceScope]
   priv effects : Array[@activation.OperationEffect]
   priv now_ns : Int64
   priv deadline_ns : Int64
@@ -269,6 +270,7 @@ pub fn VerificationRunRequest::new(
   run_configuration_digest~ : String,
   target_identity~ : String,
   verifier_id~ : String,
+  expected_scopes~ : Array[@isoassurance.AssuranceScope],
   effects~ : Array[@activation.OperationEffect],
   now_ns~ : Int64,
   deadline_ns~ : Int64,
@@ -281,6 +283,8 @@ pub fn VerificationRunRequest::new(
     !verification_digest_valid(run_configuration_digest) ||
     now_ns < 0L ||
     deadline_ns <= now_ns ||
+    expected_scopes.is_empty() ||
+    expected_scopes.length() > 16 ||
     effects.is_empty() {
     raise InvalidVerificationRequest("verification request is invalid")
   }
@@ -289,8 +293,31 @@ pub fn VerificationRunRequest::new(
       "verification session must be the one-time permit nonce",
     )
   }
+  let scope_copy = expected_scopes.copy()
+  scope_copy.sort_by((left, right) => {
+    verification_text_compare(
+      verification_scope_key(left),
+      verification_scope_key(right),
+    )
+  })
+  for index in 1..<scope_copy.length() {
+    if scope_copy[index - 1] == scope_copy[index] {
+      raise InvalidVerificationRequest(
+        "verification expected scopes contain duplicate",
+      )
+    }
+  }
+  for scope in scope_copy {
+    if !verification_digest_valid(scope.subject()) {
+      raise InvalidVerificationRequest(
+        "verification expected scope subject must be a content digest",
+      )
+    }
+  }
   let effect_copy = effects.copy()
-  effect_copy.sort_by((left, right) => left.label().compare(right.label()))
+  effect_copy.sort_by((left, right) => {
+    verification_text_compare(left.label(), right.label())
+  })
   for index in 1..<effect_copy.length() {
     if effect_copy[index - 1] == effect_copy[index] {
       raise InvalidVerificationRequest("verification effects contain duplicate")
@@ -306,6 +333,7 @@ pub fn VerificationRunRequest::new(
     run_configuration_digest,
     target_identity,
     verifier_id,
+    expected_scopes: scope_copy,
     effects: effect_copy,
     now_ns,
     deadline_ns,
@@ -366,6 +394,13 @@ pub fn VerificationRunRequest::verifier_id(
   self : VerificationRunRequest,
 ) -> String {
   self.verifier_id
+}
+
+///|
+pub fn VerificationRunRequest::expected_scopes(
+  self : VerificationRunRequest,
+) -> Array[@isoassurance.AssuranceScope] {
+  self.expected_scopes.copy()
 }
 
 ///|
@@ -543,6 +578,8 @@ pub struct VerificationRunBundle {
   priv runnable_digest : String
   priv operation_id : String
   priv target_identity : String
+  priv verifier_id : String
+  priv expected_scopes : Array[@isoassurance.AssuranceScope]
   priv permit_digest : String
   priv authorization : VerificationAuthorizationAudit
   priv terminal : VerificationRunTerminal
@@ -566,11 +603,12 @@ fn VerificationRunBundle::new(
   stage_records : Array[VerificationStageRecord],
 ) -> VerificationRunBundle {
   let fields : Array[String] = [
-    "isochronon.verification-run-bundle.v1",
+    "isochronon.verification-run-bundle.v2",
     request.session_id,
     request.runnable.pin().digest_hex(),
     request.operation_id,
     request.target_identity,
+    request.verifier_id,
     permit_digest,
     authorization.digest_hex(),
     terminal.label(),
@@ -580,6 +618,11 @@ fn VerificationRunBundle::new(
     },
     failure_detail,
   ]
+  for scope in request.expected_scopes() {
+    fields.push(scope.subject())
+    fields.push(scope.operation())
+    fields.push(scope.environment())
+  }
   for item in evidence {
     fields.push(item.owner())
     fields.push(item.schema_id())
@@ -593,7 +636,7 @@ fn VerificationRunBundle::new(
   let canonical_bytes = verification_canonical_bytes(fields)
   let canonical = try! @isocontent.CanonicalBytes::new(
     VerificationBundleContent,
-    schema_version=1,
+    schema_version=2,
     canonical_bytes,
   )
   {
@@ -602,6 +645,8 @@ fn VerificationRunBundle::new(
     runnable_digest: request.runnable.pin().digest_hex(),
     operation_id: request.operation_id,
     target_identity: request.target_identity,
+    verifier_id: request.verifier_id,
+    expected_scopes: request.expected_scopes(),
     permit_digest,
     authorization,
     terminal,
@@ -647,6 +692,20 @@ pub fn VerificationRunBundle::target_identity(
   self : VerificationRunBundle,
 ) -> String {
   self.target_identity
+}
+
+///|
+pub fn VerificationRunBundle::verifier_id(
+  self : VerificationRunBundle,
+) -> String {
+  self.verifier_id
+}
+
+///|
+pub fn VerificationRunBundle::expected_scopes(
+  self : VerificationRunBundle,
+) -> Array[@isoassurance.AssuranceScope] {
+  self.expected_scopes.copy()
 }
 
 ///|
@@ -723,18 +782,23 @@ pub fn VerificationRunBundle::digest_hex(
 pub struct VerificationRunResult {
   priv authorization : VerificationAuthorizationAudit
   priv bundle : VerificationRunBundle?
-  priv assessment : @isoassurance.AssuranceAssessment?
-  priv claim : @isoassurance.VerificationClaim?
+  priv assessments : Array[@isoassurance.AssuranceAssessment]
+  priv claims : Array[@isoassurance.VerificationClaim]
 }
 
 ///|
 fn VerificationRunResult::make(
   authorization : VerificationAuthorizationAudit,
   bundle : VerificationRunBundle?,
-  assessment : @isoassurance.AssuranceAssessment?,
-  claim : @isoassurance.VerificationClaim?,
+  assessments : Array[@isoassurance.AssuranceAssessment],
+  claims : Array[@isoassurance.VerificationClaim],
 ) -> VerificationRunResult {
-  { authorization, bundle, assessment, claim }
+  {
+    authorization,
+    bundle,
+    assessments: assessments.copy(),
+    claims: claims.copy(),
+  }
 }
 
 ///|
@@ -752,17 +816,17 @@ pub fn VerificationRunResult::bundle(
 }
 
 ///|
-pub fn VerificationRunResult::assessment(
+pub fn VerificationRunResult::assessments(
   self : VerificationRunResult,
-) -> @isoassurance.AssuranceAssessment? {
-  self.assessment
+) -> Array[@isoassurance.AssuranceAssessment] {
+  self.assessments.copy()
 }
 
 ///|
-pub fn VerificationRunResult::claim(
+pub fn VerificationRunResult::claims(
   self : VerificationRunResult,
-) -> @isoassurance.VerificationClaim? {
-  self.claim
+) -> Array[@isoassurance.VerificationClaim] {
+  self.claims.copy()
 }
 
 ///|
@@ -777,6 +841,39 @@ fn verification_identity_valid(value : String) -> Bool {
     }
   }
   true
+}
+
+///|
+fn verification_scope_key(scope : @isoassurance.AssuranceScope) -> String {
+  scope.subject() + "|" + scope.operation() + "|" + scope.environment()
+}
+
+///|
+fn verification_text_compare(left : String, right : String) -> Int {
+  let left_bytes = @utf8.encode(left)
+  let right_bytes = @utf8.encode(right)
+  let limit = if left_bytes.length() < right_bytes.length() {
+    left_bytes.length()
+  } else {
+    right_bytes.length()
+  }
+  for index in 0..<limit {
+    let left_value = left_bytes[index].to_int()
+    let right_value = right_bytes[index].to_int()
+    if left_value < right_value {
+      return -1
+    }
+    if left_value > right_value {
+      return 1
+    }
+  }
+  if left_bytes.length() < right_bytes.length() {
+    -1
+  } else if left_bytes.length() > right_bytes.length() {
+    1
+  } else {
+    0
+  }
 }
 
 ///|

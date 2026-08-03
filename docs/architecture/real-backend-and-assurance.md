@@ -119,6 +119,8 @@ Passed | Failed | Incomplete | Untrusted
 - `lockwire.windows-npcap.link-io`；
 - `moonecat.inspect-bus-identity`。
 
+一次 VerificationRun 可以让同一个 frozen bundle 支撑多个 atomic scope，但 request 必须在运行前显式固定 1..16 个 exact expected scope；verifier 必须返回完整、无重复的同一 scope set，每个 `Passed` assessment 分别签发一个 claim。不得用 aggregate/global scope、声明顺序、latest-wins 或重复 live run 代替这组原子事实。
+
 identity claim 不授权 cyclic exchange。`AssurancePolicy` 对一组 exact claims 做显式匹配；不存在“最高等级”或 latest-wins。`AssuranceGrant` 是短期、确定性派生工件，只对 exact runnable、operation、environment 和 policy 有效。revocation/supersession 是 append-only signed record。
 
 有效 claim 强引用全部证据 blob。任一 blob 缺失、digest 错误或被 quarantine 都阻止新 grant。claim 固定的 blob 不得被 GC。

@@ -130,8 +130,10 @@ test "requests are route-specific and strict" {
 ///|
 test "verification boundary separates authorization run assessment and claim" {
   let digest = "a".repeat(64)
+  let claim_digest = "b".repeat(64)
+  let subject_digest = "c".repeat(64)
   let unavailable : VerificationRunReadModel = {
-    schema: "isochronon.workbench.verification-run.v1",
+    schema: "isochronon.workbench.verification-run.v2",
     available: false,
     session_id: None,
     authorization_status: "not-observed",
@@ -143,9 +145,8 @@ test "verification boundary separates authorization run assessment and claim" {
     failure_stage: None,
     failure_detail: None,
     bundle_digest: None,
-    assessment_status: None,
-    assessment_digest: None,
-    claim_digest: None,
+    assessments: [],
+    claims: [],
     stages: [],
   }
   assert_eq(
@@ -153,7 +154,7 @@ test "verification boundary separates authorization run assessment and claim" {
     unavailable,
   )
   let completed : VerificationRunReadModel = {
-    schema: "isochronon.workbench.verification-run.v1",
+    schema: "isochronon.workbench.verification-run.v2",
     available: true,
     session_id: Some("verification-session"),
     authorization_status: "accepted",
@@ -165,9 +166,30 @@ test "verification boundary separates authorization run assessment and claim" {
     failure_stage: None,
     failure_detail: None,
     bundle_digest: Some(digest),
-    assessment_status: Some("passed"),
-    assessment_digest: Some(digest),
-    claim_digest: Some(digest),
+    assessments: [
+      {
+        assessment_digest: digest,
+        status: "passed",
+        subject_digest,
+        operation: "moonecat.inspect-bus-identity",
+        environment: "windows-npcap.i226v-2",
+        verifier_id: "verifier.primary",
+        policy_id: "policy.moonecat.identity",
+        policy_revision: 1,
+      },
+    ],
+    claims: [
+      {
+        claim_digest,
+        subject_digest,
+        operation: "moonecat.inspect-bus-identity",
+        environment: "windows-npcap.i226v-2",
+        verifier_id: "verifier.primary",
+        policy_id: "policy.moonecat.identity",
+        policy_revision: 1,
+        expires_at_ns: 1_000L,
+      },
+    ],
     stages: [
       {
         stage: "admission",
@@ -212,13 +234,48 @@ test "verification boundary separates authorization run assessment and claim" {
     ],
   }
   assert_true(completed.passes_boundary())
+  let second_subject = "d".repeat(64)
+  let second_assessment : VerificationAssessmentView = {
+    assessment_digest: "e".repeat(64),
+    status: "passed",
+    subject_digest: second_subject,
+    operation: "lockwire.windows-npcap.link-io",
+    environment: "windows-npcap.i226v-2",
+    verifier_id: "verifier.primary",
+    policy_id: "policy.moonecat.identity",
+    policy_revision: 1,
+  }
+  let second_claim : VerificationClaimView = {
+    claim_digest: "f".repeat(64),
+    subject_digest: second_subject,
+    operation: "lockwire.windows-npcap.link-io",
+    environment: "windows-npcap.i226v-2",
+    verifier_id: "verifier.primary",
+    policy_id: "policy.moonecat.identity",
+    policy_revision: 1,
+    expires_at_ns: 1_000L,
+  }
+  let multi_scope = {
+    ..completed,
+    assessments: [completed.assessments[0], second_assessment],
+    claims: [completed.claims[0], second_claim],
+  }
+  assert_true(multi_scope.passes_boundary())
+  assert_false(
+    {
+      ..multi_scope,
+      assessments: [second_assessment, completed.assessments[0]],
+    }.passes_boundary(),
+  )
+  assert_false(
+    { ..multi_scope, claims: [second_claim, completed.claims[0]] }.passes_boundary(),
+  )
   assert_false(
     {
       ..completed,
       terminal: Some("incomplete"),
       failure_stage: Some("capture-finalize"),
       failure_detail: Some("capture cleanup failed"),
-      assessment_status: Some("passed"),
     }.passes_boundary(),
   )
   assert_false(
@@ -227,8 +284,7 @@ test "verification boundary separates authorization run assessment and claim" {
   assert_false(
     {
       ..completed,
-      assessment_status: Some("failed"),
-      claim_digest: Some(digest),
+      assessments: [{ ..completed.assessments[0], status: "failed" }],
     }.passes_boundary(),
   )
   assert_false(
@@ -240,8 +296,22 @@ test "verification boundary separates authorization run assessment and claim" {
       terminal: Some("incomplete"),
       failure_stage: Some("capture-finalize"),
       failure_detail: Some("capture cleanup failed"),
-      assessment_status: Some("incomplete"),
-      claim_digest: None,
+      assessments: [{ ..completed.assessments[0], status: "incomplete" }],
+      claims: [],
+    }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..completed,
+      claims: [
+        { ..completed.claims[0], operation: "lockwire.windows-npcap.link-io" },
+      ],
+    }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..completed,
+      assessments: [completed.assessments[0], completed.assessments[0]],
     }.passes_boundary(),
   )
 }

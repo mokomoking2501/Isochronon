@@ -232,8 +232,20 @@ pub(all) struct VerificationStageView {
 } derive(Eq, Debug, ToJson, FromJson)
 
 ///|
+pub(all) struct VerificationAssessmentView {
+  assessment_digest : String
+  status : String
+  subject_digest : String
+  operation : String
+  environment : String
+  verifier_id : String
+  policy_id : String
+  policy_revision : Int
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
 /// Read-only projection of one VerificationRun. The fields intentionally keep
-/// authorization, run terminal, assessment and claim separate; there is no
+/// authorization, run terminal, atomic assessments and claims separate; there is no
 /// global verified flag or execution override.
 pub(all) struct VerificationRunReadModel {
   schema : String
@@ -248,9 +260,8 @@ pub(all) struct VerificationRunReadModel {
   failure_stage : String?
   failure_detail : String?
   bundle_digest : String?
-  assessment_status : String?
-  assessment_digest : String?
-  claim_digest : String?
+  assessments : Array[VerificationAssessmentView]
+  claims : Array[VerificationClaimView]
   stages : Array[VerificationStageView]
 } derive(Eq, Debug, ToJson, FromJson)
 
@@ -702,7 +713,7 @@ pub fn HostReadModel::passes_boundary(self : HostReadModel) -> Bool {
 pub fn VerificationRunReadModel::passes_boundary(
   self : VerificationRunReadModel,
 ) -> Bool {
-  if self.schema != "isochronon.workbench.verification-run.v1" {
+  if self.schema != "isochronon.workbench.verification-run.v2" {
     return false
   }
   if !self.available {
@@ -716,9 +727,8 @@ pub fn VerificationRunReadModel::passes_boundary(
       self.failure_stage is None &&
       self.failure_detail is None &&
       self.bundle_digest is None &&
-      self.assessment_status is None &&
-      self.assessment_digest is None &&
-      self.claim_digest is None &&
+      self.assessments.is_empty() &&
+      self.claims.is_empty() &&
       self.stages.is_empty()
   }
   guard self.session_id is Some(session_id) else { return false }
@@ -734,36 +744,113 @@ pub fn VerificationRunReadModel::passes_boundary(
       self.failure_stage is None &&
       self.failure_detail is None &&
       self.bundle_digest is None &&
-      self.assessment_status is None &&
-      self.assessment_digest is None &&
-      self.claim_digest is None &&
+      self.assessments.is_empty() &&
+      self.claims.is_empty() &&
       self.stages.is_empty()
   }
   if self.authorization_status != "accepted" ||
     !self.runnable_digest.map(valid_digest).unwrap_or(false) ||
     !self.bundle_digest.map(valid_digest).unwrap_or(false) ||
-    !self.assessment_digest.map(valid_digest).unwrap_or(false) ||
     !self.operation_id.map(value => !value.is_empty()).unwrap_or(false) ||
     !self.target_identity.map(value => !value.is_empty()).unwrap_or(false) ||
     !self.terminal
     .map(value => value == "completed" || value == "incomplete")
     .unwrap_or(false) ||
-    !self.assessment_status
-    .map(value => {
-      value == "passed" ||
-      value == "failed" ||
-      value == "incomplete" ||
-      value == "untrusted"
-    })
-    .unwrap_or(false) ||
-    !self.claim_digest.map(valid_digest).unwrap_or(true) {
+    self.assessments.is_empty() ||
+    self.assessments.length() > 16 ||
+    !self.assessments.all(item => {
+      valid_digest(item.assessment_digest) &&
+      valid_digest(item.subject_digest) &&
+      !item.operation.is_empty() &&
+      !item.environment.is_empty() &&
+      !item.verifier_id.is_empty() &&
+      !item.policy_id.is_empty() &&
+      item.policy_revision > 0 &&
+      (
+        item.status == "passed" ||
+        item.status == "failed" ||
+        item.status == "incomplete" ||
+        item.status == "untrusted"
+      )
+    }) ||
+    !self.claims.all(item => {
+      valid_digest(item.claim_digest) &&
+      valid_digest(item.subject_digest) &&
+      !item.operation.is_empty() &&
+      !item.environment.is_empty() &&
+      !item.verifier_id.is_empty() &&
+      !item.policy_id.is_empty() &&
+      item.policy_revision > 0 &&
+      item.expires_at_ns > 0L
+    }) {
     return false
   }
-  if self.terminal == Some("incomplete") &&
-    self.assessment_status == Some("passed") {
-    return false
+  let mut previous_assessment_scope = ""
+  for index, assessment in self.assessments {
+    let assessment_scope = verification_view_scope_key(
+      assessment.subject_digest,
+      assessment.operation,
+      assessment.environment,
+    )
+    if !previous_assessment_scope.is_empty() &&
+      verification_view_text_compare(
+        previous_assessment_scope, assessment_scope,
+      ) >=
+      0 {
+      return false
+    }
+    previous_assessment_scope = assessment_scope
+    if self.terminal == Some("incomplete") && assessment.status == "passed" {
+      return false
+    }
+    for other_index in (index + 1)..<self.assessments.length() {
+      let other = self.assessments[other_index]
+      if assessment.assessment_digest == other.assessment_digest ||
+        (
+          assessment.subject_digest == other.subject_digest &&
+          assessment.operation == other.operation &&
+          assessment.environment == other.environment
+        ) {
+        return false
+      }
+    }
   }
-  if self.assessment_status != Some("passed") && self.claim_digest is Some(_) {
+  let mut previous_claim_scope = ""
+  for index, claim in self.claims {
+    let claim_scope = verification_view_scope_key(
+      claim.subject_digest,
+      claim.operation,
+      claim.environment,
+    )
+    if !previous_claim_scope.is_empty() &&
+      verification_view_text_compare(previous_claim_scope, claim_scope) >= 0 {
+      return false
+    }
+    previous_claim_scope = claim_scope
+    if !self.assessments.any(assessment => {
+        assessment.status == "passed" &&
+        assessment.subject_digest == claim.subject_digest &&
+        assessment.operation == claim.operation &&
+        assessment.environment == claim.environment &&
+        assessment.verifier_id == claim.verifier_id &&
+        assessment.policy_id == claim.policy_id &&
+        assessment.policy_revision == claim.policy_revision
+      }) {
+      return false
+    }
+    for other_index in (index + 1)..<self.claims.length() {
+      let other = self.claims[other_index]
+      if claim.claim_digest == other.claim_digest ||
+        (
+          claim.subject_digest == other.subject_digest &&
+          claim.operation == other.operation &&
+          claim.environment == other.environment
+        ) {
+        return false
+      }
+    }
+  }
+  if self.claims.length() > self.assessments.length() {
     return false
   }
   if self.terminal == Some("completed") {
@@ -804,6 +891,43 @@ pub fn VerificationRunReadModel::passes_boundary(
     }
   }
   true
+}
+
+///|
+fn verification_view_scope_key(
+  subject : String,
+  operation : String,
+  environment : String,
+) -> String {
+  subject + "|" + operation + "|" + environment
+}
+
+///|
+fn verification_view_text_compare(left : String, right : String) -> Int {
+  let left_bytes = @utf8.encode(left)
+  let right_bytes = @utf8.encode(right)
+  let limit = if left_bytes.length() < right_bytes.length() {
+    left_bytes.length()
+  } else {
+    right_bytes.length()
+  }
+  for index in 0..<limit {
+    let left_value = left_bytes[index].to_int()
+    let right_value = right_bytes[index].to_int()
+    if left_value < right_value {
+      return -1
+    }
+    if left_value > right_value {
+      return 1
+    }
+  }
+  if left_bytes.length() < right_bytes.length() {
+    -1
+  } else if left_bytes.length() > right_bytes.length() {
+    1
+  } else {
+    0
+  }
 }
 
 ///|

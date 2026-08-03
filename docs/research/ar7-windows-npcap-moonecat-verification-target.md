@@ -116,6 +116,8 @@ MoonECAT raw decoder 是 provider normative decoder；fixed-field bounded tshark
 - `lockwire.windows-npcap.link-io`；
 - `moonecat.inspect-bus-identity`。
 
+这两个 scope 必须由同一次 live operation 的同一 frozen bundle 分别 assessment/claim；run request 在 permit 消费和打开 NIC 前固定 exact scope set。不得拆成两个会重复触碰链路的 live run，也不得合成一个跨 owner 的 global scope。
+
 identity claim 不能授权 cyclic exchange。ESI/profile、provider self-report、Npcap registration、offline simulation/replay/fault/native-contract 都不能单独产生 accepted claim。
 
 AR7V 保持 Blocked，直到同时具备：

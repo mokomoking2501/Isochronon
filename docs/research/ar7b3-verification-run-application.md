@@ -45,8 +45,9 @@
 - `DumpcapVerificationCapturePort` 流式读取 stdout pcapng，在 exact target IDB 到达前不允许
   backend open；正常 exit 后再次 drain stdout/stderr 并复核 complete exit，drop/truncation/
   overflow 继续由 pcapng parser fail closed。abort 只可返回显式 partial evidence。
-- Workbench 新增独立 `isochronon.workbench.verification-run.v1` read model，把
-  authorization、execution terminal、assessment 与 claim 分开；没有 global verified 或
+- Workbench 最初新增独立 `isochronon.workbench.verification-run.v1` read model，把
+  authorization、execution terminal、assessment 与 claim 分开；AR7B3F 随后以 breaking
+  `v2` 把 singular assessment/claim 改为 bounded atomic arrays。没有 global verified 或
   override。CLI helper 与 Workbench application 都只调用 `VerificationRunEntryPoint`。
 
 ## 本机工具核对（不打开 NIC）

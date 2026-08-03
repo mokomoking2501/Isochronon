@@ -133,7 +133,9 @@ pub(open) trait VerificationPersistencePort {
 
 ///|
 pub(open) trait VerificationVerifierPort {
-  fn assess(Self, VerificationRunRequest, VerificationRunBundle) -> @isoassurance.AssuranceAssessment raise VerificationRunError
+  fn assess(Self, VerificationRunRequest, VerificationRunBundle) -> Array[
+    @isoassurance.AssuranceAssessment,
+  ] raise VerificationRunError
 }
 
 ///|
@@ -213,7 +215,7 @@ pub fn[
         persistence_error =>
           raise PersistenceRejected("\{Repr(persistence_error)}")
       }
-      return VerificationRunResult::make(authorization, None, None, None)
+      return VerificationRunResult::make(authorization, None, [], [])
     }
   }
   let admission_error = if admission_now_ns < 0L {
@@ -234,7 +236,7 @@ pub fn[
         persistence_error =>
           raise PersistenceRejected("\{Repr(persistence_error)}")
       }
-      return VerificationRunResult::make(authorization, None, None, None)
+      return VerificationRunResult::make(authorization, None, [], [])
     }
     None => ()
   }
@@ -251,7 +253,7 @@ pub fn[
         persistence_error =>
           raise PersistenceRejected("\{Repr(persistence_error)}")
       }
-      return VerificationRunResult::make(authorization, None, None, None)
+      return VerificationRunResult::make(authorization, None, [], [])
     }
   }
   VerificationPersistencePort::ensure_session_available(
@@ -269,7 +271,7 @@ pub fn[
         persistence_error =>
           raise PersistenceRejected("\{Repr(persistence_error)}")
       }
-      return VerificationRunResult::make(authorization, None, None, None)
+      return VerificationRunResult::make(authorization, None, [], [])
     }
   }
   let acquired = VerificationLeasePort::acquire(lease_port, request) catch {
@@ -285,7 +287,7 @@ pub fn[
         persistence_error =>
           raise PersistenceRejected("\{Repr(persistence_error)}")
       }
-      return VerificationRunResult::make(authorization, None, None, None)
+      return VerificationRunResult::make(authorization, None, [], [])
     }
   }
   let consume_now_ns = VerificationAdmissionClockPort::now_ns(clock_port) catch {
@@ -709,62 +711,67 @@ pub fn[
     }
   }
 
-  let assessment = VerificationVerifierPort::assess(
+  let verifier_assessments = VerificationVerifierPort::assess(
     verifier_port, request, bundle,
   ) catch {
     error =>
-      verification_incomplete_assessment(request, bundle, "\{Repr(error)}")
+      verification_incomplete_assessments(request, bundle, "\{Repr(error)}")
   }
-  verification_validate_assessment(request, bundle, assessment) catch {
+  let assessments = verification_validate_assessments(
+    request, bundle, verifier_assessments,
+  ) catch {
     error => {
-      let replacement = verification_incomplete_assessment(
+      let replacements = verification_incomplete_assessments(
         request,
         bundle,
-        "invalid verifier assessment: \{Repr(error)}",
+        "invalid verifier assessment set: \{Repr(error)}",
       )
-      VerificationPersistencePort::append_assessment(
-        persistence_port, bundle, replacement,
-      ) catch {
-        persistence_error =>
-          raise PersistenceRejected("\{Repr(persistence_error)}")
+      for replacement in replacements {
+        VerificationPersistencePort::append_assessment(
+          persistence_port, bundle, replacement,
+        ) catch {
+          persistence_error =>
+            raise PersistenceRejected("\{Repr(persistence_error)}")
+        }
       }
       return VerificationRunResult::make(
         authorization,
         Some(bundle),
-        Some(replacement),
-        None,
+        replacements,
+        [],
       )
     }
   }
-  VerificationPersistencePort::append_assessment(
-    persistence_port, bundle, assessment,
-  ) catch {
-    error => raise PersistenceRejected("\{Repr(error)}")
-  }
-  let claim = if assessment.status() == @isoassurance.Passed {
-    VerificationClaimIssuerPort::issue(
-      claim_issuer, request, bundle, assessment,
+  for assessment in assessments {
+    VerificationPersistencePort::append_assessment(
+      persistence_port, bundle, assessment,
     ) catch {
-      error => raise ClaimIssuerRejected("\{Repr(error)}")
+      error => raise PersistenceRejected("\{Repr(error)}")
     }
-  } else {
-    None
   }
-  match claim {
-    Some(value) => {
-      verification_validate_claim(bundle, assessment, value)
-      VerificationPersistencePort::append_claim(persistence_port, bundle, value) catch {
-        error => raise PersistenceRejected("\{Repr(error)}")
+  let claims : Array[@isoassurance.VerificationClaim] = []
+  for assessment in assessments {
+    if assessment.status() == @isoassurance.Passed {
+      let claim = VerificationClaimIssuerPort::issue(
+        claim_issuer, request, bundle, assessment,
+      ) catch {
+        error => raise ClaimIssuerRejected("\{Repr(error)}")
+      }
+      match claim {
+        Some(value) => {
+          verification_validate_claim(bundle, assessment, value)
+          VerificationPersistencePort::append_claim(
+            persistence_port, bundle, value,
+          ) catch {
+            error => raise PersistenceRejected("\{Repr(error)}")
+          }
+          claims.push(value)
+        }
+        None => ()
       }
     }
-    None => ()
   }
-  VerificationRunResult::make(
-    authorization,
-    Some(bundle),
-    Some(assessment),
-    claim,
-  )
+  VerificationRunResult::make(authorization, Some(bundle), assessments, claims)
 }
 
 ///|
@@ -797,7 +804,7 @@ fn[L : VerificationLeasePort, P : VerificationPersistencePort] verification_reje
   ) catch {
     persistence_error => raise PersistenceRejected("\{Repr(persistence_error)}")
   }
-  VerificationRunResult::make(authorization, None, None, None)
+  VerificationRunResult::make(authorization, None, [], [])
 }
 
 ///|
@@ -813,51 +820,62 @@ fn verification_push_evidence(
 }
 
 ///|
-fn verification_expected_scope(
-  request : VerificationRunRequest,
-) -> @isoassurance.AssuranceScope {
-  try! @isoassurance.AssuranceScope::new(
-    subject=request.target_identity(),
-    operation=request.operation_id(),
-    environment=request.backend_id().value(),
-  )
-}
-
-///|
-fn verification_incomplete_assessment(
+fn verification_incomplete_assessments(
   request : VerificationRunRequest,
   bundle : VerificationRunBundle,
   detail : String,
-) -> @isoassurance.AssuranceAssessment {
-  try! @isoassurance.AssuranceAssessment::new(
-    status=@isoassurance.Incomplete,
-    scope=verification_expected_scope(request),
-    policy=request.runnable().activated().plan().assurance_policy(),
-    verifier_id=request.verifier_id(),
-    assessed_at_ns=request.now_ns(),
-    artifact_digests=[bundle.digest_hex()],
-    detail="verification application could not obtain a valid assessment: " +
-      detail,
-  )
+) -> Array[@isoassurance.AssuranceAssessment] {
+  request
+  .expected_scopes()
+  .map(scope => {
+    try! @isoassurance.AssuranceAssessment::new(
+      status=@isoassurance.Incomplete,
+      scope~,
+      policy=request.runnable().activated().plan().assurance_policy(),
+      verifier_id=request.verifier_id(),
+      assessed_at_ns=request.now_ns(),
+      artifact_digests=[bundle.digest_hex()],
+      detail="verification application could not obtain a valid assessment: " +
+        detail,
+    )
+  })
 }
 
 ///|
-fn verification_validate_assessment(
+fn verification_validate_assessments(
   request : VerificationRunRequest,
   bundle : VerificationRunBundle,
-  assessment : @isoassurance.AssuranceAssessment,
-) -> Unit raise VerificationRunError {
-  if assessment.scope() != verification_expected_scope(request) ||
-    assessment.policy() !=
-    request.runnable().activated().plan().assurance_policy() ||
-    assessment.verifier_id() != request.verifier_id() ||
-    !assessment.artifact_digests().contains(bundle.digest_hex()) ||
-    (
-      bundle.terminal() == VerificationIncomplete &&
-      assessment.status() == @isoassurance.Passed
-    ) {
-    raise VerifierRejected("verifier assessment does not match frozen bundle")
+  assessments : Array[@isoassurance.AssuranceAssessment],
+) -> Array[@isoassurance.AssuranceAssessment] raise VerificationRunError {
+  let expected = request.expected_scopes()
+  if assessments.length() != expected.length() {
+    raise VerifierRejected(
+      "verifier assessment set does not match expected scope count",
+    )
   }
+  let sorted = assessments.copy()
+  sorted.sort_by((left, right) => {
+    verification_text_compare(
+      verification_scope_key(left.scope()),
+      verification_scope_key(right.scope()),
+    )
+  })
+  for index, assessment in sorted {
+    if assessment.scope() != expected[index] ||
+      assessment.policy() !=
+      request.runnable().activated().plan().assurance_policy() ||
+      assessment.verifier_id() != request.verifier_id() ||
+      !assessment.artifact_digests().contains(bundle.digest_hex()) ||
+      (
+        bundle.terminal() == VerificationIncomplete &&
+        assessment.status() == @isoassurance.Passed
+      ) {
+      raise VerifierRejected(
+        "verifier assessment set does not match frozen bundle",
+      )
+    }
+  }
+  sorted
 }
 
 ///|

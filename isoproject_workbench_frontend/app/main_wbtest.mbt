@@ -8,7 +8,7 @@ test "frontend typed bridges use concrete API codecs" {
   assert_eq(decoded.schema, "isochronon.workbench.start-run.v1")
   let verification = decode_verification(
     @api.encode_verification_response({
-      schema: "isochronon.workbench.verification-run.v1",
+      schema: "isochronon.workbench.verification-run.v2",
       available: false,
       session_id: None,
       authorization_status: "not-observed",
@@ -20,11 +20,10 @@ test "frontend typed bridges use concrete API codecs" {
       failure_stage: None,
       failure_detail: None,
       bundle_digest: None,
-      assessment_status: None,
-      assessment_digest: None,
-      claim_digest: None,
+      assessments: [],
+      claims: [],
       stages: [],
     }),
   )
-  assert_true(verification.contains("verification-run.v1"))
+  assert_true(verification.contains("verification-run.v2"))
 }

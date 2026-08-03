@@ -1025,7 +1025,7 @@ pub fn WorkbenchApplication::verification(
     Some(value) => value
     None =>
       {
-        schema: "isochronon.workbench.verification-run.v1",
+        schema: "isochronon.workbench.verification-run.v2",
         available: false,
         session_id: None,
         authorization_status: "not-observed",
@@ -1037,9 +1037,8 @@ pub fn WorkbenchApplication::verification(
         failure_stage: None,
         failure_detail: None,
         bundle_digest: None,
-        assessment_status: None,
-        assessment_digest: None,
-        claim_digest: None,
+        assessments: [],
+        claims: [],
         stages: [],
       }
   }
@@ -1053,7 +1052,7 @@ fn verification_run_projection(
   match result.bundle() {
     None =>
       {
-        schema: "isochronon.workbench.verification-run.v1",
+        schema: "isochronon.workbench.verification-run.v2",
         available: true,
         session_id: Some(authorization.session_id()),
         authorization_status: "rejected",
@@ -1065,15 +1064,13 @@ fn verification_run_projection(
         failure_stage: None,
         failure_detail: None,
         bundle_digest: None,
-        assessment_status: None,
-        assessment_digest: None,
-        claim_digest: None,
+        assessments: [],
+        claims: [],
         stages: [],
       }
-    Some(bundle) => {
-      let assessment = result.assessment()
+    Some(bundle) =>
       {
-        schema: "isochronon.workbench.verification-run.v1",
+        schema: "isochronon.workbench.verification-run.v2",
         available: true,
         session_id: Some(bundle.session_id()),
         authorization_status: if authorization.accepted() {
@@ -1093,9 +1090,39 @@ fn verification_run_projection(
           Some(bundle.failure_detail())
         },
         bundle_digest: Some(bundle.digest_hex()),
-        assessment_status: assessment.map(value => value.status().label()),
-        assessment_digest: assessment.map(value => value.digest_hex()),
-        claim_digest: result.claim().map(value => value.digest_hex()),
+        assessments: result
+        .assessments()
+        .map(value => {
+          let scope = value.scope()
+          let policy = value.policy()
+          {
+            assessment_digest: value.digest_hex(),
+            status: value.status().label(),
+            subject_digest: scope.subject(),
+            operation: scope.operation(),
+            environment: scope.environment(),
+            verifier_id: value.verifier_id(),
+            policy_id: policy.policy_id(),
+            policy_revision: policy.revision(),
+          }
+        }),
+        claims: result
+        .claims()
+        .map(value => {
+          let body = value.body()
+          let scope = body.scope()
+          let policy = body.policy()
+          {
+            claim_digest: value.digest_hex(),
+            subject_digest: scope.subject(),
+            operation: scope.operation(),
+            environment: scope.environment(),
+            verifier_id: body.verifier_id(),
+            policy_id: policy.policy_id(),
+            policy_revision: policy.revision(),
+            expires_at_ns: body.expires_at_ns(),
+          }
+        }),
         stages: bundle
         .stage_records()
         .map(record => {
@@ -1104,7 +1131,6 @@ fn verification_run_projection(
           detail: record.detail(),
         }),
       }
-    }
   }
 }
 
