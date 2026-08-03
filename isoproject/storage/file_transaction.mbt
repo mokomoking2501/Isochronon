@@ -454,6 +454,7 @@ fn artifact_node_kind_tag(kind : ArtifactNodeKind) -> Byte {
     AssuranceAssessmentNode => b'A'
     VerificationClaimNode => b'C'
     ClaimDispositionNode => b'D'
+    AssuranceGrantNode => b'G'
   }
 }
 
@@ -467,6 +468,7 @@ fn artifact_node_kind_from_tag(
     b'A' => AssuranceAssessmentNode
     b'C' => VerificationClaimNode
     b'D' => ClaimDispositionNode
+    b'G' => AssuranceGrantNode
     _ => raise InvalidStorageRecord("unknown artifact node tag")
   }
 }

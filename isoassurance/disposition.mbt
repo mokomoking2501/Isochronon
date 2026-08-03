@@ -174,13 +174,14 @@ pub fn ClaimDispositionBody::reason(self : ClaimDispositionBody) -> String {
 pub fn ClaimDispositionBody::signing_bytes(
   self : ClaimDispositionBody,
 ) -> Bytes {
-  self.signing_bytes
+  Bytes::from_array(self.signing_bytes.to_array())
 }
 
 ///|
 pub struct SignedClaimDisposition {
   priv body : ClaimDispositionBody
   priv signature : Bytes
+  priv canonical_bytes : Bytes
   priv digest : @isocontent.ContentDigest[ClaimDispositionContentDomain]
 }
 
@@ -192,19 +193,76 @@ pub fn SignedClaimDisposition::new(
   if signature.length() != 64 {
     raise InvalidSignatureLength(signature.length())
   }
+  let signature_copy = Bytes::from_array(signature.to_array())
   let payload : Array[Byte] = []
   for byte in body.signing_bytes() {
     payload.push(byte)
   }
-  for byte in signature {
+  for byte in signature_copy {
     payload.push(byte)
   }
+  let canonical_bytes = Bytes::from_array(payload)
   let content = try! @isocontent.CanonicalBytes::new(
     ClaimDispositionContent,
     schema_version=1,
-    Bytes::from_array(payload),
+    canonical_bytes,
   )
-  { body, signature, digest: content.digest() }
+  { body, signature: signature_copy, canonical_bytes, digest: content.digest() }
+}
+
+///|
+pub fn SignedClaimDisposition::from_canonical_bytes(
+  canonical_bytes : Bytes,
+) -> SignedClaimDisposition raise AssuranceError {
+  if canonical_bytes.length() <= 64 || canonical_bytes.length() > 1024 * 1024 {
+    raise InvalidIdentity("claim disposition canonical size")
+  }
+  let body_length = canonical_bytes.length() - 64
+  let signing_bytes = Bytes::makei(body_length, index => canonical_bytes[index])
+  let signature = Bytes::makei(64, index => canonical_bytes[body_length + index])
+  let fields = parse_assurance_fields(signing_bytes, "claim disposition")
+  if fields.length() != 8 ||
+    fields[0] != ("scheme", "isochronon.claim-disposition.ed25519-v1") ||
+    fields[1].0 != "kind" ||
+    fields[2].0 != "prior-claim-digest" ||
+    fields[3].0 != "replacement-claim-digest" ||
+    fields[4].0 != "verifier-id" ||
+    fields[5].0 != "key-id" ||
+    fields[6].0 != "issued-at-ns" ||
+    fields[7].0 != "reason" {
+    raise InvalidIdentity("claim disposition canonical shape")
+  }
+  let issued_at_ns = @string.parse_int64(fields[6].1[:]) catch {
+    _ => raise InvalidTime("claim disposition issue time")
+  }
+  if issued_at_ns.to_string() != fields[6].1 {
+    raise InvalidIdentity("claim disposition non-canonical time")
+  }
+  let body = match (fields[1].1, fields[3].1) {
+    ("revoke", "none") =>
+      ClaimDispositionBody::revoke(
+        prior_claim_digest=fields[2].1,
+        verifier_id=fields[4].1,
+        key_id=fields[5].1,
+        issued_at_ns~,
+        reason=fields[7].1,
+      )
+    ("supersede", replacement) if replacement != "none" =>
+      ClaimDispositionBody::supersede(
+        prior_claim_digest=fields[2].1,
+        replacement_claim_digest=replacement,
+        verifier_id=fields[4].1,
+        key_id=fields[5].1,
+        issued_at_ns~,
+        reason=fields[7].1,
+      )
+    _ => raise InvalidIdentity("claim disposition kind")
+  }
+  let disposition = SignedClaimDisposition::new(body~, signature~)
+  if disposition.canonical_bytes() != canonical_bytes {
+    raise InvalidIdentity("claim disposition payload is non-canonical")
+  }
+  disposition
 }
 
 ///|
@@ -218,7 +276,14 @@ pub fn SignedClaimDisposition::body(
 pub fn SignedClaimDisposition::signature(
   self : SignedClaimDisposition,
 ) -> Bytes {
-  self.signature
+  Bytes::from_array(self.signature.to_array())
+}
+
+///|
+pub fn SignedClaimDisposition::canonical_bytes(
+  self : SignedClaimDisposition,
+) -> Bytes {
+  Bytes::from_array(self.canonical_bytes.to_array())
 }
 
 ///|

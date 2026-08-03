@@ -250,6 +250,7 @@ pub struct WorkbenchApplication {
   priv mut active : ActiveSession?
   priv mut last_bundle : RunArtifactBundle?
   priv mut last_verification : @workbench_api.VerificationRunReadModel?
+  priv mut last_production_admission : @workbench_api.ProductionAdmissionReadModel?
   priv used_session_ids : Array[String]
   priv mut last_state : @workbench_api.RunSessionState
   priv mut failure : String?
@@ -300,6 +301,7 @@ pub fn WorkbenchApplication::new(
     active: None,
     last_bundle: None,
     last_verification: None,
+    last_production_admission: None,
     used_session_ids: [],
     last_state: @workbench_api.RunIdle,
     failure: None,
@@ -1130,6 +1132,81 @@ fn verification_run_projection(
           disposition: record.disposition().label(),
           detail: record.detail(),
         }),
+      }
+  }
+}
+
+///|
+/// Observe a headless gate result. This is deliberately not an admission API:
+/// the Workbench receives no policy, trust bundle, claim selector or permit.
+pub fn WorkbenchApplication::observe_production_admission(
+  self : WorkbenchApplication,
+  result : @production_admission.ProductionAdmissionResult,
+) -> @workbench_api.ProductionAdmissionReadModel raise WorkbenchApplicationError {
+  let receipt = result.receipt()
+  let grant = result.grant()
+  let projection : @workbench_api.ProductionAdmissionReadModel = {
+    schema: "isochronon.workbench.production-admission.v1",
+    available: true,
+    status: "admitted",
+    receipt_digest: Some(receipt.digest_hex()),
+    provider_operation_id: Some(receipt.provider_operation_id()),
+    backend_id: Some(receipt.backend_id().value()),
+    resolved_backend_binding_digest: Some(
+      receipt.resolved_backend_binding_digest(),
+    ),
+    run_configuration_digest: Some(receipt.run_configuration_digest()),
+    target_identity: Some(receipt.target_identity()),
+    permit_nonce: Some(receipt.permit_nonce()),
+    admitted_at_ns: Some(receipt.admitted_at_ns()),
+    grant_claim_digests: grant.claim_digests(),
+    grant: Some({
+      grant_digest: grant.digest_hex(),
+      policy_digest: grant.policy().digest_hex(),
+      runnable_digest: grant.runnable_digest(),
+      operation: grant.operation(),
+      environment: grant.environment(),
+      expires_at_ns: grant.expires_at_ns(),
+    }),
+    permit: Some({
+      permit_digest: receipt.permit_digest(),
+      purpose: "production-run",
+      effects: receipt.effects().map(effect => effect.label()),
+      expires_at_ns: receipt.permit_expires_at_ns(),
+      consumed: true,
+    }),
+  }
+  if !projection.passes_boundary() {
+    raise InvalidApplicationState(
+      "production admission projection failed boundary",
+    )
+  }
+  self.last_production_admission = Some(projection)
+  projection
+}
+
+///|
+pub fn WorkbenchApplication::production_admission(
+  self : WorkbenchApplication,
+) -> @workbench_api.ProductionAdmissionReadModel {
+  match self.last_production_admission {
+    Some(value) => value
+    None =>
+      {
+        schema: "isochronon.workbench.production-admission.v1",
+        available: false,
+        status: "not-observed",
+        receipt_digest: None,
+        provider_operation_id: None,
+        backend_id: None,
+        resolved_backend_binding_digest: None,
+        run_configuration_digest: None,
+        target_identity: None,
+        permit_nonce: None,
+        admitted_at_ns: None,
+        grant_claim_digests: [],
+        grant: None,
+        permit: None,
       }
   }
 }

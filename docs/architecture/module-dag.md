@@ -50,7 +50,7 @@ workbench_api
 | `isoassurance` | policy、assessment、scoped signed claim、revocation/supersession、grant、trust verification | protocol/capture/filesystem/project/Workbench/NIC/private-key implementation |
 | `lockwire` | transport/time/order/fault/scenario/trace/backend | PDO/SDO/WKC、profile、project、MPST |
 | `isoproject` core | document/revision/inspection/activation/plan/ports | concrete provider、composition root |
-| IsoProject application | Verification/Production use case、admission/lifecycle ports | concrete provider、NIC/tool/private-key implementation |
+| IsoProject application | VerificationRun lifecycle、ProductionRun exact claim graph/grant/permit admission | concrete provider、NIC/tool/private-key implementation |
 | profile | reusable state/contract/protocol semantic assets + typed manifest | wire address、runner、Lockwire |
 | `provider_contracts` | binding normalization、typed bundle catalog、runner/action selection contract | concrete protocol、global registry、dynamic loading |
 | stack-owned provider integration | protocol implementation、binding、manifest、execution requirements、runner/action、assurance decoder | project truth、generic Lockwire semantics |

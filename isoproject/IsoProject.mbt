@@ -8,7 +8,17 @@ pub fn package_id() -> String {
 
 ///|
 pub fn interface_version() -> Int {
-  1
+  2
+}
+
+///|
+pub using @production_admission {
+  type ProductionAdmissionError,
+  type ProductionAdmissionReceipt,
+  type ProductionAdmissionRequest,
+  type ProductionAdmissionResult,
+  type ProductionRunSelectionSlot,
+  admit_production_run,
 }
 
 ///|

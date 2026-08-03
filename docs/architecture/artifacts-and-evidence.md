@@ -107,7 +107,9 @@ parts 到 `staging/<transaction-digest>/`，逐项 flush，最后写并 flush
 前提。
 
 `ArtifactStore` 的闭集 node 是 `RunArtifact | EvidenceBlob |
-AssuranceAssessment | VerificationClaim | ClaimDisposition`。run artifact 与 terminal
+AssuranceAssessment | VerificationClaim | ClaimDisposition | AssuranceGrant`。grant node
+强引用其 exact selected claim digest 集，但不是第四个 store，也不替代 claim graph root。
+run artifact 与 terminal
 journal 必须在同一 marker 中可见，并作为永久 GC root；claim pin 强引用 claim 的完整
 传递闭包。新 grant 的 application path 必须先完成 exact claim graph resolution；任一
 missing、checksum-corrupt 或 quarantined node 都使 resolution 失败。GC 自动保留
@@ -121,6 +123,15 @@ session；它返回的 recovered live session 数固定为零，不启动 provid
 不补造 terminal artifact。当前实现包含 all-target power-cut memory filesystem contract
 fixture 与 native host directory/fsync adapter；具体嵌入式 BSP 只需实现同一 capability，
 不得改写三个领域端口。
+
+Production application path 位于 `isoproject/production_admission`：只从 composition
+显式给出的 bounded claim/disposition digest 集加载节点，不枚举 latest；逐项重建
+claim/disposition/assessment canonical payload、核对 direct references 并验签，派生且
+持久化短期 grant 后，才校验并消费同一 exact tuple 的 `ProductionRun RunPermit`。最终
+`ProductionAdmissionReceipt` 固定 grant、consumed permit、runnable、operation、backend、
+binding/configuration、target/effects/nonce/time。receipt/grant 都不授权外部 effect；
+gate 在 permit 验证后、消费前持久化 pin 每份 admitted claim，保证后续 GC 仍保留实际使用
+的完整证据链；selection 只允许运行前替换，receipt 产生后禁止切换。
 
 Hurl、tshark、external oracle、source audit、release checklist 和 smoke report 是 bundle/evidence 的外部验证工具。生产 API 不暴露 `PolicyReport`、`FileFact` 或 source scanning 来证明自己。独立 verifier 的 owner 和签名边界见 [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md)。
 

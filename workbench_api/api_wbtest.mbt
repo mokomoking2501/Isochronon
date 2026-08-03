@@ -128,6 +128,86 @@ test "requests are route-specific and strict" {
 }
 
 ///|
+test "production admission boundary is read-only bounded and exact" {
+  let digest = digest_fixture()
+  let unavailable : ProductionAdmissionReadModel = {
+    schema: "isochronon.workbench.production-admission.v1",
+    available: false,
+    status: "not-observed",
+    receipt_digest: None,
+    provider_operation_id: None,
+    backend_id: None,
+    resolved_backend_binding_digest: None,
+    run_configuration_digest: None,
+    target_identity: None,
+    permit_nonce: None,
+    admitted_at_ns: None,
+    grant_claim_digests: [],
+    grant: None,
+    permit: None,
+  }
+  assert_eq(
+    try! decode_production_admission_response(
+      encode_production_admission_response(unavailable),
+    ),
+    unavailable,
+  )
+  let admitted : ProductionAdmissionReadModel = {
+    schema: "isochronon.workbench.production-admission.v1",
+    available: true,
+    status: "admitted",
+    receipt_digest: Some(digest),
+    provider_operation_id: Some("provider.inspect-identity"),
+    backend_id: Some("native.npcap"),
+    resolved_backend_binding_digest: Some(digest),
+    run_configuration_digest: Some(digest),
+    target_identity: Some("windows-npcap.i226v-2"),
+    permit_nonce: Some("production-permit-1"),
+    admitted_at_ns: Some(100L),
+    grant_claim_digests: ["a".repeat(64), "b".repeat(64)],
+    grant: Some({
+      grant_digest: digest,
+      policy_digest: digest,
+      runnable_digest: digest,
+      operation: "moonecat.inspect-bus-identity",
+      environment: "windows-npcap.i226v-2",
+      expires_at_ns: 200L,
+    }),
+    permit: Some({
+      permit_digest: digest,
+      purpose: "production-run",
+      effects: ["open-external-interface", "transmit-external-data"],
+      expires_at_ns: 300L,
+      consumed: true,
+    }),
+  }
+  assert_eq(
+    try! decode_production_admission_response(
+      encode_production_admission_response(admitted),
+    ),
+    admitted,
+  )
+  assert_false(
+    { ..admitted, grant_claim_digests: ["b".repeat(64), "a".repeat(64)] }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..admitted,
+      permit: admitted.permit.map(value => { ..value, consumed: false }),
+    }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..admitted,
+      permit: admitted.permit.map(value => {
+        ..value,
+        effects: ["unbounded-external-effect"],
+      }),
+    }.passes_boundary(),
+  )
+}
+
+///|
 test "verification boundary separates authorization run assessment and claim" {
   let digest = "a".repeat(64)
   let claim_digest = "b".repeat(64)

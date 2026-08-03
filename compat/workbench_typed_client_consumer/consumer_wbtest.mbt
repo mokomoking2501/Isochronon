@@ -1,6 +1,28 @@
 ///|
 test "external workspace consumes only concrete Workbench API types" {
   assert_true(typed_client_contract_gate())
+  let production : @api.ProductionAdmissionReadModel = {
+    schema: "isochronon.workbench.production-admission.v1",
+    available: false,
+    status: "not-observed",
+    receipt_digest: None,
+    provider_operation_id: None,
+    backend_id: None,
+    resolved_backend_binding_digest: None,
+    run_configuration_digest: None,
+    target_identity: None,
+    permit_nonce: None,
+    admitted_at_ns: None,
+    grant_claim_digests: [],
+    grant: None,
+    permit: None,
+  }
+  assert_eq(
+    try! @api.decode_production_admission_response(
+      @api.encode_production_admission_response(production),
+    ),
+    production,
+  )
 }
 
 ///|

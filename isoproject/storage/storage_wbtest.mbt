@@ -406,3 +406,33 @@ test "terminal journal and artifact commit is atomic and idempotent" {
     b"committed",
   )
 }
+
+///|
+test "assurance grant node is immutable and strongly references claims" {
+  let claim_digest = "e".repeat(64)
+  let grant_digest = "f".repeat(64)
+  let source = b"grant-payload".to_array()
+  let references = [claim_digest]
+  let node = try! ArtifactGraphNode::assurance_grant(
+    artifact_digest=grant_digest,
+    references~,
+    canonical_payload=Bytes::from_array(source),
+  )
+  source[0] = b'X'
+  references.clear()
+  assert_eq(node.kind(), AssuranceGrantNode)
+  assert_eq(node.references(), [claim_digest])
+  assert_eq(node.canonical_payload(), b"grant-payload")
+  try
+    ArtifactGraphNode::assurance_grant(
+      artifact_digest=grant_digest,
+      references=[],
+      canonical_payload=b"grant-payload",
+    )
+  catch {
+    InvalidStorageRecord(_) => ()
+    error => fail("unexpected empty grant reference error: \{Repr(error)}")
+  } noraise {
+    _ => fail("grant without claim references was accepted")
+  }
+}

@@ -165,3 +165,64 @@ fn assurance_text_compare(left : String, right : String) -> Int {
     0
   }
 }
+
+///|
+/// Shared bounded parser for the package-owned length-prefixed canonical
+/// fields. Callers still validate their exact schema and reconstruct through
+/// validated constructors.
+fn parse_assurance_fields(
+  bytes : Bytes,
+  kind : String,
+) -> Array[(String, String)] raise AssuranceError {
+  if bytes.is_empty() || bytes.length() > 1024 * 1024 {
+    raise InvalidIdentity(kind + " canonical size")
+  }
+  let fields : Array[(String, String)] = []
+  let mut cursor = 0
+  while cursor < bytes.length() {
+    let name_start = cursor
+    while cursor < bytes.length() && bytes[cursor] != b':' {
+      cursor += 1
+    }
+    if cursor == name_start || cursor >= bytes.length() {
+      raise InvalidIdentity(kind + " field name")
+    }
+    let name = @utf8.decode(
+      Bytes::makei(cursor - name_start, index => bytes[name_start + index]),
+    ) catch {
+      _ => raise InvalidIdentity(kind + " field name UTF-8")
+    }
+    cursor += 1
+    let length_start = cursor
+    let mut length = 0
+    while cursor < bytes.length() && bytes[cursor] != b':' {
+      let digit = bytes[cursor].to_int() - b'0'.to_int()
+      if digit < 0 || digit > 9 || cursor - length_start > 7 {
+        raise InvalidIdentity(kind + " field length")
+      }
+      length = length * 10 + digit
+      cursor += 1
+    }
+    if cursor == length_start ||
+      cursor >= bytes.length() ||
+      (length > 0 && bytes[length_start] == b'0') {
+      raise InvalidIdentity(kind + " canonical length")
+    }
+    cursor += 1
+    if cursor + length >= bytes.length() {
+      raise InvalidIdentity(kind + " field truncated")
+    }
+    let value = @utf8.decode(
+      Bytes::makei(length, index => bytes[cursor + index]),
+    ) catch {
+      _ => raise InvalidIdentity(kind + " field UTF-8")
+    }
+    cursor += length
+    if bytes[cursor] != b'\n' {
+      raise InvalidIdentity(kind + " field newline")
+    }
+    cursor += 1
+    fields.push((name, value))
+  }
+  fields
+}

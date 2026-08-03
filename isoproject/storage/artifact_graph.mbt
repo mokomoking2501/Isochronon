@@ -6,6 +6,7 @@ pub(all) enum ArtifactNodeKind {
   AssuranceAssessmentNode
   VerificationClaimNode
   ClaimDispositionNode
+  AssuranceGrantNode
 } derive(Eq, Debug)
 
 ///|
@@ -16,6 +17,7 @@ pub fn ArtifactNodeKind::label(self : ArtifactNodeKind) -> String {
     AssuranceAssessmentNode => "assurance-assessment"
     VerificationClaimNode => "verification-claim"
     ClaimDispositionNode => "claim-disposition"
+    AssuranceGrantNode => "assurance-grant"
   }
 }
 
@@ -104,6 +106,26 @@ pub fn ArtifactGraphNode::claim_disposition(
 ) -> ArtifactGraphNode raise ProjectStorageError {
   artifact_graph_node(
     ClaimDispositionNode,
+    artifact_digest,
+    None,
+    references,
+    canonical_payload,
+  )
+}
+
+///|
+pub fn ArtifactGraphNode::assurance_grant(
+  artifact_digest~ : String,
+  references~ : Array[String],
+  canonical_payload~ : Bytes,
+) -> ArtifactGraphNode raise ProjectStorageError {
+  if references.is_empty() {
+    raise InvalidStorageRecord(
+      "assurance grant must strongly reference its selected claims",
+    )
+  }
+  artifact_graph_node(
+    AssuranceGrantNode,
     artifact_digest,
     None,
     references,

@@ -39,13 +39,14 @@ core validated object 与 wire DTO 分离。所有 persistent payload 采用 ver
 
 ## Read model
 
-Workbench 只维护五个顶层 read model：
+Workbench 只维护六个顶层 read model：
 
 - Project
 - Run
 - Artifact
 - Host
 - Verification
+- Production Admission
 
 每个 read model 显式携带适用 pin。Validation、Libraries、Protocols、Profiles 是 Project read model 的投影；Tasks、Diagnostics、Objects 是 Run 投影；Reports、Timeline、Evidence 是 Artifact 投影；Interfaces/Permissions 是 Host 投影。
 
@@ -91,5 +92,12 @@ AR7B3 的 Verification read model 独立投影 authorization、execution termina
 assessment、claim 和 frozen execution stage records；默认值是 `not-observed`。Workbench
 application 的执行方法与 CLI helper 都依赖同一 `VerificationRunEntryPoint`，server route
 只读取 projection，不接收 provider executable、permit override 或 signing key。
+
+AR7C 增加独立 `ProductionAdmissionReadModel` 与只读
+`GET /api/production-admission`。它分别显示 receipt、grant、selected claim digests、
+consumed permit 和 exact pre-run binding/configuration/target；默认值为 `not-observed`。
+Workbench application 只能观察 headless gate 已产生的 validated result。API 不定义
+production admission request、claim selector、permit construction 或 override codec，
+对该路径的 POST 不存在。
 
 AR7 的 VerificationRun、capture、claim/grant 和 pre-run-only switching 见 [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md)。

@@ -518,9 +518,17 @@ fn count_isoproject_dependency_shape(
     "isoproject/storage/native/moon.pkg",
     ["mokomoking2501/isoproject/storage", "moonbitlang/core/encoding/utf8"],
   ) +
+  count_exact_package_import_shape(
+    packages,
+    "isoproject/production_admission/moon.pkg",
+    [
+      "mokomoking2501/isocontent", "mokomoking2501/isoassurance", "mokomoking2501/isoproject/activation",
+      "mokomoking2501/isoproject/model", "mokomoking2501/isoproject/storage", "moonbitlang/core/encoding/utf8",
+    ],
+  ) +
   count_exact_package_import_shape(packages, "isoproject/moon.pkg", [
     "mokomoking2501/isoassurance", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
-    "mokomoking2501/isoproject/model",
+    "mokomoking2501/isoproject/model", "mokomoking2501/isoproject/production_admission",
   ])
 }
 

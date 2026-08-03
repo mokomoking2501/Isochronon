@@ -101,7 +101,7 @@ pub fn AssuranceAssessment::new(
 pub fn AssuranceAssessment::from_canonical_bytes(
   canonical_bytes : Bytes,
 ) -> AssuranceAssessment raise AssuranceError {
-  let fields = parse_assessment_fields(canonical_bytes)
+  let fields = parse_assurance_fields(canonical_bytes, "assessment")
   if fields.length() < 11 ||
     fields[0] != ("scheme", "isochronon.assurance-assessment.v1") ||
     fields[2].0 != "subject" ||
@@ -160,63 +160,6 @@ pub fn AssuranceAssessment::from_canonical_bytes(
     raise InvalidIdentity("assessment payload is non-canonical")
   }
   assessment
-}
-
-///|
-fn parse_assessment_fields(
-  bytes : Bytes,
-) -> Array[(String, String)] raise AssuranceError {
-  if bytes.is_empty() || bytes.length() > 1024 * 1024 {
-    raise InvalidIdentity("assessment canonical size")
-  }
-  let fields : Array[(String, String)] = []
-  let mut cursor = 0
-  while cursor < bytes.length() {
-    let name_start = cursor
-    while cursor < bytes.length() && bytes[cursor] != b':' {
-      cursor += 1
-    }
-    if cursor == name_start || cursor >= bytes.length() {
-      raise InvalidIdentity("assessment field name")
-    }
-    let name = @utf8.decode(
-      Bytes::makei(cursor - name_start, index => bytes[name_start + index]),
-    ) catch {
-      _ => raise InvalidIdentity("assessment field name UTF-8")
-    }
-    cursor += 1
-    let length_start = cursor
-    let mut length = 0
-    while cursor < bytes.length() && bytes[cursor] != b':' {
-      let digit = bytes[cursor].to_int() - b'0'.to_int()
-      if digit < 0 || digit > 9 || cursor - length_start > 7 {
-        raise InvalidIdentity("assessment field length")
-      }
-      length = length * 10 + digit
-      cursor += 1
-    }
-    if cursor == length_start ||
-      cursor >= bytes.length() ||
-      (length > 0 && bytes[length_start] == b'0') {
-      raise InvalidIdentity("assessment canonical length")
-    }
-    cursor += 1
-    if cursor + length >= bytes.length() {
-      raise InvalidIdentity("assessment field truncated")
-    }
-    let value = @utf8.decode(
-      Bytes::makei(length, index => bytes[cursor + index]),
-    ) catch {
-      _ => raise InvalidIdentity("assessment field UTF-8")
-    }
-    cursor += length
-    if bytes[cursor] != b'\n' {
-      raise InvalidIdentity("assessment field newline")
-    }
-    cursor += 1
-    fields.push((name, value))
-  }
-  fields
 }
 
 ///|

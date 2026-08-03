@@ -1,0 +1,21 @@
+import {
+  "mokomoking2501/isocontent",
+  "mokomoking2501/isoproject/activation",
+  "mokomoking2501/isoproject/model",
+  "mokomoking2501/isoproject/production_admission",
+  "mokomoking2501/isoproject/storage",
+  "mokomoking2501/isoproject/storage/native" @storage_native,
+  "mokomoking2501/isoassurance",
+  "mokomoking2501/workbench_api" @api,
+  "mokomoking2501/workbench_server/ar7v" @ar7v_lib,
+  "mokomoking2501/workbench_server/ar7v_contract" @contract,
+  "mokomoking2501/workbench_server/ar7v_deployment" @deployment,
+  "mokomoking2501/workbench_server/ar7v_host" @os_native,
+  "mokomoking2501/workbench_server/application",
+  "mokomoking2501/workbench_server/composition",
+  "moonbitlang/core/env",
+}
+
+supported_targets = "+native"
+
+pkgtype(kind: "executable")

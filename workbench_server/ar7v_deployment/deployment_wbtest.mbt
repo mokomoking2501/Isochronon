@@ -4,6 +4,7 @@ test "AR7V deployment pins one exact verifier image and trust key" {
   assert_eq(tool.absolute_path(), @contract.ar7v_verifier_path)
   assert_eq(tool.sha256(), ar7v_verifier_sha256)
   assert_eq(try! ar7v_verifier_public_key().length(), 32)
+  assert_eq(try! ar7v_production_trust_bundle().keys().length(), 1)
 }
 
 ///|

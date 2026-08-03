@@ -4,5 +4,6 @@ members = [
   "../../isocontract",
   "../../concord",
   "../../isoproject",
+  "../../lockwire",
   ".",
 ]

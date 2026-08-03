@@ -235,6 +235,16 @@ async fn handle_request_locked(
     )
     return
   }
+  if request.meth == Get && path == "/api/production-admission" {
+    send_content(
+      conn,
+      200,
+      "OK",
+      "application/json; charset=utf-8",
+      @api.encode_production_admission_response(app.production_admission()),
+    )
+    return
+  }
   if request.meth == Post && path == "/api/project/replace" {
     guard request_body_or_error(body, conn) is Some(text) else { return }
     let decoded = @api.decode_replace_project_request(text) catch {

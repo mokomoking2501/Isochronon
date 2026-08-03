@@ -164,6 +164,89 @@ pub fn VerificationClaim::new(
 }
 
 ///|
+/// Rebuild a persisted claim and reject any non-canonical body or signature
+/// framing before trust verification is attempted.
+pub fn VerificationClaim::from_canonical_bytes(
+  canonical_bytes : Bytes,
+) -> VerificationClaim raise AssuranceError {
+  if canonical_bytes.length() <= 64 || canonical_bytes.length() > 1024 * 1024 {
+    raise InvalidIdentity("claim canonical size")
+  }
+  let body_length = canonical_bytes.length() - 64
+  let signing_bytes = Bytes::makei(body_length, index => canonical_bytes[index])
+  let signature = Bytes::makei(64, index => canonical_bytes[body_length + index])
+  let fields = parse_assurance_fields(signing_bytes, "claim")
+  if fields.length() < 13 ||
+    fields[0] != ("scheme", "isochronon.verification-claim.ed25519-v1") ||
+    fields[1].0 != "subject" ||
+    fields[2].0 != "operation" ||
+    fields[3].0 != "environment" ||
+    fields[4].0 != "policy-id" ||
+    fields[5].0 != "policy-revision" ||
+    fields[6].0 != "policy-digest" ||
+    fields[7].0 != "verifier-id" ||
+    fields[8].0 != "key-id" ||
+    fields[9].0 != "assessment-digest" ||
+    fields[fields.length() - 2].0 != "issued-at-ns" ||
+    fields[fields.length() - 1].0 != "expires-at-ns" {
+    raise InvalidIdentity("claim canonical shape")
+  }
+  let policy_revision = @string.parse_int(fields[5].1[:]) catch {
+    _ => raise InvalidIdentity("claim policy revision")
+  }
+  let issued_at_ns = @string.parse_int64(fields[fields.length() - 2].1[:]) catch {
+    _ => raise InvalidTime("claim issue time")
+  }
+  let expires_at_ns = @string.parse_int64(fields[fields.length() - 1].1[:]) catch {
+    _ => raise InvalidTime("claim expiry time")
+  }
+  if policy_revision.to_string() != fields[5].1 ||
+    issued_at_ns.to_string() != fields[fields.length() - 2].1 ||
+    expires_at_ns.to_string() != fields[fields.length() - 1].1 ||
+    issued_at_ns < 0L ||
+    expires_at_ns <= issued_at_ns {
+    raise InvalidIdentity("claim non-canonical time or revision")
+  }
+  validate_assurance_identity("verifier", fields[7].1)
+  validate_assurance_identity("verifier key", fields[8].1)
+  validate_digest(fields[9].1)
+  let artifacts : Array[String] = []
+  for index in 10..<(fields.length() - 2) {
+    if fields[index].0 != "artifact-digest" {
+      raise InvalidIdentity("claim artifact field")
+    }
+    artifacts.push(fields[index].1)
+  }
+  let sorted_artifacts = sorted_unique_digests(
+    "claim artifact digest", artifacts,
+  )
+  let body : VerificationClaimBody = {
+    scope: AssuranceScope::new(
+      subject=fields[1].1,
+      operation=fields[2].1,
+      environment=fields[3].1,
+    ),
+    policy: AssurancePolicyRef::new(
+      policy_id=fields[4].1,
+      revision=policy_revision,
+      digest_hex=fields[6].1,
+    ),
+    verifier_id: fields[7].1,
+    key_id: fields[8].1,
+    assessment_digest: fields[9].1,
+    artifact_digests: sorted_artifacts,
+    issued_at_ns,
+    expires_at_ns,
+    signing_bytes,
+  }
+  let claim = VerificationClaim::new(body~, signature~)
+  if claim.canonical_bytes() != canonical_bytes {
+    raise InvalidIdentity("claim payload is non-canonical")
+  }
+  claim
+}
+
+///|
 pub fn VerificationClaim::body(
   self : VerificationClaim,
 ) -> VerificationClaimBody {

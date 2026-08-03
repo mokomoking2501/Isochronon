@@ -24,7 +24,7 @@ test "architecture reset package boundary accepts provider and Workbench DAG" {
   assert_eq(report.native_stub_placement_count, 0)
   assert_eq(report.native_ffi_target_placement_count, 0)
   assert_true(report.passes())
-  assert_eq(report.package_count, 29)
+  assert_eq(report.package_count, 30)
   assert_eq(report.fieldbus_reference_count, 0)
   assert_eq(report.test_import_count, 1)
   assert_false(report.live_io_evidence)
@@ -309,9 +309,13 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
       declares_native_ffi_target: true,
       test_imports: [],
     },
+    descriptor("isoproject/production_admission/moon.pkg", [
+      "mokomoking2501/isocontent", "mokomoking2501/isoassurance", "mokomoking2501/isoproject/activation",
+      "mokomoking2501/isoproject/model", "mokomoking2501/isoproject/storage", "moonbitlang/core/encoding/utf8",
+    ]),
     descriptor("isoproject/moon.pkg", [
       "mokomoking2501/isoassurance", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/document",
-      "mokomoking2501/isoproject/model",
+      "mokomoking2501/isoproject/model", "mokomoking2501/isoproject/production_admission",
     ]),
     descriptor("provider_canopen/moon.pkg", [
       "mokomoking2501/provider_contracts",

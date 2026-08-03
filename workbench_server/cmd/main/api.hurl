@@ -40,6 +40,24 @@ jsonpath "$.assessments" count == 0
 jsonpath "$.claims" count == 0
 jsonpath "$.stages" count == 0
 
+GET {{base_url}}/api/production-admission
+HTTP 200
+[Asserts]
+jsonpath "$.schema" == "isochronon.workbench.production-admission.v1"
+jsonpath "$.available" == false
+jsonpath "$.status" == "not-observed"
+jsonpath "$.receipt_digest" not exists
+jsonpath "$.grant_claim_digests" count == 0
+jsonpath "$.grant" not exists
+jsonpath "$.permit" not exists
+
+POST {{base_url}}/api/production-admission
+Content-Type: application/json
+{}
+HTTP 404
+[Asserts]
+jsonpath "$.code" == "not-found"
+
 POST {{base_url}}/api/project/replace
 Content-Type: application/json
 file,replace-project-valid.json;

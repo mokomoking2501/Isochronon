@@ -651,3 +651,74 @@ test "VerificationRun bootstraps while ProductionRun requires an exact grant" {
   )
   assert_eq(production.grant_digest(), Some(grant.digest_hex()))
 }
+
+///|
+test "claim disposition and grant canonical payloads reopen byte exactly" {
+  let policy = test_policy()
+  let claim = signed_claim(policy)
+  let reopened_claim = try! @isoassurance.VerificationClaim::from_canonical_bytes(
+    claim.canonical_bytes(),
+  )
+  assert_eq(reopened_claim.digest_hex(), claim.digest_hex())
+  assert_eq(reopened_claim.body().scope(), claim.body().scope())
+  let replacement = signed_claim(policy, assessed_at_ns=130L, issued_at_ns=140L)
+  let disposition = signed_supersession(claim, replacement)
+  let reopened_disposition = try! @isoassurance.SignedClaimDisposition::from_canonical_bytes(
+    disposition.canonical_bytes(),
+  )
+  assert_eq(reopened_disposition.digest_hex(), disposition.digest_hex())
+  assert_eq(
+    reopened_disposition.body().replacement_claim_digest(),
+    Some(replacement.digest_hex()),
+  )
+  let grant = try! @isoassurance.derive_assurance_grant(
+    policy~,
+    runnable_digest=digest_c(),
+    operation="moonecat.inspect-bus-identity",
+    environment="windows-npcap.i226v-2",
+    claims=[trusted_claim(claim)],
+    dispositions=[],
+    now_ns=200L,
+  )
+  let reopened_grant = try! @isoassurance.AssuranceGrant::from_canonical_bytes(
+    grant.canonical_bytes(),
+  )
+  assert_eq(reopened_grant.digest_hex(), grant.digest_hex())
+  assert_eq(reopened_grant.claim_digests(), grant.claim_digests())
+}
+
+///|
+test "canonical reconstruction rejects tamper and returns defensive bytes" {
+  let policy = test_policy()
+  let claim = signed_claim(policy)
+  let claim_bytes = claim.canonical_bytes().to_array()
+  claim_bytes[0] = b'X'
+  assert_eq(claim.canonical_bytes()[0], b's')
+  try
+    @isoassurance.VerificationClaim::from_canonical_bytes(
+      Bytes::from_array(claim_bytes),
+    )
+  catch {
+    InvalidIdentity(_) => ()
+    error => fail("unexpected tampered claim error: \{Repr(error)}")
+  } noraise {
+    _ => fail("tampered claim canonical payload was accepted")
+  }
+  let body = try! @isoassurance.ClaimDispositionBody::revoke(
+    prior_claim_digest=claim.digest_hex(),
+    verifier_id="verifier.primary",
+    key_id="key.primary",
+    issued_at_ns=160L,
+    reason="revoked by verifier",
+  )
+  let disposition = try! @isoassurance.SignedClaimDisposition::new(
+    body~,
+    signature=try! @ed25519.sign(test_seed(), body.signing_bytes()),
+  )
+  let signature = disposition.signature().to_array()
+  signature[0] = b'X'
+  assert_true(disposition.signature()[0] != b'X')
+  let canonical = disposition.canonical_bytes().to_array()
+  canonical[0] = b'X'
+  assert_eq(disposition.canonical_bytes()[0], b's')
+}

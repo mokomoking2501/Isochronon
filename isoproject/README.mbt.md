@@ -38,7 +38,10 @@ Workbench、CLI 和 runner preparation 只能投影或消费该结果，不能�
 - `verification_run`：协议中立 headless application；固定 permit/session preflight、
   cooperative lease、capture/environment/backend/provider/cleanup、frozen bundle、独立
   assessment 与 optional claim 顺序。CLI 和 Workbench 只复用同一 typed entry。
-- 根 package：窄 facade 和协议中立 fixture。
+- `production_admission`：从现有 `ArtifactStore` 重建 exact claim/disposition graph，
+  派生并持久化短期 grant，核对/消费独立 one-time ProductionRun permit，并冻结
+  pre-run-only selection 与 canonical receipt；不执行 provider 或外部 I/O。
+- 根 package：interface version 2 的窄 facade 和协议中立 fixture。
 
 ## Canonical document
 
@@ -86,3 +89,10 @@ ports。
 audit，消费后的 execution/cleanup/pre-freeze persistence failure 固定为 terminal
 `Incomplete` bundle。frozen bundle 后的 verifier failure 追加独立 `Incomplete`
 assessment，不改写已有 bundle。
+
+ProductionRun 使用另一个 headless gate：`Project/RunProfilePlan` 的 policy ref 必须与
+composition 提供的 concrete policy exact 相等；所有 selected claim graph 先经过 CAS
+resolution、canonical reconstruction、direct-reference consistency 和 trust verification。
+只有 grant admission 通过后才消费同 tuple 的 `RunPermit`。运行前可替换
+binding/configuration/target，receipt 产生后禁止热切换。Workbench 只读该 receipt 的
+projection，不拥有 admit/override 入口。

@@ -535,3 +535,31 @@ test "claim pin protects graph and running session blocks garbage collection" {
   assert_true(ArtifactStore::get(storage, claim_digest) is Some(_))
   assert_true(ArtifactStore::get(storage, garbage_digest) is None)
 }
+
+///|
+test "file storage roundtrips assurance grant node kind and payload" {
+  let claim_digest = "6".repeat(64)
+  let grant_digest = "7".repeat(64)
+  let (filesystem, storage) = file_storage_fixture()
+  ArtifactStore::put(
+    storage,
+    try! ArtifactGraphNode::verification_claim(
+      artifact_digest=claim_digest,
+      references=["8".repeat(64)],
+      canonical_payload=b"claim",
+    ),
+  )
+  ArtifactStore::put(
+    storage,
+    try! ArtifactGraphNode::assurance_grant(
+      artifact_digest=grant_digest,
+      references=[claim_digest],
+      canonical_payload=b"grant",
+    ),
+  )
+  let reopened = FileStorage::new(filesystem.reboot())
+  let node = ArtifactStore::get(reopened, grant_digest).unwrap()
+  assert_eq(node.kind(), AssuranceGrantNode)
+  assert_eq(node.references(), [claim_digest])
+  assert_eq(node.canonical_payload(), b"grant")
+}

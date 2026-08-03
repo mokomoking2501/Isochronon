@@ -26,4 +26,23 @@ test "frontend typed bridges use concrete API codecs" {
     }),
   )
   assert_true(verification.contains("verification-run.v2"))
+  let production = decode_production_admission(
+    @api.encode_production_admission_response({
+      schema: "isochronon.workbench.production-admission.v1",
+      available: false,
+      status: "not-observed",
+      receipt_digest: None,
+      provider_operation_id: None,
+      backend_id: None,
+      resolved_backend_binding_digest: None,
+      run_configuration_digest: None,
+      target_identity: None,
+      permit_nonce: None,
+      admitted_at_ns: None,
+      grant_claim_digests: [],
+      grant: None,
+      permit: None,
+    }),
+  )
+  assert_true(production.contains("production-admission.v1"))
 }

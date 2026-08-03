@@ -44,3 +44,23 @@ pub fn ar7v_verifier_tool() -> @pcapng.HostToolIdentity raise @pcapng.PcapngErro
 pub fn ar7v_verifier_public_key() -> Bytes raise @contract.Ar7vVerifierProtocolError {
   @contract.ar7v_public_key_from_hex(ar7v_verifier_public_key_hex)
 }
+
+///|
+/// Composition-owned trust bundle used by ProductionRun admission. The
+/// private key remains confined to the independent verifier process.
+pub fn ar7v_production_trust_bundle() -> @isoassurance.VerifierTrustBundle raise @isoassurance.AssuranceError {
+  let public_key = ar7v_verifier_public_key() catch {
+    error =>
+      raise @isoassurance.InvalidIdentity("AR7V public key: \{Repr(error)}")
+  }
+  @isoassurance.VerifierTrustBundle::new([
+    @isoassurance.VerifierKey::new(
+      verifier_id=@contract.ar7v_verifier_id,
+      key_id=@contract.ar7v_verifier_key_id,
+      public_key~,
+      trust=@isoassurance.AcceptedVerifierKey,
+      valid_from_ns=0L,
+      valid_until_ns=9_000_000_000_000_000_000L,
+    ),
+  ])
+}

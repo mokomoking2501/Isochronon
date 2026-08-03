@@ -26,6 +26,7 @@ pub struct AssuranceGrant {
   priv claim_digests : Array[String]
   priv issued_at_ns : Int64
   priv expires_at_ns : Int64
+  priv canonical_bytes : Bytes
   priv digest : @isocontent.ContentDigest[AssuranceGrantContentDomain]
 }
 
@@ -122,10 +123,11 @@ pub fn derive_assurance_grant(
   }
   assurance_field(builder, "issued-at-ns", now_ns.to_string())
   assurance_field(builder, "expires-at-ns", expires_at_ns.to_string())
+  let canonical_bytes = @utf8.encode(builder.to_string())
   let content = try! @isocontent.CanonicalBytes::new(
     AssuranceGrantContent,
     schema_version=1,
-    @utf8.encode(builder.to_string()),
+    canonical_bytes,
   )
   {
     policy: policy.reference(),
@@ -135,8 +137,93 @@ pub fn derive_assurance_grant(
     claim_digests,
     issued_at_ns: now_ns,
     expires_at_ns,
+    canonical_bytes,
     digest: content.digest(),
   }
+}
+
+///|
+pub fn AssuranceGrant::from_canonical_bytes(
+  canonical_bytes : Bytes,
+) -> AssuranceGrant raise AssuranceError {
+  let fields = parse_assurance_fields(canonical_bytes, "grant")
+  if fields.length() < 10 ||
+    fields[0] != ("scheme", "isochronon.assurance-grant.v1") ||
+    fields[1].0 != "policy-id" ||
+    fields[2].0 != "policy-revision" ||
+    fields[3].0 != "policy-digest" ||
+    fields[4].0 != "runnable-digest" ||
+    fields[5].0 != "operation" ||
+    fields[6].0 != "environment" ||
+    fields[fields.length() - 2].0 != "issued-at-ns" ||
+    fields[fields.length() - 1].0 != "expires-at-ns" {
+    raise InvalidIdentity("grant canonical shape")
+  }
+  let policy_revision = @string.parse_int(fields[2].1[:]) catch {
+    _ => raise InvalidIdentity("grant policy revision")
+  }
+  let issued_at_ns = @string.parse_int64(fields[fields.length() - 2].1[:]) catch {
+    _ => raise InvalidTime("grant issue time")
+  }
+  let expires_at_ns = @string.parse_int64(fields[fields.length() - 1].1[:]) catch {
+    _ => raise InvalidTime("grant expiry time")
+  }
+  if policy_revision.to_string() != fields[2].1 ||
+    issued_at_ns.to_string() != fields[fields.length() - 2].1 ||
+    expires_at_ns.to_string() != fields[fields.length() - 1].1 ||
+    issued_at_ns < 0L ||
+    expires_at_ns <= issued_at_ns {
+    raise InvalidIdentity("grant non-canonical time or revision")
+  }
+  validate_digest(fields[4].1)
+  validate_assurance_identity("grant operation", fields[5].1)
+  validate_assurance_identity("grant environment", fields[6].1)
+  let claims : Array[String] = []
+  for index in 7..<(fields.length() - 2) {
+    if fields[index].0 != "claim-digest" {
+      raise InvalidIdentity("grant claim field")
+    }
+    claims.push(fields[index].1)
+  }
+  let claim_digests = sorted_unique_digests("grant claim", claims)
+  let policy = AssurancePolicyRef::new(
+    policy_id=fields[1].1,
+    revision=policy_revision,
+    digest_hex=fields[3].1,
+  )
+  let content = try! @isocontent.CanonicalBytes::new(
+    AssuranceGrantContent,
+    schema_version=1,
+    canonical_bytes,
+  )
+  let grant : AssuranceGrant = {
+    policy,
+    runnable_digest: fields[4].1,
+    operation: fields[5].1,
+    environment: fields[6].1,
+    claim_digests,
+    issued_at_ns,
+    expires_at_ns,
+    canonical_bytes: Bytes::from_array(canonical_bytes.to_array()),
+    digest: content.digest(),
+  }
+  let builder = StringBuilder::new()
+  assurance_field(builder, "scheme", "isochronon.assurance-grant.v1")
+  assurance_field(builder, "policy-id", policy.policy_id())
+  assurance_field(builder, "policy-revision", policy.revision().to_string())
+  assurance_field(builder, "policy-digest", policy.digest_hex())
+  assurance_field(builder, "runnable-digest", grant.runnable_digest())
+  assurance_field(builder, "operation", grant.operation())
+  assurance_field(builder, "environment", grant.environment())
+  for digest in grant.claim_digests() {
+    assurance_field(builder, "claim-digest", digest)
+  }
+  assurance_field(builder, "issued-at-ns", grant.issued_at_ns().to_string())
+  assurance_field(builder, "expires-at-ns", grant.expires_at_ns().to_string())
+  if @utf8.encode(builder.to_string()) != canonical_bytes {
+    raise InvalidIdentity("grant payload is non-canonical")
+  }
+  grant
 }
 
 ///|
@@ -241,6 +328,11 @@ pub fn AssuranceGrant::expires_at_ns(self : AssuranceGrant) -> Int64 {
 ///|
 pub fn AssuranceGrant::digest_hex(self : AssuranceGrant) -> String {
   self.digest.to_hex()
+}
+
+///|
+pub fn AssuranceGrant::canonical_bytes(self : AssuranceGrant) -> Bytes {
+  Bytes::from_array(self.canonical_bytes.to_array())
 }
 
 ///|

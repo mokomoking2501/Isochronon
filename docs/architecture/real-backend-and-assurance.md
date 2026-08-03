@@ -143,6 +143,23 @@ ProductionRun 输入。首个固定 target policy 为
 
 有效 claim 强引用全部证据 blob。任一 blob 缺失、digest 错误或被 quarantine 都阻止新 grant。claim 固定的 blob 不得被 GC。
 
+AR7C 已把该规则落实为 provider-neutral `isoproject/production_admission`。application
+只消费 composition 显式提供的最多 32 个 exact claim/disposition digest，不按目录枚举或
+latest-wins：先 resolve 每份 claim 的完整传递 graph，再重建 claim、assessment 与 signed
+disposition，核对 node kind/domain digest/direct reference、Passed scope/policy/verifier/
+artifact consistency 和 signature/time。随后派生 `AssuranceGrant`，以
+`AssuranceGrantNode` 强引用 selected claims，执行 `admit_assurance(ProductionRun)`，并对
+同一 runnable/provider operation/backend/binding/configuration/target/effect tuple 校验和
+消费 one-time `RunPermit`。permit 校验通过后、消费前持久化 pin 所有 admitted claims，
+使其完整证据闭包不被后续 GC 删除。immutable `ProductionAdmissionReceipt` 记录两种独立准入事实；
+它不表示 provider operation 已执行或成功。
+
+首个 concrete AR7C proof 从固定 AR7V file CAS 重开 link/identity 两份 accepted claims，
+在不打开 NIC、不连接设备、不执行 operation 的情况下生成 policy digest
+`7658529c90a8d2c295c70da0be36d07ec978639517b6a145840fd33a7faf34c4` 的 60 秒 grant，
+消费单独 5 秒 ProductionRun permit，并产生 bounded Workbench read projection。它只证明
+identity production admission seam，不把 identity claim 升格为 cyclic/timing claim。
+
 ## 独立 verifier
 
 VerificationRun 的 runtime/provider 进程拥有 NIC 权限，但不得拥有签名私钥。独立 verifier executable：

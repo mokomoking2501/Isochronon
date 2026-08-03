@@ -266,6 +266,26 @@ pub(all) struct VerificationRunReadModel {
 } derive(Eq, Debug, ToJson, FromJson)
 
 ///|
+/// Read-only projection of a completed production admission. It carries no
+/// request, override or execution surface.
+pub(all) struct ProductionAdmissionReadModel {
+  schema : String
+  available : Bool
+  status : String
+  receipt_digest : String?
+  provider_operation_id : String?
+  backend_id : String?
+  resolved_backend_binding_digest : String?
+  run_configuration_digest : String?
+  target_identity : String?
+  permit_nonce : String?
+  admitted_at_ns : Int64?
+  grant_claim_digests : Array[String]
+  grant : AssuranceGrantView?
+  permit : RunPermitView?
+} derive(Eq, Debug, ToJson, FromJson)
+
+///|
 pub(all) struct StartRunRequest {
   schema : String
   session_id : String
@@ -660,16 +680,10 @@ fn AssuranceProjection::passes_boundary(
   }) &&
   self.permit
   .map(permit => {
-    let allowed_effects = [
-      "drive-physical-output", "inject-physical-fault", "mutate-persistent-external-state",
-      "mutate-volatile-external-state", "open-external-interface", "transmit-external-data",
-    ]
     valid_digest(permit.permit_digest) &&
     (permit.purpose == "verification-run" || permit.purpose == "production-run") &&
     permit.expires_at_ns > 0L &&
-    !permit.effects.is_empty() &&
-    permit.effects.all(effect => allowed_effects.contains(effect)) &&
-    permit.effects.copy().deduplicate().length() == permit.effects.length()
+    valid_permit_effects(permit.effects)
   })
   .unwrap_or(true)
 }
@@ -894,6 +908,64 @@ pub fn VerificationRunReadModel::passes_boundary(
 }
 
 ///|
+pub fn ProductionAdmissionReadModel::passes_boundary(
+  self : ProductionAdmissionReadModel,
+) -> Bool {
+  if self.schema != "isochronon.workbench.production-admission.v1" {
+    return false
+  }
+  if !self.available {
+    return self.status == "not-observed" &&
+      self.receipt_digest is None &&
+      self.provider_operation_id is None &&
+      self.backend_id is None &&
+      self.resolved_backend_binding_digest is None &&
+      self.run_configuration_digest is None &&
+      self.target_identity is None &&
+      self.permit_nonce is None &&
+      self.admitted_at_ns is None &&
+      self.grant_claim_digests.is_empty() &&
+      self.grant is None &&
+      self.permit is None
+  }
+  if self.status != "admitted" ||
+    !self.receipt_digest.map(valid_digest).unwrap_or(false) ||
+    !self.provider_operation_id.map(value => !value.is_empty()).unwrap_or(false) ||
+    !self.backend_id.map(value => !value.is_empty()).unwrap_or(false) ||
+    !self.resolved_backend_binding_digest.map(valid_digest).unwrap_or(false) ||
+    !self.run_configuration_digest.map(valid_digest).unwrap_or(false) ||
+    !self.target_identity.map(value => !value.is_empty()).unwrap_or(false) ||
+    !self.permit_nonce.map(value => !value.is_empty()).unwrap_or(false) ||
+    !self.admitted_at_ns.map(value => value >= 0L).unwrap_or(false) ||
+    self.grant_claim_digests.is_empty() ||
+    self.grant_claim_digests.length() > 32 ||
+    !self.grant_claim_digests.all(valid_digest) ||
+    self.grant_claim_digests.copy().deduplicate().length() !=
+    self.grant_claim_digests.length() {
+    return false
+  }
+  for index in 1..<self.grant_claim_digests.length() {
+    if self.grant_claim_digests[index - 1] >= self.grant_claim_digests[index] {
+      return false
+    }
+  }
+  guard (self.grant, self.permit) is (Some(grant), Some(permit)) else {
+    return false
+  }
+  valid_digest(grant.grant_digest) &&
+  valid_digest(grant.policy_digest) &&
+  valid_digest(grant.runnable_digest) &&
+  !grant.operation.is_empty() &&
+  !grant.environment.is_empty() &&
+  grant.expires_at_ns > self.admitted_at_ns.unwrap() &&
+  valid_digest(permit.permit_digest) &&
+  permit.purpose == "production-run" &&
+  permit.consumed &&
+  permit.expires_at_ns > self.admitted_at_ns.unwrap() &&
+  valid_permit_effects(permit.effects)
+}
+
+///|
 fn verification_view_scope_key(
   subject : String,
   operation : String,
@@ -1077,6 +1149,24 @@ pub fn decode_verification_response(
 }
 
 ///|
+pub fn encode_production_admission_response(
+  value : ProductionAdmissionReadModel,
+) -> String {
+  value.to_json().stringify()
+}
+
+///|
+pub fn decode_production_admission_response(
+  text : String,
+) -> ProductionAdmissionReadModel raise WorkbenchApiError {
+  let value : ProductionAdmissionReadModel = decode_canonical(text)
+  if !value.passes_boundary() {
+    raise InvalidBoundary("production-admission")
+  }
+  value
+}
+
+///|
 pub fn encode_start_request(value : StartRunRequest) -> String {
   value.to_json().stringify()
 }
@@ -1177,4 +1267,15 @@ fn[T : FromJson + ToJson] decode_canonical(
 fn valid_digest(value : String) -> Bool {
   value.length() == 64 &&
   value.all(char => (char >= '0' && char <= '9') || (char >= 'a' && char <= 'f'))
+}
+
+///|
+fn valid_permit_effects(effects : Array[String]) -> Bool {
+  let allowed = [
+    "drive-physical-output", "inject-physical-fault", "mutate-persistent-external-state",
+    "mutate-volatile-external-state", "open-external-interface", "transmit-external-data",
+  ]
+  !effects.is_empty() &&
+  effects.all(effect => allowed.contains(effect)) &&
+  effects.copy().deduplicate().length() == effects.length()
 }
