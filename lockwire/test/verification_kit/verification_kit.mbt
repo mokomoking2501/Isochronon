@@ -1323,8 +1323,16 @@ fn count_provider_live_cli_migration_failures(
     }
   }
   for migration in migrations {
+    let id = json_string_or_empty(migration, "id")
+    let target = json_string_or_empty(migration, "to")
+    let target_matches = match id {
+      "moonecat-list-if-scan" =>
+        target == "MoonECAT/isochronon_provider inspect-bus-identity"
+      "profinet-dcp-rpc-pcap" => target.has_prefix("AR7 provider_profinet")
+      _ => false
+    }
     if json_string_or_empty(migration, "from") == "" ||
-      !json_string_or_empty(migration, "to").has_prefix("AR7 provider_") ||
+      !target_matches ||
       json_string_or_empty(migration, "status") != "deferred-no-live" {
       count += 1
     }

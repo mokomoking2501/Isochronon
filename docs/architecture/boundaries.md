@@ -23,7 +23,8 @@ Lockwire 不负责“数据是什么意思”，因此不得拥有：
 - 设备寄存器、GSDML、ESI、对象字典；
 - MPST、`GlobalProtocol` 或 Object Contract；
 - `ProjectDocument`、任务配置或工程库模型；
-- provider-specific commissioning action，例如 `count_slaves`。
+- provider-specific commissioning operation，例如 MoonECAT 的
+  `inspect-bus-identity`。
 
 IEEE 802.1AS/gPTP 是一个例外于“纯 primitive”的**链路层时间同步子系统**，但不例外于协议中立边界：它可位于 `lockwire/ethernet/gptp`，只输出通用时间同步测量与时钟质量事实，不解释 PROFINET/60802 工程语义。
 

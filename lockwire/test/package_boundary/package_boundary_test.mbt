@@ -18,7 +18,7 @@ test "Workbench API frontend and application keep their dependency directions" {
   )
   packages.push(
     descriptor("isoproject_workbench_frontend/illegal.moon.pkg", [
-      "mokomoking2501/provider_moonecat",
+      "mokomoking2501/MoonECAT/isochronon_provider",
     ]),
   )
   packages.push(
@@ -72,7 +72,7 @@ test "profile stays independent from execution and concrete protocol owners" {
     valid_packages_with({
       path: "profile_cia402/illegal.moon.pkg",
       imports: [
-        "mokomoking2501/lockwire/runtime", "mokomoking2501/provider_contracts", "mokomoking2501/provider_moonecat",
+        "mokomoking2501/lockwire/runtime", "mokomoking2501/provider_contracts", "mokomoking2501/MoonECAT/isochronon_provider",
         "mokomoking2501/MoonECAT",
       ],
       declares_native_stub: false,
@@ -89,7 +89,7 @@ test "provider contracts cannot depend on a concrete provider" {
   let report = package_boundary_policy_report(
     valid_packages_with({
       path: "provider_contracts/illegal.moon.pkg",
-      imports: ["mokomoking2501/provider_moonecat"],
+      imports: ["mokomoking2501/MoonECAT/isochronon_provider"],
       declares_native_stub: false,
       declares_native_ffi_target: false,
       test_imports: [],
@@ -103,7 +103,7 @@ test "provider contracts cannot depend on a concrete provider" {
 test "concrete providers cannot couple to another provider family" {
   let report = package_boundary_policy_report(
     valid_packages_with({
-      path: "provider_moonecat/illegal.moon.pkg",
+      path: "MoonECAT/isochronon_provider/illegal.moon.pkg",
       imports: [
         "mokomoking2501/provider_contracts", "mokomoking2501/provider_profinet/trace_bridge",
       ],
@@ -122,7 +122,7 @@ test "IsoProject cannot acquire provider or profile ownership" {
     valid_packages_with({
       path: "isoproject/illegal.moon.pkg",
       imports: [
-        "mokomoking2501/provider_moonecat", "mokomoking2501/profile_cia402",
+        "mokomoking2501/MoonECAT/isochronon_provider", "mokomoking2501/profile_cia402",
       ],
       declares_native_stub: false,
       declares_native_ffi_target: false,
@@ -157,7 +157,7 @@ test "isoassurance stays pure and exposes only verification dependencies" {
 ///|
 test "test imports are visible but do not become production dependencies" {
   let report = package_boundary_policy_report_from_json(
-    "[{\"path\":\"lockwire/runtime/tested.moon.pkg\",\"imports\":[],\"test_imports\":[\"mokomoking2501/provider_moonecat\"],\"declares_native_stub\":false,\"declares_native_ffi_target\":false}]",
+    "[{\"path\":\"lockwire/runtime/tested.moon.pkg\",\"imports\":[],\"test_imports\":[\"mokomoking2501/MoonECAT/isochronon_provider\"],\"declares_native_stub\":false,\"declares_native_ffi_target\":false}]",
   )
   assert_true(report.passes())
   assert_eq(report.test_import_count, 1)
@@ -175,7 +175,7 @@ test "malformed descriptor JSON fails closed" {
 test "native stubs remain in explicit Lockwire or IsoProject storage owners" {
   let report = package_boundary_policy_report(
     valid_packages_with({
-      path: "provider_moonecat/moon.pkg",
+      path: "MoonECAT/isochronon_provider/moon.pkg",
       imports: [],
       declares_native_stub: true,
       declares_native_ffi_target: true,
@@ -208,15 +208,14 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
       imports: ["mokomoking2501/lockwire/core"],
       declares_native_stub: true,
       declares_native_ffi_target: true,
-      test_imports: ["mokomoking2501/provider_moonecat"],
+      test_imports: ["mokomoking2501/MoonECAT/isochronon_provider"],
     },
     descriptor("profile_cia402/moon.pkg", ["mokomoking2501/isocontent"]),
     descriptor("provider_contracts/moon.pkg", [
       "mokomoking2501/isoproject/activation", "mokomoking2501/lockwire/runtime",
     ]),
-    descriptor("provider_moonecat/moon.pkg", [
-      "mokomoking2501/provider_contracts", "mokomoking2501/profile_cia402", "mokomoking2501/lockwire/runtime",
-      "mokomoking2501/MoonECAT",
+    descriptor("MoonECAT/isochronon_provider/moon.pkg", [
+      "mokomoking2501/MoonECAT/device_profile", "mokomoking2501/lockwire/runtime",
     ]),
     descriptor("provider_profinet/moon.pkg", [
       "mokomoking2501/provider_contracts", "mokomoking2501/lockwire/runtime", "mokomoking2501/profinet_master",
@@ -272,7 +271,7 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
       "mokomoking2501/provider_contracts", "mokomoking2501/workbench_api",
     ]),
     descriptor("workbench_server/composition/moon.pkg", [
-      "mokomoking2501/workbench_server/application", "mokomoking2501/provider_moonecat",
+      "mokomoking2501/workbench_server/application", "mokomoking2501/MoonECAT/isochronon_provider",
       "mokomoking2501/provider_profinet",
     ]),
     descriptor("workbench_server/cmd/main/moon.pkg", [

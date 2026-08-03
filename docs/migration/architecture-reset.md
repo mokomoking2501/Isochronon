@@ -43,6 +43,11 @@ stream、atomic project replacement 和唯一 terminal/incomplete
 decode 和临时 project projection 已删除。真实 NIC/device/evidence 仍由 Phase 7
 独立硬件 row 验收；现有 `native.npcap` 是待深化的真实 transport 实现，不等于已取得 live evidence。
 
+截至 2026-08-03，AR7M1–M3 已把 MoonECAT device profile、identity operation、
+capture/assurance seam 迁入 `MoonECAT` owner，并删除根 `provider_moonecat`。默认
+Workbench 的 selected offline preset 不再执行旧 MoonECAT 伪周期 runner；typed
+`inspect-bus-identity` 由后续 `VerificationRunApplication` 独立编排。
+
 ## 阶段依赖
 
 ```text

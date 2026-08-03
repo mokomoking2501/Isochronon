@@ -42,6 +42,34 @@ pub fn default_workbench_composition() -> @application.WorkbenchComposition rais
 }
 
 ///|
+pub fn default_moonecat_identity_composition() -> MoonEcatIdentityComposition raise @application.WorkbenchApplicationError {
+  let project = default_project()
+  let revision = try! @document.ProjectRevision::new(1L)
+  let catalog = default_catalog(project, revision)
+  let inspection = @activation.inspect_project(
+    project, revision, catalog, "selected",
+  )
+  if !inspection.passes() {
+    raise @application.InvalidComposition(
+      "default MoonECAT identity project inspection was rejected",
+    )
+  }
+  let activated = @activation.activate_project(inspection) catch {
+    error =>
+      raise @application.InvalidComposition(
+        "default MoonECAT identity activation: \{Repr(error)}",
+      )
+  }
+  let record = @storage.ProjectRevisionRecord::new(project, activated) catch {
+    error =>
+      raise @application.InvalidComposition(
+        "default MoonECAT identity revision record: \{Repr(error)}",
+      )
+  }
+  default_moonecat_identity_selection(record)
+}
+
+///|
 fn workbench_composition(
   project~ : @model.ProjectDocument,
   catalog_factory~ : (@model.ProjectDocument, @document.ProjectRevision) -> @activation.ProjectCompilationCatalog raise @application.WorkbenchApplicationError,
@@ -49,7 +77,6 @@ fn workbench_composition(
 ) -> @application.WorkbenchComposition raise @application.WorkbenchApplicationError {
   let revision = try! @document.ProjectRevision::new(1L)
   let provider_catalog = try! @provider_contracts.ProviderBundleCatalog::new([
-    @provider_moonecat.moonecat_provider_bundle(),
     @provider_profinet.profinet_provider_bundle(),
     // Closed-world but unselected entries must not affect exact activation.
     @provider_modbus.modbus_provider_bundle(),
@@ -61,10 +88,32 @@ fn workbench_composition(
   )
   let backend_catalog = try! @runtime.BackendCatalog::new([backend_registration])
   let catalog = catalog_factory(project, revision)
+  let inspection = @activation.inspect_project(
+    project, revision, catalog, "selected",
+  )
+  if !inspection.passes() {
+    raise @application.InvalidComposition(
+      "MoonECAT composition project inspection was rejected",
+    )
+  }
+  let activated = @activation.activate_project(inspection) catch {
+    error =>
+      raise @application.InvalidComposition(
+        "MoonECAT composition activation: \{Repr(error)}",
+      )
+  }
+  let revision_record = @storage.ProjectRevisionRecord::new(project, activated) catch {
+    error =>
+      raise @application.InvalidComposition(
+        "MoonECAT revision record: \{Repr(error)}",
+      )
+  }
+  let moonecat_identity = default_moonecat_identity_selection(revision_record)
   let composition_digest = composition_digest(
     catalog.pin().digest_hex(),
     provider_catalog.digest_hex(),
     backend_catalog.digest().to_hex(),
+    moonecat_identity.digest_hex(),
   )
   @application.WorkbenchComposition::new(
     generation=1L,
@@ -80,7 +129,6 @@ fn workbench_composition(
         composition_pin=catalog.pin(),
         backend_ids=[try! @model.backend_id(default_backend_id)],
         runner_ids=[
-          try! @model.runner_id(@provider_moonecat.moonecat_runner_id),
           try! @model.runner_id(@provider_profinet.profinet_runner_id),
         ],
         service_budget=default_budget(),
@@ -110,10 +158,6 @@ fn workbench_composition(
     conformance~,
     host_providers=[
       {
-        provider_id: @provider_moonecat.moonecat_provider_id,
-        runner_ids: [@provider_moonecat.moonecat_runner_id],
-      },
-      {
         provider_id: @provider_profinet.profinet_provider_id,
         runner_ids: [@provider_profinet.profinet_runner_id],
       },
@@ -135,29 +179,10 @@ fn default_conformance_registrations() -> Array[
 ] {
   [
     try! @application.ConformanceRegistration::new(
-      provider_id=@provider_moonecat.moonecat_provider_id,
-      evaluate_fn=evaluate_moonecat_trace,
-    ),
-    try! @application.ConformanceRegistration::new(
       provider_id=@provider_profinet.profinet_provider_id,
       evaluate_fn=evaluate_profinet_trace,
     ),
   ]
-}
-
-///|
-fn evaluate_moonecat_trace(
-  trace : @trace.RunTraceArtifact,
-) -> @isoconformance.ConformanceVerdict raise @application.WorkbenchApplicationError {
-  @provider_contracts.check_trace(
-    trace~,
-    contracts=@profile_cia402.cia402_object_contracts(),
-    protocol=@profile_cia402.cia402_enable_fault_reset_protocol(),
-    bindings=@provider_moonecat.moonecat_provider_bundle().bindings(),
-  ) catch {
-    error =>
-      raise @application.ConformanceEvaluation("MoonECAT: \{Repr(error)}")
-  }
 }
 
 ///|
@@ -177,12 +202,12 @@ fn evaluate_profinet_trace(
 
 ///|
 pub fn default_project() -> @model.ProjectDocument {
-  let cia_profile = @profile_cia402.cia402_profile_manifest()
+  let ec_profile = default_moonecat_profile()
   let cia_contracts = @profile_cia402.cia402_object_contracts()
   let cia_protocol = @profile_cia402.cia402_enable_fault_reset_protocol()
   let pn_contracts = @trace_bridge.profinet_offline_contracts()
   let pn_protocol = @trace_bridge.profinet_offline_protocol()
-  let ec_manifest = @provider_moonecat.moonecat_provider_manifest()
+  let ec_manifest = try! moonecat_identity_provider_manifest(ec_profile)
   let pn_manifest = @provider_profinet.profinet_provider_manifest()
   try! @model.ProjectDocument::new(
     id="workbench-multi-protocol",
@@ -206,7 +231,7 @@ pub fn default_project() -> @model.ProjectDocument {
         label="Motion",
         object_contract_requirement_ids=["cia-contracts"],
         protocol_requirement_ids=["cia-protocol"],
-        profile_requirement_ids=["cia-profile"],
+        profile_requirement_ids=["moonecat-device-profile"],
       ),
       try! @model.Application::new(
         id="io",
@@ -310,17 +335,17 @@ pub fn default_project() -> @model.ProjectDocument {
       ],
       profiles=[
         try! @model.ProfileRequirement::new(
-          id="cia-profile",
-          profile_id=cia_profile.profile_id(),
-          revision=cia_profile.revision(),
-          profile_digest=cia_profile.digest_hex(),
+          id="moonecat-device-profile",
+          profile_id=moonecat_profile_asset_identity(ec_profile),
+          revision=moonecat_profile_asset_revision,
+          profile_digest=ec_profile.digest(),
         ),
       ],
       providers=[
         try! @model.ProviderRequirement::new(
           id="moonecat-provider",
-          provider_id=ec_manifest.provider_id().value(),
-          manifest_id=ec_manifest.manifest_id().value(),
+          provider_id=ec_manifest.provider_id(),
+          manifest_id=ec_manifest.manifest_id(),
           manifest_revision=ec_manifest.revision(),
           manifest_digest=ec_manifest.digest_hex(),
         ),
@@ -338,7 +363,7 @@ pub fn default_project() -> @model.ProjectDocument {
         id="selected",
         mode=@model.Simulation,
         target=@model.Wasm,
-        deployment_ids=["motion-on-axis", "io-on-device"],
+        deployment_ids=["io-on-device"],
         assurance_policy=default_assurance_policy(),
         budget=default_budget(),
       ),
@@ -352,27 +377,18 @@ fn default_catalog(
   revision : @document.ProjectRevision,
   runner_assignments? : Array[@activation.RunnerAssignmentOffer]? = None,
 ) -> @activation.ProjectCompilationCatalog {
-  let cia_profile = @profile_cia402.cia402_profile_manifest()
+  let ec_profile = default_moonecat_profile()
   let cia_contracts = @profile_cia402.cia402_object_contracts()
   let cia_protocol = @profile_cia402.cia402_enable_fault_reset_protocol()
   let pn_contracts = @trace_bridge.profinet_offline_contracts()
   let pn_protocol = @trace_bridge.profinet_offline_protocol()
-  let ec_manifest = @provider_moonecat.moonecat_provider_manifest()
+  let ec_manifest = try! moonecat_identity_provider_manifest(ec_profile)
   let pn_manifest = @provider_profinet.profinet_provider_manifest()
   let revision_pin = @document.ProjectRevisionPin::new(project, revision)
   let resolved_runner_assignments = match runner_assignments {
     Some(values) => values
     None =>
       [
-        try! @activation.RunnerAssignmentOffer::new(
-          revision_pin~,
-          preset_id="selected",
-          deployment_id="motion-on-axis",
-          task_binding_id="motion-cycle-binding",
-          protocol_role_binding_id="ethercat-controller",
-          runner_id=@provider_moonecat.moonecat_runner_id,
-          backend_id=default_backend_id,
-        ),
         try! @activation.RunnerAssignmentOffer::new(
           revision_pin~,
           preset_id="selected",
@@ -408,15 +424,15 @@ fn default_catalog(
     ],
     profiles=[
       try! @activation.ProfileOffer::new(
-        profile_id=cia_profile.profile_id(),
-        revision=cia_profile.revision(),
-        digest=cia_profile.digest_hex(),
+        profile_id=moonecat_profile_asset_identity(ec_profile),
+        revision=moonecat_profile_asset_revision,
+        digest=ec_profile.digest(),
       ),
     ],
     provider_manifests=[
       try! @activation.ProviderManifestOffer::new(
-        provider_id=ec_manifest.provider_id().value(),
-        manifest_id=ec_manifest.manifest_id().value(),
+        provider_id=ec_manifest.provider_id(),
+        manifest_id=ec_manifest.manifest_id(),
         revision=ec_manifest.revision(),
         digest=ec_manifest.digest_hex(),
       ),
@@ -441,13 +457,6 @@ fn default_catalog(
       ),
     ],
     runners=[
-      try! @activation.RunnerOffer::new(
-        runner_id=@provider_moonecat.moonecat_runner_id,
-        provider_id=@provider_moonecat.moonecat_provider_id,
-        backend_ids=[default_backend_id],
-        modes=[@model.Simulation],
-        targets=[@model.Wasm],
-      ),
       try! @activation.RunnerOffer::new(
         runner_id=@provider_profinet.profinet_runner_id,
         provider_id=@provider_profinet.profinet_provider_id,
@@ -475,12 +484,15 @@ fn composition_digest(
   project_catalog_digest : String,
   provider_catalog_digest : String,
   backend_catalog_digest : String,
+  moonecat_identity_digest : String,
 ) -> String {
   let text = project_catalog_digest +
     "|" +
     provider_catalog_digest +
     "|" +
-    backend_catalog_digest
+    backend_catalog_digest +
+    "|" +
+    moonecat_identity_digest
   try! @isocontent.CanonicalBytes::new(
     WorkbenchCompositionContent,
     schema_version=1,

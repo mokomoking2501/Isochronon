@@ -272,7 +272,7 @@ $providerLiveCliMigration = @(
   [ordered]@{
       id = 'moonecat-list-if-scan'
       from = 'MoonECAT/cmd/main live list-if and scan commands'
-      to = 'AR7 provider_moonecat target registration'
+      to = 'MoonECAT/isochronon_provider inspect-bus-identity'
       status = 'deferred-no-live'
   },
   [ordered]@{

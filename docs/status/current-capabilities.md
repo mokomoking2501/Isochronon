@@ -118,14 +118,17 @@ behavior 已被本轮运行验证。
   shared API 的 frontend 重建 Workbench。API 只有 route-specific typed codec，
   不发布 endpoint manifest、schema-name dispatch 或 generic decode。
 - application 只投影 `isoproject`、provider、Lockwire 和 `isoconformance` owner
-  truth；composition root 才导入具体 provider。默认工程一次固定 MoonECAT 与
-  PROFINET 两个 exact assignment，catalog 中额外未选 Modbus bundle 不影响执行。
+  truth；composition root 才导入具体 provider。默认工程仍声明 MoonECAT/CiA 402
+  与 PROFINET 组合，但当前 selected offline preset 只有 PROFINET runner assignment；
+  MoonECAT 只形成 revision-bound typed identity operation selection，未混入周期 runner。
+  catalog 中额外未选 Modbus bundle 不影响执行。
   active session 持有原 Runnable/composition，工程 replacement 不热切换已运行
   adapter。
 - `fieldbus_core` 已整体删除且没有 re-export、deprecated alias 或旧 CLI。CiA 402
   语义位于 `profile_cia402`；CANopen、Modbus、Zenoh、MoonECAT、PROFINET 的具体
-  binding/fixture 当前分别位于根 provider module。AR7 目标是把 MoonECAT/PROFINET
-  integration 迁入各自 stack 的 `isochronon_provider` 并删除根 compatibility surface。
+  binding/fixture 的 ownership 正在迁入各自 stack。MoonECAT 已切换到
+  `MoonECAT/isochronon_provider` 并删除根 `provider_moonecat`；PROFINET 根 integration
+  仍等待 AR7P1/P2。
   `provider_contracts` 只提供共享
   normalization 与 composition contract，不拥有具体 wire 地址。
 - `ProviderManifest` 从 typed value 派生 lowercase SHA-256；`ProviderBundle` digest
@@ -139,9 +142,12 @@ behavior 已被本轮运行验证。
   provider bundle、project backend、Lockwire configuration/backend provenance。
   Fault 显式记录为 project `Fault` 到 Lockwire base simulation + fault decorator，
   不是第四种 Lockwire backend mode。
-- MoonECAT provider 通过 `LinkSessionNic` 调用实际 `MoonECAT/protocol`
-  `read_register_fp`；当前 `count_slaves` 是独立 commissioning action，不进入 runner
-  assignment，AR7 将以 typed ordered `inspect-bus-identity` 取代。PROFINET provider 当前只运行 `profinet_master/simulation` fixture，
+- MoonECAT stack owner 已提供 typed ordered `inspect-bus-identity`：显式 Ethernet
+  context/absolute deadline、有界 transaction/retry/poll、own-TX echo relation、typed
+  result/effect witness、provider-owned capture filter 和独立 assurance decoder。根组合
+  从 exact `ProjectRevisionRecord` profile pin 构造 ordered instance binding/topology，
+  缺失、错配或未消费的 selected MoonECAT profile fail closed；该 operation 不进入
+  `RunProfilePlan` 或 runner assignment。PROFINET provider 当前只运行 `profinet_master/simulation` fixture，
   不代表 live AR/RT session。
 - `isoproject` 不依赖 `fieldbus_core`、Lockwire 或 `isoconformance`。validated
   `ProjectDocument` 不保存 backend/path/symbol；单一 compiler 在不可变
@@ -185,18 +191,18 @@ behavior 已被本轮运行验证。
 - 独立 nested workspace 通过 IsoProject 根 façade 完成 canonical document →
   inspection → activation → persisted revision closure → runnable，并验证三个 storage
   port、power-cut recovery、artifact graph/claim pin/GC lifecycle；
-- 独立 `compat/provider_composition_consumer` 以多 protocol/provider project、
-  exact assignments 和额外未选 bundle，证明 exact catalog resolution、same
-  MoonECAT runner 四后端 contract matrix、PROFINET offline runner 与独立
-  `count_slaves` action；
+- 独立 `compat/provider_composition_consumer` 从公开 `.mbti` 消费根组合，证明
+  stack-owned MoonECAT package/operation/result/filter/policy/topology 与 exact persisted
+  profile closure 一致，同时只执行 selected PROFINET offline runner；不再保留旧
+  MoonECAT 四后端伪周期 runner 或 string `count_slaves` action；
 - 独立 `compat/workbench_typed_client_consumer` 只从公开 `.mbti` 使用四个顶层
   read model 和 route-specific codec；frontend 同样只依赖 `workbench_api`；
 - 只接受 `127.0.0.1`、拒绝 wildcard/remote bind 的 native localhost server；其
   Hurl/lifecycle gate 覆盖 project/run/artifact/host、
   replace/start/poll/cancel、确定性 gzip bundle、typed client、进程和端口清理；
-- 实际浏览器覆盖四 read model、双 provider Start/Poll terminal 与 Cancel incomplete
+- 历史浏览器回归覆盖四 read model、Start/Poll terminal 与 Cancel incomplete
   路径，console warning/error 为 0 且无横向溢出；
-- multi-provider Workbench tests 证明 fixed composition、bounded cursor、active
+- Workbench tests 证明 fixed composition、bounded cursor、active
   replacement 不热切换、cancel 只生成一个 incomplete artifact，以及完整
   trace/conformance canonical bundle；
 - project graph/identity、application-local contract/protocol、composition pin、
@@ -236,7 +242,8 @@ timing、独立 pcap/tshark、ThreadX board、802.1AS 和互操作 evidence row 
 - `provider_canopen/`
 - `provider_modbus/`
 - `provider_zenoh/`
-- `provider_moonecat/`
+- `MoonECAT/device_profile/`
+- `MoonECAT/isochronon_provider/`
 - `provider_profinet/`
 - `compat/provider_composition_consumer/`
 - `workbench_api/`

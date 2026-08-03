@@ -503,7 +503,7 @@ fn kit_json(status~ : String) -> String {
   "\"provider_live_cli_migration\":[" +
   migration_json(
     "moonecat-list-if-scan", "MoonECAT/cmd/main live list-if and scan commands",
-    "AR7 provider_moonecat target registration",
+    "MoonECAT/isochronon_provider inspect-bus-identity",
   ) +
   "," +
   migration_json(

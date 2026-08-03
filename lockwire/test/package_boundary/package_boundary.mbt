@@ -329,8 +329,8 @@ fn count_provider_contracts_dependency_violations(
     packages,
     fn(pkg) { starts_with(pkg.path, "provider_contracts/") },
     fn(import_id) {
-      starts_with(import_id, "mokomoking2501/provider_") &&
-      !starts_with(import_id, "mokomoking2501/provider_contracts")
+      let owner = provider_owner_from_import(import_id)
+      owner != "" && owner != "provider_contracts"
     },
   )
 }
@@ -730,7 +730,7 @@ fn provider_owner_from_import(import_id : String) -> String {
 ///|
 fn concrete_provider_owners() -> Array[String] {
   [
-    "provider_canopen", "provider_modbus", "provider_zenoh", "provider_moonecat",
+    "provider_canopen", "provider_modbus", "provider_zenoh", "MoonECAT/isochronon_provider",
     "provider_profinet",
   ]
 }

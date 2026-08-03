@@ -5,14 +5,14 @@ initial_activated_digest: jsonpath "$.activated_digest"
 [Asserts]
 jsonpath "$.schema" == "isochronon.workbench.project.v1"
 jsonpath "$.revision" == "1"
-jsonpath "$.assignments" count == 2
+jsonpath "$.assignments" count == 1
 jsonpath "$.rejection_messages" count == 0
 
 GET {{base_url}}/api/host
 HTTP 200
 [Asserts]
 jsonpath "$.schema" == "isochronon.workbench.host.v2"
-jsonpath "$.provider_count" == 3
+jsonpath "$.provider_count" == 2
 jsonpath "$.backend_count" == 1
 jsonpath "$.listener_bound" == true
 
@@ -40,7 +40,7 @@ jsonpath "$.project_name" == "Workbench Multi Protocol Replacement"
 jsonpath "$.revision" == "2"
 variable "activated_digest" != "{{initial_activated_digest}}"
 jsonpath "$.activation_state" == "ProjectActivated"
-jsonpath "$.assignments" count == 2
+jsonpath "$.assignments" count == 1
 jsonpath "$.rejection_messages" count == 0
 
 POST {{base_url}}/api/project/replace
@@ -73,16 +73,16 @@ HTTP 200
 jsonpath "$.project_name" == "Workbench Multi Protocol Replacement"
 jsonpath "$.revision" == "2"
 jsonpath "$.activated_digest" == "{{activated_digest}}"
-jsonpath "$.assignments" count == 2
+jsonpath "$.assignments" count == 1
 jsonpath "$.rejection_messages" count == 0
 
 POST {{base_url}}/api/run/start
 Content-Type: application/json
-{"schema":"isochronon.workbench.start-run.v1","session_id":"hurl-multi-provider","expected_activated_digest":"{{activated_digest}}"}
+{"schema":"isochronon.workbench.start-run.v1","session_id":"hurl-selected-runner","expected_activated_digest":"{{activated_digest}}"}
 HTTP 202
 [Asserts]
 jsonpath "$.state" == "RunActive"
-jsonpath "$.assignment_count" == 2
+jsonpath "$.assignment_count" == 1
 
 POST {{base_url}}/api/run/start
 Content-Type: application/json
@@ -94,19 +94,19 @@ jsonpath "$.code" == "session-conflict"
 
 POST {{base_url}}/api/run/poll
 Content-Type: application/json
-{"schema":"isochronon.workbench.poll-run.v1","session_id":"hurl-multi-provider"}
+{"schema":"isochronon.workbench.poll-run.v1","session_id":"hurl-selected-runner"}
 HTTP 200
 [Asserts]
 jsonpath "$.state" == "RunActive"
 
 POST {{base_url}}/api/run/poll
 Content-Type: application/json
-{"schema":"isochronon.workbench.poll-run.v1","session_id":"hurl-multi-provider"}
+{"schema":"isochronon.workbench.poll-run.v1","session_id":"hurl-selected-runner"}
 HTTP 200
 [Asserts]
 jsonpath "$.state" == "RunCompleted"
 jsonpath "$.terminal_artifact_digest" exists
-jsonpath "$.dropped_before_cursor" > 0
+jsonpath "$.dropped_before_cursor" == 0
 
 GET {{base_url}}/api/artifact
 HTTP 200
@@ -114,8 +114,8 @@ HTTP 200
 jsonpath "$.available" == true
 jsonpath "$.complete" == true
 jsonpath "$.terminal_kind" == "completed"
-jsonpath "$.provider_contributions" count == 2
-jsonpath "$.conformance_verdicts" count == 2
+jsonpath "$.provider_contributions" count == 1
+jsonpath "$.conformance_verdicts" count == 1
 jsonpath "$.assurance.assessments" count == 0
 jsonpath "$.assurance.claims" count == 0
 jsonpath "$.assurance.grants" count == 0
@@ -138,7 +138,7 @@ HTTP 200
 jsonpath "$.available" == true
 jsonpath "$.complete" == false
 jsonpath "$.terminal_kind" == "cancelled"
-jsonpath "$.provider_contributions" count == 2
+jsonpath "$.provider_contributions" count == 1
 jsonpath "$.assurance.assessments" count == 0
 jsonpath "$.assurance.claims" count == 0
 jsonpath "$.assurance.grants" count == 0

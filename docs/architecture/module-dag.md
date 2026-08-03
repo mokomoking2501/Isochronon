@@ -65,7 +65,8 @@ workbench_api
 - 删除 `lockwire/observe`、通用生产 `os/hal/reactor`、平行 trace/fault executor。
 - 删除 IsoProject 中的 provider implementation selection 和 composition root。
 - 删除 production facade 中的 package inventory、source scanning、self-proof reports。
-- 根 `provider_moonecat`、`provider_profinet` 等迁入各自 stack owner 后直接删除，不保留 compatibility re-export。
+- 根 `provider_moonecat` 已在 AR7M3 迁入 `MoonECAT/isochronon_provider` 后直接删除；
+  `provider_profinet` 等迁入各自 stack owner 后同样直接删除，不保留 compatibility re-export。
 
 ## 外部兼容验证
 

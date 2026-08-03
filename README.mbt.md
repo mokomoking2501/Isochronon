@@ -29,8 +29,9 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   runner/action selection 与 lifecycle contract；
 - `provider_canopen`、`provider_modbus`、`provider_zenoh`：各自拥有离线
   wire binding/fixture；
-- `provider_moonecat`、`provider_profinet`：各自拥有 typed bundle 与实际协议
-  adapter；当前 runner 证据限于 simulation/replay/fault/native-contract 或离线 fixture；
+- `MoonECAT/isochronon_provider`：stack-owned typed `inspect-bus-identity`、ordered
+  topology、operation policy/result、capture filter 和 assurance decoder；根
+  `provider_moonecat` 已删除；`provider_profinet` 仍是待迁移的根 integration；
 - `isoproject`：canonical 工程文档、检查、激活、运行许可与三个持久化端口；
   file adapter 已覆盖 immutable revision closure、checksum transaction、CAS claim
   graph、recovery/quarantine 和 pin-aware GC，filesystem capability 不新增 domain port；

@@ -40,14 +40,152 @@ fn journal_event_fixture(
 }
 
 ///|
-fn same_provider_project() -> @model.ProjectDocument {
+fn default_revision_record_fixture() -> @storage.ProjectRevisionRecord {
+  let project = default_project()
+  let revision = try! @document.ProjectRevision::new(1L)
+  let catalog = default_catalog(project, revision)
+  let activated = try! @activation.activate_project(
+    @activation.inspect_project(project, revision, catalog, "selected"),
+  )
+  try! @storage.ProjectRevisionRecord::new(project, activated)
+}
+
+///|
+test "MoonECAT identity composition consumes the exact persisted profile closure" {
+  let composition = default_moonecat_identity_composition() catch {
+    error => abort("default MoonECAT identity composition: \{Repr(error)}")
+  }
+  assert_eq(
+    composition.provider_package_id(),
+    "mokomoking2501/MoonECAT/isochronon_provider",
+  )
+  assert_eq(composition.provider_id(), "moonecat")
+  assert_eq(composition.operation_id(), "inspect-bus-identity")
+  assert_eq(
+    composition.result_schema_id(),
+    "moonecat.inspect-bus-identity.result.v1",
+  )
+  assert_eq(composition.expected_topology().count(), 1)
+  assert_eq(composition.selected_profile_requirement_ids(), [
+    "moonecat-device-profile",
+  ])
+  let returned = composition.selected_profile_digests()
+  returned[0] = "0".repeat(64)
+  assert_true(composition.selected_profile_digests()[0] != returned[0])
+  assert_eq(composition.digest_hex().length(), 64)
+  let record = default_revision_record_fixture()
+  assert_eq(composition.project_revision_record_digest(), record.digest_hex())
+  let selected_profile_assets = record
+    .selected_assets()
+    .filter(asset => {
+      asset.kind() == @activation.ProfileDependency &&
+      asset.requirement_id() == "moonecat-device-profile"
+    })
+  assert_eq(selected_profile_assets.length(), 1)
+  assert_eq(
+    selected_profile_assets[0].digest(),
+    composition.selected_profile_digests()[0],
+  )
+}
+
+///|
+test "MoonECAT identity composition rejects a missing exact profile selection" {
+  let record = default_revision_record_fixture()
+  try
+    resolve_moonecat_identity_composition(record, [
+      try! MoonEcatProjectProfileBinding::new(
+        requirement_id="missing-profile",
+        activated_profile=default_moonecat_activated_profile(),
+        binding=default_moonecat_binding(),
+      ),
+    ])
+  catch {
+    @application.InvalidComposition(_) => ()
+    error => fail("unexpected MoonECAT closure error: \{Repr(error)}")
+  } noraise {
+    _ => fail("missing MoonECAT profile selection was accepted")
+  }
+}
+
+///|
+test "an additional unselected ESI candidate cannot change the selected closure" {
+  let default_candidate = try! @device_profile.DeviceProfileCandidate::from_esi_xml(
+    asset_id=default_moonecat_asset_id,
+    declared_source_sha256=default_moonecat_asset_sha256,
+    @utf8.encode(default_moonecat_asset_xml),
+  )
+  let extra_xml = "<?xml version=\"1.0\"?><EtherCATInfo><Vendor><Id>#x00001234</Id></Vendor><Descriptions><Devices><Device Physics=\"YY\"><Type ProductCode=\"7\" RevisionNo=\"2\">Extra</Type><Name>Extra unselected</Name></Device></Devices></Descriptions></EtherCATInfo>"
+  let extra_candidate = try! @device_profile.DeviceProfileCandidate::from_esi_xml(
+    asset_id="moonecat.embedded.extra-unselected.v1.xml",
+    declared_source_sha256="8f8f0f5bf72e259c5127eb585ccc6733ab782e7e3bf8f14e1f4baaf083e288ee",
+    @utf8.encode(extra_xml),
+  )
+  guard default_candidate.profiles() is [profile] else {
+    fail("default candidate did not contain exactly one profile")
+  }
+  let selection = try! @device_profile.DeviceProfileSelection::new(
+    source_asset_id=profile.source_asset_id(),
+    vendor_id=profile.vendor_id(),
+    product_code=profile.product_code(),
+    revision=profile.revision(),
+    expected_profile_digest=profile.digest(),
+  )
+  let preview = try! @device_profile.DeviceProfilePreview::new([
+    extra_candidate, default_candidate,
+  ])
+  let activated = try! @device_profile.DeviceProfileCatalog::activate(preview, [
+    selection,
+  ]).resolve_exact(selection)
+  let binding = try! @device_profile.ProviderDeviceInstanceBinding::new(
+    device_node_id="ethercat-axis",
+    protocol_role_binding_id="ethercat-controller",
+    activated_profile=activated,
+    physical_position=0,
+    config=default_moonecat_binding().config(),
+  )
+  let composed = try! resolve_moonecat_identity_composition(
+    default_revision_record_fixture(),
+    [
+      try! MoonEcatProjectProfileBinding::new(
+        requirement_id="moonecat-device-profile",
+        activated_profile=activated,
+        binding~,
+      ),
+    ],
+  )
+  assert_eq(
+    composed.digest_hex(),
+    try! default_moonecat_identity_composition().digest_hex(),
+  )
+}
+
+///|
+test "two device instances may reuse one selected MoonECAT profile" {
   let base = default_project()
+  let devices = base.devices()
+  devices.push(
+    try! @model.DeviceNode::new(
+      id="ethercat-axis-second",
+      label="EtherCAT Axis Second",
+      parent_id="controller",
+    ),
+  )
+  let roles = base.protocol_role_bindings()
+  roles.push(
+    try! @model.ProtocolRoleBinding::new(
+      id="ethercat-controller-second",
+      protocol_requirement_id="cia-protocol",
+      role="controller",
+      device_id="ethercat-axis-second",
+      provider_requirement_id="moonecat-provider",
+    ),
+  )
   let deployments = base.deployments()
   deployments.push(
     try! @model.ApplicationDeployment::new(
       id="motion-on-axis-second",
       application_id="motion",
-      device_id="ethercat-axis",
+      device_id="ethercat-axis-second",
       task_bindings=[
         try! @model.TaskBinding::new(
           id="motion-cycle-binding-second",
@@ -58,14 +196,84 @@ fn same_provider_project() -> @model.ProjectDocument {
       ],
     ),
   )
+  let project = try! @model.ProjectDocument::new(
+    id="workbench-two-moonecat-devices",
+    name="Workbench Two MoonECAT Devices",
+    devices~,
+    applications=base.applications(),
+    deployments~,
+    timing_requirements=base.timing_requirements(),
+    tasks=base.tasks(),
+    link_requirements=base.link_requirements(),
+    protocol_role_bindings=roles,
+    dependencies=base.dependencies(),
+    run_presets=base.run_presets(),
+  )
+  let revision = try! @document.ProjectRevision::new(1L)
+  let catalog = default_catalog(project, revision)
+  let record = try! @storage.ProjectRevisionRecord::new(
+    project,
+    try! @activation.activate_project(
+      @activation.inspect_project(project, revision, catalog, "selected"),
+    ),
+  )
+  let activated_profile = default_moonecat_activated_profile()
+  let second_binding = try! @device_profile.ProviderDeviceInstanceBinding::new(
+    device_node_id="ethercat-axis-second",
+    protocol_role_binding_id="ethercat-controller-second",
+    activated_profile~,
+    physical_position=1,
+    config=try! @device_profile.MoonEcatDeviceConfig::new(
+      configured_station_address=4098U,
+      cycle_time_ns=1_000_000L,
+      watchdog_timeout_ns=100_000_000L,
+      startup_target=@device_profile.MoonEcatStartupTarget::pre_operational(),
+    ),
+  )
+  let composition = try! resolve_moonecat_identity_composition(record, [
+    try! MoonEcatProjectProfileBinding::new(
+      requirement_id="moonecat-device-profile",
+      activated_profile~,
+      binding=default_moonecat_binding(),
+    ),
+    try! MoonEcatProjectProfileBinding::new(
+      requirement_id="moonecat-device-profile",
+      activated_profile~,
+      binding=second_binding,
+    ),
+  ])
+  assert_eq(composition.expected_topology().count(), 2)
+  assert_eq(composition.selected_profile_requirement_ids().length(), 1)
+  assert_eq(composition.selected_profile_digests().length(), 1)
+}
+
+///|
+fn same_provider_project() -> @model.ProjectDocument {
+  let base = default_project()
+  let deployments = base.deployments()
+  deployments.push(
+    try! @model.ApplicationDeployment::new(
+      id="io-on-device-second",
+      application_id="io",
+      device_id="profinet-device",
+      task_bindings=[
+        try! @model.TaskBinding::new(
+          id="io-cycle-binding-second",
+          task_config_id="io-cycle",
+          link_requirement_id="industrial-link",
+          protocol_role_binding_ids=["profinet-controller-second"],
+        ),
+      ],
+    ),
+  )
   let roles = base.protocol_role_bindings()
   roles.push(
     try! @model.ProtocolRoleBinding::new(
-      id="ethercat-controller-second",
-      protocol_requirement_id="cia-protocol",
+      id="profinet-controller-second",
+      protocol_requirement_id="pn-protocol",
       role="controller",
-      device_id="ethercat-axis",
-      provider_requirement_id="moonecat-provider",
+      device_id="profinet-device",
+      provider_requirement_id="profinet-provider",
     ),
   )
   try! @model.ProjectDocument::new(
@@ -84,9 +292,7 @@ fn same_provider_project() -> @model.ProjectDocument {
         id="selected",
         mode=@model.Simulation,
         target=@model.Wasm,
-        deployment_ids=[
-          "motion-on-axis", "io-on-device", "motion-on-axis-second",
-        ],
+        deployment_ids=["io-on-device", "io-on-device-second"],
         assurance_policy=default_assurance_policy(),
         budget=default_budget(),
       ),
@@ -107,15 +313,6 @@ fn same_provider_catalog(
       try! @activation.RunnerAssignmentOffer::new(
         revision_pin~,
         preset_id="selected",
-        deployment_id="motion-on-axis",
-        task_binding_id="motion-cycle-binding",
-        protocol_role_binding_id="ethercat-controller",
-        runner_id=@provider_moonecat.moonecat_runner_id,
-        backend_id=default_backend_id,
-      ),
-      try! @activation.RunnerAssignmentOffer::new(
-        revision_pin~,
-        preset_id="selected",
         deployment_id="io-on-device",
         task_binding_id="io-cycle-binding",
         protocol_role_binding_id="profinet-controller",
@@ -125,10 +322,10 @@ fn same_provider_catalog(
       try! @activation.RunnerAssignmentOffer::new(
         revision_pin~,
         preset_id="selected",
-        deployment_id="motion-on-axis-second",
-        task_binding_id="motion-cycle-binding-second",
-        protocol_role_binding_id="ethercat-controller-second",
-        runner_id=@provider_moonecat.moonecat_runner_id,
+        deployment_id="io-on-device-second",
+        task_binding_id="io-cycle-binding-second",
+        protocol_role_binding_id="profinet-controller-second",
+        runner_id=@provider_profinet.profinet_runner_id,
         backend_id=default_backend_id,
       ),
     ]),
@@ -136,15 +333,15 @@ fn same_provider_catalog(
 }
 
 ///|
-test "one multi-provider session produces one terminal artifact bundle" {
+test "selected offline provider produces one terminal artifact bundle" {
   let app = application_fixture()
   let project = app.project()
   assert_true(project.passes_boundary())
-  assert_eq(project.assignments.length(), 2)
+  assert_eq(project.assignments.length(), 1)
   let host = app.host()
   assert_true(host.passes_boundary())
-  assert_eq(host.provider_count, 3)
-  assert_eq(host.providers.filter(item => item.selected_by_project).length(), 2)
+  assert_eq(host.provider_count, 2)
+  assert_eq(host.providers.filter(item => item.selected_by_project).length(), 1)
   let started = app.start({
     schema: "isochronon.workbench.start-run.v1",
     session_id: "multi-provider-1",
@@ -156,16 +353,16 @@ test "one multi-provider session produces one terminal artifact bundle" {
     }
   }
   assert_eq(started.state, @workbench_api.RunActive)
-  assert_eq(started.assignment_count, 2)
+  assert_eq(started.assignment_count, 1)
   let terminal = finish_default_run(app, "multi-provider-1")
   assert_eq(terminal.state, @workbench_api.RunCompleted)
   assert_true(terminal.terminal_artifact_digest is Some(_))
-  assert_true(terminal.dropped_before_cursor > 0)
+  assert_eq(terminal.dropped_before_cursor, 0)
   let artifact = app.artifact()
   assert_true(artifact.passes_boundary())
   assert_true(artifact.complete)
-  assert_eq(artifact.provider_contributions.length(), 2)
-  assert_eq(artifact.conformance_verdicts.length(), 2)
+  assert_eq(artifact.provider_contributions.length(), 1)
+  assert_eq(artifact.conformance_verdicts.length(), 1)
   assert_true(artifact.report is Some(_))
   assert_true(artifact.timeline is Some(_))
   assert_true(artifact.assurance is Some(_))
@@ -274,7 +471,7 @@ test "cancel closes providers and emits one incomplete artifact" {
   assert_true(artifact.available)
   assert_false(artifact.complete)
   assert_eq(artifact.terminal_kind, Some("cancelled"))
-  assert_eq(artifact.provider_contributions.length(), 2)
+  assert_eq(artifact.provider_contributions.length(), 1)
   try
     app.cancel({
       schema: "isochronon.workbench.cancel-run.v1",
@@ -362,18 +559,14 @@ test "conformance failure retries terminalization without repeating providers" {
   let fail_once = [true]
   let conformance = [
     try! @application.ConformanceRegistration::new(
-      provider_id=@provider_moonecat.moonecat_provider_id,
+      provider_id=@provider_profinet.profinet_provider_id,
       evaluate_fn=trace => {
         if fail_once[0] {
           fail_once[0] = false
           raise @application.ConformanceEvaluation("injected-once")
         }
-        evaluate_moonecat_trace(trace)
+        evaluate_profinet_trace(trace)
       },
-    ),
-    try! @application.ConformanceRegistration::new(
-      provider_id=@provider_profinet.profinet_provider_id,
-      evaluate_fn=evaluate_profinet_trace,
     ),
   ]
   let journal_store = @storage.InMemoryRunJournalStore::new()
@@ -415,7 +608,7 @@ test "conformance failure retries terminalization without repeating providers" {
   let staged = journal_event_fixture(journal_store, "retry-terminal")
   assert_eq(
     staged.filter(event => event.kind == "provider-stopped").length(),
-    2,
+    1,
   )
   assert_eq(staged.filter(event => event.terminal).length(), 0)
   assert_false(app.artifact().available)
@@ -427,7 +620,7 @@ test "conformance failure retries terminalization without repeating providers" {
   let durable = journal_event_fixture(journal_store, "retry-terminal")
   assert_eq(
     durable.filter(event => event.kind == "provider-stopped").length(),
-    2,
+    1,
   )
   assert_eq(durable.filter(event => event.terminal).length(), 1)
   guard completed.terminal_artifact_digest is Some(artifact_digest) else {
@@ -451,7 +644,7 @@ test "one provider may own two exact assignments without identity collision" {
     journal_store=@storage.InMemoryRunJournalStore::new(),
     artifact_store=@storage.InMemoryArtifactStore::new(),
   )
-  assert_eq(app.project().assignments.length(), 3)
+  assert_eq(app.project().assignments.length(), 2)
   ignore(
     try! app.start({
       schema: "isochronon.workbench.start-run.v1",
@@ -469,7 +662,7 @@ test "one provider may own two exact assignments without identity collision" {
   let contributions = bundle
     .provider_contributions()
     .filter(item => {
-      item.provider_id().value() == @provider_moonecat.moonecat_provider_id
+      item.provider_id().value() == @provider_profinet.profinet_provider_id
     })
   assert_eq(contributions.length(), 2)
   assert_true(

@@ -55,7 +55,7 @@ assignment 在 activation 时解析并冻结，结构上至少引用：
 
 ## Commissioning
 
-`CommissioningAction` 与持续 `RunnerAdapter` 分离。`inspect-bus-identity`、device scan 等 action 只有在显式选择、获得 `RunPermit` 并满足目标能力时执行；它们不属于 Lockwire，不隐式决定持续 runner，也不因离线 sim/replay 结果产生 live claim。历史 `count_slaves` 仅是当前实现，AR7 以 typed ordered identity operation 替换。
+`CommissioningAction` 与持续 `RunnerAdapter` 分离。`inspect-bus-identity`、device scan 等 action 只有在显式选择、获得 `RunPermit` 并满足目标能力时执行；它们不属于 Lockwire，不隐式决定持续 runner，也不因离线 sim/replay 结果产生 live claim。MoonECAT 历史 `count_slaves` 根 action 已由 AR7M2/M3 的 typed ordered identity operation 取代。
 
 ## Release boundary
 
@@ -77,11 +77,16 @@ assignment 在 activation 时解析并冻结，结构上至少引用：
 
 CANopen、Modbus 和 Zenoh integration 同样位于各自 stack module。实验阶段迁移不保留根 `provider_*` compatibility re-export。
 
-## AR6 当前组合根
+## 当前组合根
 
 `workbench_server/composition` 是当前 executable composition root：
 
-- 默认 project 含 MoonECAT/CiA 402 与 PROFINET 两个 protocol/provider assignment；
+- 默认 project 含 MoonECAT/CiA 402 与 PROFINET 两个 protocol/provider requirement；
+  selected offline preset 只把 PROFINET deployment 分配给 runner，MoonECAT
+  `inspect-bus-identity` 是独立 revision-bound operation composition，不是 runner；
+- MoonECAT composition 从 stack-owned `DeviceProfile`/instance binding 和
+  `ProjectRevisionRecord` exact selected profile/manifest pin 构造，operation、result
+  schema、capture filter、policy、ordered topology 与 closure 共同进入 digest；
 - provider catalog 同时含一个合法但未选的 Modbus bundle，用来证明选择只受 exact
   activated binding 影响；
 - application 只接收 immutable catalog/factory/evaluator registration，不直接导入

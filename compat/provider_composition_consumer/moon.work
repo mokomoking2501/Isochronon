@@ -9,9 +9,10 @@ members = [
   "../../profile_cia402",
   "../../provider_contracts",
   "../../provider_modbus",
-  "../../provider_moonecat",
   "../../provider_profinet",
   "../../MoonECAT",
   "../../profinet_master",
+  "../../workbench_api",
+  "../../workbench_server",
   ".",
 ]
