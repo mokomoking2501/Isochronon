@@ -1,6 +1,6 @@
 # 当前能力基线
 
-本页记录截至 2026-08-04 E5V 的代码与现场证据事实。规范目标仍以
+本页记录截至 2026-08-04 AR7M6 的代码与现场证据事实。规范目标仍以
 `docs/architecture/` 为准；历史任务和早期计划不能覆盖当前代码、公开 `.mbti` 与
 `TASKS.md` 的证据。
 
@@ -10,9 +10,9 @@
 | --- | --- | --- |
 | workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend；AR7V 首个 accepted scoped claims；AR7C exact ProductionRun claim/grant/permit gate；E5V fixed accepted graph 的只读 Workbench projection | 其他 target 与实际 production operation 现场证据 |
 | Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、hardened Windows Npcap transport、bounded pcapng/correlation、固定 identity 的 Windows no-shell host process adapter；AR7V 已实跑 Npcap/dumpcap/tshark | cyclic/timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy；跨 NIC/多从站结论 |
-| backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；AR7V 让 stack-owned identity operation 通过 fixed Windows/Npcap real target；同一 multi-protocol project 另执行 PROFINET offline runner | 现场 cyclic/timing/断线恢复、多从站与设备互操作 |
-| object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；profile 独立持有可复用语义，具体 address/codec binding 由 provider 拥有 | moonchor 执行 adapter、真实运行事实 |
-| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；一次 frozen bundle 显式固定 1..16 个 exact atomic scopes、完整 assessment set 与 per-Passed-scope claims；durable session replay preflight、file-backed bundle/assessment/claim/grant graph；AR7C production admission receipt；E5V 以启动前闭集 selector 重开 fixed accepted graph 并投影 interface/capture/assessment/claim/historical grant；Project/Run/Artifact/Host/Verification/Production Admission 六个独立 read model，无 global verified/override | 实际 production provider execution、现场 reconnect/timing |
+| backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；AR7V 让 stack-owned identity operation 通过 fixed Windows/Npcap real target；AR7M6 为 SafeOp operation 固定 no-live `native.npcap` project/runnable；同一 multi-protocol project 另执行 PROFINET offline runner | SafeOp/PDO/WKC 现场闭环、cyclic timing、断线恢复、多从站与设备互操作 |
+| object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；`CiA402SafeOpReadonlyObservation` 固定八个只读 drive→controller contract，具体 address/codec binding 由 MoonECAT 拥有 | SafeOp sample semantic bridge 与真实运行事实 |
+| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；SafeOp operation-only project 固定 timing/link/backend/budget 且零 runner assignment；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；一次 frozen bundle 显式固定 1..16 个 exact atomic scopes、完整 assessment set 与 per-Passed-scope claims；durable session replay preflight、file-backed bundle/assessment/claim/grant graph；AR7C production admission receipt；E5V 以启动前闭集 selector 重开 fixed accepted graph 并投影 interface/capture/assessment/claim/historical grant；Project/Run/Artifact/Host/Verification/Production Admission 六个独立 read model，无 global verified/override | SafeOp permit/verifier/live producer、实际 production provider execution、现场 reconnect/timing |
 | live evidence | fixed “以太网 2”/Npcap/MoonECAT identity run：24 packets、12 transactions、trace/pcap/tshark exact mapping、两个 Passed assessment、两个 Ed25519 claims | cyclic PDO、WKC/DC 稳态、真实 timing、multi-slave、Linux/embedded/PROFINET、互操作/认证 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
@@ -135,6 +135,10 @@ pcapng，并由独立 verifier/tshark 产生两个 exact claims。结果见
   与 PROFINET 组合，但当前 selected offline preset 只有 PROFINET runner assignment；
   MoonECAT 只形成 revision-bound typed identity operation selection，未混入周期 runner。
   catalog 中额外未选 Modbus bundle 不影响执行。
+  独立 SafeOp project composition 进一步固定 exact VT EX CA20 asset、只读 CiA 402
+  semantic profile、provider manifest、`ProjectRevisionRecord` 与 Native/NativeHost
+  `RunnableRevision`；selected task binding 不含 protocol role，因此 runner assignment 为零，
+  operation 仍由后续 verification request/permit 单独选择。这只是 no-live closure。
   active session 持有原 Runnable/composition，工程 replacement 不热切换已运行
   adapter。
 - `fieldbus_core` 已整体删除且没有 re-export、deprecated alias 或旧 CLI。CiA 402

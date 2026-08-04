@@ -102,3 +102,4 @@
 | A27 | Accepted | WKC 单次 mismatch 必须记录并使 WKC scope 失败，但允许 PDO 观测继续；连续 3 次 mismatch 才中止 operation。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |
 | A28 | Accepted | link I/O、SafeOp PDO、WKC、DC、CiA 402 使用独立 atomic scopes；任一 scope 不得推导其他 scope 已验证。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |
 | A29 | Accepted | SafeOp asset/config 只允许运行前切换；embedded bundle 本身是 no-live composition fact，不构成 permit、assessment、claim 或硬件证据。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |
+| A30 | Accepted | 一次性 SafeOp provider operation 使用 operation-only deployment：`TaskBinding` 保留 timing/link/backend 但不绑定 protocol role，因此 `RunProfilePlan` 有零 `RunnerAssignment`；工程仍保留 exact protocol role 供 provider/device binding 所有权校验，operation 由 composition/verification request/permit 单独选择，不能伪造成持续 runner。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |

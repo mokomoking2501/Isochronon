@@ -70,6 +70,12 @@ activation promotion。record 缺失或任一 pin 漂移都拒绝，Workbench �
 
 `RunnableRevisionPin` 被 execution session 固定。session 开始后，project activation 或 catalog generation 的变化不改变该 session。
 
+一次性 provider operation 可以选择 operation-only deployment：task binding 仍进入
+`RunProfilePlan` 并解析 timing/link/backend/budget，但不列出 protocol role，因此 runner
+requirement/assignment 均为零。protocol role 仍可存在于工程中，用于 provider-owned
+device binding 的所有权校验；实际 operation 由 verification request 与 permit 单独固定。
+这只适用于一次性 operation，不适用于需要持续执行协议角色的 task。
+
 ## 持久格式
 
 `ProjectDocument` 只有一个 versioned typed codec，由 `isoproject/document` 拥有：

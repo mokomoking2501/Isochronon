@@ -30,7 +30,8 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
 - `provider_canopen`、`provider_modbus`、`provider_zenoh`：各自拥有离线
   wire binding/fixture；
 - `MoonECAT/isochronon_provider`：stack-owned typed `inspect-bus-identity`、ordered
-  topology、operation policy/result、capture filter 和 assurance decoder；根
+  topology、SafeOp read-only PDO operation、operation policy/result、capture filter 和
+  atomic assurance decoder；根
   `provider_moonecat` 已删除；`provider_profinet` 仍是待迁移的根 integration；
 - `isoproject`：canonical 工程文档、检查、激活、运行许可与三个持久化端口；
   file adapter 已覆盖 immutable revision closure、checksum transaction、CAS claim
@@ -49,6 +50,8 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   E5V 可在 server 启动前用闭集 `ar7vf-fixed` selector 只读重开 exact accepted CAS graph，
   投影 interface/capture/evidence/historical grant，但不重跑现场 operation，也不把历史
   grant 变成当前 admission；不合成 global verified，也不提供 admission override；
+  独立 no-live SafeOp composition 固定 exact VT EX CA20 asset、只读 CiA 402 profile、
+  provider manifest、operation-only `RunProfilePlan` 与零 runner assignment runnable；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 

@@ -260,6 +260,15 @@ atomic scope。单次 WKC mismatch 必须保留为事实且使 WKC scope 失败�
 一个总线“已验证”结论。AR7M5 的 embedded bundle 只是 no-live composition asset，
 不产生 permit、assessment、claim 或硬件能力声明。
 
+该一次性 operation 使用 operation-only project deployment：selected `TaskBinding` 仍固定
+4 ms timing、2 ms deadline、link requirement、`native.npcap` backend 与 bounded budget，
+但其 `protocol_role_binding_ids` 为空，因此编译出的 `RunProfilePlan` 不产生
+`RunnerAssignment`。工程中仍保留 `ethercat-controller` protocol role，专用于证明
+`ProviderDeviceInstanceBinding` 的 device/role/provider 所有权。SafeOp operation id 由
+composition、后续 `VerificationRun` request 和 one-time `RunPermit` 单独固定；它不是
+`RunnerAdapter`，也不能借零 assignment 规避持续协议任务必须显式 assignment 的规则。
+project、asset 或 backend 只能在运行前重新解析；active session 固定原 runnable/binding。
+
 ## Capture 与 packet correlation
 
 VerificationRun 同时拥有 backend 和独立 capture，并由一个 cooperative interface lease 约束。Windows 第一版使用 named mutex 协调 Isochronon runtime 和其 dumpcap child；这不是物理 NIC exclusivity。发现与 provider operation policy 冲突的外部 traffic contamination 必须使 assessment 失败或 incomplete。
