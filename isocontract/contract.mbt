@@ -62,6 +62,7 @@ pub fn ObjectKind::label(self : ObjectKind) -> String {
 pub(all) enum ValueSchema {
   BoolValue
   I8Value
+  I16Value
   I32Value
   U16Value
   StateValue
@@ -73,6 +74,7 @@ pub fn ValueSchema::label(self : ValueSchema) -> String {
   match self {
     BoolValue => "bool"
     I8Value => "i8"
+    I16Value => "i16"
     I32Value => "i32"
     U16Value => "u16"
     StateValue => "state"
@@ -96,6 +98,7 @@ pub fn ContractValue::schema_matches(
   match (self, schema) {
     (Bool(_), BoolValue) => true
     (Integer(value), I8Value) => value >= -128L && value <= 127L
+    (Integer(value), I16Value) => value >= -32_768L && value <= 32_767L
     (Integer(value), I32Value) =>
       value >= -2_147_483_648L && value <= 2_147_483_647L
     (Integer(value), U16Value) => value >= 0L && value <= 65_535L

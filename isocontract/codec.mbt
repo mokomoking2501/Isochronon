@@ -259,6 +259,7 @@ fn decode_value_schema(value : String) -> ValueSchema raise ContractCodecError {
   match value {
     "bool" => BoolValue
     "i8" => I8Value
+    "i16" => I16Value
     "i32" => I32Value
     "u16" => U16Value
     "state" => StateValue

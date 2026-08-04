@@ -102,6 +102,25 @@ test "logical values check schema constraints without payload or trace semantics
 }
 
 ///|
+test "signed 16-bit schema is exact and survives canonical codec" {
+  let contract = try! @isocontract.ObjectContract::new(
+    id=try! @isocontract.ContractId::new("axis.actual_torque"),
+    kind=@isocontract.Signal,
+    schema=@isocontract.I16Value,
+    authority=@isocontract.ReadOnly,
+  )
+  assert_true(contract.accepts_value(@isocontract.Integer(-32_768L)))
+  assert_true(contract.accepts_value(@isocontract.Integer(32_767L)))
+  assert_false(contract.accepts_value(@isocontract.Integer(-32_769L)))
+  assert_false(contract.accepts_value(@isocontract.Integer(32_768L)))
+  let contracts = try! @isocontract.ContractSet::new([contract])
+  let decoded = try! @isocontract.contract_set_from_canonical_json(
+    contracts.to_canonical_json(),
+  )
+  assert_eq(decoded.digest_hex(), contracts.digest_hex())
+}
+
+///|
 test "temporal policy rejects silent timeout action and invalid durations" {
   try
     @isocontract.TemporalPolicy::new(timeout_action=@isocontract.HoldLast)
