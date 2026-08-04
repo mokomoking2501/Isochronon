@@ -240,6 +240,26 @@ backend 只把重新观察到的 interface identity/MAC 作为 typed binding fac
 
 ProjectDocument、Lockwire、Workbench core/frontend 都不得解析具体协议 profile、设备 identity 或 capture payload。首个 Windows/Npcap/MoonECAT target 的 ESI、ordered topology、identity operation、echo 和 capture policy 已独立记录在 [AR7 Windows/Npcap/MoonECAT 验证目标设计](../research/ar7-windows-npcap-moonecat-verification-target.md)，不构成通用 architecture API。
 
+### MoonECAT SafeOp/PDO 扩展
+
+SafeOp/PDO 纵切仍遵守 stack-owned integration 边界。MoonECAT 拥有 ESI projection、
+CoE discovery、SM/FMMU 配置、PDO layout、WKC 计算、ESM transition、result schema 和
+assurance decoder；root composition 只固定这些 public asset 的 identity/digest，并把它们
+装入后续的 exact project revision、runnable 和 verification request。root、IsoProject 与
+Lockwire 不读取 projection 内的 EtherCAT 字段，也不自行解释 PDO/SDO/WKC。
+
+首个扩展目标固定用户 ESI `VT_EX_CA20_20250705.xml` 的 exact canonical projection、
+physical position 0、station `0x1001`、SafeOp、4 ms 周期和 1000 cycles。它只允许
+read-only TxPDO 观测；不进入 OP，不写 RxPDO/output，不启用 DC，不执行 reconnect，
+也不进行 CiA 402 状态机或寄存器写入。配置或 asset 只能在运行前切换；active session
+继续受 frozen binding 约束。
+
+验证结果至少分离为 `moonecat.safeop-readonly-pdo` 与 `moonecat.safeop-wkc` 两个
+atomic scope。单次 WKC mismatch 必须保留为事实且使 WKC scope 失败，但 PDO 采集可继续；
+连续 3 次 mismatch 才中止 operation。link I/O、PDO、WKC、DC 和 CiA 402 不得合并成
+一个总线“已验证”结论。AR7M5 的 embedded bundle 只是 no-live composition asset，
+不产生 permit、assessment、claim 或硬件能力声明。
+
 ## Capture 与 packet correlation
 
 VerificationRun 同时拥有 backend 和独立 capture，并由一个 cooperative interface lease 约束。Windows 第一版使用 named mutex 协调 Isochronon runtime 和其 dumpcap child；这不是物理 NIC exclusivity。发现与 provider operation policy 冲突的外部 traffic contamination 必须使 assessment 失败或 incomplete。

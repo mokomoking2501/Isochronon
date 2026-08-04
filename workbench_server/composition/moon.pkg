@@ -2,6 +2,7 @@ import {
   "mokomoking2501/concord/protocol_ast",
   "mokomoking2501/MoonECAT/device_profile",
   "mokomoking2501/MoonECAT/isochronon_provider",
+  "mokomoking2501/MoonECAT/isochronon_provider/assurance" @moonecat_assurance,
   "mokomoking2501/isoconformance",
   "mokomoking2501/isocontent",
   "mokomoking2501/isoassurance",
@@ -27,5 +28,6 @@ import {
 
 import {
   "mokomoking2501/workbench_api",
+  "moonbitlang/core/debug",
   "moonbitlang/core/encoding/utf8",
 } for "wbtest"

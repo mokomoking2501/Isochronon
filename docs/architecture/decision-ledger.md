@@ -97,3 +97,8 @@
 | A22 | Accepted | embedded 使用同一 canonical artifacts 和基本文件系统，预留空间、运行中不 GC、不恢复 live；独立 wire evidence 由 AR7EV 验收。 | [embedded](real-backend-and-assurance.md#embeddedprofinet-与-8021as) |
 | A23 | Accepted | 802.1AS 真实 measurement/timestamp/servo/port assurance 独立为 AR7T，不能由 Npcap/MoonECAT identity claim 推导。 | [802.1AS](real-backend-and-assurance.md#embeddedprofinet-与-8021as) |
 | A24 | Accepted | AR7 拆为 no-live architecture/implementation、独立 hardware evidence、Production gate、embedded、PROFINET、802.1AS；一任务一提交且 breaking migration 无兼容层。 | [migration](../migration/architecture-reset.md) |
+| A25 | Accepted | MoonECAT SafeOp/PDO 语义全部留在 stack-owned integration；root 只组合 public asset identity/digest，不解析 ESI/PDO/SDO/WKC。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |
+| A26 | Accepted | 首次 PDO target 固定 exact 用户 ESI、position 0、station 0x1001、SafeOp、4 ms/1000 cycles，只读 TxPDO；不进入 OP/DC/reconnect/output/CiA 402 写路径。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |
+| A27 | Accepted | WKC 单次 mismatch 必须记录并使 WKC scope 失败，但允许 PDO 观测继续；连续 3 次 mismatch 才中止 operation。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |
+| A28 | Accepted | link I/O、SafeOp PDO、WKC、DC、CiA 402 使用独立 atomic scopes；任一 scope 不得推导其他 scope 已验证。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |
+| A29 | Accepted | SafeOp asset/config 只允许运行前切换；embedded bundle 本身是 no-live composition fact，不构成 permit、assessment、claim 或硬件证据。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |
