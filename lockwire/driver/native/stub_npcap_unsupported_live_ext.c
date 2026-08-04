@@ -26,6 +26,14 @@ int32_t lockwire_native_npcap_reobserve_binding(
 }
 
 MOONBIT_FFI_EXPORT
+moonbit_bytes_t lockwire_native_npcap_observe_binding(const char *name)
+{
+  (void)name;
+  lockwire_native_set_error(-3, "Npcap observation unsupported");
+  return moonbit_make_bytes(0, 0);
+}
+
+MOONBIT_FFI_EXPORT
 moonbit_bytes_t lockwire_native_npcap_local_mac(const char *name)
 {
   (void)name;

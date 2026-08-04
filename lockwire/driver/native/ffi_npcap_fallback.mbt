@@ -162,3 +162,9 @@ fn ffi_npcap_reobserve_binding(
   )
   -3
 }
+
+///|
+fn ffi_npcap_observe_binding(name : Bytes) -> Bytes {
+  ignore(name)
+  b""
+}

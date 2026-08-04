@@ -78,6 +78,22 @@ pub(all) struct NativeNpcapBindingFacts {
 } derive(Eq, Debug)
 
 ///|
+priv struct NativeNpcapObservationDocument {
+  schema : String
+  interface_guid : String
+  interface_luid : String
+  interface_index : Int
+  current_mac : String
+  permanent_mac : String
+  interface_type : Int
+  physical_medium : Int
+  media_connect_state : Int
+  link_up : Bool
+  transmit_speed_bps : Int64
+  receive_speed_bps : Int64
+} derive(ToJson, FromJson)
+
+///|
 priv struct NativeBindingDocument {
   schema : String
   version : Int
@@ -179,6 +195,74 @@ pub fn native_npcap_reobserve_binding(
       "actual Windows interface facts changed before live open",
     )
   }
+}
+
+///|
+/// Read the current Windows interface row without opening Npcap. The returned
+/// facts include the caller-pinned loader identity and are suitable for an
+/// exact resolved binding. A later `native_npcap_reobserve_binding` still has
+/// to close the observation-to-open race.
+pub fn native_npcap_observe_binding_facts(
+  config : NativeLinkSessionConfig,
+  loader : NativeNpcapLoaderIdentity,
+) -> NativeNpcapBindingFacts raise @runtime.BackendError {
+  validate_native_config(config)
+  if config.kind != NativeSessionNpcap {
+    raise @runtime.InvalidIdentity("Npcap observation requires Npcap config")
+  }
+  let bytes = ffi_npcap_observe_binding(@utf8.encode(config.interface_name))
+  decode_native_npcap_observation(config, loader, bytes)
+}
+
+///|
+fn decode_native_npcap_observation(
+  config : NativeLinkSessionConfig,
+  loader : NativeNpcapLoaderIdentity,
+  bytes : Bytes,
+) -> NativeNpcapBindingFacts raise @runtime.BackendError {
+  if bytes.is_empty() || bytes.length() > 4096 {
+    raise @runtime.InvalidIdentity("Windows Npcap observation is unavailable")
+  }
+  let text = @utf8.decode(bytes) catch {
+    _ =>
+      raise @runtime.InvalidIdentity("Windows Npcap observation is not UTF-8")
+  }
+  let parsed = @json.parse(text[:]) catch {
+    _ =>
+      raise @runtime.InvalidIdentity(
+        "Windows Npcap observation JSON is invalid",
+      )
+  }
+  let document : NativeNpcapObservationDocument = @json.from_json(parsed) catch {
+    _ =>
+      raise @runtime.InvalidIdentity(
+        "Windows Npcap observation shape is invalid",
+      )
+  }
+  if document.schema != "lockwire.native-npcap-observation.v1" ||
+    ToJson::to_json(document).stringify() != text {
+    raise @runtime.InvalidIdentity("Windows Npcap observation is non-canonical")
+  }
+  let facts : NativeNpcapBindingFacts = {
+    npf_interface_name: config.interface_name,
+    interface_guid: document.interface_guid,
+    interface_luid: document.interface_luid,
+    interface_index: document.interface_index,
+    current_mac: document.current_mac,
+    permanent_mac: document.permanent_mac,
+    interface_type: document.interface_type,
+    physical_medium: document.physical_medium,
+    media_connect_state: document.media_connect_state,
+    link_up: document.link_up,
+    transmit_speed_bps: document.transmit_speed_bps,
+    receive_speed_bps: document.receive_speed_bps,
+    wpcap_path: loader.wpcap_path(),
+    wpcap_sha256: loader.wpcap_sha256(),
+    packet_path: loader.packet_path(),
+    packet_sha256: loader.packet_sha256(),
+  }
+  validate_npcap_facts(config, facts)
+  facts
 }
 
 ///|

@@ -18,6 +18,35 @@ pub fn Ar7vTarget::fixed(
   verifier_path~ : String,
   verifier_sha256~ : String,
 ) -> Ar7vTarget raise @verification_run.VerificationRunError {
+  let config = ar7v_fixed_config()
+  let loader = @native.NativeNpcapLoaderIdentity::new(
+    wpcap_path="C:\\Windows\\System32\\Npcap\\wpcap.dll",
+    wpcap_sha256="cc843f391bda19188e900f66aaa409e3a1a89f50070d0da58d81c571e1cb3678",
+    packet_path="C:\\Windows\\System32\\Npcap\\Packet.dll",
+    packet_sha256="6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb",
+  ) catch {
+    error =>
+      raise @verification_run.InvalidVerificationRequest(
+        "Npcap loader identity: \{Repr(error)}",
+      )
+  }
+  let facts = @native.native_npcap_observe_binding_facts(config, loader) catch {
+    error =>
+      raise @verification_run.InvalidVerificationRequest(
+        "Npcap interface observation: \{Repr(error)}",
+      )
+  }
+  ar7v_target_from_facts(
+    session_id~,
+    verifier_path~,
+    verifier_sha256~,
+    config,
+    facts,
+  )
+}
+
+///|
+fn ar7v_fixed_config() -> @native.NativeLinkSessionConfig {
   let base_config = @native.native_link_session_config(
     @native.NativeSessionNpcap,
   )
@@ -35,23 +64,38 @@ pub fn Ar7vTarget::fixed(
     filter_expression: "ether proto 0x88a4 and not vlan",
     allow_live_open: true,
   }
-  let facts : @native.NativeNpcapBindingFacts = {
-    npf_interface_name: config.interface_name,
-    interface_guid: "{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
-    interface_luid: "1689399716741120",
-    interface_index: 14,
-    current_mac: "c8:ff:bf:03:53:af",
-    permanent_mac: "c8:ff:bf:03:53:af",
-    interface_type: 6,
-    physical_medium: 14,
-    media_connect_state: 1,
-    link_up: true,
-    transmit_speed_bps: 100_000_000L,
-    receive_speed_bps: 100_000_000L,
-    wpcap_path: "C:\\Windows\\System32\\Npcap\\wpcap.dll",
-    wpcap_sha256: "cc843f391bda19188e900f66aaa409e3a1a89f50070d0da58d81c571e1cb3678",
-    packet_path: "C:\\Windows\\System32\\Npcap\\Packet.dll",
-    packet_sha256: "6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb",
+  config
+}
+
+///|
+fn ar7v_target_from_facts(
+  session_id~ : String,
+  verifier_path~ : String,
+  verifier_sha256~ : String,
+  config : @native.NativeLinkSessionConfig,
+  facts : @native.NativeNpcapBindingFacts,
+) -> Ar7vTarget raise @verification_run.VerificationRunError {
+  if facts.npf_interface_name != config.interface_name ||
+    facts.interface_guid != "{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}" ||
+    facts.interface_luid != "1689399716741120" ||
+    facts.interface_index <= 0 ||
+    facts.current_mac != "c8:ff:bf:03:53:af" ||
+    facts.permanent_mac != "c8:ff:bf:03:53:af" ||
+    facts.interface_type != 6 ||
+    facts.physical_medium != 14 ||
+    facts.media_connect_state != 1 ||
+    !facts.link_up ||
+    facts.transmit_speed_bps != 100_000_000L ||
+    facts.receive_speed_bps != 100_000_000L ||
+    facts.wpcap_path != "C:\\Windows\\System32\\Npcap\\wpcap.dll" ||
+    facts.wpcap_sha256 !=
+    "cc843f391bda19188e900f66aaa409e3a1a89f50070d0da58d81c571e1cb3678" ||
+    facts.packet_path != "C:\\Windows\\System32\\Npcap\\Packet.dll" ||
+    facts.packet_sha256 !=
+    "6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb" {
+    raise @verification_run.InvalidVerificationRequest(
+      "observed Npcap facts do not match the fixed AR7V target",
+    )
   }
   let binding = @native.resolve_native_backend_binding(
     config,

@@ -18,6 +18,25 @@ test "AR7V environment evidence accepts the fixed host and UTC observation" {
 }
 
 ///|
+test "AR7V environment evidence preserves a fresh positive interface index" {
+  let evidence = Ar7vEnvironmentEvidence::parse(
+    ar7v_environment_fixture("1785781427829804300", interface_index="11"),
+  )
+  assert_eq(evidence.interface_index(), 11)
+  for invalid in ["0", "01", "-1"] {
+    try {
+      let _ = Ar7vEnvironmentEvidence::parse(
+        ar7v_environment_fixture("1785781427829804300", interface_index=invalid),
+      )
+    } catch {
+      _ => ()
+    } noraise {
+      _ => fail("expected interface index rejection")
+    }
+  }
+}
+
+///|
 test "AR7V environment evidence rejects monotonic uptime as persistent UTC" {
   try {
     let _ = Ar7vEnvironmentEvidence::parse(
@@ -46,7 +65,10 @@ test "AR7V verifier decoder preserves a bounded assess rejection" {
 }
 
 ///|
-fn ar7v_environment_fixture(observed_at_ns : String) -> Bytes {
+fn ar7v_environment_fixture(
+  observed_at_ns : String,
+  interface_index? : String = "14",
+) -> Bytes {
   let builder = StringBuilder::new()
   for
     value in [
@@ -55,7 +77,7 @@ fn ar7v_environment_fixture(observed_at_ns : String) -> Bytes {
       "\\Device\\NPF_{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
       "{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
       "1689399716741120",
-      "14",
+      interface_index,
       "c8:ff:bf:03:53:af",
       "c8:ff:bf:03:53:af",
       "6",

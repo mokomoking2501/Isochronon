@@ -183,6 +183,10 @@ extern "c" fn npcap_reobserve_binding_ffi(
 ) -> Int = "lockwire_native_npcap_reobserve_binding"
 
 ///|
+#borrow(name)
+extern "c" fn npcap_observe_binding_ffi(name : Bytes) -> Bytes = "lockwire_native_npcap_observe_binding"
+
+///|
 fn ffi_npcap_local_mac(name : Bytes) -> Bytes {
   npcap_local_mac_ffi(name)
 }
@@ -224,4 +228,9 @@ fn ffi_npcap_reobserve_binding(
     name, interface_guid, interface_luid, interface_index, current_mac, permanent_mac,
     physical_medium, media_connect_state, transmit_speed_bps, receive_speed_bps,
   )
+}
+
+///|
+fn ffi_npcap_observe_binding(name : Bytes) -> Bytes {
+  npcap_observe_binding_ffi(name)
 }

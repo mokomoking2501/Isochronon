@@ -44,7 +44,7 @@ test "AR7VF Workbench snapshot selection is exact sorted and defensive" {
   let snapshot = ar7vf_workbench_evidence_snapshot()
   assert_eq(
     snapshot.bundle_digest(),
-    "cfc37e9864e9a6403004fcac65a389ec7cb9858f1defc6523c224164f639c43a",
+    "25924f480b886c319b9136a542d918a5a8a695041ec9959b46af7b0a791d0b61",
   )
   assert_eq(snapshot.assessment_digests().length(), 2)
   assert_eq(snapshot.claim_digests().length(), 2)
@@ -53,6 +53,6 @@ test "AR7VF Workbench snapshot selection is exact sorted and defensive" {
   assert_eq(snapshot.claim_digests().length(), 2)
   assert_eq(
     snapshot.grant_digest(),
-    "ccb16c8119a2c9eec74a92421c56fc81ee1310bb44556f8b1e0c56c0624f4cab",
+    "652184ff267fabef58ce49438b317561d2915c902afc9a89842a8575133824cc",
   )
 }

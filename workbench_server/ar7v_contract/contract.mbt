@@ -49,13 +49,24 @@ pub fn Ar7vEnvironmentEvidence::parse(
   bytes : Bytes,
 ) -> Ar7vEnvironmentEvidence raise @verification_run.VerificationRunError {
   let fields = ar7v_parse_fields(bytes)
-  if fields.length() != 30 ||
-    fields[0] != "isochronon.ar7v.windows-npcap-environment.v1" ||
+  if fields.length() != 30 {
+    raise @verification_run.InvalidVerificationRequest(
+      "AR7V environment evidence does not match the fixed target",
+    )
+  }
+  let interface_index = @string.parse_int(fields[5][:]) catch {
+    _ =>
+      raise @verification_run.InvalidVerificationRequest(
+        "AR7V environment interface index",
+      )
+  }
+  if fields[0] != "isochronon.ar7v.windows-npcap-environment.v1" ||
     fields[1] != ar7v_target_identity ||
     fields[2] != "\\Device\\NPF_{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}" ||
     fields[3] != "{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}" ||
     fields[4] != "1689399716741120" ||
-    fields[5] != "14" ||
+    interface_index <= 0 ||
+    interface_index.to_string() != fields[5] ||
     fields[6] != "c8:ff:bf:03:53:af" ||
     fields[7] != "c8:ff:bf:03:53:af" ||
     fields[8] != "6" ||
@@ -103,7 +114,7 @@ pub fn Ar7vEnvironmentEvidence::parse(
     target_identity: fields[1],
     capture_interface: fields[2],
     interface_guid: fields[3],
-    interface_index: 14,
+    interface_index,
     current_mac: fields[6],
     permanent_mac: fields[7],
     link_up: true,

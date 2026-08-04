@@ -1,7 +1,7 @@
 ///|
 /// Exact deployment pin for the independently built verifier executable.
 /// This package is imported by the runner only, never by the verifier.
-pub let ar7v_verifier_sha256 : String = "82f02b4d9833912da7731ccd8f9bd96d5510824146c3ffb98f20fdf064fefe7d"
+pub let ar7v_verifier_sha256 : String = "88593fee972dff8b890c0e1190511b106544bfe674b2e27ea94f1a2ebdd5503d"
 
 ///|
 pub let ar7v_verifier_public_key_hex : String = "3b2e84640e95ff4937fc2c525bd41756da07cea02cb81549bd1609b66d9f3580"
@@ -78,18 +78,18 @@ pub struct Ar7vEvidenceSnapshotDescriptor {
 ///|
 pub fn ar7vf_workbench_evidence_snapshot() -> Ar7vEvidenceSnapshotDescriptor {
   let assessments = [
-    "4c480a3c9dd6b056212047caa9e50bde770e80e9a30287ef52e3cdb082434166", "ec4c280333187cdd623792858f885b8bb8ffd59b1676174c128995daec89891c",
+    "58d2677188aa99d6a8eb8c309f753fa978d4e7cea7a5edd2e5f4435e1fe3256b", "d3949231505127b9afdaa90c03ae2e9e85ee06fb1141c38cf937bc34a216dd42",
   ]
   assessments.sort()
   let claims = [
-    "ad30865d7a90748f2faf09f1618185850186f1c06f3bb8b1e01017436a037b81", "cd9b7fd72b474965cfa272374428bd9b4ecfd11a5599adb73c08df90a9203987",
+    "a306058a889c60f1d908de9098a0f69140d319cd058279bf50b36fb132350a3d", "b93a8a9f195fa0c5cbd532ac92916f260605835cf2f643ec93f835a4a82deaaa",
   ]
   claims.sort()
   {
-    bundle_digest: "cfc37e9864e9a6403004fcac65a389ec7cb9858f1defc6523c224164f639c43a",
+    bundle_digest: "25924f480b886c319b9136a542d918a5a8a695041ec9959b46af7b0a791d0b61",
     assessment_digests: assessments,
     claim_digests: claims,
-    grant_digest: "ccb16c8119a2c9eec74a92421c56fc81ee1310bb44556f8b1e0c56c0624f4cab",
+    grant_digest: "652184ff267fabef58ce49438b317561d2915c902afc9a89842a8575133824cc",
   }
 }
 

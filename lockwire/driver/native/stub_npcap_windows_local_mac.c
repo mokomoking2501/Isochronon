@@ -21,6 +21,7 @@
 #include <objbase.h>
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -103,6 +104,12 @@ static int extract_guid_token(const char *pcap_name, char *out_guid,
   return length;
 }
 
+static void format_mac_lower(const unsigned char value[6], char output[18])
+{
+  sprintf_s(output, 18, "%02x:%02x:%02x:%02x:%02x:%02x",
+            value[0], value[1], value[2], value[3], value[4], value[5]);
+}
+
 int lockwire_native_npcap_verify_interface_identity(
     const char *name, const char *guid, const char *luid_text,
     int32_t interface_index, const char *current_mac,
@@ -182,6 +189,54 @@ moonbit_bytes_t lockwire_native_npcap_local_mac(const char *name)
   }
   output = moonbit_make_bytes(6, 0);
   memcpy(output, row.PhysicalAddress, 6);
+  lockwire_native_set_error(LOCKWIRE_NATIVE_OK, "ok");
+  return output;
+}
+
+MOONBIT_FFI_EXPORT
+moonbit_bytes_t lockwire_native_npcap_observe_binding(const char *name)
+{
+  char name_buffer[1024];
+  char guid[64];
+  char current_mac[18];
+  char permanent_mac[18];
+  char json[1024];
+  MIB_IF_ROW2 row;
+  int written;
+  moonbit_bytes_t output;
+  if (!lockwire_native_npcap_copy_moonbit_bytes_to_c_string(
+      name, name_buffer, (int32_t)sizeof(name_buffer)) ||
+      !extract_guid_token(name_buffer, guid, (int)sizeof(guid)) ||
+      !row_for_guid(guid, &row) || row.PhysicalAddressLength != 6)
+  {
+    lockwire_native_set_error(-87, "GetIfEntry2 binding observation failed");
+    return moonbit_make_bytes(0, 0);
+  }
+  format_mac_lower(row.PhysicalAddress, current_mac);
+  format_mac_lower(row.PermanentPhysicalAddress, permanent_mac);
+  written = sprintf_s(
+      json, sizeof(json),
+      "{\"schema\":\"lockwire.native-npcap-observation.v1\","
+      "\"interface_guid\":\"%s\",\"interface_luid\":\"%llu\","
+      "\"interface_index\":%lu,\"current_mac\":\"%s\","
+      "\"permanent_mac\":\"%s\",\"interface_type\":%lu,"
+      "\"physical_medium\":%d,\"media_connect_state\":%d,"
+      "\"link_up\":%s,\"transmit_speed_bps\":\"%llu\","
+      "\"receive_speed_bps\":\"%llu\"}",
+      guid, (unsigned long long)row.InterfaceLuid.Value,
+      (unsigned long)row.InterfaceIndex, current_mac, permanent_mac,
+      (unsigned long)row.Type, (int)row.PhysicalMediumType,
+      (int)row.MediaConnectState,
+      row.OperStatus == IfOperStatusUp ? "true" : "false",
+      (unsigned long long)row.TransmitLinkSpeed,
+      (unsigned long long)row.ReceiveLinkSpeed);
+  if (written <= 0 || written >= (int)sizeof(json))
+  {
+    lockwire_native_set_error(-87, "Npcap binding observation encoding failed");
+    return moonbit_make_bytes(0, 0);
+  }
+  output = moonbit_make_bytes(written, 0);
+  memcpy(output, json, (size_t)written);
   lockwire_native_set_error(LOCKWIRE_NATIVE_OK, "ok");
   return output;
 }
