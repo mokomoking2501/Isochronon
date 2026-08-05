@@ -654,6 +654,22 @@ fn ar7v_verifier_init_key() -> String raise @verification_run.VerificationRunErr
 }
 
 ///|
+fn ar7v_claim_signer_accepts_verifier_id(verifier_id : String) -> Bool {
+  verifier_id == @contract.ar7v_verifier_id ||
+  verifier_id == @contract.ar7m7_safeop_verifier_id
+}
+
+///|
+fn ar7v_claim_signer_accepts_assessment(
+  assessment : @isoassurance.AssuranceAssessment,
+  assessment_digest : String,
+) -> Bool {
+  assessment.digest_hex() == assessment_digest &&
+  assessment.status() == @isoassurance.Passed &&
+  ar7v_claim_signer_accepts_verifier_id(assessment.verifier_id())
+}
+
+///|
 fn ar7v_verifier_sign(
   assessment_digest : String,
 ) -> String raise @verification_run.VerificationRunError {
@@ -671,9 +687,7 @@ fn ar7v_verifier_sign(
         "assessment reopen: \{Repr(error)}",
       )
   }
-  if assessment.digest_hex() != assessment_digest ||
-    assessment.status() != @isoassurance.Passed ||
-    assessment.verifier_id() != @contract.ar7v_verifier_id {
+  if !ar7v_claim_signer_accepts_assessment(assessment, assessment_digest) {
     raise @verification_run.VerifierRejected("assessment is not claim eligible")
   }
   let issued_at_ns = @os_native.native_utc_now_ns() catch {

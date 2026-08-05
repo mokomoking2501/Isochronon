@@ -178,6 +178,23 @@ AR7M14 后计划的下一次 fresh preflight 尚未访问 NIC 即被 Codex 执�
 fresh one-time permit。旧 bundle 的 environment 固定旧 verifier identity，不能离线改写或
 用新 verifier 重签，也不能据此声明 link/PDO/WKC Passed。
 
+AR7M14 后的权限 blocker 已在本轮恢复。fresh preflight 重新确认 fixed NIC/tool/DLL/verifier
+identity 后，session `ar7m7-135070578000000` 以 terminal completed 提交 bundle
+`6b1fbaafb9e170303fc0c5ec05bada481cf8fdcfa9a9592b81f43d57ed3ea4c0`，四份 evidence 为
+environment `94c8c9c922545b1a4ee6e06d756c255dfda2bbcb62349bdd4111f7c136c6e329`、result
+`7cb6fb54e1815f83a7c47e8c99ee83d32b3085589191198ba3a3b21090504fa5`、trace
+`000c7b1add7b4d65b84d4e50a9d7c50d27ca7eeed4defd4cad1f94562f0d812c` 和 pcapng
+`ce7b9f5c31b354bab293da79942807cb94d84acd9814dc3211be9b6c777aad16`。independent verifier
+证明 4146 packets、1000/1000 LRD PDO payload exact 和 1000/1000 WKC exact，link/PDO/WKC
+assessment `92e4db089a5b79e0a1b5e687c0fba5f177c8e1e96cc7597ad9e02e4cc17b04fb`、
+`187b22c619238f7bea815aa559025a46fefa3ad313bf8f47b21fd519fa8b8799`、
+`e4157f18f90b3c60d6bf2b71e9b5d5f6966ec25702aa761fbcdea41bb1cf63c3` 均为 Passed。
+
+本次 graph 仍不能验收，因为独立 signer 的历史单 identity gate 拒绝 SafeOp verifier ID，原子
+claim set 未形成。AR7M15 已用 exact 双 identity allowlist 修复并部署 verifier SHA-256
+`21c0cdc667f940bc4f74117c60764c73815a6096ce1a8bc60ca1972d48d45467`；旧 graph 不重签，
+AR7M7V 恢复 Open 并等待该提交后的 fresh run。
+
 ## Sources
 
 - `docs/research/ar7m7-moonecat-safeop-verification-run-composition.md`, accessed
