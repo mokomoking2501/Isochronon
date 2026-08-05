@@ -1,6 +1,30 @@
 ///|
+priv enum Ar7m7CliDecision {
+  Ar7m7CliExecute
+  Ar7m7CliReject(String)
+}
+
+///|
+let ar7m7_cli_usage : String = "expected no arguments"
+
+///|
+fn ar7m7_cli_decision(args : Array[String]) -> Ar7m7CliDecision {
+  if args.length() == 1 {
+    Ar7m7CliExecute
+  } else {
+    Ar7m7CliReject(ar7m7_cli_usage)
+  }
+}
+
+///|
 fn main {
-  let output = execute_ar7m7() catch {
+  let output = try {
+    match ar7m7_cli_decision(@env.args()) {
+      Ar7m7CliExecute => execute_ar7m7()
+      Ar7m7CliReject(detail) =>
+        "schema=isochronon.ar7m7.run-result.v1 status=error detail=" + detail
+    }
+  } catch {
     error =>
       "schema=isochronon.ar7m7.run-result.v1 status=error detail=\{Repr(error)}"
   }

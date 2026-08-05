@@ -11,6 +11,7 @@ import {
   "mokomoking2501/workbench_server/ar7v" @ar7v_lib,
   "mokomoking2501/workbench_server/ar7v_contract" @contract,
   "mokomoking2501/workbench_server/ar7v_deployment" @deployment,
+  "moonbitlang/core/env",
 }
 
 supported_targets = "+native"

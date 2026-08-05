@@ -80,3 +80,5 @@ fixed native `ar7v` executable 只有零个用户参数可进入 live identity r
 `--inspect-assessment DIGEST` / `--inspect-bundle DIGEST` 两个 exact argv 形状可执行
 只读 CAS inspection，任何 unknown、缺值、空值、额外或混合参数都在 host clock、CAS、
 session/permit、capture 和 NIC side effect 前 fail closed。该 CLI gate 不替代 run 内部 permit。
+fixed native `ar7m7` SafeOp executable 更窄：只接受零个用户参数，不提供 inspection、
+`--run` 或兼容 alias；任何其他 argv 同样在副作用前拒绝。

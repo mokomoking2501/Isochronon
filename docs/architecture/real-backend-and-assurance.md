@@ -415,7 +415,9 @@ operator-facing native live executable 的 argv dispatch 也是运行前安全�
 只把零个用户参数解释为 live execute；assessment/bundle inspection 只接受各自 exact flag 加
 一个非空 digest。unknown、缺值、额外、重复或混合参数必须在读取 host clock、打开 CAS、
 构造 session/permit/target、spawn capture/verifier 或打开 NIC 前拒绝。CLI 形状 gate 不能替代
-内部 exact permit，也不能靠宽松 option lookup fallback 到 live operation。
+内部 exact permit，也不能靠宽松 option lookup fallback 到 live operation。fixed `ar7m7`
+SafeOp executable 只接受零个用户参数，不继承 AR7V inspection command；任何其他 argv
+使用同一 pre-side-effect reject 原则。
 
 Workbench 分别显示 configured、permit、capture、run、assessment、claim、grant 和 artifact 状态，不合成为全局“verified”绿灯，也不提供绕过 permit/grant 的 override button。provider-specific detail 通过编译期注册的有界 projection 显示；frontend/core 不解析具体协议。
 
