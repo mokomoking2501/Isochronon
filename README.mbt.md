@@ -50,8 +50,10 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   E5V 可在 server 启动前用闭集 `ar7vf-fixed` selector 只读重开 exact accepted CAS graph，
   投影 interface/capture/evidence/historical grant，但不重跑现场 operation，也不把历史
   grant 变成当前 admission；不合成 global verified，也不提供 admission override；
-  独立 no-live SafeOp composition 固定 exact VT EX CA20 asset、只读 CiA 402 profile、
-  provider manifest、operation-only `RunProfilePlan` 与零 runner assignment runnable；
+  SafeOp composition 固定 exact VT EX CA20 asset、只读 CiA 402 profile、provider
+  manifest、operation-only `RunProfilePlan` 与零 runner assignment runnable；AR7M7 已把
+  它接入唯一 `VerificationRunApplicationEntry`、fixed Windows/Npcap host、CAS/capture、
+  独立 verifier 和三 atomic scope 的 no-live CLI，但尚未执行该 cyclic hardware run；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 

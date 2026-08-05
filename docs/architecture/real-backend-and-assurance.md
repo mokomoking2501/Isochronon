@@ -51,6 +51,13 @@ atomic scope 均取得 Passed assessment 和 Ed25519 claim。完整 digest 与�
 runnable/profile/单从站 topology/tool identity/run；不证明 cyclic、timing、zero-copy、
 多从站、断线恢复或 production readiness。
 
+AR7M7 随后把 exact VT EX CA20 SafeOp project 接入同一
+`VerificationRunApplicationEntry`：fresh request/permit 固定 runnable、operation、
+resolved backend/config、target/effects 与 link/PDO/WKC 三个 atomic scope；operation port
+只经 already-open Lockwire `LinkSession` 调 MoonECAT，独立 verifier 从 CAS 重开 exact
+environment/result/trace/pcap 后调用 stack-owned verifier。该 composition 和 CLI 已可执行，
+但 AR7M7 本身未打开 NIC、启动 capture、连接设备或生成 SafeOp claim。
+
 ## 运行目的与准入
 
 IsoProject application 定义两个不同目的：
@@ -257,8 +264,16 @@ read-only TxPDO 观测；不进入 OP，不写 RxPDO/output，不启用 DC，不
 验证结果至少分离为 `moonecat.safeop-readonly-pdo` 与 `moonecat.safeop-wkc` 两个
 atomic scope。单次 WKC mismatch 必须保留为事实且使 WKC scope 失败，但 PDO 采集可继续；
 连续 3 次 mismatch 才中止 operation。link I/O、PDO、WKC、DC 和 CiA 402 不得合并成
-一个总线“已验证”结论。AR7M5 的 embedded bundle 只是 no-live composition asset，
-不产生 permit、assessment、claim 或硬件能力声明。
+一个总线“已验证”结论。AR7M5 的 embedded bundle 本身只是 no-live composition asset，
+不产生 permit、assessment、claim 或硬件能力声明。AR7M7 将该 asset 接入统一
+VerificationRun lifecycle，但仍只证明 executable composition，不证明现场结果。
+
+SafeOp canonical result `.v2` 内嵌同一次 operation 的 bounded identity artifact。
+MoonECAT external verifier 必须独立重开该 artifact，匹配 exact topology/policy/profile，
+再将 identity effect TX digest 与同一 native trace 的前缀对齐，并从 WKC=1 APRD response
+重组 16-byte SII raw identity；任何 digest、target 或 trace join 漂移都在 PDO/WKC
+disposition 之前 fail closed。root 不读取或回传 `identity_result_digest`，且该前置 join
+不会额外生成 identity scope 或复用历史 identity claim。
 
 该一次性 operation 使用 operation-only project deployment：selected `TaskBinding` 仍固定
 4 ms timing、2 ms deadline、link requirement、`native.npcap` backend 与 bounded budget，

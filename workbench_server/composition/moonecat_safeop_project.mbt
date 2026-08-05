@@ -47,9 +47,6 @@ let moonecat_safeop_timing_id : String = "safeop-four-ms"
 let moonecat_safeop_link_id : String = "ethercat-link"
 
 ///|
-let moonecat_safeop_verifier_id : String = "moonecat.safeop.verifier.v1"
-
-///|
 pub struct MoonEcatSafeOpProjectComposition {
   priv revision_record : @storage.ProjectRevisionRecord
   priv runnable : @activation.RunnableRevision
@@ -70,17 +67,17 @@ pub fn moonecat_safeop_assurance_policy() -> @isoassurance.AssurancePolicy raise
       @isoassurance.ClaimRequirement::new(
         operation=@ar7v_contract.ar7v_link_scope_operation,
         environment=@ar7v_contract.ar7v_target_identity,
-        verifier_id=moonecat_safeop_verifier_id,
+        verifier_id=@ar7v_contract.ar7m7_safeop_verifier_id,
       ),
       @isoassurance.ClaimRequirement::new(
         operation=@moonecat_assurance.safeop_pdo_assurance_scope,
         environment=@ar7v_contract.ar7v_target_identity,
-        verifier_id=moonecat_safeop_verifier_id,
+        verifier_id=@ar7v_contract.ar7m7_safeop_verifier_id,
       ),
       @isoassurance.ClaimRequirement::new(
         operation=@moonecat_assurance.safeop_wkc_assurance_scope,
         environment=@ar7v_contract.ar7v_target_identity,
-        verifier_id=moonecat_safeop_verifier_id,
+        verifier_id=@ar7v_contract.ar7m7_safeop_verifier_id,
       ),
     ],
     grant_ttl_ns=60_000_000_000L,
@@ -605,6 +602,13 @@ pub fn MoonEcatSafeOpProjectComposition::provider_manifest_digest(
   self : MoonEcatSafeOpProjectComposition,
 ) -> String {
   self.provider_manifest.digest_hex()
+}
+
+///|
+pub fn MoonEcatSafeOpProjectComposition::verifier_id(
+  _self : MoonEcatSafeOpProjectComposition,
+) -> String {
+  @ar7v_contract.ar7m7_safeop_verifier_id
 }
 
 ///|

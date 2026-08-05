@@ -1,15 +1,37 @@
 ///|
+priv struct Ar7vFixedHostTarget {
+  config : @native.NativeLinkSessionConfig
+  facts : @native.NativeNpcapBindingFacts
+  binding : @runtime.ResolvedBackendBinding
+  catalog : @runtime.BackendCatalog
+  run_configuration : @runtime.RunConfiguration
+  dumpcap : @pcapng.HostToolIdentity
+  tshark : @pcapng.HostToolIdentity
+  verifier : @pcapng.HostToolIdentity
+}
+
+///|
 pub struct Ar7vTarget {
-  priv config : @native.NativeLinkSessionConfig
-  priv facts : @native.NativeNpcapBindingFacts
-  priv binding : @runtime.ResolvedBackendBinding
-  priv catalog : @runtime.BackendCatalog
-  priv run_configuration : @runtime.RunConfiguration
+  priv host : Ar7vFixedHostTarget
   priv composition : @composition.MoonEcatIdentityComposition
   priv runnable : @activation.RunnableRevision
-  priv dumpcap : @pcapng.HostToolIdentity
-  priv tshark : @pcapng.HostToolIdentity
-  priv verifier : @pcapng.HostToolIdentity
+}
+
+///|
+fn Ar7vFixedHostTarget::fixed(
+  session_id~ : String,
+  verifier_path~ : String,
+  verifier_sha256~ : String,
+) -> Ar7vFixedHostTarget raise @verification_run.VerificationRunError {
+  let config = ar7v_fixed_config()
+  let facts = ar7v_observe_fixed_facts(config)
+  Ar7vFixedHostTarget::from_facts(
+    session_id~,
+    verifier_path~,
+    verifier_sha256~,
+    config,
+    facts,
+  )
 }
 
 ///|
@@ -18,7 +40,15 @@ pub fn Ar7vTarget::fixed(
   verifier_path~ : String,
   verifier_sha256~ : String,
 ) -> Ar7vTarget raise @verification_run.VerificationRunError {
-  let config = ar7v_fixed_config()
+  ar7v_identity_target_from_host(
+    Ar7vFixedHostTarget::fixed(session_id~, verifier_path~, verifier_sha256~),
+  )
+}
+
+///|
+fn ar7v_observe_fixed_facts(
+  config : @native.NativeLinkSessionConfig,
+) -> @native.NativeNpcapBindingFacts raise @verification_run.VerificationRunError {
   let loader = @native.NativeNpcapLoaderIdentity::new(
     wpcap_path="C:\\Windows\\System32\\Npcap\\wpcap.dll",
     wpcap_sha256="cc843f391bda19188e900f66aaa409e3a1a89f50070d0da58d81c571e1cb3678",
@@ -30,19 +60,12 @@ pub fn Ar7vTarget::fixed(
         "Npcap loader identity: \{Repr(error)}",
       )
   }
-  let facts = @native.native_npcap_observe_binding_facts(config, loader) catch {
+  @native.native_npcap_observe_binding_facts(config, loader) catch {
     error =>
       raise @verification_run.InvalidVerificationRequest(
         "Npcap interface observation: \{Repr(error)}",
       )
   }
-  ar7v_target_from_facts(
-    session_id~,
-    verifier_path~,
-    verifier_sha256~,
-    config,
-    facts,
-  )
 }
 
 ///|
@@ -68,13 +91,13 @@ fn ar7v_fixed_config() -> @native.NativeLinkSessionConfig {
 }
 
 ///|
-fn ar7v_target_from_facts(
+fn Ar7vFixedHostTarget::from_facts(
   session_id~ : String,
   verifier_path~ : String,
   verifier_sha256~ : String,
   config : @native.NativeLinkSessionConfig,
   facts : @native.NativeNpcapBindingFacts,
-) -> Ar7vTarget raise @verification_run.VerificationRunError {
+) -> Ar7vFixedHostTarget raise @verification_run.VerificationRunError {
   if facts.npf_interface_name != config.interface_name ||
     facts.interface_guid != "{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}" ||
     facts.interface_luid != "1689399716741120" ||
@@ -129,18 +152,6 @@ fn ar7v_target_from_facts(
         "run config: \{Repr(error)}",
       )
   }
-  let composition = @composition.default_moonecat_identity_composition() catch {
-    error =>
-      raise @verification_run.InvalidVerificationRequest(
-        "composition: \{Repr(error)}",
-      )
-  }
-  let runnable = @composition.default_verification_runnable() catch {
-    error =>
-      raise @verification_run.InvalidVerificationRequest(
-        "runnable: \{Repr(error)}",
-      )
-  }
   let dumpcap = @pcapng.HostToolIdentity::windows_dumpcap(
     absolute_path="C:\\Program Files\\Wireshark\\dumpcap.exe",
     version="4.6.3",
@@ -176,8 +187,6 @@ fn ar7v_target_from_facts(
     binding,
     catalog,
     run_configuration,
-    composition,
-    runnable,
     dumpcap,
     tshark,
     verifier,
@@ -185,32 +194,51 @@ fn ar7v_target_from_facts(
 }
 
 ///|
+fn ar7v_identity_target_from_host(
+  host : Ar7vFixedHostTarget,
+) -> Ar7vTarget raise @verification_run.VerificationRunError {
+  let composition = @composition.default_moonecat_identity_composition() catch {
+    error =>
+      raise @verification_run.InvalidVerificationRequest(
+        "composition: \{Repr(error)}",
+      )
+  }
+  let runnable = @composition.default_verification_runnable() catch {
+    error =>
+      raise @verification_run.InvalidVerificationRequest(
+        "runnable: \{Repr(error)}",
+      )
+  }
+  { host, composition, runnable }
+}
+
+///|
 pub fn Ar7vTarget::config(self : Ar7vTarget) -> @native.NativeLinkSessionConfig {
-  self.config
+  self.host.config
 }
 
 ///|
 pub fn Ar7vTarget::facts(self : Ar7vTarget) -> @native.NativeNpcapBindingFacts {
-  self.facts
+  self.host.facts
 }
 
 ///|
 pub fn Ar7vTarget::binding(
   self : Ar7vTarget,
 ) -> @runtime.ResolvedBackendBinding {
-  self.binding
+  self.host.binding
 }
 
 ///|
 pub fn Ar7vTarget::catalog(self : Ar7vTarget) -> @runtime.BackendCatalog {
-  self.catalog
+  self.host.catalog
 }
 
 ///|
 pub fn Ar7vTarget::run_configuration(
   self : Ar7vTarget,
 ) -> @runtime.RunConfiguration {
-  self.run_configuration
+  self.host.run_configuration
 }
 
 ///|
@@ -227,17 +255,17 @@ pub fn Ar7vTarget::runnable(self : Ar7vTarget) -> @activation.RunnableRevision {
 
 ///|
 pub fn Ar7vTarget::dumpcap(self : Ar7vTarget) -> @pcapng.HostToolIdentity {
-  self.dumpcap
+  self.host.dumpcap
 }
 
 ///|
 pub fn Ar7vTarget::tshark(self : Ar7vTarget) -> @pcapng.HostToolIdentity {
-  self.tshark
+  self.host.tshark
 }
 
 ///|
 pub fn Ar7vTarget::verifier(self : Ar7vTarget) -> @pcapng.HostToolIdentity {
-  self.verifier
+  self.host.verifier
 }
 
 ///|

@@ -10,7 +10,11 @@ fn main {
   let response = try {
     match action {
       "init-key" => ar7v_verifier_init_key()
-      "assess" => ar7v_verifier_assess(read_input_digest())
+      "assess" =>
+        ar7v_verifier_assess(
+          read_input_digest(),
+          read_expected_verifier_sha256(),
+        )
       "sign" => ar7v_verifier_sign(read_input_digest())
       _ => raise @verification_run.VerifierRejected("unknown verifier action")
     }
@@ -18,6 +22,26 @@ fn main {
     error => @contract.ar7v_error_response_text(action, "\{Repr(error)}")
   }
   println(response)
+}
+
+///|
+fn read_expected_verifier_sha256() -> String raise @verification_run.VerificationRunError {
+  let value = match @env.args().get(2) {
+    Some(value) => value
+    None =>
+      raise @verification_run.VerifierRejected(
+        "expected verifier SHA-256 is missing",
+      )
+  }
+  if value.length() != 64 ||
+    !value.all(char => {
+      (char >= '0' && char <= '9') || (char >= 'a' && char <= 'f')
+    }) {
+    raise @verification_run.VerifierRejected(
+      "expected verifier SHA-256 is invalid",
+    )
+  }
+  value
 }
 
 ///|
@@ -75,6 +99,7 @@ fn load_node(
 ///|
 fn ar7v_verifier_assess(
   bundle_digest : String,
+  expected_verifier_sha256 : String,
 ) -> String raise @verification_run.VerificationRunError {
   let storage = open_cas()
   let bundle_node = load_node(storage, bundle_digest, @storage.RunArtifactNode)
@@ -83,10 +108,20 @@ fn ar7v_verifier_assess(
   )
   if bundle.digest_hex() != bundle_digest ||
     bundle.terminal_label() != "completed" ||
-    bundle.target_identity() != @contract.ar7v_target_identity ||
-    bundle.verifier_id() != @contract.ar7v_verifier_id {
+    bundle.target_identity() != @contract.ar7v_target_identity {
     raise @verification_run.VerifierRejected(
       "bundle identity or terminal mismatch",
+    )
+  }
+  if bundle.operation_id() == @moonecat.safeop_readonly_pdo_operation_id {
+    return ar7m7_verifier_assess_safeop(
+      bundle_digest, bundle, expected_verifier_sha256,
+    )
+  }
+  if bundle.operation_id() != @contract.ar7v_identity_scope_operation ||
+    bundle.verifier_id() != @contract.ar7v_verifier_id {
+    raise @verification_run.VerifierRejected(
+      "identity operation or verifier mismatch",
     )
   }
   let scopes = bundle.scopes()
@@ -131,6 +166,11 @@ fn ar7v_verifier_assess(
     raise @verification_run.VerifierRejected("environment digest mismatch")
   }
   let environment = @contract.Ar7vEnvironmentEvidence::parse(environment_bytes)
+  if environment.verifier_sha256() != expected_verifier_sha256 {
+    raise @verification_run.VerifierRejected(
+      "environment verifier SHA-256 mismatch",
+    )
+  }
   let result_bytes = load_node(
     storage,
     result_ref.digest_hex(),
@@ -146,7 +186,11 @@ fn ar7v_verifier_assess(
     capture_ref.digest_hex(),
     @storage.EvidenceBlobNode,
   ).canonical_payload()
-  let tshark_stdout = run_tshark(capture_bytes, environment.capture_interface())
+  let tshark_stdout = run_tshark(
+    capture_bytes,
+    environment.capture_interface(),
+    @moonecat_verification.identity_tshark_fields(),
+  )
   let report = @moonecat_verification.verify_identity_external_evidence(
     result_bytes~,
     result_digest=result_ref.digest_hex(),
@@ -194,6 +238,203 @@ fn ar7v_verifier_assess(
 }
 
 ///|
+fn ar7m7_verifier_assess_safeop(
+  bundle_digest : String,
+  bundle : @verification_run.VerificationRunBundleView,
+  expected_verifier_sha256 : String,
+) -> String raise @verification_run.VerificationRunError {
+  if bundle.verifier_id() != @contract.ar7m7_safeop_verifier_id {
+    raise @verification_run.VerifierRejected("SafeOp verifier mismatch")
+  }
+  let composition = @composition.exact_vt_ex_ca20_safeop_project_composition() catch {
+    error =>
+      raise @verification_run.VerifierRejected(
+        "SafeOp composition: \{Repr(error)}",
+      )
+  }
+  if composition.verifier_id() != bundle.verifier_id() ||
+    composition.runnable().pin().digest_hex() != bundle.runnable_digest() {
+    raise @verification_run.VerifierRejected(
+      "SafeOp runnable or verifier pin mismatch",
+    )
+  }
+  let policy_ref = composition.assurance_policy().reference()
+  let bundle_policy = bundle.assurance_policy()
+  if policy_ref.policy_id() != bundle_policy.policy_id() ||
+    policy_ref.revision() != bundle_policy.revision() ||
+    policy_ref.digest_hex() != bundle_policy.digest_hex() {
+    raise @verification_run.VerifierRejected("SafeOp assurance policy mismatch")
+  }
+  let asset_bundle = composition.asset_bundle()
+  let scopes = bundle.scopes()
+  if scopes.length() != 3 ||
+    !scopes.any(scope => {
+      scope.operation() == @contract.ar7v_link_scope_operation
+    }) ||
+    !scopes.any(scope => scope.operation() == asset_bundle.pdo_scope()) ||
+    !scopes.any(scope => scope.operation() == asset_bundle.wkc_scope()) ||
+    scopes.any(scope => {
+      scope.subject() != bundle.runnable_digest() ||
+      scope.environment() != @contract.ar7v_target_identity
+    }) {
+    raise @verification_run.VerifierRejected("SafeOp atomic scope set mismatch")
+  }
+  let evidence = bundle.evidence()
+  if evidence.length() != 4 {
+    raise @verification_run.VerifierRejected(
+      "SafeOp bundle evidence set is not exact",
+    )
+  }
+  let environment_ref = exact_evidence(
+    evidence, "lockwire.native.npcap.environment", @contract.ar7m7_safeop_environment_schema_id,
+  )
+  let result_ref = exact_evidence(
+    evidence,
+    @moonecat.isochronon_provider_package_id(),
+    @moonecat.safeop_readonly_pdo_result_schema_id,
+  )
+  let trace_ref = exact_evidence(
+    evidence, "lockwire.trace", "lockwire.run-trace-artifact.v2",
+  )
+  let capture_ref = exact_evidence(
+    evidence, "lockwire.capture.pcapng", "lockwire.pcapng-capture.v1",
+  )
+  let storage = open_cas()
+  let environment_bytes = load_node(
+    storage,
+    environment_ref.digest_hex(),
+    @storage.EvidenceBlobNode,
+  ).canonical_payload()
+  if @contract.ar7v_raw_sha256_hex(environment_bytes) !=
+    environment_ref.digest_hex() {
+    raise @verification_run.VerifierRejected(
+      "SafeOp environment digest mismatch",
+    )
+  }
+  let environment = @contract.Ar7vSafeOpEnvironmentEvidence::parse(
+    environment_bytes,
+  )
+  if environment.verifier_sha256() != expected_verifier_sha256 {
+    raise @verification_run.VerifierRejected(
+      "SafeOp environment verifier SHA-256 mismatch",
+    )
+  }
+  let identity_policy = @moonecat.InspectBusIdentityPolicy::verification_default()
+  let target = @moonecat.safeop_pdo_verification_target(
+    binding=asset_bundle.binding(),
+    profile=asset_bundle.profile(),
+    identity_policy~,
+    policy=asset_bundle.policy(),
+  ) catch {
+    error =>
+      raise @verification_run.VerifierRejected("SafeOp target: \{Repr(error)}")
+  }
+  if environment.target_identity() != @contract.ar7v_target_identity ||
+    environment.composition_digest() != composition.digest_hex() ||
+    environment.verification_target_digest() != target.digest() ||
+    environment.identity_policy_digest() != identity_policy.digest() ||
+    environment.binding_digest() != asset_bundle.binding().digest() ||
+    environment.profile_digest() != asset_bundle.profile().profile().digest() ||
+    environment.operation_policy_digest() != asset_bundle.policy().digest() ||
+    environment.mapping_digest() != target.mapping_digest() {
+    raise @verification_run.VerifierRejected(
+      "SafeOp environment does not match the exact composition",
+    )
+  }
+  let result_bytes = load_node(
+    storage,
+    result_ref.digest_hex(),
+    @storage.EvidenceBlobNode,
+  ).canonical_payload()
+  let trace_bytes = load_node(
+    storage,
+    trace_ref.digest_hex(),
+    @storage.EvidenceBlobNode,
+  ).canonical_payload()
+  let capture_bytes = load_node(
+    storage,
+    capture_ref.digest_hex(),
+    @storage.EvidenceBlobNode,
+  ).canonical_payload()
+  let tshark_stdout = run_tshark(
+    capture_bytes,
+    environment.capture_interface(),
+    @moonecat_verification.safeop_pdo_tshark_fields(),
+  )
+  let report = @moonecat_verification.verify_safeop_pdo_external_evidence(
+    result_bytes~,
+    result_digest=result_ref.digest_hex(),
+    trace_bytes~,
+    trace_digest=trace_ref.digest_hex(),
+    capture_bytes~,
+    capture_digest=capture_ref.digest_hex(),
+    capture_interface=environment.capture_interface(),
+    tshark_stdout~,
+    target~,
+  ) catch {
+    error =>
+      raise @verification_run.VerifierRejected(
+        "SafeOp external join: \{Repr(error)}",
+      )
+  }
+  let assessed_at_ns = @os_native.native_utc_now_ns() catch {
+    error =>
+      raise @verification_run.VerifierRejected("UTC clock: \{Repr(error)}")
+  }
+  let artifacts = [bundle_digest]
+  for reference in evidence {
+    artifacts.push(reference.digest_hex())
+  }
+  let assessments = scopes.map(scope => {
+    let (status, detail) = if scope.operation() ==
+      @contract.ar7v_link_scope_operation {
+      (
+        @isoassurance.Passed,
+        "native trace/capture/tshark evidence is complete; mapping=" +
+        report.mapping_digest() +
+        "; packets=" +
+        report.packet_count().to_string(),
+      )
+    } else if scope.operation() == asset_bundle.pdo_scope() {
+      (
+        if report.pdo_disposition() ==
+          @moonecat_verification.SafeOpPdoExternalEvidenceVerified {
+          @isoassurance.Passed
+        } else {
+          @isoassurance.Failed
+        },
+        report.pdo_detail() + "; cycles=" + report.cycle_count().to_string(),
+      )
+    } else {
+      (
+        if report.wkc_disposition() ==
+          @moonecat_verification.SafeOpPdoExternalEvidenceVerified {
+          @isoassurance.Passed
+        } else {
+          @isoassurance.Failed
+        },
+        report.wkc_detail() + "; cycles=" + report.cycle_count().to_string(),
+      )
+    }
+    @isoassurance.AssuranceAssessment::new(
+      status~,
+      scope~,
+      policy=bundle.assurance_policy(),
+      verifier_id=bundle.verifier_id(),
+      assessed_at_ns~,
+      artifact_digests=artifacts,
+      detail~,
+    ) catch {
+      error =>
+        raise @verification_run.VerifierRejected(
+          "SafeOp assessment: \{Repr(error)}",
+        )
+    }
+  })
+  @contract.ar7v_assess_response_text(assessments)
+}
+
+///|
 fn exact_evidence(
   evidence : Array[@verification_run.VerificationEvidenceReference],
   owner : String,
@@ -214,6 +455,7 @@ fn exact_evidence(
 fn run_tshark(
   capture_bytes : Bytes,
   interface_name : String,
+  fields : Array[String],
 ) -> Bytes raise @verification_run.VerificationRunError {
   let policy = @pcapng.PcapngCapturePolicy::verification_target(interface_name) catch {
     error =>
@@ -233,11 +475,7 @@ fn run_tshark(
         "tshark identity: \{Repr(error)}",
       )
   }
-  let plan = @pcapng.TsharkOraclePlan::new(
-    tool~,
-    capture~,
-    fields=@moonecat_verification.identity_tshark_fields(),
-  ) catch {
+  let plan = @pcapng.TsharkOraclePlan::new(tool~, capture~, fields~) catch {
     error =>
       raise @verification_run.VerifierRejected("tshark plan: \{Repr(error)}")
   }

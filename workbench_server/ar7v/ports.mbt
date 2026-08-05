@@ -91,38 +91,7 @@ pub impl @verification_run.VerificationEnvironmentPort for Ar7vEnvironmentPort w
   _request,
   _lease,
 ) {
-  @native.native_npcap_reobserve_binding(
-    self.target.config(),
-    self.target.facts(),
-  ) catch {
-    error =>
-      raise @verification_run.StageRejected(
-        @verification_run.EnvironmentSampleStage,
-        "interface re-observation: \{Repr(error)}",
-      )
-  }
-  let loader = @native.NativeNpcapLoaderIdentity::new(
-    wpcap_path=self.target.facts().wpcap_path,
-    wpcap_sha256=self.target.facts().wpcap_sha256,
-    packet_path=self.target.facts().packet_path,
-    packet_sha256=self.target.facts().packet_sha256,
-  ) catch {
-    error =>
-      raise @verification_run.StageRejected(
-        @verification_run.EnvironmentSampleStage,
-        "Npcap loader declaration: \{Repr(error)}",
-      )
-  }
-  let report = @native.native_npcap_resolved_interface_list_report(loader)
-  if !report.passes_no_live_boundary() ||
-    !report.interfaces.any(item => {
-      item.name == self.target.facts().npf_interface_name
-    }) {
-    raise @verification_run.StageRejected(
-      @verification_run.EnvironmentSampleStage,
-      "resolved Npcap target disappeared before open",
-    )
-  }
+  ar7v_reobserve_fixed_environment(self.target.config(), self.target.facts())
   let reobserved_at_ns = @os_native.native_utc_now_ns() catch {
     error =>
       raise @verification_run.StageRejected(
@@ -144,6 +113,40 @@ pub impl @verification_run.VerificationEnvironmentPort for Ar7vEnvironmentPort w
     content_digest=@contract.ar7v_raw_sha256_hex(bytes),
     canonical_bytes=bytes,
   )
+}
+
+///|
+fn ar7v_reobserve_fixed_environment(
+  config : @native.NativeLinkSessionConfig,
+  facts : @native.NativeNpcapBindingFacts,
+) -> Unit raise @verification_run.VerificationRunError {
+  @native.native_npcap_reobserve_binding(config, facts) catch {
+    error =>
+      raise @verification_run.StageRejected(
+        @verification_run.EnvironmentSampleStage,
+        "interface re-observation: \{Repr(error)}",
+      )
+  }
+  let loader = @native.NativeNpcapLoaderIdentity::new(
+    wpcap_path=facts.wpcap_path,
+    wpcap_sha256=facts.wpcap_sha256,
+    packet_path=facts.packet_path,
+    packet_sha256=facts.packet_sha256,
+  ) catch {
+    error =>
+      raise @verification_run.StageRejected(
+        @verification_run.EnvironmentSampleStage,
+        "Npcap loader declaration: \{Repr(error)}",
+      )
+  }
+  let report = @native.native_npcap_resolved_interface_list_report(loader)
+  if !report.passes_no_live_boundary() ||
+    !report.interfaces.any(item => item.name == facts.npf_interface_name) {
+    raise @verification_run.StageRejected(
+      @verification_run.EnvironmentSampleStage,
+      "resolved Npcap target disappeared before open",
+    )
+  }
 }
 
 ///|

@@ -38,7 +38,7 @@ test "exact VT EX CA20 bundle pins only stack-owned SafeOp asset seams" {
   @debug.assert_eq(bundle.operation_id(), "moonecat.safeop-readonly-pdo")
   @debug.assert_eq(
     bundle.result_schema_id(),
-    "moonecat.safeop-readonly-pdo-result.v1",
+    "moonecat.safeop-readonly-pdo-result.v2",
   )
   @debug.assert_eq(bundle.pdo_scope(), "moonecat.safeop-readonly-pdo")
   @debug.assert_eq(bundle.wkc_scope(), "moonecat.safeop-wkc")
@@ -53,7 +53,7 @@ test "exact VT EX CA20 bundle pins only stack-owned SafeOp asset seams" {
   )
   @debug.assert_eq(
     bundle.digest_hex(),
-    "5f56c20dfd159247707c806c01c89e4f8ed6d337b998a1458db4eae88feb1f6f",
+    "1b0ca6f2cd5502a278f42a455b9144ea743710d6e23f085bde9338b08b583d5f",
   )
   @debug.assert_eq(
     try! exact_vt_ex_ca20_safeop_asset_bundle().digest_hex(),

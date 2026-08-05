@@ -1,18 +1,22 @@
 ///|
 pub struct Ar7vIndependentVerifierPort {
   priv tool : @pcapng.HostToolIdentity
+  priv verifier_id : String
 }
 
 ///|
 pub fn Ar7vIndependentVerifierPort::new(
   tool : @pcapng.HostToolIdentity,
+  verifier_id~ : String,
 ) -> Ar7vIndependentVerifierPort raise @verification_run.VerificationRunError {
-  if tool.kind() != @pcapng.IndependentVerifierTool {
+  if tool.kind() != @pcapng.IndependentVerifierTool ||
+    verifier_id.is_empty() ||
+    verifier_id.length() > 128 {
     raise @verification_run.InvalidVerificationRequest(
-      "AR7V verifier tool kind",
+      "AR7 verifier tool kind or identity",
     )
   }
-  { tool, }
+  { tool, verifier_id }
 }
 
 ///|
@@ -21,9 +25,9 @@ pub impl @verification_run.VerificationVerifierPort for Ar7vIndependentVerifierP
   request,
   bundle,
 ) {
-  if request.verifier_id() != @contract.ar7v_verifier_id ||
-    bundle.verifier_id() != @contract.ar7v_verifier_id {
-    raise @verification_run.VerifierRejected("AR7V verifier identity mismatch")
+  if request.verifier_id() != self.verifier_id ||
+    bundle.verifier_id() != self.verifier_id {
+    raise @verification_run.VerifierRejected("AR7 verifier identity mismatch")
   }
   let output = ar7v_invoke_verifier(self.tool, "assess", bundle.digest_hex())
   @contract.decode_ar7v_assess_response(output) catch {
@@ -37,6 +41,7 @@ pub impl @verification_run.VerificationVerifierPort for Ar7vIndependentVerifierP
 ///|
 pub struct Ar7vIndependentClaimIssuerPort {
   priv tool : @pcapng.HostToolIdentity
+  priv verifier_id : String
   priv trust : @isoassurance.VerifierTrustBundle
 }
 
@@ -44,12 +49,17 @@ pub struct Ar7vIndependentClaimIssuerPort {
 pub fn Ar7vIndependentClaimIssuerPort::new(
   tool : @pcapng.HostToolIdentity,
   public_key : Bytes,
+  verifier_id~ : String,
 ) -> Ar7vIndependentClaimIssuerPort raise @verification_run.VerificationRunError {
-  if tool.kind() != @pcapng.IndependentVerifierTool {
-    raise @verification_run.InvalidVerificationRequest("AR7V issuer tool kind")
+  if tool.kind() != @pcapng.IndependentVerifierTool ||
+    verifier_id.is_empty() ||
+    verifier_id.length() > 128 {
+    raise @verification_run.InvalidVerificationRequest(
+      "AR7 issuer tool kind or identity",
+    )
   }
   let key = @isoassurance.VerifierKey::new(
-    verifier_id=@contract.ar7v_verifier_id,
+    verifier_id~,
     key_id=@contract.ar7v_verifier_key_id,
     public_key~,
     trust=@isoassurance.AcceptedVerifierKey,
@@ -67,7 +77,7 @@ pub fn Ar7vIndependentClaimIssuerPort::new(
         "trust bundle: \{Repr(error)}",
       )
   }
-  { tool, trust }
+  { tool, verifier_id, trust }
 }
 
 ///|
@@ -77,8 +87,8 @@ pub impl @verification_run.VerificationClaimIssuerPort for Ar7vIndependentClaimI
   _bundle,
   assessment,
 ) {
-  if request.verifier_id() != @contract.ar7v_verifier_id ||
-    assessment.verifier_id() != @contract.ar7v_verifier_id ||
+  if request.verifier_id() != self.verifier_id ||
+    assessment.verifier_id() != self.verifier_id ||
     assessment.status() != @isoassurance.Passed {
     raise @verification_run.ClaimIssuerRejected(
       "AR7V assessment is not claim eligible",
@@ -129,9 +139,10 @@ fn ar7v_invoke_verifier(
     domain=@clock.DomainId::new(name="native-monotonic"),
     ns=@native_process.host_process_now_ns() + 10_000_000_000L,
   )
+  let argv = if action == "assess" { [action, tool.sha256()] } else { [action] }
   let request = @pcapng.HostProcessRequest::new(
     tool~,
-    argv=[action],
+    argv~,
     stdin=@utf8.encode(digest),
     stdout_limit=1024 * 1024,
     stderr_limit=64 * 1024,

@@ -24,7 +24,7 @@ test "architecture reset package boundary accepts provider and Workbench DAG" {
   assert_eq(report.native_stub_placement_count, 0)
   assert_eq(report.native_ffi_target_placement_count, 0)
   assert_true(report.passes())
-  assert_eq(report.package_count, 30)
+  assert_eq(report.package_count, 32)
   assert_eq(report.fieldbus_reference_count, 0)
   assert_eq(report.test_import_count, 1)
   assert_false(report.live_io_evidence)
@@ -350,7 +350,25 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
       "mokomoking2501/isoproject/verification_run", "mokomoking2501/lockwire/capture/native_process",
       "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/lockwire/clock",
       "mokomoking2501/workbench_server/ar7v_contract", "mokomoking2501/workbench_server/ar7v_host",
-      "moonbitlang/core/encoding/utf8", "moonbitlang/core/env",
+      "mokomoking2501/workbench_server/composition", "moonbitlang/core/encoding/utf8",
+      "moonbitlang/core/env",
+    ]),
+    descriptor("workbench_server/ar7v/moon.pkg", [
+      "mokomoking2501/MoonECAT/isochronon_provider", "mokomoking2501/isocontent",
+      "mokomoking2501/isoassurance", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/model",
+      "mokomoking2501/isoproject/verification_run", "mokomoking2501/lockwire/capture/pcapng",
+      "mokomoking2501/lockwire/capture/native_process", "mokomoking2501/lockwire/clock",
+      "mokomoking2501/lockwire/driver/native", "mokomoking2501/lockwire/fault", "mokomoking2501/lockwire/runtime",
+      "mokomoking2501/lockwire/trace", "mokomoking2501/workbench_server/ar7v_host",
+      "mokomoking2501/workbench_server/composition", "mokomoking2501/workbench_server/ar7v_contract",
+      "moonbitlang/core/encoding/utf8",
+    ]),
+    descriptor("workbench_server/cmd/ar7m7/moon.pkg", [
+      "mokomoking2501/isocontent", "mokomoking2501/isoassurance", "mokomoking2501/isoproject/activation",
+      "mokomoking2501/isoproject/model", "mokomoking2501/isoproject/storage", "mokomoking2501/isoproject/storage/native",
+      "mokomoking2501/isoproject/verification_run", "mokomoking2501/lockwire/capture/native_process",
+      "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/workbench_server/ar7v",
+      "mokomoking2501/workbench_server/ar7v_contract", "mokomoking2501/workbench_server/ar7v_deployment",
     ]),
     descriptor("workbench_server/cmd/main/moon.pkg", [
       "mokomoking2501/workbench_api", "mokomoking2501/workbench_server/application",

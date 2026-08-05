@@ -59,6 +59,12 @@ Verification v3 projection。它只允许 server 启动前选择 deployment-owne
 `ar7vf-fixed`，不重跑现场 operation、不签 claim、不执行 admission，historical grant
 也不改变 Production Admission 的 `not-observed` 状态。
 
+2026-08-05，AR7M7 已把 exact SafeOp operation-only runnable 接入唯一
+`VerificationRunApplicationEntry`，复用 fixed Windows/Npcap host、capture、CAS、独立
+verifier 与 claim issuer，并提供 no-live `ar7m7` CLI composition。MoonECAT result `.v2`
+内嵌并独立关联同次 identity trace/SII raw evidence；root 不解析 PDO/WKC。该迁移尚未
+执行设备 run，SafeOp/PDO/WKC live evidence 继续由独立 hardware row 验收。
+
 ## 阶段依赖
 
 ```text

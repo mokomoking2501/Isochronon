@@ -213,10 +213,14 @@ fn execute_ar7v() -> String raise @verification_run.VerificationRunError {
   let persistence = @verification_run.FileVerificationPersistence::new(
     @storage.FileStorage::new(filesystem),
   )
-  let verifier = @ar7v_lib.Ar7vIndependentVerifierPort::new(target.verifier())
+  let verifier = @ar7v_lib.Ar7vIndependentVerifierPort::new(
+    target.verifier(),
+    verifier_id=@contract.ar7v_verifier_id,
+  )
   let issuer = @ar7v_lib.Ar7vIndependentClaimIssuerPort::new(
     target.verifier(),
     public_key,
+    verifier_id=@contract.ar7v_verifier_id,
   )
   let effects = [
     @activation.OpenExternalInterface,
