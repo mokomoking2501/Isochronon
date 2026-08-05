@@ -44,7 +44,7 @@ CLI 只输出 bounded run summary；权威事实来自 file CAS 中按 bundle di
   清理回 PreOp；不能用本地 projection 覆盖 online readback。
 - Npcap 可能观测 local TX echo；MoonECAT/Lockwire join 必须 exact 消费 echo 和 response，
   不能把 echo 当从站返回。
-- 1000 个 4 ms cycle 加配置过程必须落在 15 s provider deadline、10 s capture、4096
+- 1000 个 4 ms cycle 加配置过程必须落在 30 s provider deadline/capture、4096
   packet、16 MiB capture 和 16384 trace/evidence event 的既有界限内。
 - 单次 WKC mismatch 使 WKC scope Failed 但允许继续观测；连续 3 次提前中止时不得伪造
   完整 cyclic claim。无论成功失败，消费 permit 后都必须保存 terminal/incomplete graph。
@@ -107,6 +107,16 @@ online entry readback，在约 2250 events 后开始 process mapping 时触达�
 incomplete bundle `4f0adec05695f3caf1f531b4716b698c3edbaf258593abb9cdbe2a32eef62dad`，三个
 scope 仍均为 Incomplete、无 claim。该证据触发 AR7M9：capture/run budget 必须同时扩展为
 仍有界的 30 s，不能只延长某一处 timeout。
+
+AR7M9 后的 fresh session `ar7m7-115526328000000`、bundle
+`4c63002a1b614d58b2560b50f5ff3a217700382a3bbaa0e6910fb6e8c8212a76` 已越过上述全部
+配置、readback、process mapping 与 SafeOp，产生 115 个 WKC=1 的 cyclic response；三个
+scope 仍为 Incomplete、无 claim。trace
+`93de1cff0eab12af127fcfc3292344b8c76295e9146bd6090655e3167a2f5e9f` 共 3584 events，
+cyclic TX 从 event 2436 开始，间隔由约 114 ms 增长到后段约 159 ms，30 s deadline 最终
+耗尽并导致 cleanup 无法发送。源码审查确认设备/Npcap 已及时响应，增长来自 Lockwire
+`RunTrace` event/blob 每次 append 对全历史线性扫描的 O(n²) 开销；该阻塞转入 AR7M10，
+不得通过减少 1000 cycles 或把实际间隔声称为 4 ms 来绕过。
 
 ## Sources
 

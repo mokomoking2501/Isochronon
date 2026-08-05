@@ -446,13 +446,22 @@ pub fn RunTraceBlobEntry::bytes(self : RunTraceBlobEntry) -> Bytes {
 pub struct RunTrace {
   priv header : RunTraceHeader
   priv events : Array[RunEvent]
+  priv event_ids : @hashset.HashSet[Int64]
   priv blobs : Array[RunTraceBlob]
+  priv blob_indices : @hashmap.HashMap[String, Int]
   priv mut terminal : RunTraceTerminal?
 }
 
 ///|
 pub fn RunTrace::new(header : RunTraceHeader) -> RunTrace {
-  { header, events: [], blobs: [], terminal: None }
+  {
+    header,
+    events: [],
+    event_ids: @hashset.HashSet([]),
+    blobs: [],
+    blob_indices: @hashmap.HashMap([]),
+    terminal: None,
+  }
 }
 
 ///|
@@ -489,15 +498,19 @@ pub fn RunTrace::record_blob(
     payload,
   )
   let digest = canonical.digest()
-  for blob in self.blobs {
-    if blob.digest.to_hex() == digest.to_hex() {
-      if blob.bytes != payload {
-        raise DuplicateBlob(digest.to_hex())
+  let digest_hex = digest.to_hex()
+  match self.blob_indices.get(digest_hex) {
+    Some(index) => {
+      if self.blobs[index].bytes != payload {
+        raise DuplicateBlob(digest_hex)
       }
       return digest
     }
+    None => ()
   }
+  let index = self.blobs.length()
   self.blobs.push({ digest, bytes: copy_trace_bytes(payload) })
+  self.blob_indices.set(digest_hex, index)
   digest
 }
 
@@ -506,12 +519,10 @@ pub fn RunTrace::blob(
   self : RunTrace,
   digest : @isocontent.ContentDigest[RunTraceBlobDomain],
 ) -> Bytes? {
-  for blob in self.blobs {
-    if blob.digest.to_hex() == digest.to_hex() {
-      return Some(copy_trace_bytes(blob.bytes))
-    }
+  match self.blob_indices.get(digest.to_hex()) {
+    Some(index) => Some(copy_trace_bytes(self.blobs[index].bytes))
+    None => None
   }
-  None
 }
 
 ///|
@@ -548,6 +559,7 @@ pub fn RunTrace::append(
     _ => ()
   }
   self.events.push(event)
+  self.event_ids.add(event.event_id())
 }
 
 ///|
@@ -566,7 +578,7 @@ pub fn RunTrace::finish(
 
 ///|
 fn RunTrace::contains_event_id(self : RunTrace, event_id : Int64) -> Bool {
-  self.events.any(fn(event) { event.event_id() == event_id })
+  self.event_ids.contains(event_id)
 }
 
 ///|
@@ -586,6 +598,7 @@ pub struct RunTraceArtifact {
   priv header : RunTraceHeader
   priv events : Array[RunEvent]
   priv blobs : Array[RunTraceBlob]
+  priv blob_indices : @hashmap.HashMap[String, Int]
   priv terminal : RunTraceTerminal
   priv canonical_bytes : Bytes
   priv digest : @isocontent.ContentDigest[RunTraceArtifactDomain]
@@ -614,6 +627,7 @@ pub fn RunTrace::artifact(
       digest: blob.digest,
       bytes: copy_trace_bytes(blob.bytes),
     }),
+    blob_indices: self.blob_indices.copy(),
     terminal,
     canonical_bytes: copy_trace_bytes(canonical_bytes),
     digest: canonical.digest(),
@@ -797,12 +811,10 @@ pub fn RunTraceArtifact::blob(
   self : RunTraceArtifact,
   digest : @isocontent.ContentDigest[RunTraceBlobDomain],
 ) -> Bytes? {
-  for blob in self.blobs {
-    if blob.digest.to_hex() == digest.to_hex() {
-      return Some(copy_trace_bytes(blob.bytes))
-    }
+  match self.blob_indices.get(digest.to_hex()) {
+    Some(index) => Some(copy_trace_bytes(self.blobs[index].bytes))
+    None => None
   }
-  None
 }
 
 ///|
@@ -1006,7 +1018,7 @@ pub fn TraceChecker::new(artifact : RunTraceArtifact) -> TraceChecker {
 pub fn TraceChecker::passes(self : TraceChecker) -> Bool {
   let mut previous_id = 0L
   let mut previous_ns = -9223372036854775807L
-  let prior_ids : Array[Int64] = []
+  let prior_ids : @hashset.HashSet[Int64] = @hashset.HashSet([])
   let mut loss_count = 0
   for event in self.artifact.events {
     if event.event_id() <= previous_id ||
@@ -1026,7 +1038,7 @@ pub fn TraceChecker::passes(self : TraceChecker) -> Bool {
     if event.kind() == Loss {
       loss_count += 1
     }
-    prior_ids.push(event.event_id())
+    prior_ids.add(event.event_id())
     previous_id = event.event_id()
     previous_ns = event.at().ns()
   }

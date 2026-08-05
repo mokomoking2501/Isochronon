@@ -201,6 +201,33 @@ test "RunTrace rejects cross-domain, orphan-parent, and false loss summary" {
   } noraise {
     _ => fail("expected orphan-parent rejection")
   }
+  let missing_blob = RunTrace::new(header)
+  let unknown_blob = @isocontent.ContentDigest::parse_hex(
+    @trace.RunTraceBlobContent,
+    "0".repeat(64),
+  )
+  try
+    missing_blob.append(
+      RunEvent::new(
+        event_id=1L,
+        parent_id=None,
+        at=@clock.DomainInstant::new(
+          domain=@clock.DomainId::new(name="sim"),
+          ns=1L,
+        ),
+        kind=TxAcceptedByBackend,
+        backend_mode=@core.SimulationMode,
+        lease_id=Some(1L),
+        blob_digest=Some(unknown_blob),
+        detail="missing-blob",
+      ),
+    )
+  catch {
+    MissingBlob(_) => ()
+    _ => fail("unexpected missing-blob error")
+  } noraise {
+    _ => fail("expected missing-blob rejection")
+  }
   let loss = RunTrace::new(header)
   loss.append(
     RunEvent::new(
@@ -227,4 +254,58 @@ test "RunTrace rejects cross-domain, orphan-parent, and false loss summary" {
   } noraise {
     _ => fail("expected loss-summary rejection")
   }
+}
+
+///|
+test "RunTrace indexed hot path preserves maximum bounded trace semantics" {
+  let domain = @clock.DomainId::new(name="indexed-stress")
+  let trace = RunTrace::new(
+    RunTraceHeader::new(
+      session_id="indexed-stress",
+      session_generation=1L,
+      configuration_digest=run_configuration_digest(b"indexed-stress"),
+      backend_id="sim.indexed-stress",
+      backend_mode=@core.SimulationMode,
+      clock_domain=domain,
+      decorator_order=fixed_trace_decorator_order(),
+    ),
+  )
+  let blobs : Array[@isocontent.ContentDigest[RunTraceBlobDomain]] = []
+  for index in 0..<4096 {
+    blobs.push(trace.record_blob(@utf8.encode("frame-" + index.to_string())))
+  }
+  let duplicate = trace.record_blob(b"frame-0")
+  assert_eq(duplicate.to_hex(), blobs[0].to_hex())
+  for index in 0..<16384 {
+    let event_id = index.to_int64() * 2L + 1L
+    trace.append(
+      RunEvent::new(
+        event_id~,
+        parent_id=if index == 0 { None } else { Some(event_id - 2L) },
+        at=@clock.DomainInstant::new(domain~, ns=index.to_int64()),
+        kind=TxAcceptedByBackend,
+        backend_mode=@core.SimulationMode,
+        lease_id=Some(index.to_int64() + 1L),
+        blob_digest=Some(blobs[index % blobs.length()]),
+        detail="indexed",
+      ),
+    )
+  }
+  trace.finish(
+    RunTraceTerminal::new(kind=Committed, reason="bounded", loss_count=0),
+  )
+  let artifact = trace.artifact()
+  assert_eq(artifact.event_count(), 16384)
+  assert_eq(artifact.blobs().length(), 4096)
+  assert_true(TraceChecker::new(artifact).passes())
+  let reopened = RunTraceArtifact::from_canonical_bytes(
+    artifact.canonical_bytes(),
+  )
+  assert_eq(reopened.digest_hex(), artifact.digest_hex())
+  assert_eq(reopened.event_count(), 16384)
+  assert_eq(reopened.blobs().length(), 4096)
+  assert_eq(
+    reopened.event_blob(reopened.events()[16383]),
+    Some(@utf8.encode("frame-4095")),
+  )
 }
