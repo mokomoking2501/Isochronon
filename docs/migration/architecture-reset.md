@@ -26,6 +26,7 @@
 | 5 | `AR5-PROVIDER-PROFILE-EXTRACTION` | typed manifests、profile/provider ownership、RunnerAdapter/action、删除 fieldbus_core | `fieldbus_core` 全模块和 re-export | 多协议 project + same runner backend matrix |
 | 6 | `AR6-WORKBENCH-APPLICATION-RESET` | workbench_api/server/frontend release split、四 read models、typed client、composition root 外移 | runtime endpoint schema/manifest、generic decode、重复 report/evidence aggregate | Hurl/lifecycle/browser bundle gates |
 | 7 | `AR7-REAL-BACKEND-AND-ASSURANCE` | scoped assurance/file store、target-specific native/embedded backend、stack-owned provider integration、Verification/Production run、真实设备 evidence 与 802.1AS | 全局 evidence rank、根 provider integration、重复 backend route、不安全 loader、self-proof API | exact scoped signed claim + one-time permit，不接受 descriptor/mock 替代 |
+| 8 | `ECAT2-ETHERCAT-MASTER-CLOSURE` | 在唯一 production path 上闭合 EtherCAT Base Master、Workbench、scoped hardware evidence、breaking cleanup 与 package release | MoonECAT direct host-native production CLI/backend、重复 runtime mechanics、过期 maturity 声明和旧 API | Base Master implementation + 分 scope evidence + external consumer；optional pack 单独验收 |
 
 截至 2026-07-31，Phase 0–6 已完成。Phase 4 已建立 validated
 `ProjectDocument`、strict canonical JSON/显式 YAML import、不可变
@@ -84,6 +85,12 @@ read-only PDO run；4188 packets、1000/1000 payload 与 WKC exact join 使 link
 三个 scope 分别取得 Passed assessment 和 Ed25519 claim，AR7M7V hardware row 因而闭合。
 该迁移不扩大为 OP/output/DC/timing/multi-slave/reconnect/production 或 object-level verdict。
 
+Phase 8 从上述 exact identity 与 SafeOp evidence 出发，但不把它们升级为产品完成。它先固定
+EtherCAT/MoonECAT 产品边界和双层任务树，再依次闭合唯一 production operation contract、
+immutable network plan、完整 ESM/双向 PDO/CoE/DC/多从站恢复、Workbench typed surface、
+scoped hardware evidence、旧 API/maturity 清理和 package release。规范见
+[`ethercat-and-moonecat.md`](../architecture/ethercat-and-moonecat.md) 与 ADR-0010。
+
 ## 阶段依赖
 
 ```text
@@ -95,11 +102,14 @@ AR0
               -> AR5
                   -> AR6
                   -> AR7
+                      -> ECAT2
 ```
 
 AR2 与 AR3 可在 AR1 后按独立包并行研究，但 `isoconformance` 需要两者稳定接口。AR7
 的 no-live architecture/implementation 不能提前签发 claim 或解除 hardware blocker；
 AR7V 已只对首个 exact target 解除对应 blocker，其他 hardware rows 保持独立。
+ECAT2 的 implementation row 与 hardware evidence row 继续分离；只有 exact scope 的
+现场 task 可以解除对应 blocker，旧 SafeOp claim 不得重签或扩展。
 
 ## 现有任务重映射
 
@@ -145,6 +155,25 @@ AR7V 已只对首个 exact target 解除对应 blocker，其他 hardware rows �
 9. `AR7P1`/`AR7P2`/`AR7PV`：分开提交 PROFINET stack owner、root composition migration 与 live AR/RT evidence。
 
 每个步骤继续拆成一任务一提交；无 live 子任务不得打开 NIC、启动 capture 或连接设备。
+
+## Phase 8 EtherCAT 子顺序
+
+1. `ECAT2-00`：固化 Q1–Q63、ADR-0010、当前边界和 root/nested task tree；
+2. `ECAT2-R1` / `ECAT-P2-001..002`：固定 stack-owned production operation contract，
+   让 IsoProject/Lockwire/MoonECAT 共用唯一入口并删除重复 runtime ownership；
+3. `ECAT2-R2` / `ECAT-P2-003..008`：编译 immutable `EtherCatNetworkPlan`，依次闭合
+   full ESM/safe output、双向 PDO/WKC、CoE scheduler、DC 和 multi-slave recovery；
+4. `ECAT2-R3`：把上述能力投影为 Workbench typed actions/read models，仍只调用 headless
+   application；
+5. `ECAT2-V1..V3`：分别取得 OP/PDO/SDO、DC/timing、multi-slave/recovery/soak 的 scoped
+   hardware evidence；每次使用 fresh permit、capture、assessment 和 claim；
+6. `ECAT2-R4` / `ECAT-P2-009`：删除旧 MoonECAT native production CLI/backend、重复
+   trace/replay/fault/time/HIL mechanics、旧 API 和过期 maturity 声明，不保留兼容层；
+7. `ECAT2-R5`：闭合 public `.mbti`、SemVer、workspace 外 consumer、依赖 pin、发布文档和
+   registry 安装复现；optional feature/platform pack 保持独立。
+
+root 与 nested MoonECAT 是独立 Git repository。跨 owner 阶段以相互引用的独立任务和提交
+闭合；任一提交不得夹带另一个 repository 的 user-dirty 文件。
 
 ## 真实证据门
 

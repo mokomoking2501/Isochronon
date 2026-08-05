@@ -1,0 +1,208 @@
+# EtherCAT 与 MoonECAT 产品闭环
+
+本文定义 Isochronon 中 EtherCAT master 的目标产品边界。它落实 2026-08-05 已接受的 Q1–Q63 裁决，并受 [ADR-0010](../adr/0010-ethercat-master-product-closure.md) 约束。
+
+当前实现和硬件证据不得从本文的目标描述反推。当前事实见 [能力基线](../status/current-capabilities.md)，执行顺序见 [迁移计划](../migration/architecture-reset.md) 和 `TASKS.md` 的 ECAT2 task tree。
+
+## 完成定义
+
+“完成 EtherCAT”不是全局布尔值，必须分成三层：
+
+1. **Base Master Closed**：在唯一 production path 上闭合多设备工程模型、scan/validate、完整 ESM、双向 PDO、基础 CoE/SDO、capability-gated DC、故障停止/恢复、trace/replay 和 Workbench 控制面。
+2. **Optional Feature Pack**：FoE、EoE、SoE、CiA 402 controller、Linux、embedded 和 true zero-copy 分别交付；它们不阻塞 Base Master Closed。
+3. **Scoped Evidence**：按 backend、NIC、topology、device profile、operation、environment 和 artifact graph 分别声明 assurance。不存在全局 `EtherCATVerified`、`DeviceVerified` 或 `ProductionReady`。
+
+Base Master Closed 只表示目标 product surface 的 implementation、测试和指定 acceptance 已闭合。它不自动表示任意设备、任意 backend、任意周期或认证环境已经验证。
+
+## 所有权与唯一生产路径
+
+生产调用链固定为：
+
+```text
+CLI / Workbench adapter
+  -> IsoProject headless application
+  -> exact RunnableRevision + grant when required + one-time RunPermit
+  -> Lockwire BackendRegistration / ResolvedBackendBinding / LinkSession
+  -> MoonECAT stack-owned provider operation
+  -> MoonECAT protocol / mailbox / runtime core
+```
+
+下列边界为强制要求：
+
+- Lockwire 只拥有帧和字节传输、时间、事件顺序、故障计划、场景、trace/replay、资源预算和 backend lifecycle。
+- MoonECAT 拥有 EtherCAT frame/PDU、SII/ESI、ESM、SM/FMMU、PDO、WKC、mailbox、CoE、DC、topology 和 stack result schema。
+- IsoProject 拥有 project activation、runnable、permit/grant admission、execution session、artifact lifecycle 和 headless use case。
+- Workbench 只是 typed adapter，不打开 NIC、不执行协议状态机、不形成第二份 mutable truth。
+- `profile_cia402` 等 profile 拥有对象意义和控制状态机；MoonECAT 只提供 address/layout/codec 与 observed protocol facts。
+
+MoonECAT library 可以继续接受抽象 `Nic` 供独立嵌入或测试，但 MoonECAT 自己直接打开 Windows/Linux 网卡的 CLI/backend 不属于目标 production release surface。完整迁移后删除重复 native backend catalog、loader、lease、capture、clock 和 evidence path，不保留兼容 alias。
+
+## Provider operation taxonomy
+
+不得把所有行为压进一个字符串命令或万能 `run`。首批 stack-owned operation 至少包括：
+
+| Operation family | Purpose | Typical effects |
+| --- | --- | --- |
+| inspect bus identity | 读取有序 topology 和 exact identity | open interface、transmit frame、volatile device mutation |
+| commission network | 读取/比较/按显式策略写 station、mailbox、PDO/DC config | transmit frame、mutate device configuration |
+| run cyclic | 完整 ESM、process image、PDO/WKC、可选 DC、受控 cleanup | `TransmitExternalData`；RxPDO 时另含 `DrivePhysicalOutput` |
+| diagnose | AL、DL counter、error register、topology 和 runtime facts | transmit frame |
+| mailbox transfer | typed SDO/SDO Info/Emergency；feature pack 可增加 FoE/EoE/SoE | read 或显式 write effect |
+
+每个 operation 必须拥有独立 identity、policy、bounded input、effect set、result schema、capture filter、assurance decoder 和 cleanup contract。CLI 与 Workbench 必须调用相同 application entry，不 spawn provider CLI。
+
+## 工程输入与 EtherCatNetworkPlan
+
+一个 ProjectRevision 可以声明多个 `EtherCatBusInstance`。每条 bus：
+
+- 绑定一个 exact link requirement/backend selection；
+- 持有有序 `ProviderDeviceInstanceBinding` 集合；
+- 每个实例固定 physical position、configured station address、vendor/product/revision、optional serial、exact profile pin 和 project role ownership；
+- 可以声明编译时 optional/Hot Connect group，但不得允许运行中 process-image offset 漂移。
+
+输入真相分工如下：
+
+| Input | Role |
+| --- | --- |
+| ESI | bounded provider-owned device-type asset，可包含多个 model/revision candidate |
+| ProjectRevision | 用户已激活的工程意图和实例/topology 声明 |
+| ENI | 可导入的候选工程产物，不因文件存在自动成为 runtime truth |
+| online scan | observed facts 和 diff，不自动修改 ProjectRevision |
+| EtherCatNetworkPlan | MoonECAT compiler 生成的 immutable runtime truth |
+
+`EtherCatNetworkPlan` 必须固定并 digest：
+
+- bus/device topology 和 identity policy；
+- station address strategy 的最终结果；
+- mailbox、SM/FMMU 和 PDO assignment/configuration；
+- process-image offsets/slices；
+- datagram plan 和 per-datagram expected WKC；
+- ESM target/rollback、safe output policy、watchdog；
+- FreeRun/DC mode、cycle、deadline、SYNC0/shift/reference clock；
+- mailbox arbitration、resource limits、trace policy 和 cleanup budget。
+
+candidate 必须经过 preview 和 explicit activate。active run 固定原 plan；project、ESI、ENI、backend、mapping 或 topology 变化只能产生新 revision/runnable。
+
+## ESI command 与配置下载
+
+ESI/ENI 中的 command 不是任意代码执行入口。MoonECAT 必须按 transition stage、object family、payload shape、count 和 total budget 验证 command closure。
+
+PDO Assignment/Configuration 保留四种 pre-run immutable selection：Preserve、Assignment、Configuration、Both。任何下载后都必须 online exact readback；缺失、重复、越界或 mismatch 阻止进入目标 ESM state。
+
+应用对象、drive enable、firmware update 或厂商私有 destructive write 必须由独立 typed operation/effect 授权，不能因为 XML 中存在 command 就自动执行。
+
+## ESM、输出安全与 cleanup
+
+Base Master 必须支持 Init→PreOp→SafeOp→OP 和受控 OP→SafeOp→PreOp→Init。SafeOp-only 继续作为 verification operation，而不是完整 cyclic runtime 的替代品。
+
+写 RxPDO/output 时：
+
+1. generic one-time `RunPermit` 的 exact effects 必须包含
+   `DrivePhysicalOutput`；不得新建协议私有权限旁路。
+2. 进入 OP 前先装载 project-declared safe output image。
+3. mapping、state、watchdog 和连续 WKC 未稳定前保持 safe image。
+4. 显式 arm 后才在 cycle boundary 接管 controller output。
+5. MoonECAT 不自动执行 CiA 402 controlword/mode/target sequence；该 sequence 属于可选 profile/controller。
+
+link loss、WKC mismatch、AL error、deadline miss、DC unlock 和 mailbox exhaustion 必须分类。故障响应先切 safe output，再按 policy 进入 SafeOp/PreOp/Init；不得静默继续或透明恢复旧输出。
+
+停止顺序固定为停止应用输出、提交 safe image、退出 OP、deactivate DC、状态回退、关闭 LinkSession/capture、提交 terminal artifact。cleanup 失败必须是 `Incomplete`。reconnect 必须重新 lease、scan、validate、取得 fresh permit 并显式 re-arm，禁止旧 session 自动恢复 output。
+
+同一 physical bus/NIC 只有一个 active owner。diagnosis 和 mailbox 通过同一 provider session scheduler 执行，不能另开竞争 transport。
+
+## Cyclic PDO 与 WKC
+
+MoonECAT compiler 根据 process image 产生 immutable LRD/LWR/LRW 或 bounded multi-datagram schedule。active run 不使用启发式切换。
+
+- 一条 bus 只有一个 canonical process image；device/task 使用 immutable bounded slice。
+- controller output 在 cycle boundary 原子采样；完整且通过 shape/WKC gate 的 input 在 cycle 后原子发布。
+- expected WKC 按每个 datagram 的 command、addressed FMMU 和 direction 计算，不用 slave count 近似。
+- 每周期保存 expected/actual WKC、cycle ordinal、input/output digest 和明确 timing domain。
+- 大 process image 在运行前拆成 bounded datagram plan；超过 MTU、frame count、deadline 或 resource limit 时编译失败，不做 IP 式分片。
+- period、deadline、overrun、consecutive-fault threshold 和 task schedule 属于 RunProfilePlan 与 provider validation；overrun 不触发 catch-up burst。
+
+VerificationRun 使用 lossless bounded trace。ProductionRun 可以使用 bounded sampling/summary，但 drop、truncation、overflow 和 unobserved interval 必须显式记录。
+
+Npcap 必须标记为 `Copied`。process-image hot loop 无额外 allocation、borrowed buffer 和 end-to-end zero-copy 是三个不同声明；只有 DMA/AF_XDP 或等价真实链路证据才能声明最后一项。
+
+## Mailbox 与 object access
+
+Base Master 的 CoE surface 至少包含：
+
+- SDO upload/download；
+- segmented transfer；
+- complete access；
+- SDO Info；
+- Emergency observation；
+- SyncManager Repeat/RMSM recovery。
+
+每个 request 固定 device、index、subindex、direction、expected size/type、deadline 和 effect。root/Workbench 不构造 CoE payload。
+
+cyclic operation 中的 mailbox 使用同一 session 的 bounded low-priority window/queue。它不得侵占 PDO deadline；超预算 request 延后、取消或失败。periodic SDO 必须复用同一 transaction path，只是 scheduler task，不建立平行协议实现。
+
+OD cache 必须绑定 profile、observed identity、session 和 read provenance；revision/reconnect 后失效。
+
+FoE、EoE、SoE 是独立 feature pack。FoE/Boot 还必须固定 destructive effect、file digest、Boot-state lifecycle 和 power-loss recovery，不能借 Base Master 的普通 SDO 权限执行。
+
+## Distributed Clocks 与时间证据
+
+DC 是 Base Master 的 capability-gated standard mode；不支持 DC 的 topology 可以使用 FreeRun。
+
+- reference clock 由 compiled plan 和 observed capability确定并固定；不得运行中无记录切换。
+- cycle、SYNC0、shift、activation 和 readback 进入 plan/provenance；online mismatch 阻止 OP。
+- MoonECAT 拥有 EtherCAT DC register/protocol/servo 计算。
+- Lockwire 拥有 host monotonic/runtime timestamp 记录和受验证 clock conversion facts。
+- 没有 conversion proof 时禁止跨 DC/host/capture clock 计算 latency、jitter 或顺序。
+- production DC unlock 不透明降级为 FreeRun；先安全停止，再用新 plan/permit 重启。
+
+DC register configuration、sync lock、host scheduler jitter、wire timing 和 external measurement 是不同 assurance scope，不能互相替代。
+
+## 多从站、Hot Connect 与恢复
+
+implementation acceptance 必须覆盖多型号、多实例、有序 topology、multi-datagram、per-datagram WKC 和 deterministic simulation/replay/fault matrix。
+
+multi-slave hardware evidence 至少需要一条两节点真实链和两个 exact profile。单从站
+VT EX CA20 证据只能支持该 target/scope；不得重新引入全局 `DeviceVerified` 标记。
+
+mandatory device 缺失、顺序错误或 strong identity mismatch 必须阻止运行。optional group 缺失只能选择预编译的 degraded plan，不能移动其他 process-image offsets。运行中新设备不能自动加入 active image。
+
+现场恢复矩阵至少覆盖 cable pull、device power/reset、WKC short、mailbox timeout、AL error、DC drift、capture backpressure、cancel 和 cleanup interruption。发送 RxPDO frame 只证明 transmission；output effect 必须由 TxPDO/input feedback、object readback 或外部物理 oracle 独立证明。
+
+1000 cycles 只属于 smoke。持续回归和 release soak 必须另有 duration、fault budget、drop、deadline、temperature/load/environment 和 artifact acceptance。
+
+## Object semantics 与 Workbench
+
+MoonECAT provider normalization 输出 address/layout/codec 和 typed protocol observation。`profile_cia402` 等 profile 把 observation 解释为 logical Object Contract；`isoconformance` 产生 object/global-protocol verdict。MoonECAT 的 AL/WKC/DC/mailbox fault 不能冒充应用对象 verdict。
+
+Workbench 至少按下列 read/action surface 分离：
+
+- Bus/Topology；
+- Profile/Mapping；
+- Commissioning；
+- Run/Stop；
+- PDO process image；
+- SDO/OD；
+- Diagnostics；
+- DC/Timing；
+- Capture/Evidence。
+
+浏览器只提交 typed intent。server 复核 exact active revision、operation/effect、permit/grant 和 target，再调用 headless application。online scan 只产生 observation/diff；用户显式 activate 新 revision。live stream 复用现有 bounded journal/cursor/reconnect 模型，不建立 EtherCAT 私有 mutable truth。
+
+## Assurance、平台和发布
+
+首批 atomic scope 至少分离：link、identity、mapping、ESM、TxPDO、RxPDO transmission/effect、WKC、mailbox、DC configuration/lock、timing 和 recovery。
+
+首个 full-runtime hardware slice 继续使用 fixed “以太网 2”/Npcap/VT EX CA20，但必须产生新的 exact runnable、permit、capture、result、assessment 和 claim；历史 SafeOp claim 不能重签或升级。OP/output live run 还必须在副作用前满足 safe image、机械安全条件和 output effect oracle。
+
+平台顺序固定为：Windows/Npcap product slice，随后 Linux raw，再到 embedded target。embedded 使用相同 canonical artifact 和基本文件系统，不要求数据库或 Workbench。每个平台独立声明 evidence；Windows 不能替代 Linux/embedded。
+
+自有从站闭环、第三方 interoperability 和 ETG certification 是三个不同 qualification track。package release 只能在 public `.mbti`、SemVer、workspace 外 consumer、依赖 pin 和发布文档闭合后执行。
+
+## 当前非声明
+
+截至 2026-08-05，accepted evidence 只包含：
+
+- fixed Windows/Npcap/MoonECAT identity operation 的 link/identity scopes；
+- 同一 fixed target 的 SafeOp read-only TxPDO/WKC scopes，1000/1000 cycle exact。
+
+当前仍不得声称 OP、RxPDO/output、通用 live SDO、DC/timing、多从站、Hot Connect、reconnect、soak、object-level CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局 production readiness。

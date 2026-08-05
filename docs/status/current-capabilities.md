@@ -16,6 +16,10 @@
 | live evidence | fixed “以太网 2”/Npcap/MoonECAT identity run：24 packets、12 transactions、trace/pcap/tshark exact mapping、两个 Passed assessment、两个 Ed25519 claims；同一 fixed target 的 SafeOp run：4188 packets、1000/1000 read-only LRD payload 和 WKC exact、三个 Passed assessment、三个 Ed25519 claims | OP/RxPDO/output、DC、4 ms timing 精度、multi-slave、Linux/embedded/PROFINET、重连、互操作/认证 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
+2026-08-05 接受的 [EtherCAT 产品闭环架构](../architecture/ethercat-and-moonecat.md)
+定义目标而非新增当前能力。它没有把现有 SafeOp claim 扩大为 OP、output、通用 CoE、DC、
+multi-slave、recovery、Workbench live control、Linux/embedded、互操作、认证或发布证据。
+
 ## Lockwire 当前事实
 
 终态公开运行链为：

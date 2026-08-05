@@ -1,6 +1,12 @@
 # Isochronon 架构裁决台账
 
-本台账记录 2026-07-30 全局架构审查的 D01–D62，以及 2026-08-01 AR7 深入审查的补充裁决。状态均为 `Accepted`。它们描述目标架构；实现状态见 [当前能力基线](../status/current-capabilities.md)，执行顺序见 [迁移计划](../migration/architecture-reset.md)。AR7 补充的完整约束以 [真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md) 为规范落点。
+本台账记录 2026-07-30 全局架构审查的 D01–D62、2026-08-01 AR7 深入审查和
+2026-08-05 EtherCAT 产品闭环审查的补充裁决。状态均为 `Accepted`。它们描述目标架构；
+实现状态见 [当前能力基线](../status/current-capabilities.md)，执行顺序见
+[迁移计划](../migration/architecture-reset.md)。AR7 补充的完整约束以
+[真实 Backend、验证运行与 Assurance](real-backend-and-assurance.md) 为规范落点，
+EtherCAT Q1–Q63 的完整约束以
+[EtherCAT 与 MoonECAT 产品闭环](ethercat-and-moonecat.md) 为规范落点。
 
 | No. | Status | 决定 | 规范落点 |
 | ---: | --- | --- | --- |
@@ -103,3 +109,21 @@
 | A28 | Accepted | link I/O、SafeOp PDO、WKC、DC、CiA 402 使用独立 atomic scopes；任一 scope 不得推导其他 scope 已验证。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |
 | A29 | Accepted | SafeOp asset/config 只允许运行前切换；embedded bundle 本身是 no-live composition fact，不构成 permit、assessment、claim 或硬件证据。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |
 | A30 | Accepted | 一次性 SafeOp provider operation 使用 operation-only deployment：`TaskBinding` 保留 timing/link/backend 但不绑定 protocol role，因此 `RunProfilePlan` 有零 `RunnerAssignment`；工程仍保留 exact protocol role 供 provider/device binding 所有权校验，operation 由 composition/verification request/permit 单独选择，不能伪造成持续 runner。 | [SafeOp/PDO](real-backend-and-assurance.md#moonecat-safeoppdo-扩展) |
+
+## 2026-08-05 EtherCAT 产品闭环裁决
+
+下表按主题把 Q1–Q63 全量归并为 E01–E10。问题编号是访谈追溯范围，不表示可以省略
+其中任一约束。
+
+| ID | Questions | Status | 决定 | 规范落点 |
+| --- | --- | --- | --- | --- |
+| E01 | Q1 | Accepted | 完成度拆为 Base Master Closed、optional feature pack 和 scoped evidence；implementation、现场证据与认证互不替代。 | [完成定义](ethercat-and-moonecat.md#完成定义)、[ADR-0010](../adr/0010-ethercat-master-product-closure.md) |
+| E02 | Q2–Q6 | Accepted | 唯一 production path 是 IsoProject application→Lockwire LinkSession→MoonECAT provider operation；删除 MoonECAT 重复 host-native production backend、lease、capture、clock 和 evidence owner。 | [所有权与唯一生产路径](ethercat-and-moonecat.md#所有权与唯一生产路径) |
+| E03 | Q7–Q14 | Accepted | ProjectRevision 可组合多条 EtherCAT bus；ESI/ENI/project/scan 分工明确，最终只消费 activated immutable `EtherCatNetworkPlan`；配置 command bounded 且 readback exact。 | [工程输入](ethercat-and-moonecat.md#工程输入与-ethercatnetworkplan)、[ESI command](ethercat-and-moonecat.md#esi-command-与配置下载) |
+| E04 | Q15–Q22 | Accepted | 完整 ESM、safe output image、exact output effect、显式 arm、故障安全回退、fresh reconnect 和单一 physical-bus owner 为 Base Master 不变量。 | [ESM 与输出安全](ethercat-and-moonecat.md#esm输出安全与-cleanup) |
+| E05 | Q23–Q30 | Accepted | 双向 process image、编译期 bounded datagram schedule、per-datagram WKC、cycle-boundary publish、显式 trace loss 与分层 zero-copy 声明。 | [Cyclic PDO 与 WKC](ethercat-and-moonecat.md#cyclic-pdo-与-wkc) |
+| E06 | Q31–Q37 | Accepted | Base CoE 包含 upload/download/segmented/complete access/SDO Info/Emergency/RMSM；mailbox 与 cyclic 共用 bounded scheduler，FoE/EoE/SoE 独立交付。 | [Mailbox 与 object access](ethercat-and-moonecat.md#mailbox-与-object-access) |
+| E07 | Q38–Q43 | Accepted | DC 是 capability-gated standard mode；DC、host、capture clock 分离，跨域计算需要 conversion proof，unlock 不透明降级。 | [Distributed Clocks](ethercat-and-moonecat.md#distributed-clocks-与时间证据) |
+| E08 | Q44–Q49 | Accepted | implementation 覆盖 multi-slave/fault matrix；live 多从站需 exact two-profile chain，Hot Connect 用预编译 plan，output effect/soak 有独立 oracle。 | [多从站与恢复](ethercat-and-moonecat.md#多从站hot-connect-与恢复) |
+| E09 | Q50–Q55 | Accepted | MoonECAT 输出 protocol observation，profile/Object Contract 解释对象意义；Workbench 仅 typed adapter，共用 application 和 bounded journal。 | [Object semantics 与 Workbench](ethercat-and-moonecat.md#object-semantics-与-workbench) |
+| E10 | Q56–Q63 | Accepted | assurance atomic scope 分离；先 Windows/Npcap，再 Linux/embedded；自有从站、第三方互操作、ETG certification 和 package release 各自验收，breaking migration 无兼容层。 | [Assurance、平台和发布](ethercat-and-moonecat.md#assurance平台和发布) |

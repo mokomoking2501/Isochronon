@@ -11,5 +11,6 @@
 | [0007](0007-headless-application-and-workbench.md) | Accepted | headless application、Workbench adapter、四 read models |
 | [0008](0008-lockwire-ethernet-gptp.md) | Accepted | Lockwire 可选 IEEE 802.1AS/gPTP 子系统 |
 | [0009](0009-scoped-assurance-and-live-authorization.md) | Accepted | scoped assurance、Verification/Production run 与一次性 RunPermit |
+| [0010](0010-ethercat-master-product-closure.md) | Accepted | EtherCAT Base Master、MoonECAT owner、唯一 production path 与 scoped evidence |
 
 后续 ADR 不改写历史 ADR；被取代的具体决定在新 ADR 中明确指出。
