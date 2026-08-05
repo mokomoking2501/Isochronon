@@ -137,6 +137,47 @@ scope 均为 Incomplete、无 claim。根因是 dumpcap `duration:30` autostop �
 exit facts 不一致。AR7M12 分离 30 s capture deadline 与 fixed 5 s process/EOF finalize
 grace；不接受 timed-out exit，也不跳过 stderr EOF、ISB 或 zero-drop gate。
 
+AR7M12 后的 fresh session `ar7m7-119502812000000` 已以 `terminal=completed` 完整提交
+bundle `2392a7d2313ca012e96cbd96be8bdf77757202d41083f99a8777073224d42fd0`：
+environment `d17d8b322d57a963e53bf5a087050aac69341a15e47aee133ec59ed2cca86c6c`
+（1347 bytes）、MoonECAT result
+`53052f2751a6c9c1ea7ab491a879879b45da70d0c6b4bbb0fbc12fa1fd836c15`
+（129533 bytes）、trace
+`e89aba75a86eb7b773bfa9a1f68c387c901b9372454b61dac94af9993360f33f`
+（7377584 bytes）和 pcap
+`b4bbe92fae5af98a992bae039006f6152f6fff199a3052ac21ebad220e12921f`
+（404440 bytes）。capture lifecycle 已闭合，但三 scope 均因 zero-based packet 74 的
+FPWR register projection mismatch 为 Incomplete、无 claim。raw PDU 的 128-byte data
+前 19 bytes 被 Wireshark register-specific dissector 消费，generic `ecat.data` 仅保留
+109-byte exact suffix。nested ECAT-P1-011 commit `1bb5d58` 固定了 register residual suffix，
+root AR7M13 commit `6434609` 重建部署 verifier。
+
+随后 fresh session `ar7m7-120693031000000` 同样以 `terminal=completed` 提交 bundle
+`6edd4d3cafb8896e234b81514c944e1a0ca155fa7aef7b9a3165b1ae2965a740`：environment
+`4248576012da6cc54b7fe4c7fb4429580117c72ed424a64cc31603ddc192592a`
+（1347 bytes）、MoonECAT result
+`39e4c3de68d465bb1aeac0db88333183690bdc374b031bd9697946a63b729788`
+（128199 bytes）、trace
+`b80c022327caa985a9882e98bcd6f2c7f85e1f890ed3354a9079b325aab1fb28`
+（7377353 bytes）和 pcap
+`954adbeedd8f8480c8181bf1036dea9b050d0de501d6cbb585e17096255b1b04`
+（404440 bytes）。三 scope assessment 分别为
+`e5369480b69ed520b0251ce8e991deb75cdb6f4c93848ab36c35f7f428b957a1`、
+`a8cd74375db3fee979d3099a07b4717be98aaf25c2b4a4a4c14adb6bfbf313f8`、
+`d2aa9d1727e110210885a535d581c54305bcee39fe5b5f060b6cc5963110b5a3`，均为
+Incomplete、无 claim。拒绝点已后移至 zero-based packet 2178，即 pcap frame 2179 LRD：
+21-byte generic data 完整，但 Wireshark 4.6.3 不为 logical-address datagram 输出
+`ecat.adp/ecat.ado`，且本机 field registry 没有 logical-address 替代字段。nested
+ECAT-P1-012 commit `bc974b6` 固定 LRD/LWR/LRW 完整 data + empty ADP/ADO，root AR7M14
+commit `71eb3a1` 已部署 verifier SHA-256
+`9f85a8b11a26ddeaddf7436b60a888cbffd2b963e71189ddcf99894a34fd2afd`。
+
+AR7M14 后计划的下一次 fresh preflight 尚未访问 NIC 即被 Codex 执行环境拒绝：提权审批
+使用额度已耗尽，系统明确禁止以其他命令绕过，并提示 2026-08-08 11:48 后再试。因此本
+任务暂时 `Blocked`，而不是 Done；恢复后必须重新重验 NIC/tool/DLL/verifier identity 并生成
+fresh one-time permit。旧 bundle 的 environment 固定旧 verifier identity，不能离线改写或
+用新 verifier 重签，也不能据此声明 link/PDO/WKC Passed。
+
 ## Sources
 
 - `docs/research/ar7m7-moonecat-safeop-verification-run-composition.md`, accessed
