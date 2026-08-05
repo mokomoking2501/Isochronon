@@ -1,7 +1,7 @@
 ///|
 /// Exact deployment pin for the independently built verifier executable.
 /// This package is imported by the runner only, never by the verifier.
-pub let ar7v_verifier_sha256 : String = "0c136358b725f7c56d3cdb2a1a72ef0428f902ba7c7ba16d4c873efd1155e22a"
+pub let ar7v_verifier_sha256 : String = "d5c534583ae0130fe074cb1ded86ca1b0a4ad3a3ed9e8e18eeb8a0940148996f"
 
 ///|
 pub let ar7v_verifier_public_key_hex : String = "3b2e84640e95ff4937fc2c525bd41756da07cea02cb81549bd1609b66d9f3580"
