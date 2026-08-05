@@ -53,7 +53,10 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   SafeOp composition 固定 exact VT EX CA20 asset、只读 CiA 402 profile、provider
   manifest、operation-only `RunProfilePlan` 与零 runner assignment runnable；AR7M7 已把
   它接入唯一 `VerificationRunApplicationEntry`、fixed Windows/Npcap host、CAS/capture、
-  独立 verifier 和三 atomic scope 的 no-live CLI，但尚未执行该 cyclic hardware run；
+  独立 verifier 和三个 atomic scope；AR7M7V 的 fresh session
+  `ar7m7-136182921000000` 已在 exact VT EX CA20 target 完成 1000-cycle SafeOp
+  read-only PDO run，并分别取得 link/PDO/WKC Passed assessment 与 Ed25519 claim。该证据
+  不覆盖 OP、RxPDO/output、DC、4 ms timing 精度、多从站、重连或 production readiness；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 

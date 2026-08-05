@@ -58,6 +58,15 @@ resolved backend/config、target/effects 与 link/PDO/WKC 三个 atomic scope；
 environment/result/trace/pcap 后调用 stack-owned verifier。该 composition 和 CLI 已可执行，
 但 AR7M7 本身未打开 NIC、启动 capture、连接设备或生成 SafeOp claim。
 
+AR7M7V 已在后续 fresh run 闭合该 exact hardware row：session
+`ar7m7-136182921000000` 的 complete bundle
+`e3f9ab137770f8de97ea0522668a83a0b0c848e6506d8d1af314b1050876f680`
+保存 environment、MoonECAT result `.v2`、Lockwire trace 与 pcapng；independent
+verifier/tshark exact join 4188 packets，并确认 1000/1000 LRD response payload 与
+1000/1000 WKC。link I/O、SafeOp read-only PDO、WKC 三个 scope 分别得到 Passed
+assessment 和 Ed25519 claim。完整 digest、失败演进和边界见
+[AR7M7V 实机证据](../research/ar7m7v-moonecat-safeop-hardware-evidence.md)。
+
 两次现场尝试随后在 exact online mapping gate 观察到设备活动 `0x1602/0x1a02` 与
 activated ESI `0x1600/0x1a00` 不一致。AR7M8 因此只为该 VT EX CA20 SafeOp composition
 显式选择 MoonECAT provider-owned 的 TwinCAT-like `PDO Assignment + PDO Configuration`
@@ -296,7 +305,8 @@ atomic scope。单次 WKC mismatch 必须保留为事实且使 WKC scope 失败�
 连续 3 次 mismatch 才中止 operation。link I/O、PDO、WKC、DC 和 CiA 402 不得合并成
 一个总线“已验证”结论。AR7M5 的 embedded bundle 本身只是 no-live composition asset，
 不产生 permit、assessment、claim 或硬件能力声明。AR7M7 将该 asset 接入统一
-VerificationRun lifecycle，但仍只证明 executable composition，不证明现场结果。
+VerificationRun lifecycle，但仍只证明 executable composition；只有 AR7M7V 的 fresh
+exact artifact graph 才对 link/PDO/WKC 三个 scope 形成现场 assessment/claim。
 
 SafeOp canonical result `.v2` 内嵌同一次 operation 的 bounded identity artifact。
 MoonECAT external verifier 必须独立重开该 artifact，匹配 exact topology/policy/profile，
@@ -425,15 +435,18 @@ IEEE 802.1AS/gPTP 可以位于 Lockwire Ethernet/time-sync 子系统，但其真
 
 AR7 按一任务一提交拆分 assurance/file store、Npcap hardening、MoonECAT profile/provider integration、VerificationRun application/capture/verifier、真实设备证据、ProductionRun gate、embedded、PROFINET 和 802.1AS。breaking migration 不保留 `Legacy`、`V2`、`#deprecated` 或根 provider re-export。
 
-AR7V 只允许对 `windows-npcap.i226v-2`、exact runnable/profile/单从站 topology 和本次
-artifact graph 声明上述两个 atomic scope 已通过。即使已有这两个 claim，仍不得声称：
+AR7V 只允许对 `windows-npcap.i226v-2`、exact identity runnable/profile/单从站 topology
+和该次 artifact graph 声明 link/identity 两个 atomic scope 已通过。AR7M7V 只允许对同一
+target、exact SafeOp operation-only runnable 和另一份 fresh artifact graph 声明 link I/O、
+read-only PDO、WKC 三 scope 已通过。即使已有这五个 scoped claim，仍不得声称：
 
 - 任意 provider connected、完整 runtime verified 或跨 target 的 device identity；
-- 多从站 topology、cyclic PDO、WKC/DC 稳态、mailbox/SDO 或 drive control verified；
+- 多从站 topology、OP/RxPDO/output、DC、通用 mailbox/SDO 或 drive control verified；
+- 4 ms 周期精度、jitter/deadline 或 SafeOp PDO 到 Object Contract/CiA 402 语义的动态 verdict；
 - wire-completed TX、零丢包以外的缺席结论；
 - DMA/AF_XDP/end-to-end zero-copy；
 - timing、hardware timestamp 或 802.1AS accuracy；
 - 现场断线恢复、互操作认证或 production readiness。
 
-AR7EV/AR7PV/AR7TV 等 target 仍必须各自取得 exact evidence；AR7V claim 不能解除它们的
-hardware blocker。
+AR7EV/AR7PV/AR7TV 等 target 仍必须各自取得 exact evidence；AR7V/AR7M7V claim 不能解除
+它们的 hardware blocker。

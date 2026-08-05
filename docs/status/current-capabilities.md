@@ -1,6 +1,6 @@
 # 当前能力基线
 
-本页记录截至 2026-08-05 AR7M7 的代码与现场证据事实。规范目标仍以
+本页记录截至 2026-08-05 AR7M7V 的代码与现场证据事实。规范目标仍以
 `docs/architecture/` 为准；历史任务和早期计划不能覆盖当前代码、公开 `.mbti` 与
 `TASKS.md` 的证据。
 
@@ -8,12 +8,12 @@
 
 | 区域 | 当前已有 | 仍未闭合 / 不得声称 |
 | --- | --- | --- |
-| workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend；AR7V 首个 accepted scoped claims；AR7C exact ProductionRun claim/grant/permit gate；E5V fixed accepted graph 的只读 Workbench projection | 其他 target 与实际 production operation 现场证据 |
+| workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend；AR7V identity 与 AR7M7V SafeOp read-only PDO/WKC accepted scoped claims；AR7C exact ProductionRun claim/grant/permit gate；E5V fixed accepted graph 的只读 Workbench projection | 其他 target 与实际 production operation 现场证据 |
 | Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、hardened Windows Npcap transport、bounded pcapng/correlation、固定 identity 的 Windows no-shell host process adapter；AR7V 已实跑 Npcap/dumpcap/tshark | cyclic/timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy；跨 NIC/多从站结论 |
-| backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；AR7V 让 stack-owned identity operation 通过 fixed Windows/Npcap real target；AR7M7 将 SafeOp exact project/runnable 接入 fixed `native.npcap` VerificationRun composition 和独立 verifier CLI；同一 multi-protocol project 另执行 PROFINET offline runner | SafeOp/PDO/WKC 现场闭环、cyclic timing、断线恢复、多从站与设备互操作 |
-| object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；`CiA402SafeOpReadonlyObservation` 固定八个只读 drive→controller contract，具体 address/codec binding 由 MoonECAT 拥有 | SafeOp sample semantic bridge 与真实运行事实 |
-| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；SafeOp operation-only project 固定 timing/link/backend/budget 且零 runner assignment，并已有 exact fresh permit/request/environment/operation/verifier/claim-issuer CLI composition；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；一次 frozen bundle 显式固定 1..16 个 exact atomic scopes、完整 assessment set 与 per-Passed-scope claims；durable session replay preflight、file-backed bundle/assessment/claim/grant graph；AR7C production admission receipt；E5V 以启动前闭集 selector 重开 fixed accepted graph 并投影 interface/capture/assessment/claim/historical grant；Project/Run/Artifact/Host/Verification/Production Admission 六个独立 read model，无 global verified/override | SafeOp 实际运行及其 assessment/claim、实际 production provider execution、现场 reconnect/timing |
-| live evidence | fixed “以太网 2”/Npcap/MoonECAT identity run：24 packets、12 transactions、trace/pcap/tshark exact mapping、两个 Passed assessment、两个 Ed25519 claims | cyclic PDO、WKC/DC 稳态、真实 timing、multi-slave、Linux/embedded/PROFINET、互操作/认证 |
+| backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；AR7V 让 stack-owned identity operation 通过 fixed Windows/Npcap real target；AR7M7V 又让 exact SafeOp read-only PDO operation 通过同一运行入口、fixed `native.npcap`、独立 verifier 与 claim signer；同一 multi-protocol project 另执行 PROFINET offline runner | 通用 cyclic/timing、断线恢复、多从站与设备互操作 |
+| object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；`CiA402SafeOpReadonlyObservation` 固定八个只读 drive→controller contract，具体 address/codec binding 由 MoonECAT 拥有 | PDO sample 到 Object Contract 的运行时 semantic bridge 与 object-level verdict |
+| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；SafeOp operation-only project 固定 timing/link/backend/budget 且零 runner assignment，并已有 exact fresh permit/request/environment/operation/verifier/claim-issuer CLI composition；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；一次 frozen bundle 显式固定 1..16 个 exact atomic scopes、完整 assessment set 与 per-Passed-scope claims；durable session replay preflight、file-backed bundle/assessment/claim/grant graph；AR7M7V 已提交一个 complete SafeOp live graph；AR7C production admission receipt；E5V 以启动前闭集 selector 重开 fixed accepted graph 并投影 interface/capture/assessment/claim/historical grant；Project/Run/Artifact/Host/Verification/Production Admission 六个独立 read model，无 global verified/override | 实际 production provider execution、现场 reconnect/timing，以及 AR7M7V graph 的 Workbench deployment selector |
+| live evidence | fixed “以太网 2”/Npcap/MoonECAT identity run：24 packets、12 transactions、trace/pcap/tshark exact mapping、两个 Passed assessment、两个 Ed25519 claims；同一 fixed target 的 SafeOp run：4188 packets、1000/1000 read-only LRD payload 和 WKC exact、三个 Passed assessment、三个 Ed25519 claims | OP/RxPDO/output、DC、4 ms timing 精度、multi-slave、Linux/embedded/PROFINET、重连、互操作/认证 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
 ## Lockwire 当前事实
@@ -82,12 +82,21 @@ AR7V 已闭合一个 concrete MoonECAT identity operation/backend/capture/verifi
 composition 与真实运行证据；当前 Npcap 路径仍正确声明为 `Copied`，不能称
 DMA/AF_XDP/end-to-end zero-copy，也不能从单次 identity run 推导 cyclic/timing 能力。
 
-AR7M7 已完成 SafeOp 的 no-live executable composition：fresh request/permit 精确固定
-runnable、operation、backend binding/config、target/effects 与 link/PDO/WKC 三 scope；
-operation port 复用 already-open Lockwire session 调用 MoonECAT，独立 verifier 从 CAS
-重开 environment/result/trace/pcap 并调用 stack-owned external join。SafeOp result `.v2`
-内嵌 identity artifact，MoonECAT 先关联同次 native trace 的 identity TX/SII raw evidence，
-再给出 PDO/WKC disposition。该代码存在不等于已打开 NIC 或取得 cyclic claim。
+AR7M7 先完成 SafeOp executable composition：fresh request/permit 精确固定 runnable、
+operation、backend binding/config、target/effects 与 link/PDO/WKC 三 scope；operation port
+复用 already-open Lockwire session 调用 MoonECAT，独立 verifier 从 CAS 重开
+environment/result/trace/pcap 并调用 stack-owned external join。SafeOp result `.v2` 内嵌
+identity artifact，MoonECAT 先关联同次 native trace 的 identity TX/SII raw evidence，再给出
+PDO/WKC disposition。
+
+AR7M7V 随后在 verifier SHA-256
+`21c0cdc667f940bc4f74117c60764c73815a6096ce1a8bc60ca1972d48d45467`
+部署后执行 fresh session `ar7m7-136182921000000`，得到 complete bundle
+`e3f9ab137770f8de97ea0522668a83a0b0c848e6506d8d1af314b1050876f680`。
+独立 verifier/tshark 对 4188 packets、1000 个 LRD response payload 和 1000 个 WKC 做了
+exact join；link/PDO/WKC 三个 scope 均为 Passed 并各有一个 Ed25519 claim。该 scoped graph
+只证明 fixed “以太网 2”/VT EX CA20、SafeOp、read-only TxPDO 和本次 WKC；不证明 OP、
+output、DC、4 ms timing 精度、多从站、重连、object-level CiA 402 语义或 production run。
 
 2026-08-01 只做了 read-only intake；2026-08-03 的 AR7B1F 又以 fixed-path/digest
 校验后的 Npcap loader 完成 resolved discovery，精确找到目标 NPF interface，但仍未调用
@@ -98,8 +107,12 @@ operation port 复用 already-open Lockwire session 调用 MoonECAT，独立 ver
 上述 discovery 本身未打开 NIC、未发送/捕获 frame，接口和 ESI 事实不构成 claim 或
 `RunPermit`。后续 AR7V 在 fresh permit 下重新观察到 ifIndex `14`、相同 GUID/LUID/MAC、
 link up 与 100 Mbps，实际执行 12 个 MoonECAT identity transaction，保存 24-packet
-pcapng，并由独立 verifier/tshark 产生两个 exact claims。结果见
+pcapng，并由独立 verifier/tshark 产生两个 exact claims。AR7M7V 又在 fresh environment 中
+观察到漂移后的 ifIndex `11`，但 GUID/LUID/MAC、link up、100 Mbps 和 fixed tool/DLL identity
+仍 exact 匹配；接口索引不是跨运行不变 identity。identity 结果见
 [`ar7v-windows-moonecat-device-evidence.md`](../research/ar7v-windows-moonecat-device-evidence.md)。
+SafeOp 结果见
+[`ar7m7v-moonecat-safeop-hardware-evidence.md`](../research/ar7m7v-moonecat-safeop-hardware-evidence.md)。
 
 ## Consumer 与 provider 边界
 
@@ -147,7 +160,8 @@ pcapng，并由独立 verifier/tshark 产生两个 exact claims。结果见
   `RunnableRevision`；selected task binding 不含 protocol role，因此 runner assignment 为零，
   operation 由 AR7M7 的 exact verification request/permit 单独选择。AR7M7 还复用统一
   application lifecycle、fixed host/CAS/capture/独立 verifier 和三 atomic scope CLI；
-  仍只是 no-live closure。
+  AR7M7V 已用该 exact composition 完成一次 fresh live evidence graph，但没有把
+  operation-only project 变成持续 `RunnerAssignment`，也没有解除其他 target/scope 的 blocker。
   active session 持有原 Runnable/composition，工程 replacement 不热切换已运行
   adapter。
 - `fieldbus_core` 已整体删除且没有 re-export、deprecated alias 或旧 CLI。CiA 402
@@ -258,10 +272,11 @@ pcapng，并由独立 verifier/tshark 产生两个 exact claims。结果见
 
 `native-contract` 不打开 NIC。编译、contract test、loopback 和 descriptor 各自只是
 具体测试 provenance，不能形成全局 verified 状态。AR7V 只对 exact
-`windows-npcap.i226v-2`、exact runnable/profile/单从站 topology 和两个 operation scope
-形成 scoped verifier assessment/claim；其他 NIC、cyclic/timing、多从站、ThreadX board、
-802.1AS、PROFINET 与互操作 evidence row 继续保持对应 `Blocked`/`Deferred`，不得由
-AR7V 横向解除。
+`windows-npcap.i226v-2`、exact runnable/profile/单从站 topology 和两个 identity-run scope
+形成 scoped verifier assessment/claim；AR7M7V 只对同一 target 的 exact SafeOp runnable、
+read-only PDO 与 WKC 三 scope 形成另一组 scoped assessment/claim。其他 NIC、OP/output、
+DC、timing、多从站、ThreadX board、802.1AS、PROFINET、重连与互操作 evidence row 继续保持
+对应 `Blocked`/`Deferred`，不得由这两个 graph 横向解除。
 
 ## 状态来源
 

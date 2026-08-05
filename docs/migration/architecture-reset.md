@@ -75,6 +75,15 @@ event 后触达原 15 s operation deadline。AR7M9 将 SafeOp runnable/request �
 同步固定为 30 s、permit 为 35 s，frame/byte/event/transaction 上界保持不变；该迁移只调整
 运行和证据预算，不改变 MoonECAT 协议语义，最终 live claim 仍由 AR7M7V 独立验收。
 
+随后 AR7M10 消除 `RunTrace` O(n²) 热路径，AR7M11 扩充仍有界且进入 provenance 的
+provider/trace/capture 容量，AR7M12 分离 dumpcap autostop 与 pipe/ISB finalize grace，
+AR7M13/AR7M14 按 MoonECAT stack-owned Wireshark projection 语义重建 fixed independent
+verifier，AR7M15 收口 signer 的 exact verifier identity eligibility。每项均独立提交，历史
+graph 不重签。最终 fresh session `ar7m7-136182921000000` 完成 1000-cycle SafeOp
+read-only PDO run；4188 packets、1000/1000 payload 与 WKC exact join 使 link/PDO/WKC
+三个 scope 分别取得 Passed assessment 和 Ed25519 claim，AR7M7V hardware row 因而闭合。
+该迁移不扩大为 OP/output/DC/timing/multi-slave/reconnect/production 或 object-level verdict。
+
 ## 阶段依赖
 
 ```text

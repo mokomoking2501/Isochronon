@@ -15,9 +15,9 @@
 
 | Source | Location | Concrete behavior | Adopt / Gate |
 | --- | --- | --- | --- |
-| AR7M7 composition | `workbench_server/cmd/ar7m7`、`workbench_server/ar7v` | fresh request/permit 和唯一 `VerificationRunApplicationEntry`，fixed host/capture/CAS/verifier/issuer。 | Adopt；只运行已审计提交 `ba95617`。 |
-| Stack operation | `MoonECAT/isochronon_provider` | exact ESI/profile/binding，identity gate、PreOp/SafeOp 配置、1000 个只读 LRD cycle、PreOp cleanup。 | Adopt；协议字段不进入 root。 |
-| External join | `MoonECAT/isochronon_provider/verification` | result `.v2` 内嵌 identity artifact，关联 native trace/SII raw、pcapng/tshark、PDO payload 与 WKC。 | Adopt；使用 nested commit `500cf85`。 |
+| AR7M7 composition | `workbench_server/cmd/ar7m7`、`workbench_server/ar7v` | fresh request/permit 和唯一 `VerificationRunApplicationEntry`，fixed host/capture/CAS/verifier/issuer。 | Adopt；最终 run 使用已审计 root commit `e08c555`，包含 AR7M7~AR7M15。 |
+| Stack operation | `MoonECAT/isochronon_provider` | exact ESI/profile/binding，identity gate、PreOp/SafeOp 配置、1000 个只读 LRD cycle、PreOp cleanup。 | Adopt；最终 run 使用 nested commit `bc974b6`，协议字段不进入 root。 |
+| External join | `MoonECAT/isochronon_provider/verification` | result `.v2` 内嵌 identity artifact，关联 native trace/SII raw、pcapng/tshark、PDO payload 与 WKC。 | Adopt；初始 join 为 `500cf85`，最终 nested `bc974b6` 已包含 ECAT-P1-008~012 修复。 |
 | Fixed target | AR7V historical evidence | GUID `{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}`、LUID `1689399716741120`、MAC `c8:ff:bf:03:53:af`、100 Mbps。 | Fresh re-observe；历史 identity claim 不能替代本次 cyclic evidence。 |
 | Tool trust | `workbench_server/ar7v_deployment` | fixed dumpcap/tshark/DLL identity、verifier absolute path + SHA-256、accepted public key。 | 文件 hash、运行前后 process identity 和 environment artifact 必须一致。 |
 
@@ -193,7 +193,68 @@ assessment `92e4db089a5b79e0a1b5e687c0fba5f177c8e1e96cc7597ad9e02e4cc17b04fb`、
 本次 graph 仍不能验收，因为独立 signer 的历史单 identity gate 拒绝 SafeOp verifier ID，原子
 claim set 未形成。AR7M15 已用 exact 双 identity allowlist 修复并部署 verifier SHA-256
 `21c0cdc667f940bc4f74117c60764c73815a6096ce1a8bc60ca1972d48d45467`；旧 graph 不重签，
-AR7M7V 恢复 Open 并等待该提交后的 fresh run。
+AR7M7V 当时恢复 Open 并等待该提交后的 fresh run。
+
+## Final Fresh Evidence Graph
+
+AR7M15 root commit `e08c555` 后重新执行 exact preflight。目标“以太网 2”为 Intel I226-V #2，
+GUID `{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}`、ifIndex `11`、MAC
+`C8-FF-BF-03-53-AF`、link up、100 Mbps；运行前 residual capture/runtime process 为 0。
+environment artifact 固定 dumpcap、tshark、wpcap、Packet 和 verifier 的 absolute path/hash，
+其中 verifier SHA-256 为
+`21c0cdc667f940bc4f74117c60764c73815a6096ce1a8bc60ca1972d48d45467`。
+
+唯一 live 入口随后返回 `status=passed`：
+
+```text
+session=ar7m7-136182921000000
+terminal=completed
+bundle=e3f9ab137770f8de97ea0522668a83a0b0c848e6506d8d1af314b1050876f680
+failure=
+```
+
+从 bundle direct references 只读重开的四份 evidence 为：
+
+| Owner / schema | Digest | Octets |
+| --- | --- | ---: |
+| `lockwire.native.npcap.environment` / `isochronon.ar7m7.windows-npcap-safeop-environment.v1` | `69595686c8ce7245a16a6b03fbd50cf38d5f6847f4fa348f20e7f0e6dde17412` | 1347 |
+| `mokomoking2501/MoonECAT/isochronon_provider` / `moonecat.safeop-readonly-pdo-result.v2` | `f6489efc2140914cadf0b61ee4e6274bd3d4a62bfef73dfe51492ec5f4023120` | 128199 |
+| `lockwire.trace` / `lockwire.run-trace-artifact.v2` | `35d7e8e0b2612e3d6403b8c7a3aee9aacc0401456c177f52f45e26054270870f` | 7377256 |
+| `lockwire.capture.pcapng` / pcapng evidence | `052a0249727eef4929728468867139e13728707b7735b01b77719b52262452f1` | 404256 |
+
+independent verifier 使用 `moonecat.safeop.verifier.v1`，每个 assessment 都 direct reference
+上述四份 evidence 加 bundle，共 5 个 artifact refs：
+
+| Atomic scope | Assessment | Independent fact | Claim |
+| --- | --- | --- | --- |
+| `lockwire.windows-npcap.link-io` | `d6d7c21753e54ec61239b5c11fc4cad2e2336c820851ee5276fb10659dda8db9` Passed | 4188 packets；trace/capture/tshark mapping `89cc18e50889382148cb2eb408c31b8c3d61bb75153f91bc902ce333df2acea8` complete | `98614d193ea0f7f5a7c717f0e1cb5d40aec07e49ef78dbf6132cd2fd738c6050` |
+| `moonecat.safeop-readonly-pdo` | `2b2dd0c943f488d81e795c3372eff50b2b55fbfcb7c7da2de34d1fddbee6e1d4` Passed | 1000/1000 LRD response payloads match canonical cycle digests | `f13954e167bb0a45c6e8fc31c8066a4f692a7bef3101931aa284d258d9e03ff5` |
+| `moonecat.safeop-wkc` | `ba3774595ee1e71cd3b162097cb3a5b3d28b6c7dda5ab8859a8c9a1169be7c18` Passed | 1000/1000 LRD WKC match pinned target | `2b1a41d2aeba84925262fc9d2b55377642997e67c58f44dd706e34b0bae6632e` |
+
+三份 claim 的 canonical body 分别精确绑定上述 scope、assessment、五个 artifact refs、subject、
+target `windows-npcap.i226v-2`、policy、verifier 和 key
+`ar7v-device-verifier-2026`，scheme 为 `isochronon.verification-claim.ed25519-v1`。claim issuer
+先用 accepted public key 独立验证 Ed25519 signature，application 再检查 claim 与 frozen
+bundle/assessment exact 匹配后才 append；没有重签旧 session。运行后 residual process 仍为 0。
+
+该 graph 只闭合 fixed target、SafeOp、read-only TxPDO 和本次 WKC 三 scope。它没有进入 OP、
+没有 RxPDO/output、DC、reconnect 或 CiA 402 control write，也没有验证 4 ms timing 精度、
+object-level semantic bridge、multi-slave、zero-copy、互操作认证或 production readiness。
+
+## Audit And Validation
+
+fresh-eyes audit/review 最终 `PASS`，Critical/High/Medium/Low 均为 0。审计先发现 survey 仍把
+初始 AR7M7/ECAT-P1-007 commit 写成最终执行 pin，已改为 root `e08c555` 与 nested
+`bc974b6`；同时逐项核对 bundle direct refs、三个 assessment/claim digest、scope 边界、
+ifIndex 作为 fresh fact 而非 stable identity、旧 graph 不重签，以及 root/Lockwire 不获得
+PDO/SDO/WKC 解释权。未发现 public API、generated `.mbti`、HTTP/frontend route 或 lifecycle
+变化，Hurl/lifecycle 不适用。
+
+Validation：fresh live CLI `status=passed`；bundle 与三个 assessment 通过只读 CLI exact 重开；
+运行前后 residual process 均为 0；AR7M15 code baseline 的 workspace tests 为 wasm/wasm-gc
+`3134/3134`、JS `3135/3135`、native `3298/3298`；本 docs-only closure 再执行
+`moon check --target all`（59 个既有 warnings、0 errors）、targeted `moon fmt --check`、
+六个 changed Markdown 文件的 relative-link check、`git diff --check`，全部 `PASS`。
 
 ## Sources
 
