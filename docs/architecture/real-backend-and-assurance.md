@@ -411,6 +411,12 @@ backend/provider、cleanup、bundle、verifier、assessment 和 optional claim �
 wrapper 只接受已经消费且逐字段匹配的 receipt，不再拥有 permit consumption。Workbench
 server 不 spawn provider CLI，不重新实现 lifecycle、capture、verifier 或 claim policy。
 
+operator-facing native live executable 的 argv dispatch 也是运行前安全边界。fixed `ar7v`
+只把零个用户参数解释为 live execute；assessment/bundle inspection 只接受各自 exact flag 加
+一个非空 digest。unknown、缺值、额外、重复或混合参数必须在读取 host clock、打开 CAS、
+构造 session/permit/target、spawn capture/verifier 或打开 NIC 前拒绝。CLI 形状 gate 不能替代
+内部 exact permit，也不能靠宽松 option lookup fallback 到 live operation。
+
 Workbench 分别显示 configured、permit、capture、run、assessment、claim、grant 和 artifact 状态，不合成为全局“verified”绿灯，也不提供绕过 permit/grant 的 override button。provider-specific detail 通过编译期注册的有界 projection 显示；frontend/core 不解析具体协议。
 
 E5V 的现场显示不形成第二个执行入口。deployment 固定一个 immutable AR7VF snapshot

@@ -75,3 +75,8 @@ MoonBit 变更至少运行 `moon fmt`、`moon check`、目标测试和 `moon inf
 ## Live 边界
 
 默认不打开 NIC、不连接设备、不注入 live fault。simulation、replay、host mock、descriptor、command plan 或 interface listing 均不能替代真实 NIC/device/timing/pcap/tshark/board evidence。live 操作必须有 exact permit，并按 `TASKS.md` 中独立 validation row 验收。
+
+fixed native `ar7v` executable 只有零个用户参数可进入 live identity run；仅
+`--inspect-assessment DIGEST` / `--inspect-bundle DIGEST` 两个 exact argv 形状可执行
+只读 CAS inspection，任何 unknown、缺值、空值、额外或混合参数都在 host clock、CAS、
+session/permit、capture 和 NIC side effect 前 fail closed。该 CLI gate 不替代 run 内部 permit。

@@ -1,14 +1,39 @@
 ///|
+priv enum Ar7vCliCommand {
+  Ar7vCliExecute
+  Ar7vCliInspectAssessment(String)
+  Ar7vCliInspectBundle(String)
+  Ar7vCliReject(String)
+}
+
+///|
+let ar7v_cli_usage : String = "expected no arguments or exactly --inspect-assessment DIGEST / --inspect-bundle DIGEST"
+
+///|
+fn ar7v_cli_command(args : Array[String]) -> Ar7vCliCommand {
+  if args.length() == 1 {
+    return Ar7vCliExecute
+  }
+  if args.length() != 3 || args[2].length() == 0 {
+    return Ar7vCliReject(ar7v_cli_usage)
+  }
+  match args[1] {
+    "--inspect-assessment" => Ar7vCliInspectAssessment(args[2])
+    "--inspect-bundle" => Ar7vCliInspectBundle(args[2])
+    _ => Ar7vCliReject(ar7v_cli_usage)
+  }
+}
+
+///|
 fn main {
   let output = try {
     let args = @env.args()
-    match option_value(args, "--inspect-assessment") {
-      Some(digest) => inspect_ar7v_assessment(digest)
-      None =>
-        match option_value(args, "--inspect-bundle") {
-          Some(digest) => inspect_ar7v_bundle(digest)
-          None => execute_ar7v()
-        }
+    match ar7v_cli_command(args) {
+      Ar7vCliExecute => execute_ar7v()
+      Ar7vCliInspectAssessment(digest) => inspect_ar7v_assessment(digest)
+      Ar7vCliInspectBundle(digest) => inspect_ar7v_bundle(digest)
+      Ar7vCliReject(detail) =>
+        "schema=isochronon.ar7v.run-result.v1 status=error detail=" + detail
     }
   } catch {
     error =>
@@ -321,14 +346,4 @@ fn execute_ar7v() -> String raise @verification_run.VerificationRunError {
   claim_fields.join(",") +
   " failure=" +
   bundle.failure_detail()
-}
-
-///|
-fn option_value(args : Array[String], name : String) -> String? {
-  for index in 0..<args.length() {
-    if args[index] == name && index + 1 < args.length() {
-      return Some(args[index + 1])
-    }
-  }
-  None
 }
