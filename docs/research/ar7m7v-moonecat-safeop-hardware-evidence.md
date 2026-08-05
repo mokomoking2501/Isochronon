@@ -44,8 +44,9 @@ CLI 只输出 bounded run summary；权威事实来自 file CAS 中按 bundle di
   清理回 PreOp；不能用本地 projection 覆盖 online readback。
 - Npcap 可能观测 local TX echo；MoonECAT/Lockwire join 必须 exact 消费 echo 和 response，
   不能把 echo 当从站返回。
-- 1000 个 4 ms cycle 加配置过程必须落在 30 s provider deadline/capture、4096
-  packet、16 MiB capture 和 16384 trace/evidence event 的既有界限内。
+- 1000 个 4 ms cycle 加配置过程必须落在 30 s provider deadline/capture、12288 provider
+  evidence、32768 trace、8192 frame/packet、16384 pcapng block 和 16 MiB capture 的
+  AR7M11 固定界限内。
 - 单次 WKC mismatch 使 WKC scope Failed 但允许继续观测；连续 3 次提前中止时不得伪造
   完整 cyclic claim。无论成功失败，消费 permit 后都必须保存 terminal/incomplete graph。
 

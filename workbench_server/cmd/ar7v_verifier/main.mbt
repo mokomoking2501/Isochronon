@@ -374,7 +374,11 @@ fn ar7m7_verifier_assess_safeop(
   if run_budget.max_duration_ns() != @contract.ar7m7_safeop_run_deadline_ns ||
     run_budget.max_duration_ns() >
     capture_policy.max_duration_seconds().to_int64() * 1_000_000_000L ||
-    run_budget.max_frames() > capture_policy.max_packets() {
+    run_budget.max_trace_events() != @contract.ar7m7_safeop_max_trace_events ||
+    run_budget.max_frames() != @contract.ar7m7_safeop_max_frames ||
+    run_budget.max_frames() != capture_policy.max_packets() ||
+    asset_bundle.policy().max_evidence_events() !=
+    @contract.ar7m7_safeop_max_evidence_events {
     raise @verification_run.VerifierRejected(
       "SafeOp runnable/capture budget mismatch",
     )

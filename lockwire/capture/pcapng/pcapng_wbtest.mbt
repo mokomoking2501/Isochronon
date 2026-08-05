@@ -1,6 +1,10 @@
 ///|
 test "stream parser becomes ready only after exact target IDB" {
   let policy = fixture_policy()
+  assert_eq(policy.max_duration_seconds(), 30)
+  assert_eq(policy.max_packets(), 8192)
+  assert_eq(policy.max_blocks(), 16_384)
+  assert_eq(policy.max_capture_bytes(), 16 * 1024 * 1024)
   let capture = fixture_capture(LittleEndian, [
     fixture_packet(b"first", 100L, 2),
   ])
@@ -165,22 +169,20 @@ test "parser reads little endian EPB timestamp high and low as ordered words" {
 
 ///|
 test "parser enforces packet and stream byte ceilings" {
+  let policy = fixture_policy()
   let packets : Array[FixturePacket] = []
-  for index in 0..<4097 {
+  for index in 0..<(policy.max_packets() + 1) {
     packets.push(fixture_packet(b"x", index.to_int64(), 0))
   }
   try
-    parse_pcapng_capture(
-      fixture_capture(LittleEndian, packets),
-      fixture_policy(),
-    )
+    parse_pcapng_capture(fixture_capture(LittleEndian, packets), policy)
   catch {
     CaptureLimitExceeded(_) => ()
     _ => fail("unexpected packet ceiling error")
   } noraise {
     _ => fail("expected packet ceiling rejection")
   }
-  let parser = PcapngStreamParser::new(fixture_policy())
+  let parser = PcapngStreamParser::new(policy)
   try
     parser.push(Bytes::from_array(Array::make(16 * 1024 * 1024 + 1, b'\x00')))
   catch {
@@ -309,7 +311,7 @@ test "dumpcap plan owns exact argv bounds without shell" {
     "-a",
     "duration:30",
     "-a",
-    "packets:4096",
+    "packets:8192",
     "-Q",
     "-w",
     "-",

@@ -41,7 +41,12 @@ fn execute_ar7m7() -> String raise @verification_run.VerificationRunError {
     1_000_000_000L
   if resolved_budget.max_duration_ns() != @contract.ar7m7_safeop_run_deadline_ns ||
     resolved_budget.max_duration_ns() > capture_duration_ns ||
-    resolved_budget.max_frames() > capture_policy.max_packets() ||
+    resolved_budget.max_trace_events() !=
+    @contract.ar7m7_safeop_max_trace_events ||
+    resolved_budget.max_frames() != @contract.ar7m7_safeop_max_frames ||
+    resolved_budget.max_frames() != capture_policy.max_packets() ||
+    asset_bundle.policy().max_evidence_events() !=
+    @contract.ar7m7_safeop_max_evidence_events ||
     @contract.ar7m7_safeop_permit_ttl_ns <=
     @contract.ar7m7_safeop_run_deadline_ns {
     raise @verification_run.InvalidVerificationRequest(

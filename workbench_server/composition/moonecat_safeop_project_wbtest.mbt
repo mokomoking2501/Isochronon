@@ -28,8 +28,11 @@ test "exact SafeOp project closes one operation-only native runnable" {
   }
   assert_true(binding.protocol_role_binding_ids().is_empty())
   let budget = plan.resolved_budget()
-  @debug.assert_eq(budget.max_trace_events(), 16_384)
-  @debug.assert_eq(budget.max_frames(), 4096)
+  @debug.assert_eq(
+    budget.max_trace_events(),
+    @ar7v_contract.ar7m7_safeop_max_trace_events,
+  )
+  @debug.assert_eq(budget.max_frames(), @ar7v_contract.ar7m7_safeop_max_frames)
   @debug.assert_eq(budget.max_frame_octets(), 2048)
   @debug.assert_eq(
     budget.max_duration_ns(),
@@ -39,11 +42,17 @@ test "exact SafeOp project closes one operation-only native runnable" {
     "\\Device\\NPF_{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
   )
   @debug.assert_eq(capture_policy.max_duration_seconds(), 30)
+  @debug.assert_eq(capture_policy.max_packets(), 8192)
+  @debug.assert_eq(capture_policy.max_blocks(), 16_384)
   assert_true(
     budget.max_duration_ns() <=
     capture_policy.max_duration_seconds().to_int64() * 1_000_000_000L,
   )
-  assert_true(budget.max_frames() <= capture_policy.max_packets())
+  assert_eq(budget.max_frames(), capture_policy.max_packets())
+  assert_eq(
+    composition.asset_bundle().policy().max_evidence_events(),
+    @ar7v_contract.ar7m7_safeop_max_evidence_events,
+  )
   let links = activated.inspection().resolved_links()
   guard links is [link] else { fail("expected one exact SafeOp link") }
   @debug.assert_eq(link.link_requirement_id(), "ethercat-link")
@@ -55,7 +64,7 @@ test "exact SafeOp project closes one operation-only native runnable" {
   @debug.assert_eq(composition.provider_manifest_revision(), 1)
   @debug.assert_eq(
     composition.provider_manifest_digest(),
-    "22cd10319402ae5252543d73b320d5e8277a9aa6e00addc4bba4e76934f804ac",
+    "0f7aa498337a62a48cd242dffc417221311fb95c869d2b8c500f0c89a645877f",
   )
   @debug.assert_eq(
     composition.assurance_policy().digest_hex(),
@@ -63,7 +72,7 @@ test "exact SafeOp project closes one operation-only native runnable" {
   )
   @debug.assert_eq(
     composition.digest_hex(),
-    "a367de66891115e2673987e4e43ae40e765a5152d49802a468dee9b959c4fb88",
+    "5cb616e0a07137385690b9d277342e0ef332fc6bcedfc2f78d7c0124c19d31e8",
   )
   @debug.assert_eq(
     try! exact_vt_ex_ca20_safeop_project_composition().digest_hex(),

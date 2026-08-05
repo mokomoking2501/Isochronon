@@ -193,7 +193,7 @@ they do not start a real capture or prove hardware behavior.
 `lockwire/capture/pcapng` is the protocol-neutral capture boundary. It parses
 one bounded pcapng section with one exact target IDB, ordered EPBs and a final
 ISB. The verification policy fixes Ethernet link type, full 262144-byte
-snaplen, 30 seconds, 4096 packets and 16 MiB. It rejects truncation, nonzero
+snaplen, 30 seconds, 8192 packets, 16384 blocks and 16 MiB. It rejects truncation, nonzero
 aggregate `isb_ifdrop`, optional nonzero `isb_osdrop`, packet loss, unsupported
 blocks, extra interfaces/sections and unconsumed trace or capture entries.
 

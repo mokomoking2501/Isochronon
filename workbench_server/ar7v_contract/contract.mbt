@@ -31,6 +31,17 @@ pub let ar7m7_safeop_run_deadline_ns : Int64 = 30_000_000_000L
 pub let ar7m7_safeop_permit_ttl_ns : Int64 = 35_000_000_000L
 
 ///|
+/// Exact pre-run resource bounds for the fixed SafeOp composition. These are
+/// transport/evidence capacities, not EtherCAT protocol semantics.
+pub let ar7m7_safeop_max_trace_events : Int = 32_768
+
+///|
+pub let ar7m7_safeop_max_frames : Int = 8192
+
+///|
+pub let ar7m7_safeop_max_evidence_events : Int = 12_288
+
+///|
 pub let ar7v_verifier_key_id : String = "ar7v-device-verifier-2026"
 
 ///|

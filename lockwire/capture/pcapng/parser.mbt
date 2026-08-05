@@ -100,7 +100,9 @@ pub fn parse_pcapng_capture(
           packets.length(),
         )
         if packets.length() >= policy.max_packets() {
-          raise CaptureLimitExceeded("pcapng packet count exceeds 4096")
+          raise CaptureLimitExceeded(
+            "pcapng packet count exceeds \{policy.max_packets()}",
+          )
         }
         if packet_octets > policy.max_capture_bytes() - packet.captured_length() {
           raise CaptureLimitExceeded("pcapng packet bytes overflow policy")

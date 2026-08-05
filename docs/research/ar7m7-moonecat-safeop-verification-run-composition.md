@@ -45,8 +45,10 @@ response 连成前置证据链，root 不再读写该 digest。这个 join 是 P
 
 - verifier executable 增加 SafeOp dispatch 后 digest 必须重新构建并由 deployment 精确回填；
   runner 不允许以旧 digest 或 PATH fallback 启动。
-- 1000 cycles 预计产生约 2000--3000 个 packet/event；capture、operation evidence、trace
-  和 deadline 必须继续受既有 10 s/4096 packet/16 MiB/16384 event 边界约束。
+- AR7M10 后的现场计数替代了早期 2000--3000 packet/event 估算：1088 setup TX 加 983
+  cycle 已产生约 20712 trace events 和至少 4142 capture frame。AR7M11 因而固定
+  12288 provider evidence、32768 trace、8192 frame/packet、16384 pcapng block，同时保持
+  30 s/16 MiB/2 ms 上界；不得再引用本任务最初的 10 s/4096/16384 估算作为当前容量。
 - WKC 单次不匹配时 bundle 可以 completed，PDO/WKC assessment 必须分离；连续三次导致
   operation 提前结束时 verifier 应 fail closed，不伪造完整 PDO claim。
 - 本任务的 no-live tests 只能证明 wiring/fail-closed shape；只有下一独立 live row 才能

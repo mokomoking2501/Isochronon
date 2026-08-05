@@ -139,8 +139,8 @@ fn moonecat_safeop_provider_manifest(
 ///|
 fn moonecat_safeop_budget() -> @model.RunBudget {
   try! @model.RunBudget::new(
-    max_trace_events=16_384,
-    max_frames=4096,
+    max_trace_events=@ar7v_contract.ar7m7_safeop_max_trace_events,
+    max_frames=@ar7v_contract.ar7m7_safeop_max_frames,
     max_frame_octets=2048,
     max_duration_ns=@ar7v_contract.ar7m7_safeop_run_deadline_ns,
   )

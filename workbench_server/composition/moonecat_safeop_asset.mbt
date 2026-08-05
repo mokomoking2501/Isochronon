@@ -77,7 +77,14 @@ pub fn exact_vt_ex_ca20_safeop_asset_bundle() -> MoonEcatSafeOpAssetBundle raise
         "MoonECAT SafeOp binding: \{Repr(error)}",
       )
   }
-  let policy = @isochronon_provider.SafeOpPdoPolicy::verification_default()
+  let policy = @isochronon_provider.SafeOpPdoPolicy::verification_with_evidence_events(
+    @ar7v_contract.ar7m7_safeop_max_evidence_events,
+  ) catch {
+    error =>
+      raise @application.InvalidComposition(
+        "MoonECAT SafeOp evidence policy: \{Repr(error)}",
+      )
+  }
   let capture_filter = @isochronon_provider.safeop_readonly_pdo_capture_filter() catch {
     error =>
       raise @application.InvalidComposition(

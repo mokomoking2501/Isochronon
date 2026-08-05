@@ -132,7 +132,7 @@ pub fn PcapngCapturePolicy::max_duration_seconds(
 
 ///|
 pub fn PcapngCapturePolicy::max_packets(_self : PcapngCapturePolicy) -> Int {
-  4096
+  8192
 }
 
 ///|
@@ -144,7 +144,7 @@ pub fn PcapngCapturePolicy::max_capture_bytes(
 
 ///|
 pub fn PcapngCapturePolicy::max_blocks(_self : PcapngCapturePolicy) -> Int {
-  8192
+  16_384
 }
 
 ///|

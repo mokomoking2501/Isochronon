@@ -22,6 +22,9 @@ test "AR7V environment evidence accepts the fixed host and UTC observation" {
 test "AR7M7 deadline and permit remain bounded and ordered" {
   assert_eq(ar7m7_safeop_run_deadline_ns, 30_000_000_000L)
   assert_eq(ar7m7_safeop_permit_ttl_ns, 35_000_000_000L)
+  assert_eq(ar7m7_safeop_max_trace_events, 32_768)
+  assert_eq(ar7m7_safeop_max_frames, 8192)
+  assert_eq(ar7m7_safeop_max_evidence_events, 12_288)
   assert_true(ar7m7_safeop_permit_ttl_ns > ar7m7_safeop_run_deadline_ns)
 }
 
