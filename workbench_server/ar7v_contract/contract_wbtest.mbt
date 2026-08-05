@@ -19,6 +19,13 @@ test "AR7V environment evidence accepts the fixed host and UTC observation" {
 }
 
 ///|
+test "AR7M7 deadline and permit remain bounded and ordered" {
+  assert_eq(ar7m7_safeop_run_deadline_ns, 30_000_000_000L)
+  assert_eq(ar7m7_safeop_permit_ttl_ns, 35_000_000_000L)
+  assert_true(ar7m7_safeop_permit_ttl_ns > ar7m7_safeop_run_deadline_ns)
+}
+
+///|
 test "AR7V environment evidence preserves a fresh positive interface index" {
   let evidence = Ar7vEnvironmentEvidence::parse(
     ar7v_environment_fixture("1785781427829804300", interface_index="11"),

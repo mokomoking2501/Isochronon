@@ -98,6 +98,16 @@ TwinCAT-like optional feature：nested `ECAT-P1-008`/commit `0e8ae81` 已把 PDO
 online readback。root `AR7M8` 只为当前 VT EX CA20 SafeOp composition 显式选择两项都开；
 不得放宽 exact gate、从对象字典猜测 `0x1602/0x1A02` profile，或让 root 解释 EtherCAT PDO。
 
+启用下载后的 fresh session `ar7m7-113492468000000` 首次暴露 startup mailbox drain 的
+零时限 outstanding transaction，incomplete bundle 为
+`c619dfb25151277cd963253174a838524e2788995a555947400220cfc72d3a6a`；nested
+ECAT-P1-009/commit `e1276b4` 以 deterministic red/green 修复。随后 session
+`ar7m7-114279078000000` 不再出现 frame-context 错误，committed trace 已走完 PDO 下载和
+online entry readback，在约 2250 events 后开始 process mapping 时触达原 15 s deadline；
+incomplete bundle `4f0adec05695f3caf1f531b4716b698c3edbaf258593abb9cdbe2a32eef62dad`，三个
+scope 仍均为 Incomplete、无 claim。该证据触发 AR7M9：capture/run budget 必须同时扩展为
+仍有界的 30 s，不能只延长某一处 timeout。
+
 ## Sources
 
 - `docs/research/ar7m7-moonecat-safeop-verification-run-composition.md`, accessed

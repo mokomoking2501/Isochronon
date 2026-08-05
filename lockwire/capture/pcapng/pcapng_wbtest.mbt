@@ -136,10 +136,10 @@ test "dumpcap aggregate ifdrop is sufficient when osdrop is unavailable" {
 }
 
 ///|
-test "parser rejects capture duration over ten seconds" {
+test "parser rejects capture duration over thirty seconds" {
   let capture = fixture_capture(LittleEndian, [
     fixture_packet(b"first", 1L, 0),
-    fixture_packet(b"late", 10000002L, 0),
+    fixture_packet(b"late", 30000002L, 0),
   ])
   try parse_pcapng_capture(capture, fixture_policy()) catch {
     CaptureLimitExceeded(_) => ()
@@ -307,7 +307,7 @@ test "dumpcap plan owns exact argv bounds without shell" {
     "-s",
     "0",
     "-a",
-    "duration:10",
+    "duration:30",
     "-a",
     "packets:4096",
     "-Q",

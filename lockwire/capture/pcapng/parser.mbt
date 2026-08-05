@@ -155,7 +155,11 @@ pub fn parse_pcapng_capture(
           idb.ticks_per_second,
           policy.max_duration_seconds(),
         ) {
-        raise CaptureLimitExceeded("pcapng timestamp span exceeds 10 seconds")
+        raise CaptureLimitExceeded(
+          "pcapng timestamp span exceeds " +
+          policy.max_duration_seconds().to_string() +
+          " seconds",
+        )
       }
     _ => ()
   }

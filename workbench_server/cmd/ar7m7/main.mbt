@@ -32,6 +32,22 @@ fn execute_ar7m7() -> String raise @verification_run.VerificationRunError {
         "capture policy: \{Repr(error)}",
       )
   }
+  let resolved_budget = composition
+    .runnable()
+    .activated()
+    .plan()
+    .resolved_budget()
+  let capture_duration_ns = capture_policy.max_duration_seconds().to_int64() *
+    1_000_000_000L
+  if resolved_budget.max_duration_ns() != @contract.ar7m7_safeop_run_deadline_ns ||
+    resolved_budget.max_duration_ns() > capture_duration_ns ||
+    resolved_budget.max_frames() > capture_policy.max_packets() ||
+    @contract.ar7m7_safeop_permit_ttl_ns <=
+    @contract.ar7m7_safeop_run_deadline_ns {
+    raise @verification_run.InvalidVerificationRequest(
+      "SafeOp run/capture/permit budget mismatch",
+    )
+  }
   let capture_plan = @pcapng.DumpcapCapturePlan::new(
     tool=target.dumpcap(),
     policy=capture_policy,
@@ -89,7 +105,7 @@ fn execute_ar7m7() -> String raise @verification_run.VerificationRunError {
     run_configuration_digest=configuration_digest,
     target_identity=@contract.ar7v_target_identity,
     effects~,
-    expires_at_ns=now_ns + 20_000_000_000L,
+    expires_at_ns=now_ns + @contract.ar7m7_safeop_permit_ttl_ns,
     nonce=session_id,
   ) catch {
     error =>
@@ -110,7 +126,7 @@ fn execute_ar7m7() -> String raise @verification_run.VerificationRunError {
     expected_scopes=target.expected_scopes(),
     effects~,
     now_ns~,
-    deadline_ns=now_ns + 15_000_000_000L,
+    deadline_ns=now_ns + @contract.ar7m7_safeop_run_deadline_ns,
   )
   let entry = @verification_run.VerificationRunApplicationEntry::new(
     clock_port=@ar7v_lib.Ar7vAdmissionClock::new(),

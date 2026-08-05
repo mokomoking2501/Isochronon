@@ -70,6 +70,11 @@ verifier 与 claim issuer，并提供 no-live `ar7m7` CLI composition。MoonECAT
 PDO Assignment/Configuration 下载，AR7M8 仅在 exact VT EX CA20 SafeOp composition
 显式启用两项；root 不解释 PDO/SDO，live readback/WKC/claim 仍由后续 AR7M7V 验收。
 
+同日修复后的下一次现场运行已走完 PDO 下载与 online entry readback，但在约 2250 个 trace
+event 后触达原 15 s operation deadline。AR7M9 将 SafeOp runnable/request 与 capture cap
+同步固定为 30 s、permit 为 35 s，frame/byte/event/transaction 上界保持不变；该迁移只调整
+运行和证据预算，不改变 MoonECAT 协议语义，最终 live claim 仍由 AR7M7V 独立验收。
+
 ## 阶段依赖
 
 ```text

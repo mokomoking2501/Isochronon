@@ -20,6 +20,17 @@ pub let ar7v_cas_root : String = "C:\\Users\\afate\\Repos\\Isochronon\\_build\\a
 pub let ar7v_verifier_path : String = "C:\\Users\\afate\\Repos\\Isochronon\\_build\\ar7v\\isochronon-ar7v-verifier.exe"
 
 ///|
+/// Exact end-to-end deadline for the SafeOp verification operation. It covers
+/// bounded PDO startup download/readback plus the fixed cyclic observation and
+/// cleanup; the independent verifier has its own process deadline.
+pub let ar7m7_safeop_run_deadline_ns : Int64 = 30_000_000_000L
+
+///|
+/// The one-time permit remains valid long enough to be consumed after bounded
+/// admission/capture setup, but selection is frozen before the run starts.
+pub let ar7m7_safeop_permit_ttl_ns : Int64 = 35_000_000_000L
+
+///|
 pub let ar7v_verifier_key_id : String = "ar7v-device-verifier-2026"
 
 ///|

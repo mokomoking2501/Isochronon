@@ -31,7 +31,19 @@ test "exact SafeOp project closes one operation-only native runnable" {
   @debug.assert_eq(budget.max_trace_events(), 16_384)
   @debug.assert_eq(budget.max_frames(), 4096)
   @debug.assert_eq(budget.max_frame_octets(), 2048)
-  @debug.assert_eq(budget.max_duration_ns(), 10_000_000_000L)
+  @debug.assert_eq(
+    budget.max_duration_ns(),
+    @ar7v_contract.ar7m7_safeop_run_deadline_ns,
+  )
+  let capture_policy = try! @pcapng.PcapngCapturePolicy::verification_target(
+    "\\Device\\NPF_{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
+  )
+  @debug.assert_eq(capture_policy.max_duration_seconds(), 30)
+  assert_true(
+    budget.max_duration_ns() <=
+    capture_policy.max_duration_seconds().to_int64() * 1_000_000_000L,
+  )
+  assert_true(budget.max_frames() <= capture_policy.max_packets())
   let links = activated.inspection().resolved_links()
   guard links is [link] else { fail("expected one exact SafeOp link") }
   @debug.assert_eq(link.link_requirement_id(), "ethercat-link")
@@ -51,7 +63,7 @@ test "exact SafeOp project closes one operation-only native runnable" {
   )
   @debug.assert_eq(
     composition.digest_hex(),
-    "2341066c2b179614066b9e1ef7bd1b69398e05f3212675a1dff3abe099fe6754",
+    "a367de66891115e2673987e4e43ae40e765a5152d49802a468dee9b959c4fb88",
   )
   @debug.assert_eq(
     try! exact_vt_ex_ca20_safeop_project_composition().digest_hex(),

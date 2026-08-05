@@ -186,9 +186,15 @@ fn ar7v_verifier_assess(
     capture_ref.digest_hex(),
     @storage.EvidenceBlobNode,
   ).canonical_payload()
+  let capture_policy = @pcapng.PcapngCapturePolicy::verification_target(
+    environment.capture_interface(),
+  ) catch {
+    error =>
+      raise @verification_run.VerifierRejected("capture policy: \{Repr(error)}")
+  }
   let tshark_stdout = run_tshark(
     capture_bytes,
-    environment.capture_interface(),
+    capture_policy,
     @moonecat_verification.identity_tshark_fields(),
   )
   let report = @moonecat_verification.verify_identity_external_evidence(
@@ -356,9 +362,26 @@ fn ar7m7_verifier_assess_safeop(
     capture_ref.digest_hex(),
     @storage.EvidenceBlobNode,
   ).canonical_payload()
+  let capture_policy = @pcapng.PcapngCapturePolicy::verification_target(
+    environment.capture_interface(),
+  ) catch {
+    error =>
+      raise @verification_run.VerifierRejected(
+        "SafeOp capture policy: \{Repr(error)}",
+      )
+  }
+  let run_budget = composition.runnable().activated().plan().resolved_budget()
+  if run_budget.max_duration_ns() != @contract.ar7m7_safeop_run_deadline_ns ||
+    run_budget.max_duration_ns() >
+    capture_policy.max_duration_seconds().to_int64() * 1_000_000_000L ||
+    run_budget.max_frames() > capture_policy.max_packets() {
+    raise @verification_run.VerifierRejected(
+      "SafeOp runnable/capture budget mismatch",
+    )
+  }
   let tshark_stdout = run_tshark(
     capture_bytes,
-    environment.capture_interface(),
+    capture_policy,
     @moonecat_verification.safeop_pdo_tshark_fields(),
   )
   let report = @moonecat_verification.verify_safeop_pdo_external_evidence(
@@ -454,13 +477,9 @@ fn exact_evidence(
 ///|
 fn run_tshark(
   capture_bytes : Bytes,
-  interface_name : String,
+  policy : @pcapng.PcapngCapturePolicy,
   fields : Array[String],
 ) -> Bytes raise @verification_run.VerificationRunError {
-  let policy = @pcapng.PcapngCapturePolicy::verification_target(interface_name) catch {
-    error =>
-      raise @verification_run.VerifierRejected("capture policy: \{Repr(error)}")
-  }
   let capture = @pcapng.parse_pcapng_capture(capture_bytes, policy) catch {
     error =>
       raise @verification_run.VerifierRejected("capture parse: \{Repr(error)}")

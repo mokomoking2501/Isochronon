@@ -127,7 +127,7 @@ pub fn PcapngCapturePolicy::full_snaplen(_self : PcapngCapturePolicy) -> Int {
 pub fn PcapngCapturePolicy::max_duration_seconds(
   _self : PcapngCapturePolicy,
 ) -> Int {
-  10
+  30
 }
 
 ///|

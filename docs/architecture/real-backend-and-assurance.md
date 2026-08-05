@@ -274,6 +274,12 @@ decorator 或 IsoProject 通用协议字段。Assignment 与 Configuration 可�
 在 target planning 阶段验证 activated ESI 的 bounded command closure，只在 PreOp 写入所选
 PDO object，随后仍以 online assignment/map exact readback 作为进入 SafeOp 的必要条件。
 
+现场 trace 进一步证明，分段下载与 exact readback 已耗用原 15 s operation deadline，无法再
+覆盖 process mapping、1000×4 ms 只读周期与 cleanup。AR7M9 因此把 runnable/request 固定为
+30 s、permit 固定为 35 s，并把 Lockwire verification capture cap 同步为 30 s；4096 packets、
+16 MiB、16384 trace events、2 ms 单事务上限与全部 zero-drop/full-consumption gate 不变。
+runner 和 independent verifier 都必须在副作用/assessment 前检查 runnable/capture budget 一致。
+
 验证结果至少分离为 `moonecat.safeop-readonly-pdo` 与 `moonecat.safeop-wkc` 两个
 atomic scope。单次 WKC mismatch 必须保留为事实且使 WKC scope 失败，但 PDO 采集可继续；
 连续 3 次 mismatch 才中止 operation。link I/O、PDO、WKC、DC 和 CiA 402 不得合并成
@@ -306,7 +312,7 @@ host composition 启动固定绝对路径/digest 的 dumpcap，以 `-w -` 从 st
 - 一个 interface；
 - provider-owned fixed BPF；
 - full snaplen；
-- 最长 10 seconds；
+- 最长 30 seconds；
 - 最多 4096 packets；
 - 最多 16 MiB；
 - provider-specific packet shape/version policy。
