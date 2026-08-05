@@ -16,11 +16,7 @@ pub struct MoonEcatSafeOpAssetBundle {
   priv profile : @device_profile.ActivatedDeviceProfile
   priv binding : @device_profile.ProviderDeviceInstanceBinding
   priv policy : @isochronon_provider.SafeOpPdoPolicy
-  priv capture_filter : @pcapng.ProviderCaptureFilterAsset
-  priv operation_id : String
-  priv result_schema_id : String
-  priv pdo_scope : String
-  priv wkc_scope : String
+  priv operation_contract : @isochronon_provider.ProductionOperationContract
   priv digest : String
 }
 
@@ -85,16 +81,8 @@ pub fn exact_vt_ex_ca20_safeop_asset_bundle() -> MoonEcatSafeOpAssetBundle raise
         "MoonECAT SafeOp evidence policy: \{Repr(error)}",
       )
   }
-  let capture_filter = @isochronon_provider.safeop_readonly_pdo_capture_filter() catch {
-    error =>
-      raise @application.InvalidComposition(
-        "MoonECAT SafeOp capture filter: \{Repr(error)}",
-      )
-  }
-  let operation_id = @isochronon_provider.safeop_readonly_pdo_operation_id
-  let result_schema_id = @isochronon_provider.safeop_readonly_pdo_result_schema_id
-  let pdo_scope = @moonecat_assurance.safeop_pdo_assurance_scope
-  let wkc_scope = @moonecat_assurance.safeop_wkc_assurance_scope
+  let operation_contract = moonecat_safeop_operation_contract()
+  validate_moonecat_safeop_operation(operation_contract, policy)
   let builder = StringBuilder::new()
   for
     field in [
@@ -102,11 +90,9 @@ pub fn exact_vt_ex_ca20_safeop_asset_bundle() -> MoonEcatSafeOpAssetBundle raise
       profile.digest(),
       binding.digest(),
       policy.digest(),
-      capture_filter.digest_hex(),
-      operation_id,
-      result_schema_id,
-      pdo_scope,
-      wkc_scope,
+      operation_contract.operation_id(),
+      operation_contract.revision().to_string(),
+      operation_contract.digest(),
     ] {
     write_moonecat_composition_field(builder, field)
   }
@@ -117,18 +103,7 @@ pub fn exact_vt_ex_ca20_safeop_asset_bundle() -> MoonEcatSafeOpAssetBundle raise
     )
     .digest()
     .to_hex()
-  {
-    asset,
-    profile,
-    binding,
-    policy,
-    capture_filter,
-    operation_id,
-    result_schema_id,
-    pdo_scope,
-    wkc_scope,
-    digest,
-  }
+  { asset, profile, binding, policy, operation_contract, digest }
 }
 
 ///|
@@ -160,38 +135,17 @@ pub fn MoonEcatSafeOpAssetBundle::policy(
 }
 
 ///|
-pub fn MoonEcatSafeOpAssetBundle::capture_filter(
+pub fn MoonEcatSafeOpAssetBundle::operation_contract(
   self : MoonEcatSafeOpAssetBundle,
-) -> @pcapng.ProviderCaptureFilterAsset {
-  self.capture_filter
+) -> @isochronon_provider.ProductionOperationContract {
+  self.operation_contract
 }
 
 ///|
-pub fn MoonEcatSafeOpAssetBundle::operation_id(
+pub fn MoonEcatSafeOpAssetBundle::operation_effects(
   self : MoonEcatSafeOpAssetBundle,
-) -> String {
-  self.operation_id
-}
-
-///|
-pub fn MoonEcatSafeOpAssetBundle::result_schema_id(
-  self : MoonEcatSafeOpAssetBundle,
-) -> String {
-  self.result_schema_id
-}
-
-///|
-pub fn MoonEcatSafeOpAssetBundle::pdo_scope(
-  self : MoonEcatSafeOpAssetBundle,
-) -> String {
-  self.pdo_scope
-}
-
-///|
-pub fn MoonEcatSafeOpAssetBundle::wkc_scope(
-  self : MoonEcatSafeOpAssetBundle,
-) -> String {
-  self.wkc_scope
+) -> Array[@activation.OperationEffect] {
+  moonecat_operation_effects(self.operation_contract)
 }
 
 ///|

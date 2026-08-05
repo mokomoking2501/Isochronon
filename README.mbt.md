@@ -29,9 +29,10 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   runner/action selection 与 lifecycle contract；
 - `provider_canopen`、`provider_modbus`、`provider_zenoh`：各自拥有离线
   wire binding/fixture；
-- `MoonECAT/isochronon_provider`：stack-owned typed `inspect-bus-identity`、ordered
-  topology、SafeOp read-only PDO operation、operation policy/result、capture filter 和
-  atomic assurance decoder；根
+- `MoonECAT/isochronon_provider`：stack-owned closed production operation catalog；当前
+  exact identity r1 与 SafeOp read-only PDO r2 contract 原子固定 family/requirements/effects/
+  budget/result/cleanup/filter/scope，根 composition 只投影同一 contract 并 exhaustive typed
+  映射 generic permit effects；根
   `provider_moonecat` 已删除；`provider_profinet` 仍是待迁移的根 integration；
 - `isoproject`：canonical 工程文档、检查、激活、运行许可与三个持久化端口；
   file adapter 已覆盖 immutable revision closure、checksum transaction、CAS claim
@@ -51,7 +52,9 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   投影 interface/capture/evidence/historical grant，但不重跑现场 operation，也不把历史
   grant 变成当前 admission；不合成 global verified，也不提供 admission override；
   SafeOp composition 固定 exact VT EX CA20 asset、只读 CiA 402 profile、provider
-  manifest、operation-only `RunProfilePlan` 与零 runner assignment runnable；AR7M7 已把
+  manifest、operation contract digest、operation-only `RunProfilePlan` 与零 runner assignment
+  runnable；identity/SafeOp target、Verification/Production admission 和 RunPermit 不再手写
+  operation metadata/effect 数组；AR7M7 已把
   它接入唯一 `VerificationRunApplicationEntry`、fixed Windows/Npcap host、CAS/capture、
   独立 verifier 和三个 atomic scope；AR7M7V 的 fresh session
   `ar7m7-136182921000000` 已在 exact VT EX CA20 target 完成 1000-cycle SafeOp

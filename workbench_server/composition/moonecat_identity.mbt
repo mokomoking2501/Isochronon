@@ -87,9 +87,7 @@ pub struct MoonEcatIdentityComposition {
   priv provider_package_id : String
   priv provider_id : String
   priv provider_manifest : MoonEcatProviderManifestPin
-  priv operation_id : String
-  priv result_schema_id : String
-  priv capture_filter : @pcapng.ProviderCaptureFilterAsset
+  priv operation_contract : @isochronon_provider.ProductionOperationContract
   priv expected_topology : @isochronon_provider.ExpectedBusTopology
   priv policy : @isochronon_provider.InspectBusIdentityPolicy
   priv selected_profile_requirement_ids : Array[String]
@@ -176,24 +174,17 @@ pub fn MoonEcatIdentityComposition::provider_manifest_digest(
 }
 
 ///|
-pub fn MoonEcatIdentityComposition::operation_id(
+pub fn MoonEcatIdentityComposition::operation_contract(
   self : MoonEcatIdentityComposition,
-) -> String {
-  self.operation_id
+) -> @isochronon_provider.ProductionOperationContract {
+  self.operation_contract
 }
 
 ///|
-pub fn MoonEcatIdentityComposition::result_schema_id(
+pub fn MoonEcatIdentityComposition::operation_effects(
   self : MoonEcatIdentityComposition,
-) -> String {
-  self.result_schema_id
-}
-
-///|
-pub fn MoonEcatIdentityComposition::capture_filter(
-  self : MoonEcatIdentityComposition,
-) -> @pcapng.ProviderCaptureFilterAsset {
-  self.capture_filter
+) -> Array[@activation.OperationEffect] {
+  moonecat_operation_effects(self.operation_contract)
 }
 
 ///|
@@ -278,12 +269,8 @@ fn moonecat_identity_provider_manifest(
 fn moonecat_identity_provider_manifest_from_profiles(
   profiles : Array[@device_profile.DeviceProfile],
 ) -> MoonEcatProviderManifestPin raise @application.WorkbenchApplicationError {
-  let capture_filter = @isochronon_provider.inspect_bus_identity_capture_filter() catch {
-    error =>
-      raise @application.InvalidComposition(
-        "MoonECAT capture filter: \{Repr(error)}",
-      )
-  }
+  let operation = moonecat_identity_operation_contract()
+  let capture_filter = operation.capture_filter()
   if profiles.is_empty() {
     raise @application.InvalidComposition(
       "MoonECAT provider manifest has no selected profile",
@@ -317,10 +304,9 @@ fn moonecat_identity_provider_manifest_from_profiles(
       provider_id,
       manifest_id,
       revision.to_string(),
-      @isochronon_provider.inspect_bus_identity_operation_id,
-      @isochronon_provider.inspect_bus_identity_result_schema_id,
-      capture_filter.asset_id(),
-      capture_filter.digest_hex(),
+      operation.operation_id(),
+      operation.revision().to_string(),
+      operation.digest(),
       policy.digest(),
     ] {
     write_moonecat_composition_field(builder, field)
@@ -453,13 +439,13 @@ pub fn resolve_moonecat_identity_composition(
         "MoonECAT expected topology: \{Repr(error)}",
       )
   }
-  let capture_filter = @isochronon_provider.inspect_bus_identity_capture_filter() catch {
-    error =>
-      raise @application.InvalidComposition(
-        "MoonECAT capture filter: \{Repr(error)}",
-      )
-  }
+  let operation_contract = moonecat_identity_operation_contract()
   let policy = @isochronon_provider.InspectBusIdentityPolicy::verification_default()
+  validate_moonecat_identity_operation(
+    operation_contract,
+    policy,
+    bindings.length(),
+  )
   let manifest = moonecat_identity_provider_manifest_from_profiles(profiles)
   for provider_requirement_id in provider_requirement_ids {
     let requirements = document
@@ -498,17 +484,15 @@ pub fn resolve_moonecat_identity_composition(
     }
   }
   let provider_package_id = @isochronon_provider.isochronon_provider_package_id()
-  let operation_id = @isochronon_provider.inspect_bus_identity_operation_id
-  let result_schema_id = @isochronon_provider.inspect_bus_identity_result_schema_id
   let builder = StringBuilder::new()
   for
     field in [
       record.digest_hex(),
       provider_package_id,
       manifest.digest_hex(),
-      operation_id,
-      result_schema_id,
-      capture_filter.digest_hex(),
+      operation_contract.operation_id(),
+      operation_contract.revision().to_string(),
+      operation_contract.digest(),
       expected_topology.digest(),
       policy.digest(),
     ] {
@@ -531,11 +515,9 @@ pub fn resolve_moonecat_identity_composition(
   {
     project_revision_record_digest: record.digest_hex(),
     provider_package_id,
-    provider_id: capture_filter.provider_id(),
+    provider_id: operation_contract.capture_filter().provider_id(),
     provider_manifest: manifest,
-    operation_id,
-    result_schema_id,
-    capture_filter,
+    operation_contract,
     expected_topology,
     policy,
     selected_profile_requirement_ids: requirement_ids.copy(),

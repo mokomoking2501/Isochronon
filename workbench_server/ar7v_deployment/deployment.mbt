@@ -11,10 +11,12 @@ pub let ar7v_verifier_public_key_hex : String = "3b2e84640e95ff4937fc2c525bd4175
 /// subjects are supplied by grant derivation from the exact runnable digest;
 /// keeping them out of this policy avoids a policy/runnable digest cycle.
 pub fn ar7v_production_assurance_policy() -> @isoassurance.AssurancePolicy raise @isoassurance.AssuranceError {
+  let operation = @moonecat.production_operation_catalog().inspect_bus_identity()
+  let operation_scope = operation.assurance_scopes()[0]
   @isoassurance.AssurancePolicy::new(
     policy_id="policy.moonecat.windows-npcap.identity",
     revision=1,
-    admission_operation=@contract.ar7v_identity_scope_operation,
+    admission_operation=operation_scope,
     admission_environment=@contract.ar7v_target_identity,
     requirements=[
       @isoassurance.ClaimRequirement::new(
@@ -23,7 +25,7 @@ pub fn ar7v_production_assurance_policy() -> @isoassurance.AssurancePolicy raise
         verifier_id=@contract.ar7v_verifier_id,
       ),
       @isoassurance.ClaimRequirement::new(
-        operation=@contract.ar7v_identity_scope_operation,
+        operation=operation_scope,
         environment=@contract.ar7v_target_identity,
         verifier_id=@contract.ar7v_verifier_id,
       ),

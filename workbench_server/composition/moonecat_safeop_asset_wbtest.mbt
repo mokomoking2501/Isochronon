@@ -58,25 +58,41 @@ test "exact VT EX CA20 bundle pins only stack-owned SafeOp asset seams" {
   @debug.assert_eq(bundle.policy().cycle_period_ns(), 4_000_000L)
   @debug.assert_eq(bundle.policy().transaction_timeout_ns(), 2_000_000L)
   @debug.assert_eq(bundle.policy().max_consecutive_wkc_mismatches(), 3)
-  @debug.assert_eq(bundle.operation_id(), "moonecat.safeop-readonly-pdo")
+  let operation = bundle.operation_contract()
+  @debug.assert_eq(operation.family(), @isochronon_provider.RunCyclic)
+  @debug.assert_eq(operation.revision(), 2)
   @debug.assert_eq(
-    bundle.result_schema_id(),
+    operation.cleanup(),
+    @isochronon_provider.ReturnToPreOperational,
+  )
+  @debug.assert_eq(operation.budget().max_devices(), 1)
+  @debug.assert_eq(operation.budget().max_cycles(), Some(1000))
+  @debug.assert_eq(operation.budget().max_evidence_events(), Some(16384))
+  @debug.assert_eq(bundle.operation_effects(), [
+    @activation.MutateVolatileExternalState,
+    @activation.OpenExternalInterface,
+    @activation.TransmitExternalData,
+  ])
+  @debug.assert_eq(operation.operation_id(), "moonecat.safeop-readonly-pdo")
+  @debug.assert_eq(
+    operation.result_schema_id(),
     "moonecat.safeop-readonly-pdo-result.v2",
   )
-  @debug.assert_eq(bundle.pdo_scope(), "moonecat.safeop-readonly-pdo")
-  @debug.assert_eq(bundle.wkc_scope(), "moonecat.safeop-wkc")
-  @debug.assert_eq(bundle.capture_filter().provider_id(), "moonecat")
+  @debug.assert_eq(operation.assurance_scopes(), [
+    "moonecat.safeop-readonly-pdo", "moonecat.safeop-wkc",
+  ])
+  @debug.assert_eq(operation.capture_filter().provider_id(), "moonecat")
   @debug.assert_eq(
-    bundle.capture_filter().operation_id(),
-    bundle.operation_id(),
+    operation.capture_filter().operation_id(),
+    operation.operation_id(),
   )
   @debug.assert_eq(
-    bundle.capture_filter().asset_id(),
+    operation.capture_filter().asset_id(),
     "moonecat.safeop-readonly-pdo.ethercat-non-vlan.v1",
   )
   @debug.assert_eq(
     bundle.digest_hex(),
-    "09be4881f4fe685fbcf0a7a3f02d17fbd79fa37b7bdd2c48428cf44353c2815a",
+    "a675c67757cac3d30fae628b95b4459362b1793c254f631a6b45f39596ae58c5",
   )
   @debug.assert_eq(
     try! exact_vt_ex_ca20_safeop_asset_bundle().digest_hex(),

@@ -60,10 +60,14 @@ fn ar7m7_test_request(
   let session_id = "ar7m7-request-fixture"
   let now_ns = 100L
   let backend_id = try! @model.backend_id("native.npcap")
-  let effects = ar7v_safeop_required_effects()
+  let effects = target.operation_effects()
   let binding_digest = target.binding().digest().to_hex()
   let configuration_digest = target.run_configuration().digest().to_hex()
-  let operation_id = target.composition().asset_bundle().operation_id()
+  let operation_id = target
+    .composition()
+    .asset_bundle()
+    .operation_contract()
+    .operation_id()
   let permit = try! @activation.RunPermit::new(
     purpose=@isoassurance.VerificationRun,
     activated_pin=target.runnable().activated().pin(),
@@ -160,6 +164,7 @@ test "AR7M7 fixed SafeOp target pins project, verifier and atomic scopes without
   }
   let composition = target.composition()
   let bundle = composition.asset_bundle()
+  let operation = bundle.operation_contract()
   let verification_target = target.verification_target()
   assert_eq(composition.verifier_id(), @contract.ar7m7_safeop_verifier_id)
   assert_eq(target.runnable().activated().runner_assignments().length(), 0)
@@ -170,8 +175,8 @@ test "AR7M7 fixed SafeOp target pins project, verifier and atomic scopes without
   let scopes = target.expected_scopes()
   assert_eq(scopes.length(), 3)
   assert_eq(scopes[0].operation(), @contract.ar7v_link_scope_operation)
-  assert_eq(scopes[1].operation(), bundle.pdo_scope())
-  assert_eq(scopes[2].operation(), bundle.wkc_scope())
+  assert_eq(scopes[1].operation(), operation.assurance_scopes()[0])
+  assert_eq(scopes[2].operation(), operation.assurance_scopes()[1])
   assert_true(
     scopes.all(scope => {
       scope.subject() == target.runnable().pin().digest_hex() &&

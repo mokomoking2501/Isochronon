@@ -215,7 +215,7 @@ fn execute_ar7v() -> String raise @verification_run.VerificationRunError {
   let capture_plan = @pcapng.DumpcapCapturePlan::new(
     tool=target.dumpcap(),
     policy~,
-    capture_filter=target.composition().capture_filter(),
+    capture_filter=target.composition().operation_contract().capture_filter(),
   ) catch {
     error =>
       raise @verification_run.InvalidVerificationRequest(
@@ -247,11 +247,7 @@ fn execute_ar7v() -> String raise @verification_run.VerificationRunError {
     public_key,
     verifier_id=@contract.ar7v_verifier_id,
   )
-  let effects = [
-    @activation.OpenExternalInterface,
-    @activation.TransmitExternalData,
-    @activation.MutateVolatileExternalState,
-  ]
+  let effects = target.operation_effects()
   let backend_id = @model.backend_id("native.npcap") catch {
     error =>
       raise @verification_run.InvalidVerificationRequest(
@@ -266,7 +262,7 @@ fn execute_ar7v() -> String raise @verification_run.VerificationRunError {
     runnable_digest=target.runnable().pin().digest_hex(),
     backend_id~,
     subject=@activation.RunPermitSubject::provider_operation(
-      target.composition().operation_id(),
+      target.composition().operation_contract().operation_id(),
     ),
     resolved_backend_binding_digest=binding_digest,
     run_configuration_digest=configuration_digest,
@@ -284,7 +280,7 @@ fn execute_ar7v() -> String raise @verification_run.VerificationRunError {
     session_id~,
     runnable=target.runnable(),
     permit~,
-    operation_id=target.composition().operation_id(),
+    operation_id=target.composition().operation_contract().operation_id(),
     backend_id~,
     resolved_backend_binding_digest=binding_digest,
     run_configuration_digest=configuration_digest,

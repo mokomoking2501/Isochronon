@@ -48,6 +48,7 @@ fn execute_ar7m7() -> String raise @verification_run.VerificationRunError {
   )
   let composition = target.composition()
   let asset_bundle = composition.asset_bundle()
+  let operation = asset_bundle.operation_contract()
   let capture_policy = @pcapng.PcapngCapturePolicy::verification_target(
     target.facts().npf_interface_name,
   ) catch {
@@ -80,7 +81,7 @@ fn execute_ar7m7() -> String raise @verification_run.VerificationRunError {
   let capture_plan = @pcapng.DumpcapCapturePlan::new(
     tool=target.dumpcap(),
     policy=capture_policy,
-    capture_filter=asset_bundle.capture_filter(),
+    capture_filter=operation.capture_filter(),
   ) catch {
     error =>
       raise @verification_run.InvalidVerificationRequest(
@@ -113,7 +114,7 @@ fn execute_ar7m7() -> String raise @verification_run.VerificationRunError {
     public_key,
     verifier_id~,
   )
-  let effects = @ar7v_lib.ar7v_safeop_required_effects()
+  let effects = target.operation_effects()
   let backend_id = @model.backend_id("native.npcap") catch {
     error =>
       raise @verification_run.InvalidVerificationRequest(
@@ -128,7 +129,7 @@ fn execute_ar7m7() -> String raise @verification_run.VerificationRunError {
     runnable_digest=target.runnable().pin().digest_hex(),
     backend_id~,
     subject=@activation.RunPermitSubject::provider_operation(
-      asset_bundle.operation_id(),
+      operation.operation_id(),
     ),
     resolved_backend_binding_digest=binding_digest,
     run_configuration_digest=configuration_digest,
@@ -146,7 +147,7 @@ fn execute_ar7m7() -> String raise @verification_run.VerificationRunError {
     session_id~,
     runnable=target.runnable(),
     permit~,
-    operation_id=asset_bundle.operation_id(),
+    operation_id=operation.operation_id(),
     backend_id~,
     resolved_backend_binding_digest=binding_digest,
     run_configuration_digest=configuration_digest,

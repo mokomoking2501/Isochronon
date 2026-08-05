@@ -58,10 +58,12 @@ pub struct MoonEcatSafeOpProjectComposition {
 
 ///|
 pub fn moonecat_safeop_assurance_policy() -> @isoassurance.AssurancePolicy raise @application.WorkbenchApplicationError {
+  let operation = moonecat_safeop_operation_contract()
+  let scopes = operation.assurance_scopes()
   @isoassurance.AssurancePolicy::new(
     policy_id="policy.moonecat.windows-npcap.safeop-readonly-pdo",
     revision=1,
-    admission_operation=@isochronon_provider.safeop_readonly_pdo_operation_id,
+    admission_operation=scopes[0],
     admission_environment=@ar7v_contract.ar7v_target_identity,
     requirements=[
       @isoassurance.ClaimRequirement::new(
@@ -70,12 +72,12 @@ pub fn moonecat_safeop_assurance_policy() -> @isoassurance.AssurancePolicy raise
         verifier_id=@ar7v_contract.ar7m7_safeop_verifier_id,
       ),
       @isoassurance.ClaimRequirement::new(
-        operation=@moonecat_assurance.safeop_pdo_assurance_scope,
+        operation=scopes[0],
         environment=@ar7v_contract.ar7v_target_identity,
         verifier_id=@ar7v_contract.ar7m7_safeop_verifier_id,
       ),
       @isoassurance.ClaimRequirement::new(
-        operation=@moonecat_assurance.safeop_wkc_assurance_scope,
+        operation=scopes[1],
         environment=@ar7v_contract.ar7v_target_identity,
         verifier_id=@ar7v_contract.ar7m7_safeop_verifier_id,
       ),
@@ -95,7 +97,8 @@ fn moonecat_safeop_provider_manifest(
 ) -> MoonEcatProviderManifestPin {
   let profile = bundle.profile().profile()
   let asset = bundle.asset()
-  let filter = bundle.capture_filter()
+  let operation = bundle.operation_contract()
+  let filter = operation.capture_filter()
   let provider_id = filter.provider_id()
   let manifest_id = "moonecat.safeop-readonly-pdo.manifest.v1"
   let revision = 1
@@ -106,10 +109,9 @@ fn moonecat_safeop_provider_manifest(
       provider_id,
       manifest_id,
       revision.to_string(),
-      bundle.operation_id(),
-      bundle.result_schema_id(),
-      filter.asset_id(),
-      filter.digest_hex(),
+      operation.operation_id(),
+      operation.revision().to_string(),
+      operation.digest(),
       bundle.policy().digest(),
       asset.asset_id(),
       asset.source_esi_sha256(),
@@ -120,8 +122,6 @@ fn moonecat_safeop_provider_manifest(
       profile.source_sha256(),
       profile.digest(),
       bundle.binding().digest(),
-      bundle.pdo_scope(),
-      bundle.wkc_scope(),
       bundle.digest_hex(),
     ] {
     write_moonecat_composition_field(builder, field)
@@ -502,7 +502,7 @@ pub fn resolve_moonecat_safeop_project_composition(
       bundle.digest_hex(),
       manifest.digest_hex(),
       assurance_policy.digest_hex(),
-      bundle.operation_id(),
+      bundle.operation_contract().operation_id(),
       moonecat_safeop_backend_id,
     ] {
     write_moonecat_composition_field(builder, field)

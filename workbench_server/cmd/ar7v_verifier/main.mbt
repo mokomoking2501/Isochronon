@@ -113,12 +113,15 @@ fn ar7v_verifier_assess(
       "bundle identity or terminal mismatch",
     )
   }
-  if bundle.operation_id() == @moonecat.safeop_readonly_pdo_operation_id {
+  let operation_catalog = @moonecat.production_operation_catalog()
+  let identity_operation = operation_catalog.inspect_bus_identity()
+  let safeop_operation = operation_catalog.safeop_readonly_pdo()
+  if bundle.operation_id() == safeop_operation.operation_id() {
     return ar7m7_verifier_assess_safeop(
       bundle_digest, bundle, expected_verifier_sha256,
     )
   }
-  if bundle.operation_id() != @contract.ar7v_identity_scope_operation ||
+  if bundle.operation_id() != identity_operation.operation_id() ||
     bundle.verifier_id() != @contract.ar7v_verifier_id {
     raise @verification_run.VerifierRejected(
       "identity operation or verifier mismatch",
@@ -130,7 +133,7 @@ fn ar7v_verifier_assess(
       scope.operation() == @contract.ar7v_link_scope_operation
     }) ||
     !scopes.any(scope => {
-      scope.operation() == @contract.ar7v_identity_scope_operation
+      scope.operation() == identity_operation.assurance_scopes()[0]
     }) ||
     scopes.any(scope => {
       scope.subject() != bundle.runnable_digest() ||
@@ -148,7 +151,7 @@ fn ar7v_verifier_assess(
   let result_ref = exact_evidence(
     evidence,
     @moonecat.isochronon_provider_package_id(),
-    @moonecat.inspect_bus_identity_result_schema_id,
+    identity_operation.result_schema_id(),
   )
   let trace_ref = exact_evidence(
     evidence, "lockwire.trace", "lockwire.run-trace-artifact.v2",
@@ -272,13 +275,15 @@ fn ar7m7_verifier_assess_safeop(
     raise @verification_run.VerifierRejected("SafeOp assurance policy mismatch")
   }
   let asset_bundle = composition.asset_bundle()
+  let operation = asset_bundle.operation_contract()
+  let operation_scopes = operation.assurance_scopes()
   let scopes = bundle.scopes()
   if scopes.length() != 3 ||
     !scopes.any(scope => {
       scope.operation() == @contract.ar7v_link_scope_operation
     }) ||
-    !scopes.any(scope => scope.operation() == asset_bundle.pdo_scope()) ||
-    !scopes.any(scope => scope.operation() == asset_bundle.wkc_scope()) ||
+    !scopes.any(scope => scope.operation() == operation_scopes[0]) ||
+    !scopes.any(scope => scope.operation() == operation_scopes[1]) ||
     scopes.any(scope => {
       scope.subject() != bundle.runnable_digest() ||
       scope.environment() != @contract.ar7v_target_identity
@@ -297,7 +302,7 @@ fn ar7m7_verifier_assess_safeop(
   let result_ref = exact_evidence(
     evidence,
     @moonecat.isochronon_provider_package_id(),
-    @moonecat.safeop_readonly_pdo_result_schema_id,
+    operation.result_schema_id(),
   )
   let trace_ref = exact_evidence(
     evidence, "lockwire.trace", "lockwire.run-trace-artifact.v2",
@@ -422,7 +427,7 @@ fn ar7m7_verifier_assess_safeop(
         "; packets=" +
         report.packet_count().to_string(),
       )
-    } else if scope.operation() == asset_bundle.pdo_scope() {
+    } else if scope.operation() == operation_scopes[0] {
       (
         if report.pdo_disposition() ==
           @moonecat_verification.SafeOpPdoExternalEvidenceVerified {

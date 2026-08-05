@@ -11,9 +11,6 @@ pub let ar7m7_safeop_verifier_id : String = "moonecat.safeop.verifier.v1"
 pub let ar7v_link_scope_operation : String = "lockwire.windows-npcap.link-io"
 
 ///|
-pub let ar7v_identity_scope_operation : String = "moonecat.inspect-bus-identity"
-
-///|
 pub let ar7v_cas_root : String = "C:\\Users\\afate\\Repos\\Isochronon\\_build\\ar7v\\cas"
 
 ///|

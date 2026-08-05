@@ -64,7 +64,7 @@ test "exact SafeOp project closes one operation-only native runnable" {
   @debug.assert_eq(composition.provider_manifest_revision(), 1)
   @debug.assert_eq(
     composition.provider_manifest_digest(),
-    "0f7aa498337a62a48cd242dffc417221311fb95c869d2b8c500f0c89a645877f",
+    "ca6dd540f2a57d167679b4c929b47da735ab2267c7e5d64df5948d80b4407683",
   )
   @debug.assert_eq(
     composition.assurance_policy().digest_hex(),
@@ -72,7 +72,7 @@ test "exact SafeOp project closes one operation-only native runnable" {
   )
   @debug.assert_eq(
     composition.digest_hex(),
-    "5cb616e0a07137385690b9d277342e0ef332fc6bcedfc2f78d7c0124c19d31e8",
+    "6078fd4b20f73de576f70d93c46ace8a575e1e552cbeb159ba0a3418ff87cb80",
   )
   @debug.assert_eq(
     try! exact_vt_ex_ca20_safeop_project_composition().digest_hex(),

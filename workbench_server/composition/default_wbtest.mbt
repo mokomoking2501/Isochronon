@@ -73,9 +73,23 @@ test "MoonECAT identity composition consumes the exact persisted profile closure
     "mokomoking2501/MoonECAT/isochronon_provider",
   )
   assert_eq(composition.provider_id(), "moonecat")
-  assert_eq(composition.operation_id(), "inspect-bus-identity")
+  let operation = composition.operation_contract()
+  assert_eq(operation.family(), @isochronon_provider.InspectIdentity)
+  assert_eq(operation.revision(), 1)
+  assert_eq(operation.operation_id(), "inspect-bus-identity")
+  assert_eq(operation.assurance_scopes(), ["moonecat.inspect-bus-identity"])
+  assert_true(operation.operation_id() != operation.assurance_scopes()[0])
+  assert_eq(operation.cleanup(), @isochronon_provider.NoProtocolStateOwned)
+  assert_eq(operation.budget().max_devices(), 64)
+  assert_eq(operation.budget().max_wire_transactions(), Some(8192))
+  assert_eq(composition.operation_effects(), [
+    @activation.MutateVolatileExternalState,
+    @activation.OpenExternalInterface,
+    @activation.TransmitExternalData,
+  ])
+  assert_eq(operation.operation_id(), "inspect-bus-identity")
   assert_eq(
-    composition.result_schema_id(),
+    operation.result_schema_id(),
     "moonecat.inspect-bus-identity.result.v1",
   )
   assert_eq(composition.expected_topology().count(), 1)
@@ -98,6 +112,28 @@ test "MoonECAT identity composition consumes the exact persisted profile closure
   assert_eq(
     selected_profile_assets[0].digest(),
     composition.selected_profile_digests()[0],
+  )
+}
+
+///|
+test "MoonECAT operation effects map exhaustively without labels" {
+  assert_eq(
+    [
+      @isochronon_provider.OpenExternalInterface,
+      @isochronon_provider.TransmitExternalData,
+      @isochronon_provider.MutateVolatileExternalState,
+      @isochronon_provider.MutatePersistentExternalState,
+      @isochronon_provider.DrivePhysicalOutput,
+      @isochronon_provider.InjectPhysicalFault,
+    ].map(moonecat_operation_effect),
+    [
+      @activation.OpenExternalInterface,
+      @activation.TransmitExternalData,
+      @activation.MutateVolatileExternalState,
+      @activation.MutatePersistentExternalState,
+      @activation.DrivePhysicalOutput,
+      @activation.InjectPhysicalFault,
+    ],
   )
 }
 

@@ -209,6 +209,12 @@ fn ar7v_identity_target_from_host(
         "runnable: \{Repr(error)}",
       )
   }
+  if host.config.filter_expression !=
+    composition.operation_contract().capture_filter().canonical_bpf() {
+    raise @verification_run.InvalidVerificationRequest(
+      "identity operation contract and fixed LinkSession filter differ",
+    )
+  }
   { host, composition, runnable }
 }
 
@@ -249,6 +255,13 @@ pub fn Ar7vTarget::composition(
 }
 
 ///|
+pub fn Ar7vTarget::operation_effects(
+  self : Ar7vTarget,
+) -> Array[@activation.OperationEffect] {
+  self.composition.operation_effects()
+}
+
+///|
 pub fn Ar7vTarget::runnable(self : Ar7vTarget) -> @activation.RunnableRevision {
   self.runnable
 }
@@ -273,6 +286,7 @@ pub fn Ar7vTarget::expected_scopes(
   self : Ar7vTarget,
 ) -> Array[@isoassurance.AssuranceScope] {
   let subject = self.runnable.pin().digest_hex()
+  let operation_scope = self.composition.operation_contract().assurance_scopes()[0]
   [
     try! @isoassurance.AssuranceScope::new(
       subject~,
@@ -281,7 +295,7 @@ pub fn Ar7vTarget::expected_scopes(
     ),
     try! @isoassurance.AssuranceScope::new(
       subject~,
-      operation=@contract.ar7v_identity_scope_operation,
+      operation=operation_scope,
       environment=@contract.ar7v_target_identity,
     ),
   ]

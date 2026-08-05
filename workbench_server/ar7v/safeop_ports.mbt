@@ -212,7 +212,7 @@ pub impl @verification_run.VerificationOperationPort for Ar7vSafeOpOperationPort
   }
   @verification_run.VerificationEvidenceArtifact::from_content_address(
     owner=@isochronon_provider.isochronon_provider_package_id(),
-    schema_id=bundle.result_schema_id(),
+    schema_id=bundle.operation_contract().result_schema_id(),
     content_digest=result.digest(),
     canonical_bytes=result.canonical_bytes(),
   )

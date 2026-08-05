@@ -80,16 +80,15 @@ fn execute_ar7c() -> String raise @production_admission.ProductionAdmissionError
     error =>
       raise @production_admission.ClaimGraphRejected("trust: \{Repr(error)}")
   }
-  let effects = [
-    @activation.OpenExternalInterface,
-    @activation.TransmitExternalData,
-    @activation.MutateVolatileExternalState,
-  ]
+  let effects = target.operation_effects()
   let request = @production_admission.ProductionAdmissionRequest::new(
     runnable=target.runnable(),
-    operation=@contract.ar7v_identity_scope_operation,
+    operation=target.composition().operation_contract().assurance_scopes()[0],
     environment=@contract.ar7v_target_identity,
-    provider_operation_id=target.composition().operation_id(),
+    provider_operation_id=target
+      .composition()
+      .operation_contract()
+      .operation_id(),
     backend_id=try! @model.backend_id("native.npcap"),
     effects~,
     claim_digests=claims,

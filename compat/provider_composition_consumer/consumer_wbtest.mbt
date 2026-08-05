@@ -1,7 +1,16 @@
 ///|
 test "external consumer resolves stack-owned MoonECAT identity composition" {
   let digests = stack_owned_moonecat_composition_contract()
-  assert_eq(digests.length(), 7)
+  assert_eq(digests.length(), 8)
+  for digest in digests {
+    assert_eq(digest.length(), 64)
+  }
+}
+
+///|
+test "external consumer resolves stack-owned MoonECAT SafeOp composition" {
+  let digests = stack_owned_moonecat_safeop_contract()
+  assert_eq(digests.length(), 6)
   for digest in digests {
     assert_eq(digest.length(), 64)
   }

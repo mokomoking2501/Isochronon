@@ -9,13 +9,12 @@ test "AR7V deployment pins one exact verifier image and trust key" {
 
 ///|
 test "AR7V deployment owns one concrete multi-scope identity policy" {
+  let operation = @moonecat.production_operation_catalog().inspect_bus_identity()
+  let operation_scope = operation.assurance_scopes()[0]
   let policy = try! ar7v_production_assurance_policy()
   assert_eq(policy.policy_id(), "policy.moonecat.windows-npcap.identity")
   assert_eq(policy.revision(), 1)
-  assert_eq(
-    policy.admission_operation(),
-    @contract.ar7v_identity_scope_operation,
-  )
+  assert_eq(policy.admission_operation(), operation_scope)
   assert_eq(policy.admission_environment(), @contract.ar7v_target_identity)
   let requirements = policy.requirements()
   assert_eq(requirements.length(), 2)
@@ -28,7 +27,7 @@ test "AR7V deployment owns one concrete multi-scope identity policy" {
   )
   assert_true(
     requirements.any(item => {
-      item.operation() == @contract.ar7v_identity_scope_operation &&
+      item.operation() == operation_scope &&
       item.environment() == @contract.ar7v_target_identity &&
       item.verifier_id() == @contract.ar7v_verifier_id
     }),

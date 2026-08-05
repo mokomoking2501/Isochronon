@@ -43,6 +43,12 @@ fn ar7v_safeop_target_from_host(
         "SafeOp verification target: \{Repr(error)}",
       )
   }
+  if host.config.filter_expression !=
+    bundle.operation_contract().capture_filter().canonical_bpf() {
+    raise @verification_run.InvalidVerificationRequest(
+      "SafeOp operation contract and fixed LinkSession filter differ",
+    )
+  }
   { host, composition, verification_target, identity_policy }
 }
 
@@ -110,6 +116,13 @@ pub fn Ar7vSafeOpTarget::identity_policy(
 }
 
 ///|
+pub fn Ar7vSafeOpTarget::operation_effects(
+  self : Ar7vSafeOpTarget,
+) -> Array[@activation.OperationEffect] {
+  self.composition.asset_bundle().operation_effects()
+}
+
+///|
 pub fn Ar7vSafeOpTarget::dumpcap(
   self : Ar7vSafeOpTarget,
 ) -> @pcapng.HostToolIdentity {
@@ -136,6 +149,7 @@ pub fn Ar7vSafeOpTarget::expected_scopes(
 ) -> Array[@isoassurance.AssuranceScope] {
   let subject = self.runnable().pin().digest_hex()
   let bundle = self.composition.asset_bundle()
+  let scopes = bundle.operation_contract().assurance_scopes()
   [
     try! @isoassurance.AssuranceScope::new(
       subject~,
@@ -144,23 +158,14 @@ pub fn Ar7vSafeOpTarget::expected_scopes(
     ),
     try! @isoassurance.AssuranceScope::new(
       subject~,
-      operation=bundle.pdo_scope(),
+      operation=scopes[0],
       environment=@contract.ar7v_target_identity,
     ),
     try! @isoassurance.AssuranceScope::new(
       subject~,
-      operation=bundle.wkc_scope(),
+      operation=scopes[1],
       environment=@contract.ar7v_target_identity,
     ),
-  ]
-}
-
-///|
-pub fn ar7v_safeop_required_effects() -> Array[@activation.OperationEffect] {
-  [
-    @activation.OpenExternalInterface,
-    @activation.TransmitExternalData,
-    @activation.MutateVolatileExternalState,
   ]
 }
 
@@ -178,7 +183,7 @@ fn ar7v_safeop_request_matches(
     .activated()
     .pin()
     .equals(expected_runnable.activated().pin()) ||
-    request.operation_id() != bundle.operation_id() ||
+    request.operation_id() != bundle.operation_contract().operation_id() ||
     request.backend_id() != backend_id ||
     request.resolved_backend_binding_digest() !=
     target.binding().digest().to_hex() ||
@@ -195,7 +200,7 @@ fn ar7v_safeop_request_matches(
     return false
   }
   let actual_effects = request.effects()
-  let expected_effects = ar7v_safeop_required_effects()
+  let expected_effects = target.operation_effects()
   actual_effects.length() == expected_effects.length() &&
   actual_effects.all(effect => expected_effects.contains(effect))
 }

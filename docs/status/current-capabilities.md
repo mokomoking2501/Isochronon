@@ -166,8 +166,10 @@ SafeOp 结果见
   application lifecycle、fixed host/CAS/capture/独立 verifier 和三 atomic scope CLI；
   AR7M7V 已用该 exact composition 完成一次 fresh live evidence graph，但没有把
   operation-only project 变成持续 `RunnerAssignment`，也没有解除其他 target/scope 的 blocker。
-  active session 持有原 Runnable/composition，工程 replacement 不热切换已运行
-  adapter。
+  MoonECAT identity r1 与 SafeOp r2 现由同一 closed `ProductionOperationCatalog` 宣告；root
+  composition/manifest/runnable 固定 exact contract digest，并从 contract 取得 schema、filter、
+  scope、budget、cleanup 与 exhaustive typed generic effects。active session 持有原
+  Runnable/composition，工程或 catalog replacement 不热切换已运行 adapter。
 - `fieldbus_core` 已整体删除且没有 re-export、deprecated alias 或旧 CLI。CiA 402
   语义位于 `profile_cia402`；CANopen、Modbus、Zenoh、MoonECAT、PROFINET 的具体
   binding/fixture 的 ownership 正在迁入各自 stack。MoonECAT 已切换到
@@ -188,7 +190,9 @@ SafeOp 结果见
   不是第四种 Lockwire backend mode。
 - MoonECAT stack owner 已提供 typed ordered `inspect-bus-identity`：显式 Ethernet
   context/absolute deadline、有界 transaction/retry/poll、own-TX echo relation、typed
-  result/effect witness、provider-owned capture filter 和独立 assurance decoder。根组合
+  result/effect witness、provider-owned capture filter 和独立 assurance decoder；同一 catalog
+  还固定现有 SafeOp read-only PDO contract。根组合不再复制 raw ID/schema/filter/scope 或手写
+  permit effects，而是从 exact contract 投影并在运行前核对 policy budget。根组合
   从 exact `ProjectRevisionRecord` profile pin 构造 ordered instance binding/topology，
   缺失、错配或未消费的 selected MoonECAT profile fail closed；该 operation 不进入
   `RunProfilePlan` 或 runner assignment。PROFINET provider 当前只运行 `profinet_master/simulation` fixture，
@@ -247,8 +251,9 @@ SafeOp 结果见
   inspection → activation → persisted revision closure → runnable，并验证三个 storage
   port、power-cut recovery、artifact graph/claim pin/GC lifecycle；
 - 独立 `compat/provider_composition_consumer` 从公开 `.mbti` 消费根组合，证明
-  stack-owned MoonECAT package/operation/result/filter/policy/topology 与 exact persisted
-  profile closure 一致，同时只执行 selected PROFINET offline runner；不再保留旧
+  stack-owned MoonECAT identity/SafeOp contract、typed effect projection、budget/cleanup/
+  result/filter/scope/policy/topology 与 exact persisted profile closure 一致，同时只执行 selected
+  PROFINET offline runner；不再保留旧
   MoonECAT 四后端伪周期 runner 或 string `count_slaves` action；
 - 独立 `compat/workbench_typed_client_consumer` 只从公开 `.mbti` 使用顶层 read model
   和 route-specific codec；frontend 同样只依赖 `workbench_api`，AR7B3 新增独立

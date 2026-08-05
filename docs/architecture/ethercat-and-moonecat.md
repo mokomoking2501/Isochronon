@@ -51,6 +51,16 @@ MoonECAT library 可以继续接受抽象 `Nic` 供独立嵌入或测试，但 M
 
 每个 operation 必须拥有独立 identity、policy、bounded input、effect set、result schema、capture filter、assurance decoder 和 cleanup contract。CLI 与 Workbench 必须调用相同 application entry，不 spawn provider CLI。
 
+当前实现已把这些字段收敛为 MoonECAT-owned immutable
+`ProductionOperationContract` 与 closed `ProductionOperationCatalog`。catalog 当前只宣告
+`inspect-bus-identity` r1 和 `moonecat.safeop-readonly-pdo` r2；family enum 只是封闭路由词汇，
+不等于 capability。root composition 持有 exact contract，provider manifest、composition 和
+runnable provenance 固定其 digest；requirements/budget 在运行前核对，result schema、capture
+filter、assurance scope 和 cleanup 只从该 contract 投影。nested 六成员 effect enum 必须通过
+root exhaustive typed match 映射到 `OperationEffect`，禁止 label/string fallback。CLI、
+VerificationRun、ProductionAdmission 与 RunPermit 都使用 immutable target 的同一 effect
+projection；catalog 变化只能产生新 composition/runnable，不能热切换 active session。
+
 ## 工程输入与 EtherCatNetworkPlan
 
 一个 ProjectRevision 可以声明多个 `EtherCatBusInstance`。每条 bus：
