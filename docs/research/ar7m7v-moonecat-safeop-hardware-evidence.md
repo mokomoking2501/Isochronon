@@ -1,0 +1,108 @@
+# AR7M7V MoonECAT SafeOp 实机证据
+
+## Scope
+
+- Task：在 fixed “以太网 2”/Npcap/VT EX CA20 target 上执行 AR7M7 的 exact
+  `VerificationRun`，为 link I/O、SafeOp read-only PDO 和 WKC 三个 atomic scope
+  分别产生 assessment，并只为 Passed scope 签发 claim。
+- Runtime stage：fresh permit、cooperative lease、dumpcap、environment re-observation、
+  already-open Lockwire session、MoonECAT identity→PreOp→SafeOp→1000-cycle LRD→PreOp、
+  bundle freeze、independent verifier/tshark、claim append。
+- Boundary：允许打开指定 NIC、capture 和连接指定从站；不进入 OP、不写 RxPDO/output、
+  不启用 DC、不做 reconnect、CiA 402 控制、timing/zero-copy/multi-slave/认证结论。
+
+## Existing Implementation Survey
+
+| Source | Location | Concrete behavior | Adopt / Gate |
+| --- | --- | --- | --- |
+| AR7M7 composition | `workbench_server/cmd/ar7m7`、`workbench_server/ar7v` | fresh request/permit 和唯一 `VerificationRunApplicationEntry`，fixed host/capture/CAS/verifier/issuer。 | Adopt；只运行已审计提交 `ba95617`。 |
+| Stack operation | `MoonECAT/isochronon_provider` | exact ESI/profile/binding，identity gate、PreOp/SafeOp 配置、1000 个只读 LRD cycle、PreOp cleanup。 | Adopt；协议字段不进入 root。 |
+| External join | `MoonECAT/isochronon_provider/verification` | result `.v2` 内嵌 identity artifact，关联 native trace/SII raw、pcapng/tshark、PDO payload 与 WKC。 | Adopt；使用 nested commit `500cf85`。 |
+| Fixed target | AR7V historical evidence | GUID `{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}`、LUID `1689399716741120`、MAC `c8:ff:bf:03:53:af`、100 Mbps。 | Fresh re-observe；历史 identity claim 不能替代本次 cyclic evidence。 |
+| Tool trust | `workbench_server/ar7v_deployment` | fixed dumpcap/tshark/DLL identity、verifier absolute path + SHA-256、accepted public key。 | 文件 hash、运行前后 process identity 和 environment artifact 必须一致。 |
+
+## Abstraction And Interface Proposal
+
+本任务不新增第二个 live API。唯一执行入口是：
+
+```text
+moon run workbench_server/cmd/ar7m7 --target native
+```
+
+CLI 只输出 bounded run summary；权威事实来自 file CAS 中按 bundle direct reference
+重开的 environment/result/trace/pcap、assessment 和 claim graph。现场回填至少记录：
+
+- session、terminal、runnable、bundle；
+- 四份 evidence 的 owner/schema/digest/octet count；
+- packet/trace/mapping、cycle count、observed WKC/mismatch facts；
+- link/PDO/WKC assessment status/digest 和对应 claim digest；
+- verifier/tool/NIC identity，以及失败时的 exact lifecycle stage/detail。
+
+## Risks And Open Questions
+
+- 设备 ESI 与实际 mailbox/PDO mapping 若不一致，operation 必须在 SafeOp cycle 前失败并
+  清理回 PreOp；不能用本地 projection 覆盖 online readback。
+- Npcap 可能观测 local TX echo；MoonECAT/Lockwire join 必须 exact 消费 echo 和 response，
+  不能把 echo 当从站返回。
+- 1000 个 4 ms cycle 加配置过程必须落在 15 s provider deadline、10 s capture、4096
+  packet、16 MiB capture 和 16384 trace/evidence event 的既有界限内。
+- 单次 WKC mismatch 使 WKC scope Failed 但允许继续观测；连续 3 次提前中止时不得伪造
+  完整 cyclic claim。无论成功失败，消费 permit 后都必须保存 terminal/incomplete graph。
+
+## Implementation Targets
+
+- 先验证 target interface、DLL/tool/verifier exact identity，确认无遗留 capture/runtime
+  process。
+- 执行一次 fresh `ar7m7`，保留 stdout/stderr 和 CAS graph。
+- 只在证据可独立重开、审计 PASS、验证命令通过后回填 README/current capability、
+  architecture/migration/TASKS，并以一个 root commit 收口。
+
+## Live Diagnostic Record
+
+2026-08-05 在 fresh preflight 后连续执行两次唯一入口。两次都在约 4 s 内以
+`ProviderOperationStage` 的 `ActivePdoMappingRejected` fail closed，未进入 SafeOp
+cyclic loop、未产生 claim；expected/observed mapping digest 在两次运行间完全稳定：
+
+```text
+moon run workbench_server\cmd\ar7m7 --target native
+
+expected=39e8bb72f3919543140bc1b51d74b0688cd79d00c30c64b6f4a3bddb8d599312
+observed=5c847378a49c0e97418bcbb345df4e2d3063948c9b3cb4850be654acb6b1d89b
+```
+
+第一次运行是 session `ar7m7-89360515000000`、incomplete bundle
+`e995644bec43487fb3c1fa34449a021689bdb7992ee3cd7e8a315af2c2f2530b`；第二次是
+session `ar7m7-89534984000000`、incomplete bundle
+`d7acacb17ed0a30b05d3ff5ac30028af516dfa3bbbc02a46fe2a4a697e0db51c`。第二次
+bundle 可从固定 CAS 重开，直接引用 environment
+`e790b552d7b2f7c1d18e7898fc7befdf6f69e3795ec6639edb85a206fbc44c29`、lossless
+trace `d280be9278bbc899b0cee333329b3429b1ccdc0925847d03e48c4c3bb99fb781`
+和 partial capture
+`df1e456cefc7661d4018d5d3fc9ab20f2942a3502442df0aba0e971467bfc974`；三个 scope
+assessment 均为 `Incomplete`，claim 集为空。运行前 residual process count 为 0。
+
+从第二次 committed trace 的 mailbox response 逐条解码得到：
+
+| Direction | Assignment | Active PDO | Ordered entries |
+| --- | --- | --- | --- |
+| Rx | `0x1C12 -> [0x1602]` | `0x1602` | `0x6040:00/16`, `0x60FF:00/32` |
+| Tx | `0x1C13 -> [0x1A02]` | `0x1A02` | `0x6041:00/16`, `0x6064:00/32` |
+
+原始 ESI 的 `<RxPdo Sm="2">` 和 `<TxPdo Sm="3">` 只声明 `0x1600/0x1A00`，
+各含 8 个 entry；embedded projection 与原文一致。因此在线 direction/entry decode
+错误和 ESI projection 丢失可排除，失败根因是设备当前活动 assignment 与已激活 ESI
+过程 PDO 声明不同。MoonECAT 通用 runtime 已有 PreOp PDO mapping/assignment command
+应用能力，但本 SafeOp 纵切的既有 D04 明确“首轮不自动 remap”。用户随后裁决采用
+TwinCAT-like optional feature：nested `ECAT-P1-008`/commit `0e8ae81` 已把 PDO Assignment
+与 PDO Configuration 做成 provider-owned、默认关闭、运行前冻结的独立选择，并保留 exact
+online readback。root `AR7M8` 只为当前 VT EX CA20 SafeOp composition 显式选择两项都开；
+不得放宽 exact gate、从对象字典猜测 `0x1602/0x1A02` profile，或让 root 解释 EtherCAT PDO。
+
+## Sources
+
+- `docs/research/ar7m7-moonecat-safeop-verification-run-composition.md`, accessed
+  2026-08-05：exact no-live application composition 与 verifier dispatch。
+- `MoonECAT/docs/research/ecat-p1-007-safeop-identity-evidence-join.md`, accessed
+  2026-08-05：embedded identity artifact 和同次 trace/SII raw join。
+- `docs/research/ar7v-windows-moonecat-device-evidence.md`, accessed 2026-08-05：
+  fixed host/tool identity、历史 identity live procedure 与 evidence graph 约束。

@@ -31,6 +31,29 @@ test "exact VT EX CA20 bundle pins only stack-owned SafeOp asset seams" {
     config.startup_target(),
     @device_profile.MoonEcatStartupTarget::safe_operational(),
   )
+  @debug.assert_eq(
+    config.pdo_download(),
+    @device_profile.MoonEcatPdoDownloadSelection::assignment_and_configuration(),
+  )
+  assert_true(config.pdo_download().downloads_assignment())
+  assert_true(config.pdo_download().downloads_configuration())
+  let preserve_device_binding = try! @device_profile.ProviderDeviceInstanceBinding::new(
+    device_node_id=binding.device_node_id(),
+    protocol_role_binding_id=binding.protocol_role_binding_id(),
+    activated_profile=bundle.profile(),
+    physical_position=binding.physical_position(),
+    config=try! @device_profile.MoonEcatDeviceConfig::new(
+      configured_station_address=config.configured_station_address(),
+      cycle_time_ns=config.cycle_time_ns(),
+      watchdog_timeout_ns=config.watchdog_timeout_ns(),
+      startup_target=config.startup_target(),
+    ),
+  )
+  @debug.assert_eq(
+    preserve_device_binding.config().pdo_download(),
+    @device_profile.MoonEcatPdoDownloadSelection::disabled(),
+  )
+  assert_true(preserve_device_binding.digest() != binding.digest())
   @debug.assert_eq(bundle.policy().cycles(), 1000)
   @debug.assert_eq(bundle.policy().cycle_period_ns(), 4_000_000L)
   @debug.assert_eq(bundle.policy().transaction_timeout_ns(), 2_000_000L)
@@ -53,7 +76,7 @@ test "exact VT EX CA20 bundle pins only stack-owned SafeOp asset seams" {
   )
   @debug.assert_eq(
     bundle.digest_hex(),
-    "1b0ca6f2cd5502a278f42a455b9144ea743710d6e23f085bde9338b08b583d5f",
+    "c0d838aae4052caabcaa1b6744c2938a89fdd21b83b28152609283284109f1c2",
   )
   @debug.assert_eq(
     try! exact_vt_ex_ca20_safeop_asset_bundle().digest_hex(),

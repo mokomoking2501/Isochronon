@@ -58,6 +58,13 @@ resolved backend/config、target/effects 与 link/PDO/WKC 三个 atomic scope；
 environment/result/trace/pcap 后调用 stack-owned verifier。该 composition 和 CLI 已可执行，
 但 AR7M7 本身未打开 NIC、启动 capture、连接设备或生成 SafeOp claim。
 
+两次现场尝试随后在 exact online mapping gate 观察到设备活动 `0x1602/0x1a02` 与
+activated ESI `0x1600/0x1a00` 不一致。AR7M8 因此只为该 VT EX CA20 SafeOp composition
+显式选择 MoonECAT provider-owned 的 TwinCAT-like `PDO Assignment + PDO Configuration`
+PreOp 下载；其他 composition 默认保持关闭。选择进入 frozen provider binding 及下游
+runnable/target provenance，active run 不允许切换；CoE 命令和 readback 仍完全由 MoonECAT
+拥有，不能进入 Lockwire 或通用 root config。
+
 ## 运行目的与准入
 
 IsoProject application 定义两个不同目的：
@@ -260,6 +267,12 @@ physical position 0、station `0x1001`、SafeOp、4 ms 周期和 1000 cycles。�
 read-only TxPDO 观测；不进入 OP，不写 RxPDO/output，不启用 DC，不执行 reconnect，
 也不进行 CiA 402 状态机或寄存器写入。配置或 asset 只能在运行前切换；active session
 继续受 frozen binding 约束。
+
+PDO startup 下载是 MoonECAT provider config 的可选项，而不是 Lockwire medium
+decorator 或 IsoProject 通用协议字段。Assignment 与 Configuration 可独立选择、默认全关；
+当前 exact VT EX CA20 SafeOp bundle 因现场 mapping mismatch 显式选择两项都开。MoonECAT
+在 target planning 阶段验证 activated ESI 的 bounded command closure，只在 PreOp 写入所选
+PDO object，随后仍以 online assignment/map exact readback 作为进入 SafeOp 的必要条件。
 
 验证结果至少分离为 `moonecat.safeop-readonly-pdo` 与 `moonecat.safeop-wkc` 两个
 atomic scope。单次 WKC mismatch 必须保留为事实且使 WKC scope 失败，但 PDO 采集可继续；

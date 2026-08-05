@@ -61,6 +61,10 @@ test "verification runnable pins the deployment-owned concrete policy" {
 
 ///|
 test "MoonECAT identity composition consumes the exact persisted profile closure" {
+  @debug.assert_eq(
+    default_moonecat_binding().config().pdo_download(),
+    @device_profile.MoonEcatPdoDownloadSelection::disabled(),
+  )
   let composition = default_moonecat_identity_composition() catch {
     error => abort("default MoonECAT identity composition: \{Repr(error)}")
   }

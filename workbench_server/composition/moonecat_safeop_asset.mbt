@@ -64,11 +64,12 @@ pub fn exact_vt_ex_ca20_safeop_asset_bundle() -> MoonEcatSafeOpAssetBundle raise
     protocol_role_binding_id="ethercat-controller",
     activated_profile=profile,
     physical_position=0,
-    config=@device_profile.MoonEcatDeviceConfig::new(
+    config=@device_profile.MoonEcatDeviceConfig::with_pdo_download(
       configured_station_address=4097U,
       cycle_time_ns=4_000_000L,
       watchdog_timeout_ns=100_000_000L,
       startup_target=@device_profile.MoonEcatStartupTarget::safe_operational(),
+      pdo_download=@device_profile.MoonEcatPdoDownloadSelection::assignment_and_configuration(),
     ),
   ) catch {
     error =>

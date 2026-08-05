@@ -65,6 +65,11 @@ verifier 与 claim issuer，并提供 no-live `ar7m7` CLI composition。MoonECAT
 内嵌并独立关联同次 identity trace/SII raw evidence；root 不解析 PDO/WKC。该迁移尚未
 执行设备 run，SafeOp/PDO/WKC live evidence 继续由独立 hardware row 验收。
 
+同日两次 AR7M7V 尝试稳定观察到设备活动 `0x1602/0x1a02` 与 activated ESI
+`0x1600/0x1a00` 不一致。nested ECAT-P1-008 已提供默认关闭、运行前冻结的 TwinCAT-like
+PDO Assignment/Configuration 下载，AR7M8 仅在 exact VT EX CA20 SafeOp composition
+显式启用两项；root 不解释 PDO/SDO，live readback/WKC/claim 仍由后续 AR7M7V 验收。
+
 ## 阶段依赖
 
 ```text
