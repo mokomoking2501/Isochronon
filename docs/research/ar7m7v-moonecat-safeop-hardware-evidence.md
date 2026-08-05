@@ -119,6 +119,24 @@ cyclic TX 从 event 2436 开始，间隔由约 114 ms 增长到后段约 159 ms�
 `RunTrace` event/blob 每次 append 对全历史线性扫描的 O(n²) 开销；该阻塞转入 AR7M10，
 不得通过减少 1000 cycles 或把实际间隔声称为 4 ms 来绕过。
 
+AR7M10 后的 session `ar7m7-116998328000000` 在约 15.5 s 内完成 1088 次 setup TX 与
+983 个 WKC=1 cycle，随后 provider evidence sink 在 8192 events 处 fail closed；trace 已约
+20712 events、4142 个 `RxWithFrame`。nested ECAT-P1-010/commit `0ebb48b` 只开放 typed
+evidence capacity，root AR7M11/commit `10ea60e` 固定选择 12288 evidence、32768 trace、
+8192 frame/packet 与 16384 pcapng block，没有改变 EtherCAT 语义。
+
+AR7M11 后的 fresh session `ar7m7-118884203000000`、incomplete bundle
+`1386917e4cccf597e6ee2d56c20f398320c41e577f3cbe3d7be48ad7f45e1443` 已提交完整
+MoonECAT result `7a4bdea887e878a613f8652b428d40605bd023192f517e19def84d0bacb6abf1`
+（128201 bytes）与 trace
+`6f647c045f6bbadf577e7a8dfb9ac85f7b0243a9472d55128cd6515488381093`
+（7414898 bytes），证明前述容量缺口已越过；最终在 `CaptureFinalizeStage` 以
+`dumpcap did not exit with complete bounded stdout/stderr: no-stderr` fail closed，三个
+scope 均为 Incomplete、无 claim。根因是 dumpcap `duration:30` autostop 与 native process
+强制 deadline/pipe drain 共用同一瞬时边界：首次 wait 可先返回 timed-out，随后 pipe 闭合后
+exit facts 不一致。AR7M12 分离 30 s capture deadline 与 fixed 5 s process/EOF finalize
+grace；不接受 timed-out exit，也不跳过 stderr EOF、ISB 或 zero-drop gate。
+
 ## Sources
 
 - `docs/research/ar7m7-moonecat-safeop-verification-run-composition.md`, accessed

@@ -285,6 +285,12 @@ zero-drop/full-consumption gate 不变。root 只通过 MoonECAT stack-owned fac
 容量，不重建协议字段。runner 和 independent verifier 都必须在副作用/assessment 前检查
 exact runnable/capture/evidence budget 一致。
 
+dumpcap 的 30 s `-a duration` 是 capture autostop，不得同时作为 Windows child process 与
+pipe EOF 的零余量强杀时刻。AR7M12 将 capture/provider/ready deadline 继续固定为 30 s，
+但为 process exit、stdout/stderr EOF 与最终 ISB drain 增加不可配置的 5 s finalize grace；
+grace 不延长采集窗口或 provider operation。final exit 仍必须是 code 0、非 timed-out、双
+stream complete，随后 parser 的 ISB zero-drop/no-truncation/full-consumption gate 才可通过。
+
 验证结果至少分离为 `moonecat.safeop-readonly-pdo` 与 `moonecat.safeop-wkc` 两个
 atomic scope。单次 WKC mismatch 必须保留为事实且使 WKC scope 失败，但 PDO 采集可继续；
 连续 3 次 mismatch 才中止 operation。link I/O、PDO、WKC、DC 和 CiA 402 不得合并成
@@ -318,6 +324,7 @@ host composition 启动固定绝对路径/digest 的 dumpcap，以 `-w -` 从 st
 - provider-owned fixed BPF；
 - full snaplen；
 - 最长 30 seconds；
+- process/pipe finalize 最多额外 5 seconds，capture window 不延长；
 - 最多 8192 packets / 16384 blocks；
 - 最多 16 MiB；
 - provider-specific packet shape/version policy。

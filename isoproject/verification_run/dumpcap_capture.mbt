@@ -5,8 +5,26 @@ struct DumpcapCaptureState {
   parser : @pcapng.PcapngStreamParser
   raw_bytes : Array[Byte]
   stderr_bytes : Array[Byte]
-  deadline : @clock.DomainInstant
+  capture_deadline : @clock.DomainInstant
+  process_deadline : @clock.DomainInstant
   mut finished : Bool
+}
+
+///|
+let dumpcap_finalize_grace_ns : Int64 = 5_000_000_000L
+
+///|
+fn dumpcap_process_deadline(
+  clock_domain : @clock.DomainId,
+  capture_deadline_ns : Int64,
+) -> @clock.DomainInstant raise VerificationRunError {
+  if capture_deadline_ns > 9223372036854775807L - dumpcap_finalize_grace_ns {
+    raise StageRejected(CaptureStartStage, "capture finalize deadline overflow")
+  }
+  @clock.DomainInstant::new(
+    domain=clock_domain,
+    ns=capture_deadline_ns + dumpcap_finalize_grace_ns,
+  )
 }
 
 ///|
@@ -43,13 +61,17 @@ pub fn[P] DumpcapVerificationCapturePort::new(
 pub impl[P : @pcapng.HostProcessPort] VerificationCapturePort for DumpcapVerificationCapturePort[
   P,
 ] with fn start(self, request, _lease) {
-  let deadline = @clock.DomainInstant::new(
+  let capture_deadline = @clock.DomainInstant::new(
     domain=self.clock_domain,
     ns=request.deadline_ns(),
   )
+  let process_deadline = dumpcap_process_deadline(
+    self.clock_domain,
+    request.deadline_ns(),
+  )
   let process_id = @pcapng.HostProcessPort::spawn(
     self.process_port,
-    self.plan.request(deadline) catch {
+    self.plan.request(process_deadline) catch {
       error => raise StageRejected(CaptureStartStage, "\{Repr(error)}")
     },
   ) catch {
@@ -62,7 +84,8 @@ pub impl[P : @pcapng.HostProcessPort] VerificationCapturePort for DumpcapVerific
     parser: @pcapng.PcapngStreamParser::new(self.plan.policy()),
     raw_bytes: [],
     stderr_bytes: [],
-    deadline,
+    capture_deadline,
+    process_deadline,
     finished: false,
   })
   VerificationCaptureHandle::new(identity)
@@ -73,7 +96,7 @@ pub impl[P : @pcapng.HostProcessPort] VerificationCapturePort for DumpcapVerific
   P,
 ] with fn await_ready(self, handle, deadline_ns) {
   let state = self.find(handle)
-  if state.deadline.ns != deadline_ns {
+  if state.capture_deadline.ns != deadline_ns {
     raise StageRejected(CaptureReadyStage, "capture deadline changed")
   }
   while !state.parser.is_ready() {
@@ -84,7 +107,7 @@ pub impl[P : @pcapng.HostProcessPort] VerificationCapturePort for DumpcapVerific
     let observed = @pcapng.HostProcessPort::wait(
       self.process_port,
       state.process_id,
-      state.deadline,
+      state.capture_deadline,
     ) catch {
       error => raise StageRejected(CaptureReadyStage, "\{Repr(error)}")
     }
@@ -98,7 +121,7 @@ pub impl[P : @pcapng.HostProcessPort] VerificationCapturePort for DumpcapVerific
       }
       None => ()
     }
-    if (self.now_ns)() >= state.deadline.ns {
+    if (self.now_ns)() >= state.capture_deadline.ns {
       ignore(
         @pcapng.HostProcessPort::terminate(self.process_port, state.process_id) catch {
           _ => ()
@@ -123,7 +146,7 @@ pub impl[P : @pcapng.HostProcessPort] VerificationCapturePort for DumpcapVerific
     let observed = @pcapng.HostProcessPort::wait(
       self.process_port,
       state.process_id,
-      state.deadline,
+      state.process_deadline,
     ) catch {
       error => raise StageRejected(CaptureFinalizeStage, "\{Repr(error)}")
     }
@@ -133,7 +156,7 @@ pub impl[P : @pcapng.HostProcessPort] VerificationCapturePort for DumpcapVerific
         let final_observed = @pcapng.HostProcessPort::wait(
           self.process_port,
           state.process_id,
-          state.deadline,
+          state.process_deadline,
         ) catch {
           error => raise StageRejected(CaptureFinalizeStage, "\{Repr(error)}")
         }
@@ -167,7 +190,7 @@ pub impl[P : @pcapng.HostProcessPort] VerificationCapturePort for DumpcapVerific
       }
       None => ()
     }
-    if (self.now_ns)() >= state.deadline.ns {
+    if (self.now_ns)() >= state.process_deadline.ns {
       ignore(
         @pcapng.HostProcessPort::terminate(self.process_port, state.process_id) catch {
           _ => ()
@@ -191,7 +214,7 @@ fn[P : @pcapng.HostProcessPort] DumpcapVerificationCapturePort::drain_after_exit
     let observed = @pcapng.HostProcessPort::wait(
       self.process_port,
       state.process_id,
-      state.deadline,
+      state.process_deadline,
     ) catch {
       error => raise StageRejected(stage, "\{Repr(error)}")
     }
@@ -199,7 +222,7 @@ fn[P : @pcapng.HostProcessPort] DumpcapVerificationCapturePort::drain_after_exit
       Some(exit) if exit.stdout_complete() && exit.stderr_complete() => return
       _ => ()
     }
-    if (self.now_ns)() >= state.deadline.ns {
+    if (self.now_ns)() >= state.process_deadline.ns {
       raise StageRejected(stage, "capture output drain deadline")
     }
     (self.pause_one_millisecond)()

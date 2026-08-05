@@ -3,13 +3,16 @@ struct ScriptedHostProcessPort {
   stdout : Bytes
   mut stdout_read : Bool
   mut terminated : Bool
+  mut spawn_deadline_ns : Int64
+  wait_deadlines : Array[Int64]
 }
 
 ///|
 impl @pcapng.HostProcessPort for ScriptedHostProcessPort with fn spawn(
-  _self,
-  _request,
+  self,
+  request,
 ) {
+  self.spawn_deadline_ns = request.deadline().ns
   @pcapng.HostProcessId::new(1L)
 }
 
@@ -38,10 +41,11 @@ impl @pcapng.HostProcessPort for ScriptedHostProcessPort with fn read_stderr(
 
 ///|
 impl @pcapng.HostProcessPort for ScriptedHostProcessPort with fn wait(
-  _self,
+  self,
   _id,
-  _deadline,
+  deadline,
 ) {
+  self.wait_deadlines.push(deadline.ns)
   Some(
     @pcapng.HostProcessExit::new(
       exit_code=0,
@@ -68,6 +72,8 @@ test "dumpcap capture port waits for exact IDB and returns owner-addressed pcapn
     stdout: capture,
     stdout_read: false,
     terminated: false,
+    spawn_deadline_ns: 0L,
+    wait_deadlines: [],
   }
   let policy = try! @pcapng.PcapngCapturePolicy::verification_target(
     interface_name,
@@ -87,6 +93,11 @@ test "dumpcap capture port waits for exact IDB and returns owner-addressed pcapn
   )
   VerificationCapturePort::await_ready(port, handle, request.deadline_ns())
   let evidence = VerificationCapturePort::finish(port, handle)
+  assert_eq(process.spawn_deadline_ns, request.deadline_ns() + 5_000_000_000L)
+  assert_true(!process.wait_deadlines.is_empty())
+  for deadline in process.wait_deadlines {
+    assert_eq(deadline, request.deadline_ns() + 5_000_000_000L)
+  }
   let parsed = try! @pcapng.parse_pcapng_capture(capture, policy)
   assert_eq(evidence.owner(), "lockwire.capture.pcapng")
   assert_eq(evidence.digest_hex(), parsed.digest_hex())
@@ -102,6 +113,8 @@ test "dumpcap capture port fails closed on a different pcapng interface" {
     stdout: verification_pcapng_fixture(observed),
     stdout_read: false,
     terminated: false,
+    spawn_deadline_ns: 0L,
+    wait_deadlines: [],
   }
   let policy = try! @pcapng.PcapngCapturePolicy::verification_target(expected)
   let port = DumpcapVerificationCapturePort::new(
@@ -124,6 +137,22 @@ test "dumpcap capture port fails closed on a different pcapng interface" {
     error => fail("unexpected dumpcap mismatch error: \{Repr(error)}")
   } noraise {
     _ => fail("capture accepted a pcapng IDB from another interface")
+  }
+}
+
+///|
+test "dumpcap finalize grace rejects deadline overflow before spawn" {
+  try
+    dumpcap_process_deadline(
+      @clock.DomainId::new(name="fixture-clock"),
+      9223372036854775807L - 5_000_000_000L + 1L,
+    )
+  catch {
+    StageRejected(CaptureStartStage, detail) =>
+      assert_eq(detail, "capture finalize deadline overflow")
+    error => fail("unexpected finalize grace error: \{Repr(error)}")
+  } noraise {
+    _ => fail("expected finalize grace overflow rejection")
   }
 }
 
