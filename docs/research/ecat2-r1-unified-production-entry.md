@@ -78,3 +78,13 @@ provider operation ID 与 assurance admission scope 是两个 contract 字段，
   accessed 2026-08-05：现有 composition、application entry 与重复 effect arrays。
 - ADR-0010 E02；`docs/architecture/ethercat-and-moonecat.md`：唯一
   IsoProject→Lockwire→MoonECAT production path 与 pre-run-only selection。
+
+## Post-Closeout Boundary Oracle Audit
+
+2026-08-05 后续全 workspace 审计发现实际 package 已按已完成裁决合法增加
+`ar7v_deployment → MoonECAT/isochronon_provider`，且 AR7M7 CLI 参数修复合法增加
+`moonbitlang/core/env`，但 exact package-boundary allowlist 仍停留在旧 shape。实现与 unit
+test 均通过，失败只发生在 real-workspace descriptor oracle。已把两项 exact import 同步到
+`count_ar7v_verifier_dependency_shape`；未放宽其他依赖规则。修复后 PowerShell descriptor
+collector、MoonBit oracle、targeted package-boundary tests、`git diff --check` 和 fresh-eyes
+audit/review 均 `PASS`，Critical/High/Medium/Low 为 0；不涉及 NIC、capture 或 live evidence。
