@@ -140,7 +140,7 @@ Base 从 activated ENI 开始；前一段 Configuration Function 可由 Workbenc
 | EtherCAT Network Observation | 现场 topology/identity/config/EEPROM facts 和 diff；不自动修改 ProjectRevision/ENI/plan |
 | EtherCatNetworkPlan | Network Plan Compiler 从 activated ENI lowering 的 immutable runtime truth |
 
-当前 `ConfigurationModel`/`cmd/eni_json` 只保存 identity 和 SM/FMMU/PDO/DC count summary，未保存完整 `Master/Slave InitCmds`、`Cyclic`、`ProcessImage`、SM/FMMU settings、`PollTime/StatusBitAddr`；其正式名称只能是 ENI validation summary，不能作为 full ENI import、boot/run 或 plan-completeness 证据。full ENI document module 必须消费 local ETG.2100 V1.0.3/schema V1.7/sample，拒绝 unknown/duplicate/overflow/unconsumed entry；Network Plan Compiler 再把 exact selected closure 编入 plan。
+`ConfigurationModel` 与 `engineering/eni_summary` 仍只保存 identity 和 SM/FMMU/PDO/DC count summary，其正式名称只能是 ENI validation summary，不能作为 full ENI import、boot/run 或 plan-completeness 证据。MoonECAT `engineering/eni` 已独立消费 local ETG.2100 V1.0.3/schema V1.7/sample，保存完整 `Master/Slave InitCmds`、`Cyclic`、`ProcessImage`、SM/FMMU service commands、`PollTime/StatusBitAddr`，并以 bounded canonical asset 和 candidate→preview→activate 拒绝 unknown/duplicate/misplaced/overflow/unconsumed entry；`cmd/eni_json --kind eni --canonical` 只是 host file adapter。尚未完成的是 Network Plan Compiler 把 exact activated closure 编入 final plan，summary 没有升级入口。
 
 `EtherCatNetworkPlan` 必须固定并 digest：
 
@@ -359,4 +359,4 @@ SDO、Slave-to-Slave copy、Base MainDevice Closure、Class B baseline closure/c
 CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局
 production readiness。
 
-全量参考资料二审还确认当前 package graph、legacy executor、generic HAL、单文本 ESI projection 和 summary-only ENI 均未完成 owner cutover；006A 的 codec semantics 可保留，但必须迁入 `coe/`，且 006B 前必须先闭合 package/ownership reset。optional online Configuration Function/full SII parser 不阻塞 ENI-driven Base。
+全量参考资料二审确认的 owner cutover 已完成 `006P1` device-description/validation-summary 与 `006P2` full ENI document 两层；当前从 `006P3` 开始继续迁移 datalink/mailbox/optional protocol、already-running link port、final network-plan compiler、MainDevice core 与 legacy runtime。legacy executor/generic HAL 仍是迁移事实；006A 的 codec semantics 已落入 `coe/`，不得接回旧 mailbox/runtime seam。optional online Configuration Function/full SII parser 不阻塞 ENI-driven Base。
