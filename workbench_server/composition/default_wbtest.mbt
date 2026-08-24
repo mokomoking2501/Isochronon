@@ -158,16 +158,13 @@ test "MoonECAT identity composition rejects a missing exact profile selection" {
 
 ///|
 test "an additional unselected ESI candidate cannot change the selected closure" {
-  let default_candidate = try! @device_profile.DeviceProfileCandidate::from_esi_xml(
-    asset_id=default_moonecat_asset_id,
-    declared_source_sha256=default_moonecat_asset_sha256,
-    @utf8.encode(default_moonecat_asset_xml),
+  let default_candidate = try! device_profile_candidate_from_embedded_esi(
+    default_moonecat_asset_id, default_moonecat_asset_sha256, default_moonecat_asset_xml,
   )
   let extra_xml = "<?xml version=\"1.0\"?><EtherCATInfo><Vendor><Id>#x00001234</Id></Vendor><Descriptions><Devices><Device Physics=\"YY\"><Type ProductCode=\"7\" RevisionNo=\"2\">Extra</Type><Name>Extra unselected</Name></Device></Devices></Descriptions></EtherCATInfo>"
-  let extra_candidate = try! @device_profile.DeviceProfileCandidate::from_esi_xml(
-    asset_id="moonecat.embedded.extra-unselected.v1.xml",
-    declared_source_sha256="8f8f0f5bf72e259c5127eb585ccc6733ab782e7e3bf8f14e1f4baaf083e288ee",
-    @utf8.encode(extra_xml),
+  let extra_candidate = try! device_profile_candidate_from_embedded_esi(
+    "moonecat.embedded.extra-unselected.v1.xml", "8f8f0f5bf72e259c5127eb585ccc6733ab782e7e3bf8f14e1f4baaf083e288ee",
+    extra_xml,
   )
   guard default_candidate.profiles() is [profile] else {
     fail("default candidate did not contain exactly one profile")

@@ -92,7 +92,7 @@ test "exact VT EX CA20 bundle pins only stack-owned SafeOp asset seams" {
   )
   @debug.assert_eq(
     bundle.digest_hex(),
-    "a675c67757cac3d30fae628b95b4459362b1793c254f631a6b45f39596ae58c5",
+    "6cd5083f78afdc9ea6b3a5465e6b0fae194e875f049b1b231d809b2db3d29438",
   )
   @debug.assert_eq(
     try! exact_vt_ex_ca20_safeop_asset_bundle().digest_hex(),

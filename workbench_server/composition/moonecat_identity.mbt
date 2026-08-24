@@ -538,10 +538,8 @@ fn write_moonecat_composition_field(
 
 ///|
 fn default_moonecat_activated_profile() -> @device_profile.ActivatedDeviceProfile {
-  let candidate = try! @device_profile.DeviceProfileCandidate::from_esi_xml(
-    asset_id=default_moonecat_asset_id,
-    declared_source_sha256=default_moonecat_asset_sha256,
-    @utf8.encode(default_moonecat_asset_xml),
+  let candidate = try! device_profile_candidate_from_embedded_esi(
+    default_moonecat_asset_id, default_moonecat_asset_sha256, default_moonecat_asset_xml,
   )
   let preview = try! @device_profile.DeviceProfilePreview::new([candidate])
   guard candidate.profiles() is [profile] else {
@@ -557,6 +555,22 @@ fn default_moonecat_activated_profile() -> @device_profile.ActivatedDeviceProfil
   try! @device_profile.DeviceProfileCatalog::activate(preview, [selection]).resolve_exact(
     selection,
   )
+}
+
+///|
+fn device_profile_candidate_from_embedded_esi(
+  asset_id : String,
+  declared_source_sha256 : String,
+  xml : String,
+) -> @device_profile.DeviceProfileCandidate raise Error {
+  let root = @device_description.DeviceDescriptionTextAsset::new(
+    asset_id~,
+    kind=@device_description.DeviceDescriptionAssetKind::EsiRoot,
+    declared_sha256=declared_source_sha256,
+    content=@utf8.encode(xml),
+  )
+  let bundle = @device_description.DeviceDescriptionBundle::from_esi(root~, companions=[])
+  @device_profile.DeviceProfileCandidate::from_bundle(bundle)
 }
 
 ///|

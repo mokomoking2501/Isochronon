@@ -1,6 +1,7 @@
 import {
   "mokomoking2501/concord/protocol_ast",
   "mokomoking2501/MoonECAT/device_profile",
+  "mokomoking2501/MoonECAT/engineering/device_description",
   "mokomoking2501/MoonECAT/isochronon_provider",
   "mokomoking2501/isoconformance",
   "mokomoking2501/isocontent",
