@@ -78,8 +78,30 @@ time-sync capability 与 scoped assurance 必须分开。推荐 observation/clai
 
 IEC/IEEE 60802、PROFINET over TSN、工程 topology/profile 和管理模型消费上述通用能力，但由各自 profile/provider/IsoProject binding 拥有。它们不得反向污染 Lockwire 的通用 time-sync API。
 
+### EtherCAT ETG.1700
+
+ETG.1700 CP 12/3 与 CP 12/4 是 MoonECAT `ethercat_tsn` optional pack，不是 Lockwire 的
+`supports_tsn` flag，也不进入 Base MainDevice Closure。责任固定为：
+
+- Lockwire：802.1AS/gPTP engine、timestamp/clock-domain facts、generic VLAN/stream scheduling
+  backend capability、fault/trace 和 scoped measurement；
+- MoonECAT `ethercat_tsn`：EtherCAT OUI、segment identity、stream selector、outbound/inbound
+  stream pair、traffic-class adaptation、可能跨 cycle 的 request-response turnaround、DC 2000 epoch
+  与 gPTP 1970 epoch 的 checked conversion；
+- IsoProject/provider composition：exact segment/stream/VID/priority/reservation intent、selected
+  implementation 和 backend requirement；
+- assurance：分别验证 802.1AS sync、stream reservation/scheduling、EtherCAT adaptation、DC lock
+  与 end-to-end timing，不能互相替代。
+
+ETG.1700 local reference 为 draft V0.9.1，因此当前只能形成 optional research/implementation target，
+不得声称 stable profile conformance。TSN network 可能让 EtherCAT turnaround 超过一个 cycle；
+该 pack 必须使用明确的 multi-cycle correlation/budget，不能放宽 direct-mode Base MainDevice 的
+single-cycle transaction invariant。
+
 ## 参考
 
 - IEEE 802.1 TSN Task Group：<https://1.ieee802.org/tsn/>
 - IEEE Std 802.1AS-2025：<https://standards.ieee.org/ieee/802.1AS/11968/>
 - IEC/IEEE 60802：<https://1.ieee802.org/tsn/iec-ieee-60802/>
+- `MoonECAT/References/ETG1700_S_D_V0i9i1_EtherCATTSNCommunicationProfile/`：
+  local ETG.1700 draft V0.9.1，accessed 2026-08-24。

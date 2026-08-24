@@ -14,6 +14,30 @@ _Avoid_: 单个 runtime、总线框架、Workbench 产品名
 协议无关的运行底座，负责帧/字节传输、时间推进与测量、事件排序、故障注入、场景执行、记录回放和 backend 替换。
 _Avoid_: 协议语义、设备模型、工程模型、Object Contract、MPST
 
+**EtherCAT Configuration Function**:
+把已激活的 ESI、SII、ENI 与工程意图编译成不可变 EtherCAT Network Plan 的工程角色；可以与 MainDevice 部署在同一程序，但不是运行状态机。
+_Avoid_: EtherCAT MainDevice Core、ENI 文件本身、online scan observation
+
+**EtherCAT MainDevice Core**:
+MoonECAT 中只消费不可变 EtherCAT Network Plan 和调用方已运行 link port，执行 ESM、PDO/WKC、mailbox/CoE、DC 与安全停止的协议核心。
+_Avoid_: Isochronon Provider Integration、Lockwire backend、Configuration Function、Workbench
+
+**EtherCAT Network Plan**:
+Configuration Function 对 exact engineering closure 的不可变、带摘要运行编译结果，是 active MainDevice 唯一的 EtherCAT 配置真相。
+_Avoid_: ESI、SII、ENI、Project Revision、online scan observation
+
+**Base MainDevice Closure**:
+以 versioned ETG.1500 Master Class B requirement matrix 和明确 selected features 为目标的 EtherCAT 基础产品闭环。
+_Avoid_: Class A、全部 EtherCAT feature、hardware verified、ETG certificate
+
+**EtherCAT Optional Capability Pack**:
+不改变 Base MainDevice Closure 含义、由运行前显式选择和独立验收的 EtherCAT 能力集合。
+_Avoid_: package 中存在的未声明代码、全局 capability flag、Base MainDevice 隐含能力、未注明版本的 ETG Feature Pack
+
+**ETG Feature Pack**:
+ETG.1500 定义并带独立版本的正式 MainDevice 功能集合，例如 Motion Control 或 Cable Redundancy。
+_Avoid_: 任意内部 optional package、单个 EoE/FoE/SoE codec、无 ETG version 的 feature pack
+
 **Object Contract**:
 单个逻辑对象的 typed value schema、约束、authority、freshness、timeout、validity 和 lifecycle。
 _Avoid_: wire address、payload digest、TraceEvent matcher、provider manifest
@@ -73,6 +97,10 @@ _Avoid_: source scan、best-effort fallback、active-session re-resolution
 **Runner Adapter**:
 provider-owned execution adapter，使同一协议核心可经协议中立 session 边界运行于 sim、replay、fault 和 native backend。
 _Avoid_: Commissioning Action、Link Backend、Workbench endpoint
+
+**Isochronon Provider Integration**:
+协议栈 owner 内把 provider operation/manifest、Lockwire session adapter、result normalization 与 assurance decoder 接入 Isochronon 的适配角色。
+_Avoid_: 协议核心、工程 compiler、第二套 backend/runtime、根 `provider_*` 包
 
 **Commissioning Action**:
 一次性、显式授权的 provider action，例如 scan、identify 或参数整定。

@@ -1,6 +1,6 @@
-# EtherCAT 与 MoonECAT 产品闭环
+# EtherCAT 与 MoonECAT MainDevice 产品闭环
 
-本文定义 Isochronon 中 EtherCAT master 的目标产品边界。它落实 2026-08-05 已接受的 Q1–Q63 裁决，并受 [ADR-0010](../adr/0010-ethercat-master-product-closure.md) 约束。
+本文定义 Isochronon 中 EtherCAT MainDevice 的目标产品边界。它落实 2026-08-05 已接受的 Q1–Q63 裁决，并受 [ADR-0010](../adr/0010-ethercat-master-product-closure.md) 与 [ADR-0011](../adr/0011-etg1500-main-device-module-ownership.md) 约束。
 
 当前实现和硬件证据不得从本文的目标描述反推。当前事实见 [能力基线](../status/current-capabilities.md)，执行顺序见 [迁移计划](../migration/architecture-reset.md) 和 `TASKS.md` 的 ECAT2 task tree。
 
@@ -8,11 +8,17 @@
 
 “完成 EtherCAT”不是全局布尔值，必须分成三层：
 
-1. **Base Master Closed**：在唯一 production path 上闭合多设备工程模型、scan/validate、完整 ESM、双向 PDO、基础 CoE/SDO、capability-gated DC、故障停止/恢复、trace/replay 和 Workbench 控制面。
-2. **Optional Feature Pack**：FoE、EoE、SoE、CiA 402 controller、Linux、embedded 和 true zero-copy 分别交付；它们不阻塞 Base Master Closed。
+1. **Base MainDevice Closure**：以 ETG.1500 Master Class B v1.0.0 为最低外部可核对 target，在唯一 production path 上闭合多设备工程模型、scan/validate、完整 ESM、双向 PDO、基础 CoE/SDO、capability-gated DC、故障停止/恢复、trace/replay 和 Workbench 控制面。
+2. **EtherCAT Optional Capability Pack**：FoE、EoE、SoE、ETG.1510 diagnosis interface、ETG.1700 TSN、FSoE、EtherCAT P 等分别选择和交付；ETG.1500 Motion Control/Cable Redundancy 等正式集合只称 versioned **ETG Feature Pack**；Linux、embedded、true zero-copy 是独立 platform/transport track。它们不阻塞 Base MainDevice Closure。
 3. **Scoped Evidence**：按 backend、NIC、topology、device profile、operation、environment 和 artifact graph 分别声明 assurance。不存在全局 `EtherCATVerified`、`DeviceVerified` 或 `ProductionReady`。
 
-Base Master Closed 只表示目标 product surface 的 implementation、测试和指定 acceptance 已闭合。它不自动表示任意设备、任意 backend、任意周期或认证环境已经验证。
+Base MainDevice Closure 只表示目标 product surface 的 implementation、测试和指定 acceptance 已闭合。它不自动表示 ETG conformance、任意设备、任意 backend、任意周期或认证环境已经验证。
+
+## ETG.1500 target 与规范版本
+
+目标使用 ETG.1500 D(R) 1.0.2 中定义的 **Master Class B v1.0.0**；文档 revision 与 class version 是两个独立 identity，不得用 document revision 代替 class version。[Class B target matrix](ethercat-main-device-class-b-matrix.md) 对每项记录 `required | selected | not-selected | optional-pack`、实现 owner、测试与 evidence。matrix 闭合最多证明 internally traced target implementation；任何 Class B `conformance` 用词还要求 exact CTT/tool/version/environment 下 fresh applicable EtherCAT Conformance Test Tool in-house pass，official ETC certificate 与 third-party interoperability 继续独立。
+
+Base target 选择 online scanning 满足 ETG.1500 feature 301，同时把 full ETG.2100 ENI compiler 作为 selected engineering capability；该选择把 conditional feature 101 Service Commands 和 503 Complete Access 提升为 `Required`。segmented transfer、SDO Info、explicit device identification 和 sync-window monitoring 等 `should` 项是本产品明确选择的 `Selected` capability。Class A、official conformance test/certificate、第三方 interoperability 和可选包继续独立。
 
 ## 所有权与唯一生产路径
 
@@ -23,19 +29,42 @@ CLI / Workbench adapter
   -> IsoProject headless application
   -> exact RunnableRevision + grant when required + one-time RunPermit
   -> Lockwire BackendRegistration / ResolvedBackendBinding / LinkSession
-  -> MoonECAT stack-owned provider operation
-  -> MoonECAT protocol / mailbox / runtime core
+  -> MoonECAT Isochronon Provider Integration
+  -> MoonECAT MainDevice Core
 ```
 
 下列边界为强制要求：
 
 - Lockwire 只拥有帧和字节传输、时间、事件顺序、故障计划、场景、trace/replay、资源预算和 backend lifecycle。
-- MoonECAT 拥有 EtherCAT frame/PDU、SII/ESI、ESM、SM/FMMU、PDO、WKC、mailbox、CoE、DC、topology 和 stack result schema。
+- MoonECAT Configuration Function 拥有 bounded ESI/SII/ENI model 和 `EtherCatNetworkPlan` compiler；MainDevice Core 拥有 EtherCAT frame/PDU、ESM、SM/FMMU、PDO/WKC、mailbox/CoE、DC、topology 和 stack result schema。
 - IsoProject 拥有 project activation、runnable、permit/grant admission、execution session、artifact lifecycle 和 headless use case。
 - Workbench 只是 typed adapter，不打开 NIC、不执行协议状态机、不形成第二份 mutable truth。
 - `profile_cia402` 等 profile 拥有对象意义和控制状态机；MoonECAT 只提供 address/layout/codec 与 observed protocol facts。
 
-MoonECAT library 可以继续接受抽象 `Nic` 供独立嵌入或测试，但 MoonECAT 自己直接打开 Windows/Linux 网卡的 CLI/backend 不属于目标 production release surface。完整迁移后删除重复 native backend catalog、loader、lease、capture、clock 和 evidence path，不保留兼容 alias。
+MoonECAT MainDevice 只接受 already-running `EtherCatLinkPort`：提交 exact frame、按 absolute deadline poll、按 absolute instant wait。该 interface 不含 `open_`、`close`、Clock/sleep、FileAccess、interface selector、backend catalog 或 buffer-pool lifecycle。Lockwire adapter 与 deterministic fake 是两个真实 adapter；MoonECAT 自己直接打开 Windows/Linux 网卡的 CLI/backend 不属于目标 production release surface。完整迁移后删除 `hal.Nic` lifecycle、`MasterConfig.interface_name`、MoonECAT FramePool/ZeroCopy/clock/file、重复 native backend/capture/evidence path，不保留兼容 alias。
+
+## MoonECAT 深模块与依赖方向
+
+目标 package seam 固定为：
+
+```text
+device_profile ──> engineering/esi
+network_plan ──> device_profile + engineering/{sii,eni} + typed project input
+mailbox ──> datalink
+coe ──> mailbox
+foe/eoe/soe/aoe/voe optional packs ──> mailbox
+main_device ──> network_plan + datalink + mailbox + coe
+isochronon_provider ──> main_device + Lockwire LinkSession
+```
+
+- `engineering` 提供 Configuration Function 的 bounded ESI/SII/ENI models；`device_profile` 保留 closed-world candidate→preview→activate asset catalog，`network_plan` 只消费 exact activated profile/ENI/project/SII closure。host 可解析 XML，embedded 只消费 canonical precompiled plan。
+- `datalink` 隐藏 frame/PDU/address/WKC/register/SM/FMMU wire complexity；不拥有 link lifecycle。
+- `mailbox` 只拥有 protocol-neutral header/type/error、SM geometry、`MailboxClientChannel` 和 dispatcher；不拥有 SII parser 或 CoE/FoE/EoE/SoE。
+- `coe` 只拥有 typed bounded codec 和 resumable SDO/Info/Abort/Emergency machine。
+- `main_device` 只消费 plan/link port，拥有 ESM/PDO/DC/mailbox scheduler、safe stop 与 cleanup。
+- `isochronon_provider` 只拥有 operation/manifest、Lockwire adapter、result normalization 和 assurance decoder；不得实现第二套 compiler/ESM/PDO/CoE engine。
+
+当前 `device_profile -> runtime -> protocol -> mailbox -> hal`、public `runtime.Runtime` 与 `EtherCatEsmSession` 双 executor、以及把 plan/compiler/runtime 放在 `isochronon_provider` 的结构是迁移事实，不是目标结构。006B–006E 之前先完成 owner cutover，避免把 Base CoE 接到即将删除的 seam。
 
 ## Provider operation taxonomy
 
@@ -47,13 +76,14 @@ MoonECAT library 可以继续接受抽象 `Nic` 供独立嵌入或测试，但 M
 | commission network | 读取/比较/按显式策略写 station、mailbox、PDO/DC config | transmit frame、mutate device configuration |
 | run cyclic | 完整 ESM、process image、PDO/WKC、可选 DC、受控 cleanup | `TransmitExternalData`；RxPDO 时另含 `DrivePhysicalOutput` |
 | diagnose | AL、DL counter、error register、topology 和 runtime facts | transmit frame |
-| mailbox transfer | typed SDO/SDO Info/Emergency；feature pack 可增加 FoE/EoE/SoE | read 或显式 write effect |
+| mailbox transfer | typed SDO/SDO Info/Emergency；optional capability pack 可增加 FoE/EoE/SoE | read 或显式 write effect |
 
 每个 operation 必须拥有独立 identity、policy、bounded input、effect set、result schema、capture filter、assurance decoder 和 cleanup contract。CLI 与 Workbench 必须调用相同 application entry，不 spawn provider CLI。
 
 当前实现已把这些字段收敛为 MoonECAT-owned immutable
-`ProductionOperationContract` 与 closed `ProductionOperationCatalog`。catalog 当前只宣告
-`inspect-bus-identity` r1 和 `moonecat.safeop-readonly-pdo` r2；family enum 只是封闭路由词汇，
+`ProductionOperationContract` 与 closed `ProductionOperationCatalog`。catalog 当前宣告
+`inspect-bus-identity` r1、`moonecat.safeop-readonly-pdo` r2 和
+`moonecat.run-cyclic` r1；family enum 只是封闭路由词汇，
 不等于 capability。root composition 持有 exact contract，provider manifest、composition 和
 runnable provenance 固定其 digest；requirements/budget 在运行前核对，result schema、capture
 filter、assurance scope 和 cleanup 只从该 contract 投影。nested 六成员 effect enum 必须通过
@@ -75,10 +105,13 @@ projection；catalog 变化只能产生新 composition/runnable，不能热切�
 | Input | Role |
 | --- | --- |
 | ESI | bounded provider-owned device-type asset，可包含多个 model/revision candidate |
+| SII | SubDevice EEPROM/interface 的 observed/offline typed facts；不能与 ESI metadata 或 ESC register image 混为一物 |
 | ProjectRevision | 用户已激活的工程意图和实例/topology 声明 |
-| ENI | 可导入的候选工程产物，不因文件存在自动成为 runtime truth |
+| ENI | 完整、bounded、digest-pinned 的 ETG.2100 network-configuration candidate；必须 preview/activate，不因文件存在自动成为 runtime truth |
 | online scan | observed facts 和 diff，不自动修改 ProjectRevision |
 | EtherCatNetworkPlan | MoonECAT compiler 生成的 immutable runtime truth |
+
+当前 `ConfigurationModel`/`cmd/eni_json` 只保存 identity 和 SM/FMMU/PDO/DC count summary，未保存完整 `InitCmds`、`Cyclic`、`ProcessImage`、SM/FMMU settings、`PollTime/StatusBitAddr`；其正式名称只能是 ENI validation summary，不能作为 full ENI import、boot/run 或 plan-completeness 证据。full ENI compiler 必须消费 local ETG.2100 schema/sample，拒绝未知/重复/超界/unconsumed entry，并把 exact selected closure 编入 plan。
 
 `EtherCatNetworkPlan` 必须固定并 digest：
 
@@ -105,7 +138,7 @@ PDO Assignment/Configuration 保留四种 pre-run immutable selection：Preserve
 
 ## ESM、输出安全与 cleanup
 
-Base Master 必须支持 Init→PreOp→SafeOp→OP 和受控 OP→SafeOp→PreOp→Init。SafeOp-only 继续作为 verification operation，而不是完整 cyclic runtime 的替代品。
+Base MainDevice 必须支持 Init→PreOp→SafeOp→OP 和受控 OP→SafeOp→PreOp→Init。SafeOp-only 继续作为 verification operation，而不是完整 cyclic runtime 的替代品。
 
 写 RxPDO/output 时：
 
@@ -139,7 +172,7 @@ Npcap 必须标记为 `Copied`。process-image hot loop 无额外 allocation、b
 
 ## Mailbox 与 object access
 
-Base Master 的 CoE surface 至少包含：
+Base MainDevice 的 CoE surface 至少包含：
 
 - SDO upload/download；
 - segmented transfer；
@@ -205,14 +238,19 @@ Base CoE machine，但分别由 PreOp coordinator 和 cyclic scheduler 拥有 li
 
 OD cache 必须绑定 profile、observed identity、session 和 read provenance；revision/reconnect 后失效。
 
-FoE、EoE、SoE 和 ETG.8200 Mailbox Gateway 是独立 feature pack。FoE/Boot 还必须固定
+FoE、EoE、SoE、AoE、VoE 和 ETG.8200 Mailbox Gateway 是独立 optional capability pack。FoE/Boot 还必须固定
 destructive effect、file digest、Boot-state lifecycle 和 power-loss recovery，不能借 Base
-Master 的普通 SDO 权限执行。Mailbox Gateway 的 UDP/TCP/raw mailbox routing 不能进入
+MainDevice 的普通 SDO 权限执行。Mailbox Gateway 的 UDP/TCP/raw mailbox routing 不能进入
 root/Workbench Base CoE surface。
+
+ETG.1510 Master Diagnosis Interface 与 ETG.8200 Gateway 可以分包，但不是无依赖并列项：
+一旦选择 ETG.1510 client access，ETG.1510 §6 要求的 ETG.8200 Mailbox Gateway 在该
+optional selection closure 中提升为 `Required`。catalog/compiler 必须在运行前解析这个条件依赖，
+不能只因 `master_od` 数据结构存在就宣称 diagnosis interface。
 
 ## Distributed Clocks 与时间证据
 
-DC 是 Base Master 的 capability-gated standard mode；不支持 DC 的 topology 可以使用 FreeRun。
+DC 是 Base MainDevice 的 capability-gated standard mode；不支持 DC 的 topology 可以使用 FreeRun。
 
 - reference clock 由 compiled plan 和 observed capability确定并固定；不得运行中无记录切换。
 - cycle、SYNC0、shift、activation 和 readback 进入 plan/provenance；online mismatch 阻止 OP。
@@ -222,6 +260,8 @@ DC 是 Base Master 的 capability-gated standard mode；不支持 DC 的 topolog
 - production DC unlock 不透明降级为 FreeRun；先安全停止，再用新 plan/permit 重启。
 
 DC register configuration、sync lock、host scheduler jitter、wire timing 和 external measurement 是不同 assurance scope，不能互相替代。
+
+ETG.1700 CP 12/3/4 不进入 Base MainDevice。Lockwire 的通用 802.1AS/TSN runtime、timestamp 和 stream-scheduling facts 由 `ethercat_tsn` optional pack 消费；该 MoonECAT pack 拥有 EtherCAT OUI/segment/stream selector、VLAN/traffic-class adaptation、可能跨 cycle 的 turnaround、DC epoch 与 gPTP epoch conversion。ETG.1700 V0.9.1 是 draft，不能产生 stable conformance claim。
 
 ## 多从站、Hot Connect 与恢复
 
@@ -258,7 +298,7 @@ Workbench 至少按下列 read/action surface 分离：
 
 首批 atomic scope 至少分离：link、identity、mapping、ESM、TxPDO、RxPDO transmission/effect、WKC、mailbox、DC configuration/lock、timing 和 recovery。
 
-首个 full-runtime hardware slice 继续使用 fixed “以太网 2”/Npcap/VT EX CA20，但必须产生新的 exact runnable、permit、capture、result、assessment 和 claim；历史 SafeOp claim 不能重签或升级。OP/output live run 还必须在副作用前满足 safe image、机械安全条件和 output effect oracle。
+首个 full-runtime hardware slice 继续使用 fixed “以太网 2”/Npcap/VT EX CA20，但必须在 breaking owner/API cleanup、final Workbench binding 和 external consumer 全部闭合后，产生新的 exact runnable、permit、capture、result、assessment 和 claim；历史 SafeOp claim 不能重签或升级。OP/output live run 还必须在副作用前满足 safe image、机械安全条件和 output effect oracle。任何随后改变 exact production executor、plan schema、operation contract 或 provider adapter 的提交都使相关 live evidence 需要重新执行。
 
 平台顺序固定为：Windows/Npcap product slice，随后 Linux raw，再到 embedded target。embedded 使用相同 canonical artifact 和基本文件系统，不要求数据库或 Workbench。每个平台独立声明 evidence；Windows 不能替代 Linux/embedded。
 
@@ -274,6 +314,8 @@ Workbench 至少按下列 read/action surface 分离：
 P2-004/005 已分别完成 no-live full ESM 与双向 cyclic implementation，但 2026-08-24 的 ETG.1000/
 1500/2100 复审确认 Base CoE 仍缺 exact inbox policy、MainDevice mailbox client channel、
 resumable service machine 和 cyclic arbitration，因此仍不得声称 OP、RxPDO/output、通用 live
-SDO、Base Master Closed、DC/timing、多从站、Hot Connect、reconnect、soak、object-level
+SDO、Base MainDevice Closure、ETG.1500 Class B、DC/timing、多从站、Hot Connect、reconnect、soak、object-level
 CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局
 production readiness。
+
+全量参考资料复审还确认当前 package graph、legacy executor、generic HAL 和 summary-only ENI 均未完成 owner cutover；006A 的 codec semantics 可保留，但必须迁入 `coe/`，且 006B 前必须先闭合 package/ownership reset。

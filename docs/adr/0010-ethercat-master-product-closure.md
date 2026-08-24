@@ -2,12 +2,16 @@
 
 ## Status
 
-Accepted — 2026-08-05
+Accepted, partially superseded by ADR-0011 — 2026-08-24
 
 本 ADR 扩展 ADR-0003、ADR-0004、ADR-0005、ADR-0007 和 ADR-0009。历史
 MoonECAT roadmap、CLI 文档或 maturity table 如果把 mock、replay 或 API existence
 表述为 production/live capability，以本 ADR 和
 [EtherCAT 与 MoonECAT 产品闭环](../architecture/ethercat-and-moonecat.md) 为准。
+
+ADR-0011 进一步固定 ETG.1500 Master Class B v1.0.0 target、Configuration Function/
+MainDevice/provider 三角色、DLL/AL package seam、full ENI 和 cleanup-before-evidence 顺序；
+这些具体决定以 ADR-0011 为准。
 
 ## Context
 

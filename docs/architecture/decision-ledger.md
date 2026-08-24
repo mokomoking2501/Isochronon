@@ -117,7 +117,7 @@ EtherCAT Q1–Q63 的完整约束以
 
 | ID | Questions | Status | 决定 | 规范落点 |
 | --- | --- | --- | --- | --- |
-| E01 | Q1 | Accepted | 完成度拆为 Base Master Closed、optional feature pack 和 scoped evidence；implementation、现场证据与认证互不替代。 | [完成定义](ethercat-and-moonecat.md#完成定义)、[ADR-0010](../adr/0010-ethercat-master-product-closure.md) |
+| E01 | Q1 | Accepted, partially superseded by EA01 | 完成度拆为 Base Master Closed、optional feature pack 和 scoped evidence；implementation、现场证据与认证互不替代。 | [完成定义](ethercat-and-moonecat.md#完成定义)、[ADR-0010](../adr/0010-ethercat-master-product-closure.md) |
 | E02 | Q2–Q6 | Accepted | 唯一 production path 是 IsoProject application→Lockwire LinkSession→MoonECAT provider operation；删除 MoonECAT 重复 host-native production backend、lease、capture、clock 和 evidence owner。 | [所有权与唯一生产路径](ethercat-and-moonecat.md#所有权与唯一生产路径) |
 | E03 | Q7–Q14 | Accepted | ProjectRevision 可组合多条 EtherCAT bus；ESI/ENI/project/scan 分工明确，最终只消费 activated immutable `EtherCatNetworkPlan`；配置 command bounded 且 readback exact。 | [工程输入](ethercat-and-moonecat.md#工程输入与-ethercatnetworkplan)、[ESI command](ethercat-and-moonecat.md#esi-command-与配置下载) |
 | E04 | Q15–Q22 | Accepted | 完整 ESM、safe output image、exact output effect、显式 arm、故障安全回退、fresh reconnect 和单一 physical-bus owner 为 Base Master 不变量。 | [ESM 与输出安全](ethercat-and-moonecat.md#esm输出安全与-cleanup) |
@@ -144,3 +144,21 @@ ETG.2100 和参考主站源码修正 owner、状态机与验收单位。详细�
 | ER06 | Accepted | normal/segmented/Complete Access 按实际 mailbox capacity 编码，短段保持规范最小长度；SDO Info exact 验证 opcode、`Incomplete`/`FragmentsLeft` 一致性、后续 `FragmentsLeft` 的预期递减和累计 payload plan bound。 | [Mailbox 与 object access](ethercat-and-moonecat.md#mailbox-与-object-access) |
 | ER07 | Accepted | startup PDO download 与 cyclic/periodic SDO 共用一个 resumable Base CoE machine，但分别由 PreOp coordinator 和 cyclic scheduler 持有 lifecycle；不创建第二 transport、sleep loop 或平行协议 API。 | [ESI command](ethercat-and-moonecat.md#esi-command-与配置下载)、[Mailbox](ethercat-and-moonecat.md#mailbox-与-object-access) |
 | ER08 | Accepted | P2-006 拆为 codec、client channel、immutable mailbox service plan、resumable Base CoE machine、cyclic/startup integration 五个独立 nested task；P2-007/008 等待最终 integration，P2-009 只清 residual，不延后 replacement seam 的危险 API 删除。 | [迁移计划](../migration/architecture-reset.md)、[研究](../research/ecat2-r2b-base-coe-reference-architecture-reset.md) |
+
+## 2026-08-24 EtherCAT 全量参考架构复审修正
+
+以下条目依据新增 ETG.1000/1020/1500/1510/1700/2000/2010/2100/2200/7010/8200
+资料，对 E01–E10/ER01–ER08 的产品 target、模块 seam 和交付顺序继续收紧。详细证据见
+[`ecat2-r2c-etg1500-main-device-architecture-reset.md`](../research/ecat2-r2c-etg1500-main-device-architecture-reset.md)
+与 [ADR-0011](../adr/0011-etg1500-main-device-module-ownership.md)。
+
+| ID | Status | 修正 | 规范落点 |
+| --- | --- | --- | --- |
+| EA01 | Accepted | `Base Master Closed` 正式替换为 `Base MainDevice Closure`，最低外部 target 固定为 ETG.1500 D(R) 1.0.2 所定义 Master Class B v1.0.0；versioned feature-ID matrix 只证明 internally traced target implementation，任何 conformance 用词另需 fresh applicable CTT pass，ETC certificate/interoperability 再独立。 | [完成定义](ethercat-and-moonecat.md#完成定义)、[ETG.1500 target](ethercat-and-moonecat.md#etg1500-target-与规范版本)、[feature matrix](ethercat-main-device-class-b-matrix.md) |
+| EA02 | Accepted | MoonECAT 分为 `EtherCAT Configuration Function`、`EtherCAT MainDevice Core` 和 `Isochronon Provider Integration`；同进程部署不允许把三角色重新合成 public `runtime` truth。 | [深模块](ethercat-and-moonecat.md#moonecat-深模块与依赖方向)、[module DAG](module-dag.md) |
+| EA03 | Accepted | ETG.1000 DLL/AL package dependency 固定 `coe -> mailbox -> datalink`；SII/FMMU 不属于 mailbox，CoE/FoE/EoE/SoE/AoE/VoE 不属于 protocol-neutral mailbox。006A 迁入 `coe/` 后再提交。 | [深模块](ethercat-and-moonecat.md#moonecat-深模块与依赖方向) |
+| EA04 | Accepted | MainDevice 的 I/O interface 只消费 caller-owned already-running link port，不含 backend open/close、Clock/sleep、FileAccess、interface selector、buffer-pool lifecycle；删除 MoonECAT generic HAL ownership。 | [所有权](ethercat-and-moonecat.md#所有权与唯一生产路径)、[module DAG](module-dag.md) |
+| EA05 | Accepted | ETG.2100 full ENI 是 bounded candidate→preview→activate 输入；当前 identity/count `ConfigurationModel` 只能称 validation summary，不能证明 full ENI import、boot/run 或 plan completeness。host compiler 可解析 XML，embedded 只消费 canonical precompiled plan。 | [工程输入](ethercat-and-moonecat.md#工程输入与-ethercatnetworkplan) |
+| EA06 | Accepted | 在 006B 前插入 engineering、datalink/mailbox、link-port、MainDevice-core、legacy-runtime/optional-pack owner cutover；`runtime.Runtime`/`EtherCatEsmSession` 双 executor 和 provider 内 core implementation 不延后到 hardware evidence 后。 | [迁移计划](../migration/architecture-reset.md) |
+| EA07 | Accepted | breaking owner/API cleanup 必须先于 final Workbench binding 和 V1–V3 hardware evidence；后续改变 exact executor/plan/operation/provider adapter 的提交必须重跑相关 evidence。 | [Assurance](ethercat-and-moonecat.md#assurance平台和发布)、[迁移计划](../migration/architecture-reset.md) |
+| EA08 | Accepted | ETG.1510 diagnosis、ETG.1700 TSN、Motion/CiA 402、FoE/EoE/SoE、FSoE、EtherCAT P、EAP、redundancy/Hot Connect/device replacement 是独立 optional track；资料存在和代码存在都不等于 advertised support。 | [完成定义](ethercat-and-moonecat.md#完成定义)、[TSN](time-and-tsn.md#ethercat-etg1700) |

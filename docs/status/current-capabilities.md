@@ -287,6 +287,15 @@ read-only PDO 与 WKC 三 scope 形成另一组 scoped assessment/claim。其他
 DC、timing、多从站、ThreadX board、802.1AS、PROFINET、重连与互操作 evidence row 继续保持
 对应 `Blocked`/`Deferred`，不得由这两个 graph 横向解除。
 
+2026-08-24 全量 ETG reference review 进一步确认：P2-004/005 的 no-live ESM/PDO semantics
+和 `moonecat.run-cyclic` contract 已存在，但当前 MoonECAT 仍有
+`device_profile -> runtime -> protocol -> mailbox -> hal` 依赖倒置、public legacy
+`runtime.Runtime` 与 production `EtherCatEsmSession` 双 executor、`hal.Nic.open_/close`/
+Clock/FileAccess/FramePool/ZeroCopy 重复运行 owner、provider 内置 plan/compiler/runtime，以及只保留
+identity/count 的 ENI validation summary。它们尚未完成 ADR-0011 的 Configuration Function/
+MainDevice Core/provider adapter cutover，因此不得声明 Base MainDevice Closure、ETG.1500
+Master Class B、full ENI import 或最终发布 interface。
+
 ## 状态来源
 
 - `lockwire/runtime/`
@@ -314,6 +323,7 @@ DC、timing、多从站、ThreadX board、802.1AS、PROFINET、重连与互操�
 - `provider_modbus/`
 - `provider_zenoh/`
 - `MoonECAT/device_profile/`
+- `MoonECAT/{hal,mailbox,protocol,runtime}/`（当前迁移事实，不是 ADR-0011 目标 package graph）
 - `MoonECAT/isochronon_provider/`
 - `provider_profinet/`
 - `compat/provider_composition_consumer/`
@@ -330,5 +340,8 @@ DC、timing、多从站、ThreadX board、802.1AS、PROFINET、重连与互操�
 - `docs/research/ar6-workbench-application-reset.md`
 - `docs/research/ar7-real-backend-assurance-decision-baseline.md`
 - `docs/research/ar7-windows-npcap-moonecat-verification-target.md`
+- `docs/research/ecat2-r2c-etg1500-main-device-architecture-reset.md`
+- `docs/adr/0011-etg1500-main-device-module-ownership.md`
+- `docs/architecture/ethercat-main-device-class-b-matrix.md`
 - `docs/architecture/real-backend-and-assurance.md`
 - `TASKS.md`

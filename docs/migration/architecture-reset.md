@@ -26,7 +26,7 @@
 | 5 | `AR5-PROVIDER-PROFILE-EXTRACTION` | typed manifests、profile/provider ownership、RunnerAdapter/action、删除 fieldbus_core | `fieldbus_core` 全模块和 re-export | 多协议 project + same runner backend matrix |
 | 6 | `AR6-WORKBENCH-APPLICATION-RESET` | workbench_api/server/frontend release split、四 read models、typed client、composition root 外移 | runtime endpoint schema/manifest、generic decode、重复 report/evidence aggregate | Hurl/lifecycle/browser bundle gates |
 | 7 | `AR7-REAL-BACKEND-AND-ASSURANCE` | scoped assurance/file store、target-specific native/embedded backend、stack-owned provider integration、Verification/Production run、真实设备 evidence 与 802.1AS | 全局 evidence rank、根 provider integration、重复 backend route、不安全 loader、self-proof API | exact scoped signed claim + one-time permit，不接受 descriptor/mock 替代 |
-| 8 | `ECAT2-ETHERCAT-MASTER-CLOSURE` | 在唯一 production path 上闭合 EtherCAT Base Master、Workbench、scoped hardware evidence、breaking cleanup 与 package release | MoonECAT direct host-native production CLI/backend、重复 runtime mechanics、过期 maturity 声明和旧 API | Base Master implementation + 分 scope evidence + external consumer；optional pack 单独验收 |
+| 8 | `ECAT2-ETHERCAT-MASTER-CLOSURE` | 以 ETG.1500 Master Class B v1.0.0 为 target，在唯一 production path 上闭合 EtherCAT Base MainDevice、owner cleanup、Workbench、scoped hardware evidence 与 package release | MoonECAT direct host-native production CLI/backend、重复 Configuration Function/executor/runtime mechanics、过期 maturity 声明和旧 API | Base MainDevice implementation + feature-ID matrix + 分 scope evidence + external consumer；optional pack 单独验收 |
 
 截至 2026-07-31，Phase 0–6 已完成。Phase 4 已建立 validated
 `ProjectDocument`、strict canonical JSON/显式 YAML import、不可变
@@ -161,17 +161,23 @@ ECAT2 的 implementation row 与 hardware evidence row 继续分离；只有 exa
 1. `ECAT2-00`：固化 Q1–Q63、ADR-0010、当前边界和 root/nested task tree；
 2. `ECAT2-R1` / `ECAT-P2-001..002`：固定 stack-owned production operation contract，
    让 IsoProject/Lockwire/MoonECAT 共用唯一入口并删除重复 runtime ownership；
-3. `ECAT2-R2` / `ECAT-P2-003..005`、`ECAT-P2-006A..006E`、`ECAT-P2-007..008`：
-   编译 immutable `EtherCatNetworkPlan`，依次闭合 full ESM/safe output、双向 PDO/WKC、
-   CoE codec、MainDevice mailbox client channel、ETG.2100 inbox plan、resumable Base CoE
-   machine、cyclic/startup integration、DC 和 multi-slave recovery；
-4. `ECAT2-R3`：把上述能力投影为 Workbench typed actions/read models，仍只调用 headless
-   application；
-5. `ECAT2-V1..V3`：分别取得 OP/PDO/SDO、DC/timing、multi-slave/recovery/soak 的 scoped
-   hardware evidence；每次使用 fresh permit、capture、assessment 和 claim；
-6. `ECAT2-R4` / `ECAT-P2-009`：删除旧 MoonECAT native production CLI/backend、重复
-   trace/replay/fault/time/HIL mechanics、旧 API 和过期 maturity 声明，不保留兼容层；
-7. `ECAT2-R5`：闭合 public `.mbti`、SemVer、workspace 外 consumer、依赖 pin、发布文档和
+3. `ECAT2-R2B/R2C` / `ECAT-P2-006R` 和 planned `ECAT-P2-000C`：先固定 Base CoE wire/state semantics，再依据
+   ETG.1500/2000/2010/2100 将产品 target 固定为 Master Class B v1.0.0，并建立
+   Configuration Function→MainDevice Core→Isochronon Provider Integration 的 deep module seam；
+4. `ECAT2-R2` / `ECAT-P2-003..005`、`ECAT-P2-006A`、planned `ECAT-P2-006P1..P6`、
+   `ECAT-P2-006B..006E`、`ECAT-P2-007..008`：保留已验证 plan/ESM/PDO semantics，先把 CoE
+   codec 放入最终 `coe/`，再依次切分 engineering/full ENI、datalink/mailbox、already-running
+   link port、MainDevice core、legacy runtime/optional packs，最后闭合 mailbox channel/inbox plan/
+   resumable CoE/cyclic-startup integration、DC 和 multi-slave recovery；
+5. `ECAT2-R4` / `ECAT-P2-009`：在 Workbench/live evidence 前删除旧 MoonECAT executor、
+   direct production CLI/backend、重复 trace/replay/fault/time/HIL、旧 API 和过期 maturity，
+   不保留兼容层；
+6. `ECAT2-R3`：只对 final MainDevice/provider seam 建立 Workbench typed actions/read models，
+   仍只调用 headless application；
+7. `ECAT2-V1..V3`：对 cleanup 后 exact runnable/binary 分别取得 OP/PDO/SDO、DC/timing、
+   multi-slave/recovery/soak scoped hardware evidence；每次使用 fresh permit、capture、assessment
+   和 claim；其后改变 exact executor/plan/operation/provider adapter 必须重跑相关 evidence；
+8. `ECAT2-R5`：闭合 public `.mbti`、SemVer、workspace 外 consumer、依赖 pin、发布文档和
    registry 安装复现；optional feature/platform pack 保持独立。
 
 root 与 nested MoonECAT 是独立 Git repository。跨 owner 阶段以相互引用的独立任务和提交
