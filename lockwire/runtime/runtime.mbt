@@ -20,6 +20,7 @@ pub(all) suberror BackendError {
   TooManyLeases
   DrainIncomplete
   NativeExecutionDenied
+  WaitDeadlineElapsed(Int64, Int64)
   DriverFailure(String)
   TraceFailure(String)
   FaultFailure(String)
@@ -1239,6 +1240,7 @@ pub struct LinkSession {
   priv fault_engine : @fault.FaultEngine
   priv recorder : @trace.TraceRecorder
   priv pending_rx : Array[PendingRx]
+  priv mut last_trace_at : @clock.DomainInstant
   priv mut state : LinkSessionState
 }
 
@@ -1297,6 +1299,10 @@ pub fn LinkSession::prepare(
     fault_engine,
     recorder: @trace.TraceRecorder::new(header),
     pending_rx: [],
+    last_trace_at: @clock.DomainInstant::new(
+      domain=configuration.clock_domain(),
+      ns=0L,
+    ),
     state: SessionPrepared,
   }
 }
@@ -1319,6 +1325,55 @@ pub fn LinkSession::capabilities(self : LinkSession) -> BackendCapabilities {
 ///|
 pub fn LinkSession::now(self : LinkSession) -> @clock.DomainInstant {
   self.backend.now()
+}
+
+///|
+/// Advances the selected backend to an absolute instant in the run clock.
+///
+/// The backend remains the sole owner of real or virtual time advancement.
+/// Returning before the requested instant is a driver contract failure.
+pub fn LinkSession::wait_until(
+  self : LinkSession,
+  deadline : @clock.DomainInstant,
+) -> @clock.DomainInstant raise BackendError {
+  self.require_running()
+  let expected_domain = self.configuration.clock_domain()
+  if deadline.domain() != expected_domain {
+    raise InvalidCapabilities("wait deadline uses another clock domain")
+  }
+  let before = self.backend.now()
+  if before.domain() != expected_domain {
+    raise DriverFailure("backend clock domain changed during the run")
+  }
+  if deadline.ns() < before.ns() {
+    raise WaitDeadlineElapsed(deadline.ns(), before.ns())
+  }
+  if deadline.ns() > before.ns() {
+    self.backend.delay(@core.Duration::from_ns(deadline.ns() - before.ns()))
+  }
+  let observed = self.backend.now()
+  if observed.domain() != expected_domain {
+    raise DriverFailure("backend clock domain changed after delay")
+  }
+  if observed.ns() < deadline.ns() {
+    raise DriverFailure("backend delay returned before absolute deadline")
+  }
+  ignore(
+    self.record(
+      parent_id=None,
+      kind=@trace.ClockMeasurement,
+      direction=@trace.MetaDirection,
+      lease_id=None,
+      blob_digest=None,
+      observed_ns=Some(observed.ns()),
+      at_override=Some(observed),
+      detail="wait-until|scheduled-ns=" +
+        deadline.ns().to_string() +
+        "|observed-ns=" +
+        observed.ns().to_string(),
+    ),
+  )
+  observed
 }
 
 ///|
@@ -1581,6 +1636,7 @@ pub fn LinkSession::abort(
   if self.state == SessionTerminal {
     raise BackendClosed
   }
+  let abort_at = self.abort_trace_instant()
   let revoked_lease_count = self.backend.abort_close()
   let closed = self.record(
     parent_id=None,
@@ -1588,6 +1644,7 @@ pub fn LinkSession::abort(
     direction=@trace.MetaDirection,
     lease_id=None,
     blob_digest=None,
+    at_override=Some(abort_at),
     detail="aborted-close",
   )
   let mut parent = closed
@@ -1598,6 +1655,7 @@ pub fn LinkSession::abort(
       direction=@trace.MetaDirection,
       lease_id=None,
       blob_digest=None,
+      at_override=Some(abort_at),
       detail="aborted-revoked-lease",
     )
   }
@@ -1610,6 +1668,7 @@ pub fn LinkSession::abort(
       direction=@trace.MetaDirection,
       lease_id=None,
       blob_digest=None,
+      at_override=Some(abort_at),
       detail="aborted-pending-fault-output",
     )
   }
@@ -1621,6 +1680,7 @@ pub fn LinkSession::abort(
       direction=@trace.MetaDirection,
       lease_id=None,
       blob_digest=None,
+      at_override=Some(abort_at),
       detail="aborted:" + reason,
     ),
   )
@@ -1647,19 +1707,45 @@ fn LinkSession::record(
   direction~ : @trace.RunDirection,
   lease_id~ : Int64?,
   blob_digest~ : @isocontent.ContentDigest[@trace.RunTraceBlobDomain]?,
+  observed_ns? : Int64? = None,
+  at_override? : @clock.DomainInstant? = None,
   detail~ : String,
 ) -> Int64 raise BackendError {
-  self.recorder.record(
+  let at = match at_override {
+    Some(value) => value
+    None => {
+      let value = self.backend.now()
+      if value.domain() != self.configuration.clock_domain() {
+        raise DriverFailure("backend clock domain changed while recording")
+      }
+      value
+    }
+  }
+  let event_id = self.recorder.record(
     parent_id~,
-    at=self.backend.now(),
+    at~,
     kind~,
     backend_mode=self.configuration.backend_mode(),
     lease_id~,
     blob_digest~,
     direction~,
+    observed_ns~,
     detail~,
   ) catch {
     _ => raise TraceFailure("run trace append rejected")
+  }
+  self.last_trace_at = at
+  event_id
+}
+
+///|
+fn LinkSession::abort_trace_instant(self : LinkSession) -> @clock.DomainInstant {
+  let candidate = self.backend.now()
+  if candidate.domain() == self.configuration.clock_domain() &&
+    candidate.ns() >= self.last_trace_at.ns() {
+    candidate
+  } else {
+    self.last_trace_at
   }
 }
 

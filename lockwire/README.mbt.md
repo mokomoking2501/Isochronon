@@ -50,6 +50,12 @@ FCS, while `TxSubmitted` retains the logical input and
 `TxAcceptedByBackend` pins the exact padded bytes accepted by the driver. That
 event is not a wire-completion claim.
 
+Absolute scheduling uses `LinkSession::wait_until`. It accepts only the run's
+clock domain, advances time through the already selected backend, rejects a
+past deadline or an early-returning driver, and records the scheduled and
+observed instants as a `ClockMeasurement`. Protocol stacks therefore do not
+own a second sleep or virtual-time path.
+
 `Copied`, `PoolBacked`, and `HardwareZeroCopy` are distinct capabilities.
 They describe the transfer mechanism only. Backend registration does not carry
 an assurance rank; any hardware behavior claim must be made separately against

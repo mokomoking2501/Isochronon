@@ -258,6 +258,347 @@ test "LinkSession enforces lease path and emits one RunTrace" {
 }
 
 ///|
+test "LinkSession absolute wait advances only through its backend clock" {
+  let clock = @clock.DomainId::new(name="wait-contract")
+  let now_ns = [10L]
+  let delay_calls = [0]
+  let registration = @runtime.BackendRegistration::new(
+    id=@runtime.BackendId::new("sim.absolute-wait"),
+    interface_version=1,
+    mode=@core.SimulationMode,
+    clock_domain=clock,
+    capabilities=@runtime.BackendCapabilities::new(
+      max_frame_octets=256,
+      max_tx_leases=8,
+      max_rx_leases=8,
+      minimum_wire_octets=0,
+      copy_capability=@runtime.Copied,
+      deterministic=true,
+      live_io=false,
+    ),
+    construct_fn=fn(_generation, _binding) {
+      @runtime.BackendDriver::new(
+        open_fn=fn() { () },
+        delay_fn=duration => {
+          delay_calls[0] += 1
+          now_ns[0] += duration.ns()
+        },
+        submit_fn=fn(_payload) { () },
+        poll_fn=fn(_deadline) { None },
+        drain_fn=fn() { () },
+        close_fn=fn() { () },
+        now_fn=fn() { @clock.DomainInstant::new(domain=clock, ns=now_ns[0]) },
+      )
+    },
+  )
+  let catalog = @runtime.BackendCatalog::new([registration])
+  let configuration = @runtime.RunConfiguration::new(
+    session_id="absolute-wait",
+    generation=1L,
+    backend_id=registration.id(),
+    catalog~,
+    fault_program=@fault.FaultPlan::new(seed=0).compile(),
+    fault_permit=None,
+    allow_native_execution=false,
+  )
+  let session = @runtime.LinkSession::prepare(configuration, catalog)
+  try
+    session.wait_until(@clock.DomainInstant::new(domain=clock, ns=20L))
+  catch {
+    @runtime.BackendNotOpen => ()
+    _ => fail("unexpected prepared-session wait error")
+  } noraise {
+    _ => fail("prepared session must reject absolute wait")
+  }
+  session.open()
+  try
+    session.wait_until(
+      @clock.DomainInstant::new(
+        domain=@clock.DomainId::new(name="another-clock"),
+        ns=20L,
+      ),
+    )
+  catch {
+    @runtime.InvalidCapabilities(_) => ()
+    _ => fail("unexpected cross-domain wait error")
+  } noraise {
+    _ => fail("cross-domain wait must be rejected")
+  }
+  try session.wait_until(@clock.DomainInstant::new(domain=clock, ns=9L)) catch {
+    @runtime.WaitDeadlineElapsed(9L, 10L) => ()
+    _ => fail("unexpected elapsed-deadline error")
+  } noraise {
+    _ => fail("elapsed wait deadline must be rejected")
+  }
+  let observed = session.wait_until(
+    @clock.DomainInstant::new(domain=clock, ns=100L),
+  )
+  assert_eq(observed.ns(), 100L)
+  assert_eq(delay_calls[0], 1)
+  let artifact = session.finish()
+  let measurements = @trace.JournalProjection::new(artifact).events_of_kind(
+    @trace.ClockMeasurement,
+  )
+  assert_eq(measurements.length(), 1)
+  assert_eq(measurements[0].at().domain(), clock)
+  assert_eq(measurements[0].observed_ns(), Some(100L))
+  assert_eq(
+    measurements[0].detail(),
+    "wait-until|scheduled-ns=100|observed-ns=100",
+  )
+  assert_true(@trace.TraceChecker::new(artifact).passes())
+  try
+    session.wait_until(@clock.DomainInstant::new(domain=clock, ns=100L))
+  catch {
+    @runtime.BackendNotOpen => ()
+    _ => fail("unexpected terminal-session wait error")
+  } noraise {
+    _ => fail("terminal session must reject absolute wait")
+  }
+}
+
+///|
+test "LinkSession absolute wait records the validated observation atomically" {
+  let clock = @clock.DomainId::new(name="atomic-wait-observation")
+  let now_reads = [0]
+  let registration = @runtime.BackendRegistration::new(
+    id=@runtime.BackendId::new("sim.atomic-wait-observation"),
+    interface_version=1,
+    mode=@core.SimulationMode,
+    clock_domain=clock,
+    capabilities=@runtime.BackendCapabilities::new(
+      max_frame_octets=256,
+      max_tx_leases=8,
+      max_rx_leases=8,
+      minimum_wire_octets=0,
+      copy_capability=@runtime.Copied,
+      deterministic=true,
+      live_io=false,
+    ),
+    construct_fn=fn(_generation, _binding) {
+      @runtime.BackendDriver::new(
+        open_fn=fn() { () },
+        delay_fn=fn(_duration) { () },
+        submit_fn=fn(_payload) { () },
+        poll_fn=fn(_deadline) { None },
+        drain_fn=fn() { () },
+        close_fn=fn() { () },
+        now_fn=fn() {
+          now_reads[0] += 1
+          let ns = if now_reads[0] <= 4 {
+            10L
+          } else if now_reads[0] == 5 {
+            100L
+          } else {
+            50L
+          }
+          @clock.DomainInstant::new(domain=clock, ns~)
+        },
+      )
+    },
+  )
+  let catalog = @runtime.BackendCatalog::new([registration])
+  let configuration = @runtime.RunConfiguration::new(
+    session_id="atomic-wait-observation",
+    generation=1L,
+    backend_id=registration.id(),
+    catalog~,
+    fault_program=@fault.FaultPlan::new(seed=0).compile(),
+    fault_permit=None,
+    allow_native_execution=false,
+  )
+  let session = @runtime.LinkSession::prepare(configuration, catalog)
+  session.open()
+  let observed = session.wait_until(
+    @clock.DomainInstant::new(domain=clock, ns=100L),
+  )
+  assert_eq(observed.ns(), 100L)
+  assert_eq(now_reads[0], 5)
+  let artifact = session.abort("observation-regression-fixture")
+  let measurements = @trace.JournalProjection::new(artifact).events_of_kind(
+    @trace.ClockMeasurement,
+  )
+  assert_eq(measurements.length(), 1)
+  assert_eq(measurements[0].at().ns(), 100L)
+  assert_eq(measurements[0].observed_ns(), Some(100L))
+  assert_true(@trace.TraceChecker::new(artifact).passes())
+}
+
+///|
+test "LinkSession absolute wait rejects a backend that returns early" {
+  let clock = @clock.DomainId::new(name="early-wait-contract")
+  let registration = @runtime.BackendRegistration::new(
+    id=@runtime.BackendId::new("sim.early-wait"),
+    interface_version=1,
+    mode=@core.SimulationMode,
+    clock_domain=clock,
+    capabilities=@runtime.BackendCapabilities::new(
+      max_frame_octets=256,
+      max_tx_leases=8,
+      max_rx_leases=8,
+      minimum_wire_octets=0,
+      copy_capability=@runtime.Copied,
+      deterministic=true,
+      live_io=false,
+    ),
+    construct_fn=fn(_generation, _binding) {
+      @runtime.BackendDriver::new(
+        open_fn=fn() { () },
+        delay_fn=fn(_duration) { () },
+        submit_fn=fn(_payload) { () },
+        poll_fn=fn(_deadline) { None },
+        drain_fn=fn() { () },
+        close_fn=fn() { () },
+        now_fn=fn() { @clock.DomainInstant::new(domain=clock, ns=10L) },
+      )
+    },
+  )
+  let catalog = @runtime.BackendCatalog::new([registration])
+  let configuration = @runtime.RunConfiguration::new(
+    session_id="early-wait",
+    generation=1L,
+    backend_id=registration.id(),
+    catalog~,
+    fault_program=@fault.FaultPlan::new(seed=0).compile(),
+    fault_permit=None,
+    allow_native_execution=false,
+  )
+  let session = @runtime.LinkSession::prepare(configuration, catalog)
+  session.open()
+  try
+    session.wait_until(@clock.DomainInstant::new(domain=clock, ns=20L))
+  catch {
+    @runtime.DriverFailure(_) => ()
+    _ => fail("unexpected early-return driver error")
+  } noraise {
+    _ => fail("backend must not return before an absolute deadline")
+  }
+  ignore(session.abort("backend-returned-before-deadline"))
+}
+
+///|
+test "LinkSession absolute wait rejects backend clock-domain drift" {
+  let clock = @clock.DomainId::new(name="stable-wait-contract")
+  let wrong_clock = @clock.DomainId::new(name="drifted-wait-contract")
+  let before_domain = [clock]
+  let before_registration = @runtime.BackendRegistration::new(
+    id=@runtime.BackendId::new("sim.wait-before-domain-drift"),
+    interface_version=1,
+    mode=@core.SimulationMode,
+    clock_domain=clock,
+    capabilities=@runtime.BackendCapabilities::new(
+      max_frame_octets=256,
+      max_tx_leases=8,
+      max_rx_leases=8,
+      minimum_wire_octets=0,
+      copy_capability=@runtime.Copied,
+      deterministic=true,
+      live_io=false,
+    ),
+    construct_fn=fn(_generation, _binding) {
+      @runtime.BackendDriver::new(
+        open_fn=fn() { () },
+        delay_fn=fn(_duration) { () },
+        submit_fn=fn(_payload) { () },
+        poll_fn=fn(_deadline) { None },
+        drain_fn=fn() { () },
+        close_fn=fn() { () },
+        now_fn=fn() {
+          @clock.DomainInstant::new(domain=before_domain[0], ns=10L)
+        },
+      )
+    },
+  )
+  let before_catalog = @runtime.BackendCatalog::new([before_registration])
+  let before_configuration = @runtime.RunConfiguration::new(
+    session_id="wait-before-domain-drift",
+    generation=1L,
+    backend_id=before_registration.id(),
+    catalog=before_catalog,
+    fault_program=@fault.FaultPlan::new(seed=0).compile(),
+    fault_permit=None,
+    allow_native_execution=false,
+  )
+  let before_session = @runtime.LinkSession::prepare(
+    before_configuration, before_catalog,
+  )
+  before_session.open()
+  before_domain[0] = wrong_clock
+  try
+    before_session.wait_until(@clock.DomainInstant::new(domain=clock, ns=20L))
+  catch {
+    @runtime.DriverFailure(_) => ()
+    _ => fail("unexpected pre-delay domain-drift error")
+  } noraise {
+    _ => fail("pre-delay backend domain drift must be rejected")
+  }
+  let before_artifact = before_session.abort("pre-delay-domain-drift")
+  assert_eq(
+    @trace.MetricProjection::new(before_artifact).count(@trace.ClockMeasurement),
+    0,
+  )
+  assert_true(@trace.TraceChecker::new(before_artifact).passes())
+
+  let after_domain = [clock]
+  let after_registration = @runtime.BackendRegistration::new(
+    id=@runtime.BackendId::new("sim.wait-after-domain-drift"),
+    interface_version=1,
+    mode=@core.SimulationMode,
+    clock_domain=clock,
+    capabilities=@runtime.BackendCapabilities::new(
+      max_frame_octets=256,
+      max_tx_leases=8,
+      max_rx_leases=8,
+      minimum_wire_octets=0,
+      copy_capability=@runtime.Copied,
+      deterministic=true,
+      live_io=false,
+    ),
+    construct_fn=fn(_generation, _binding) {
+      @runtime.BackendDriver::new(
+        open_fn=fn() { () },
+        delay_fn=fn(_duration) { after_domain[0] = wrong_clock },
+        submit_fn=fn(_payload) { () },
+        poll_fn=fn(_deadline) { None },
+        drain_fn=fn() { () },
+        close_fn=fn() { () },
+        now_fn=fn() {
+          @clock.DomainInstant::new(domain=after_domain[0], ns=10L)
+        },
+      )
+    },
+  )
+  let after_catalog = @runtime.BackendCatalog::new([after_registration])
+  let after_configuration = @runtime.RunConfiguration::new(
+    session_id="wait-after-domain-drift",
+    generation=1L,
+    backend_id=after_registration.id(),
+    catalog=after_catalog,
+    fault_program=@fault.FaultPlan::new(seed=0).compile(),
+    fault_permit=None,
+    allow_native_execution=false,
+  )
+  let after_session = @runtime.LinkSession::prepare(
+    after_configuration, after_catalog,
+  )
+  after_session.open()
+  try
+    after_session.wait_until(@clock.DomainInstant::new(domain=clock, ns=20L))
+  catch {
+    @runtime.DriverFailure(_) => ()
+    _ => fail("unexpected post-delay domain-drift error")
+  } noraise {
+    _ => fail("post-delay backend domain drift must be rejected")
+  }
+  let after_artifact = after_session.abort("post-delay-domain-drift")
+  assert_eq(
+    @trace.MetricProjection::new(after_artifact).count(@trace.ClockMeasurement),
+    0,
+  )
+  assert_true(@trace.TraceChecker::new(after_artifact).passes())
+}
+
+///|
 test "lease ownership rejects same-generation cross-session handles" {
   let registration = contract_registration(
     "sim.ownership",
