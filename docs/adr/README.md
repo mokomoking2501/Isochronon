@@ -12,6 +12,7 @@
 | [0008](0008-lockwire-ethernet-gptp.md) | Accepted | Lockwire 可选 IEEE 802.1AS/gPTP 子系统 |
 | [0009](0009-scoped-assurance-and-live-authorization.md) | Accepted | scoped assurance、Verification/Production run 与一次性 RunPermit |
 | [0010](0010-ethercat-master-product-closure.md) | Accepted, partially superseded | EtherCAT product closure、唯一 production path 与 scoped evidence；class/module/order 细化由 0011 取代 |
-| [0011](0011-etg1500-main-device-module-ownership.md) | Accepted | ETG.1500 Class B target、Configuration Function/MainDevice/provider ownership、cleanup-before-evidence |
+| [0011](0011-etg1500-main-device-module-ownership.md) | Accepted, partially superseded | ETG.1500 baseline、MainDevice/provider ownership、cleanup-before-evidence；配置流水线由 0012 细化 |
+| [0012](0012-ethercat-configuration-pipeline-and-class-baseline.md) | Accepted | Class B baseline、ENI-reading branch、ESI/SCI→ENI 与 ENI→Network Plan 两段配置流水线 |
 
 后续 ADR 不改写历史 ADR；被取代的具体决定在新 ADR 中明确指出。

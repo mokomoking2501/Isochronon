@@ -162,3 +162,23 @@ ETG.2100 和参考主站源码修正 owner、状态机与验收单位。详细�
 | EA06 | Accepted | 在 006B 前插入 engineering、datalink/mailbox、link-port、MainDevice-core、legacy-runtime/optional-pack owner cutover；`runtime.Runtime`/`EtherCatEsmSession` 双 executor 和 provider 内 core implementation 不延后到 hardware evidence 后。 | [迁移计划](../migration/architecture-reset.md) |
 | EA07 | Accepted | breaking owner/API cleanup 必须先于 final Workbench binding 和 V1–V3 hardware evidence；后续改变 exact executor/plan/operation/provider adapter 的提交必须重跑相关 evidence。 | [Assurance](ethercat-and-moonecat.md#assurance平台和发布)、[迁移计划](../migration/architecture-reset.md) |
 | EA08 | Accepted | ETG.1510 diagnosis、ETG.1700 TSN、Motion/CiA 402、FoE/EoE/SoE、FSoE、EtherCAT P、EAP、redundancy/Hot Connect/device replacement 是独立 optional track；资料存在和代码存在都不等于 advertised support。 | [完成定义](ethercat-and-moonecat.md#完成定义)、[TSN](time-and-tsn.md#ethercat-etg1700) |
+
+## 2026-08-24 EtherCAT 资料全集二次结构修正
+
+以下条目依据新增 ETG.2000 SCI、完整 ENI schema/sample、ETG.1500 clause 和六个本地
+MainDevice reference source，对 EA01/EA02/EA05 的 baseline/configuration pipeline 继续细化。
+详细证据见
+[`ecat2-r2d-complete-reference-second-architecture-review.md`](../research/ecat2-r2d-complete-reference-second-architecture-review.md)
+与 [ADR-0012](../adr/0012-ethercat-configuration-pipeline-and-class-baseline.md)。
+
+| ID | Status | 修正 | 规范落点 |
+| --- | --- | --- | --- |
+| EB01 | Accepted | Master Class B v1.0.0 只作 `Base MainDevice Closure` 的 versioned implementation baseline；framework 和具体 host/embedded release 不预先获得 Class B classification。 | [baseline](ethercat-and-moonecat.md#etg1500-baseline-与规范版本)、[matrix](ethercat-main-device-class-b-matrix.md) |
+| EB02 | Accepted | feature 301 选择 ENI reading，online configuration 不选择；302/303/305 的现场读取正式命名为 `EtherCatNetworkObservation`，只产生 facts/diff，不产生第二份配置。 | [工程输入](ethercat-and-moonecat.md#工程输入与-ethercatnetworkplan) |
+| EB03 | Accepted | Configuration Function 的 ESI/SCI/SII→ENI generation 与 Network Plan Compiler 的 activated ENI→runtime plan lowering 分成两个模块；Base 从 ENI 开始，MainDevice 不解析 engineering document。 | [深模块](ethercat-and-moonecat.md#moonecat-深模块与依赖方向)、[ADR-0012](../adr/0012-ethercat-configuration-pipeline-and-class-baseline.md) |
+| EB04 | Accepted | `DeviceDescriptionBundle` 区分 ESI capability 与 SCI fixed configuration；ESI companion closure exact/digest-pinned/all-consumed；SCI self-contained、必须带 exact matching ESI pin且自身不引用 companion；禁止 arbitrary path/fallback。 | [工程输入](ethercat-and-moonecat.md#工程输入与-ethercatnetworkplan) |
+| EB05 | Accepted | `network_plan` 聚合 datalink/mailbox/CoE owner 的 plan fragments，并固定 ENI Ethernet envelope、InitCmd/Cyclic/ProcessImage order/shape/WKC/retry/validation/deadline 与 optional capability gate；不复制 lower DTO。 | [深模块](ethercat-and-moonecat.md#moonecat-深模块与依赖方向)、[plan](ethercat-and-moonecat.md#工程输入与-ethercatnetworkplan) |
+| EB06 | Accepted | full SII decoder 支持 optional online Configuration Function，但不成为 ENI-driven Base runtime dependency；feature 305 EEPROM read transport state machine仍是 Base Required。 | [matrix 305](ethercat-main-device-class-b-matrix.md#base-maindevice-v1) |
+| EB07 | Accepted | legacy Device Emulation path 当前会设置规范禁止的 Error Indication Ack，feature 103 capability/maturity claim 降级；final MainDevice plan/normal/error/cleanup path 全部 no-ack 后才闭合。 | [matrix 103](ethercat-main-device-class-b-matrix.md#base-maindevice-v1)、[当前非声明](ethercat-and-moonecat.md#当前非声明) |
+| EB08 | Accepted | 006B–006E 是 final `mailbox`/`coe`/`network_plan`/`main_device` 内部实现 slice，不形成四个 public executor/module truth；Network Plan Compiler 与 MainDevice extraction 分成独立任务。 | [module DAG](module-dag.md)、[迁移计划](../migration/architecture-reset.md) |
+| EB09 | Accepted | 原始 ETG.1500 PDF 补出 OCR table 漏掉的 mandatory feature 1201；ENI CopyInfo 编译为 exact directed bit-slice graph，MainDevice 在完整有效 input 后写入下一 output image，最长两 cycle，并复用普通 output safety/effect/permit gate。 | [matrix 1201](ethercat-main-device-class-b-matrix.md#base-maindevice-v1)、[Cyclic PDO](ethercat-and-moonecat.md#cyclic-pdo-与-wkc) |

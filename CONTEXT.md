@@ -15,20 +15,36 @@ _Avoid_: 单个 runtime、总线框架、Workbench 产品名
 _Avoid_: 协议语义、设备模型、工程模型、Object Contract、MPST
 
 **EtherCAT Configuration Function**:
-把已激活的 ESI、SII、ENI 与工程意图编译成不可变 EtherCAT Network Plan 的工程角色；可以与 MainDevice 部署在同一程序，但不是运行状态机。
-_Avoid_: EtherCAT MainDevice Core、ENI 文件本身、online scan observation
+从 exact Device Description、optional SII 和工程意图建立 Network Configuration 并产生 ENI 的工程角色；可以与 MainDevice 部署在同一程序，但不是运行状态机或 Network Plan Compiler。
+_Avoid_: EtherCAT MainDevice Core、ENI loader、EtherCAT Network Plan Compiler、network observation
+
+**EtherCAT Device Description Bundle**:
+协议栈内 exact、bounded、带摘要的 ESI 或 SCI root 与其允许 companion closure；ESI 描述可配置能力，SCI 描述 fixed configuration且必须关联 exact matching ESI pin，二者不可互换。
+_Avoid_: Device Profile、live device identity、任意 ESI/SCI 路径、ENI
+
+**EtherCAT Network Plan Compiler**:
+把 activated ENI 与 exact project、profile、link requirements 降低为不可变 EtherCAT Network Plan 的纯协议栈模块。
+_Avoid_: Configuration Tool、online configurator、MainDevice、XML file adapter
+
+**EtherCAT Network Observation**:
+MainDevice 或 commissioning action 从现场读取的 topology、identity、configuration 和 EEPROM facts，以及它们与计划的 diff。
+_Avoid_: Online Network Configuration、Project Revision、ENI、active plan mutation
 
 **EtherCAT MainDevice Core**:
 MoonECAT 中只消费不可变 EtherCAT Network Plan 和调用方已运行 link port，执行 ESM、PDO/WKC、mailbox/CoE、DC 与安全停止的协议核心。
 _Avoid_: Isochronon Provider Integration、Lockwire backend、Configuration Function、Workbench
 
 **EtherCAT Network Plan**:
-Configuration Function 对 exact engineering closure 的不可变、带摘要运行编译结果，是 active MainDevice 唯一的 EtherCAT 配置真相。
-_Avoid_: ESI、SII、ENI、Project Revision、online scan observation
+Network Plan Compiler 对 activated ENI 与 exact project/profile/link requirements 的不可变、带摘要 lowering 结果，是 active MainDevice 唯一的 EtherCAT 配置真相。
+_Avoid_: ESI、SCI、SII、ENI、Project Revision、EtherCAT Network Observation
 
 **Base MainDevice Closure**:
-以 versioned ETG.1500 Master Class B requirement matrix 和明确 selected features 为目标的 EtherCAT 基础产品闭环。
-_Avoid_: Class A、全部 EtherCAT feature、hardware verified、ETG certificate
+以 versioned ETG.1500 Master Class B baseline 和明确 selected features 为最低实现矩阵的 EtherCAT 基础产品闭环；它不预先分类具体 release/device。
+_Avoid_: Class B conformance、Class A、全部 EtherCAT feature、hardware verified、ETG certificate
+
+**Class B Baseline**:
+从 ETG.1500 Master Class B v1.0.0 提取的最低 implementation requirement matrix，用于安排实现而不是给 framework 或 release 颁发 class。
+_Avoid_: Master Class B classification、conformance claim、certificate
 
 **EtherCAT Optional Capability Pack**:
 不改变 Base MainDevice Closure 含义、由运行前显式选择和独立验收的 EtherCAT 能力集合。

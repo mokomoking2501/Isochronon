@@ -161,13 +161,15 @@ ECAT2 的 implementation row 与 hardware evidence row 继续分离；只有 exa
 1. `ECAT2-00`：固化 Q1–Q63、ADR-0010、当前边界和 root/nested task tree；
 2. `ECAT2-R1` / `ECAT-P2-001..002`：固定 stack-owned production operation contract，
    让 IsoProject/Lockwire/MoonECAT 共用唯一入口并删除重复 runtime ownership；
-3. `ECAT2-R2B/R2C` / `ECAT-P2-006R` 和 planned `ECAT-P2-000C`：先固定 Base CoE wire/state semantics，再依据
-   ETG.1500/2000/2010/2100 将产品 target 固定为 Master Class B v1.0.0，并建立
-   Configuration Function→MainDevice Core→Isochronon Provider Integration 的 deep module seam；
-4. `ECAT2-R2` / `ECAT-P2-003..005`、`ECAT-P2-006A`、planned `ECAT-P2-006P1..P6`、
+3. `ECAT2-R2B/R2C/R2D` / `ECAT-P2-006R`、nested `3a6a5a7` 的 000C 和 `8e3dda6` 的 000D：先固定 Base CoE wire/state semantics，再依据
+   ETG.1500/2000/2010/2100 将 Master Class B v1.0.0 固定为最低 implementation baseline，
+   选择 ENI reading，并建立 Configuration Function→ENI→Network Plan Compiler→MainDevice Core→
+   Isochronon Provider Integration 的 deep module seam；
+4. `ECAT2-R2` / `ECAT-P2-003..005`、`ECAT-P2-006A`、nested `ECAT-P2-006P1..P7`、
    `ECAT-P2-006B..006E`、`ECAT-P2-007..008`：保留已验证 plan/ESM/PDO semantics，先把 CoE
-   codec 放入最终 `coe/`，再依次切分 engineering/full ENI、datalink/mailbox、already-running
-   link port、MainDevice core、legacy runtime/optional packs，最后闭合 mailbox channel/inbox plan/
+   codec 放入最终 `coe/`，再依次切分 device-description/full ENI、把 legacy SII 移出 mailbox
+   （full SII/online Configuration Function 保持 optional）、datalink/mailbox、already-running
+   link port、Network Plan Compiler、MainDevice core、legacy runtime/optional packs，最后闭合 mailbox channel/inbox plan/
    resumable CoE/cyclic-startup integration、DC 和 multi-slave recovery；
 5. `ECAT2-R4` / `ECAT-P2-009`：在 Workbench/live evidence 前删除旧 MoonECAT executor、
    direct production CLI/backend、重复 trace/replay/fault/time/HIL、旧 API 和过期 maturity，

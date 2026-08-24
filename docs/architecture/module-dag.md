@@ -20,12 +20,19 @@ lockwire  (不依赖 isocontract/concord/isoproject/provider)
 
 profile_cia402 ──> isocontract + concord + isocontent
 
-MoonECAT/device_profile ──> MoonECAT/engineering/esi
-MoonECAT/network_plan ──> device_profile + engineering/{sii,eni} + typed project input
-MoonECAT/mailbox ──> MoonECAT/datalink
-MoonECAT/coe ──> MoonECAT/mailbox
-MoonECAT/main_device ──> network_plan + datalink + mailbox + coe
-MoonECAT/isochronon_provider ───────> provider_contracts + MoonECAT/main_device + lockwire
+MoonECAT/device_profile ──> MoonECAT/engineering/device_description
+MoonECAT/engineering/configuration_tool (optional)
+  ──> engineering/device_description + engineering/sii + engineering/eni
+
+MoonECAT/coe ──> MoonECAT/mailbox ──> MoonECAT/datalink
+MoonECAT/{foe,eoe,soe,aoe,voe} optional delivery packages ──> MoonECAT/mailbox
+MoonECAT/network_plan
+  ──> engineering/eni + device_profile + datalink + mailbox + coe
+      + typed project/link requirements
+MoonECAT/main_device
+  ──> main_device/link_port + network_plan + datalink + mailbox + coe
+MoonECAT/isochronon_provider
+  ──> provider_contracts + network_plan + main_device + main_device/link_port + lockwire
 profinet_master/isochronon_provider -> provider_contracts + PROFINET stack + profile(按需)
 stack-owned other integrations ────> provider_contracts + owning protocol stack
 
@@ -58,7 +65,10 @@ workbench_api
 | IsoProject application | VerificationRun lifecycle、ProductionRun exact claim graph/grant/permit admission | concrete provider、NIC/tool/private-key implementation |
 | profile | reusable state/contract/protocol semantic assets + typed manifest | wire address、runner、Lockwire |
 | `provider_contracts` | binding normalization、typed bundle catalog、runner/action selection contract | concrete protocol、global registry、dynamic loading |
-| protocol stack engineering | bounded protocol-owned asset/model intake、candidate activation、immutable runtime-plan compiler | active execution、project truth、arbitrary path loading |
+| protocol stack device-description engineering | bounded ESI/SCI bundle、candidate activation；ESI companion closure explicit、SCI fixed/self-contained with exact matching ESI pin | SII/ENI model、active execution、project truth、arbitrary path loading、runtime plan mutation |
+| protocol ENI document | bounded ETG.2100 document/candidate activation；preserve full selected closure | Configuration Tool、Network Plan Compiler、live I/O、active plan mutation |
+| optional protocol Configuration Function | exact device-description、optional SII、engineering intent→ENI generation | MainDevice execution、live observation as mutable config、direct ESI/SII→runtime plan |
+| protocol Network Plan Compiler | activated ENI + exact project/profile/link requirements→immutable runtime plan；聚合 lower-owner plan fragments | XML file I/O、live I/O、复制 datalink/mailbox/CoE DTO、active plan mutation |
 | protocol stack core | wire/protocol/state-machine implementation、plan consumption、typed protocol facts | project truth、backend open/close、generic trace/fault/time/file semantics |
 | stack-owned provider integration | binding、manifest、execution requirements、Lockwire adapter、runner/action、result normalization、assurance decoder | protocol-core implementation、engineering compiler、project truth、generic Lockwire semantics |
 | `workbench_api` | typed wire contract/client | provider/runtime implementation |
@@ -79,6 +89,8 @@ workbench_api
   FramePool/ZeroCopy lifecycle。MainDevice 只接受 caller-owned already-running link port。
 - MoonECAT `mailbox` 不再聚合 SII/FMMU 与 CoE/FoE/EoE/SoE；DLL mailbox、Base CoE 和 optional
   application protocol pack 分包并由运行前 selected catalog 组合。
+- MoonECAT 不再把 online configuration 与启动 network observation 合并为 `scan` truth；Base 选择
+  ENI reading，现场读取只产生 typed observation/diff。
 
 ## 外部兼容验证
 

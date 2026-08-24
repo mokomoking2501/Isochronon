@@ -2,11 +2,15 @@
 
 ## Status
 
-Accepted — 2026-08-24
+Accepted, partially superseded by ADR-0012 — 2026-08-24
 
 本 ADR 部分取代 ADR-0010 对 `Base Master Closed`、抽象 `Nic`、MoonECAT provider
 implementation 和 cleanup/evidence 顺序的粗粒度决定；ADR-0010 的唯一 production path、
 safe output、scoped assurance、无兼容层和 Lockwire/MoonECAT 领域边界继续有效。
+
+ADR-0012 进一步把 Class B 改为 implementation baseline、feature 301 固定为 ENI reading，
+并拆开 Configuration Function 的 ENI generation 与 Network Plan Compiler 的 runtime lowering；
+这些具体决定以 ADR-0012 为准。
 
 ## Decision
 

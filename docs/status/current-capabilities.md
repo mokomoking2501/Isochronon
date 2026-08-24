@@ -287,14 +287,21 @@ read-only PDO 与 WKC 三 scope 形成另一组 scoped assessment/claim。其他
 DC、timing、多从站、ThreadX board、802.1AS、PROFINET、重连与互操作 evidence row 继续保持
 对应 `Blocked`/`Deferred`，不得由这两个 graph 横向解除。
 
-2026-08-24 全量 ETG reference review 进一步确认：P2-004/005 的 no-live ESM/PDO semantics
+2026-08-24 全量 ETG reference 二审进一步确认：P2-004/005 的 no-live ESM/PDO semantics
 和 `moonecat.run-cyclic` contract 已存在，但当前 MoonECAT 仍有
 `device_profile -> runtime -> protocol -> mailbox -> hal` 依赖倒置、public legacy
 `runtime.Runtime` 与 production `EtherCatEsmSession` 双 executor、`hal.Nic.open_/close`/
 Clock/FileAccess/FramePool/ZeroCopy 重复运行 owner、provider 内置 plan/compiler/runtime，以及只保留
-identity/count 的 ENI validation summary。它们尚未完成 ADR-0011 的 Configuration Function/
-MainDevice Core/provider adapter cutover，因此不得声明 Base MainDevice Closure、ETG.1500
-Master Class B、full ENI import 或最终发布 interface。
+identity/count 的 ENI validation summary。新增资料还证明 legacy
+`protocol.request_state_aware(device_emulation=true)` 会设置 ETG.1500 §5.3.3 明确禁止的
+Error Indication Ack，production cleanup 也未消费 device-emulation policy；因此 feature 103
+当前未闭合。它们尚未完成 ADR-0011/0012 的 Device Description/ENI/Network Plan Compiler/
+MainDevice Core/provider adapter cutover，因此不得声明 Base MainDevice Closure、Class B baseline
+closure/classification、full ENI import 或最终发布 interface。Base feature 301 已选择 ENI reading；
+full SII online configurator 是 optional engineering capability，boot observation 不得称为第二个
+online configuration truth。原始 ETG.1500 PDF 另确认 OCR matrix 遗漏 mandatory feature 1201；
+当前 plan/runtime 尚无 bounded ENI CopyInfo graph、two-cycle copy owner 和 output-safety gate，
+因此 Slave-to-Slave Communication 也未闭合。
 
 ## 状态来源
 
