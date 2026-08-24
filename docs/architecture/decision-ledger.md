@@ -127,3 +127,20 @@ EtherCAT Q1–Q63 的完整约束以
 | E08 | Q44–Q49 | Accepted | implementation 覆盖 multi-slave/fault matrix；live 多从站需 exact two-profile chain，Hot Connect 用预编译 plan，output effect/soak 有独立 oracle。 | [多从站与恢复](ethercat-and-moonecat.md#多从站hot-connect-与恢复) |
 | E09 | Q50–Q55 | Accepted | MoonECAT 输出 protocol observation，profile/Object Contract 解释对象意义；Workbench 仅 typed adapter，共用 application 和 bounded journal。 | [Object semantics 与 Workbench](ethercat-and-moonecat.md#object-semantics-与-workbench) |
 | E10 | Q56–Q63 | Accepted | assurance atomic scope 分离；先 Windows/Npcap，再 Linux/embedded；自有从站、第三方互操作、ETG certification 和 package release 各自验收，breaking migration 无兼容层。 | [Assurance、平台和发布](ethercat-and-moonecat.md#assurance平台和发布) |
+
+## 2026-08-24 EtherCAT Base CoE 规范复审修正
+
+以下条目不扩张 E03/E05/E06 的产品范围，而是依据新增 ETG.1000.4/.5/.6、ETG.1500、
+ETG.2100 和参考主站源码修正 owner、状态机与验收单位。详细证据见
+[`ecat2-r2b-base-coe-reference-architecture-reset.md`](../research/ecat2-r2b-base-coe-reference-architecture-reset.md)。
+
+| ID | Status | 修正 | 规范落点 |
+| --- | --- | --- | --- |
+| ER01 | Accepted | `RMSM` 固定指 SubDevice 侧每个 read-mailbox SM channel 的 resilient state machine；MainDevice 正式抽象改为 per-device `MailboxClientChannel`，实验阶段不保留 `Rmsm`/兼容 alias。 | [Mailbox 与 object access](ethercat-and-moonecat.md#mailbox-与-object-access) |
+| ER02 | Accepted | 新 mailbox message 才推进 MainDevice TX `Cnt`；同一 mailbox service message retry 复用 canonical mailbox header/payload 和相同 `Cnt`，外层 EtherCAT PDU index 仍由 transport transaction 分配；last observed SubDevice TX `Cnt`（MainDevice RX sequence）独立，response timeout 不得盲目生成新 `Cnt` 重做 download。 | [Mailbox 与 object access](ethercat-and-moonecat.md#mailbox-与-object-access) |
+| ER03 | Accepted | `EtherCatNetworkPlan` 必须固定 `PollTime` 或 `StatusBitAddr` inbox policy；`PollTime` 保存 validated positive milliseconds 与 checked canonical interval ns，runtime 从 session clock 生成 absolute deadline且不 catch-up；status-bit 模式固定 ENI `Master:MailboxStates:StartAddr` logical base、per-device bit offset、FMMU bit mapping、internal mailbox-state bitset/datagram/WKC，但不进入 application PDO input。 | [工程输入](ethercat-and-moonecat.md#工程输入与-ethercatnetworkplan)、[Mailbox](ethercat-and-moonecat.md#mailbox-与-object-access) |
+| ER04 | Accepted | cyclic mailbox 的调度单位改为恰好一个 EtherCAT datagram request-response；SM status read、mailbox write/read、Repeat control read/write/ack read 分别计 action/WKC/attempted-wire，internal status-bit check 是纯状态转换。logical CoE state 可跨周期，EtherCAT datagram 不得跨周期 outstanding。 | [Mailbox 与 object access](ethercat-and-moonecat.md#mailbox-与-object-access) |
+| ER05 | Accepted | 每设备唯一 `MailboxClientChannel` 独占 SM/Cnt/Repeat/pending-message/wire-step truth；`MailboxDispatcher` 只路由 channel 已验证的 frame，“Mailbox Handler”只是 channel 集合+dispatcher 的 subsystem 名，不是第三个状态 owner。Base CoE machine 持有 SDO/Info/Abort 状态；Emergency 由 dispatcher 持续接收，不能依附活动 SDO callback。 | [Mailbox 与 object access](ethercat-and-moonecat.md#mailbox-与-object-access) |
+| ER06 | Accepted | normal/segmented/Complete Access 按实际 mailbox capacity 编码，短段保持规范最小长度；SDO Info exact 验证 opcode、`Incomplete`/`FragmentsLeft` 一致性、后续 `FragmentsLeft` 的预期递减和累计 payload plan bound。 | [Mailbox 与 object access](ethercat-and-moonecat.md#mailbox-与-object-access) |
+| ER07 | Accepted | startup PDO download 与 cyclic/periodic SDO 共用一个 resumable Base CoE machine，但分别由 PreOp coordinator 和 cyclic scheduler 持有 lifecycle；不创建第二 transport、sleep loop 或平行协议 API。 | [ESI command](ethercat-and-moonecat.md#esi-command-与配置下载)、[Mailbox](ethercat-and-moonecat.md#mailbox-与-object-access) |
+| ER08 | Accepted | P2-006 拆为 codec、client channel、immutable mailbox service plan、resumable Base CoE machine、cyclic/startup integration 五个独立 nested task；P2-007/008 等待最终 integration，P2-009 只清 residual，不延后 replacement seam 的危险 API 删除。 | [迁移计划](../migration/architecture-reset.md)、[研究](../research/ecat2-r2b-base-coe-reference-architecture-reset.md) |

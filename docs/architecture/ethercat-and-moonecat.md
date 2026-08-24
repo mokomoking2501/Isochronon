@@ -89,7 +89,9 @@ projection；catalog 变化只能产生新 composition/runnable，不能热切�
 - datagram plan 和 per-datagram expected WKC；
 - ESM target/rollback、safe output policy、watchdog；
 - FreeRun/DC mode、cycle、deadline、SYNC0/shift/reference clock；
-- mailbox arbitration、resource limits、trace policy 和 cleanup budget。
+- mailbox SM address/length、inbox service policy、arbitration、resource limits、trace policy
+  和 cleanup budget。inbox policy 只能是 ENI/project 明确选择的 `PollTime` 或
+  `StatusBitAddr`；active run 不根据当前负载或设备响应临时切换。
 
 candidate 必须经过 preview 和 explicit activate。active run 固定原 plan；project、ESI、ENI、backend、mapping 或 topology 变化只能产生新 revision/runnable。
 
@@ -144,15 +146,69 @@ Base Master 的 CoE surface 至少包含：
 - complete access；
 - SDO Info；
 - Emergency observation；
-- SyncManager Repeat/RMSM recovery。
+- MainDevice 对 SubDevice SyncManager RMSM 的 Repeat/RepeatAck 与 write-message retry
+  驱动。
 
 每个 request 固定 device、index、subindex、direction、expected size/type、deadline 和 effect。root/Workbench 不构造 CoE payload。
 
-cyclic operation 中的 mailbox 使用同一 session 的 bounded low-priority window/queue。它不得侵占 PDO deadline；超预算 request 延后、取消或失败。periodic SDO 必须复用同一 transaction path，只是 scheduler task，不建立平行协议实现。
+`RMSM` 是 SubDevice 侧每个 read mailbox SyncManager channel 的 resilient mailbox
+state machine。MoonECAT 的 MainDevice 对象固定命名为 `MailboxClientChannel`，不得以
+`Rmsm` 或兼容 alias 对外。它按设备绑定 plan/session/generation，分别持有 MainDevice TX
+`Cnt`、last observed SubDevice TX `Cnt`（MainDevice RX sequence）和 Repeat recovery。只有发送新的 mailbox message
+才推进 TX `Cnt`；同一 mailbox service message 的重传必须复用 canonical mailbox
+header/payload 和相同 `Cnt`。外层 EtherCAT PDU index 仍由当前 transport transaction
+分配，禁止把 response timeout 自动转换成新 `Cnt` 的第二次 download。
+
+protocol-neutral mailbox subsystem 与 CoE service machine 分层。每设备唯一
+`MailboxClientChannel` 持有 SM availability、TX `Cnt`、last observed SubDevice TX `Cnt`、
+Repeat recovery、pending canonical mailbox message 和 wire-step state；不得在 handler、
+dispatcher 或 CoE machine 复制这些 truth。`MailboxDispatcher` 只消费 channel 已完成 shape/
+sequence 验证的 `MailboxFrame`，先处理 ERR，再按 mailbox type/CoE service 路由到 bounded
+inbound queue；“Mailbox Handler”只可作为 channel 集合 + dispatcher 的 subsystem 名称，
+不是第三个有状态 owner。CoE machine 只消费/产生 CoE message。Emergency 由中央 dispatcher
+持续接收，在 idle、SDO/SDO Info 等待或 segmented transfer 期间都不能丢失，也不能只是某个
+同步 SDO API 的 callback。FoE/EoE/SoE 可在 optional pack 中接入同一 dispatcher，但 Base
+CoE v1 不支持同一设备并行执行多个 mailbox protocol service。
+
+`EtherCatNetworkPlan` 必须按 ETG.2100 固定输入邮箱服务方式：
+
+- `PollTime`：plan 保存 ENI 中经过正值/overflow/resource validation 的原始毫秒值和
+  checked canonical interval ns；runtime 只用当前 session clock 推导 absolute poll
+  deadline，不猜单位、不相对 sleep、不在 missed interval 后 catch-up burst；
+- `StatusBitAddr`：以 ENI `Master:MailboxStates:StartAddr` 为 internal mailbox-state
+  bitset 的 logical base，按每个 SubDevice 的 bit offset 编译 exact FMMU bit mapping、
+  cyclic datagram/WKC plan 和 bounded bitset slice。它不是 application PDO input，也不是
+  每站一个 ESC/PDO byte，不得改变 Object Contract slice 或作为应用数据发布。
+
+cyclic operation 中的 mailbox 使用同一 session 的 bounded low-priority window/queue。
+调度单位不是“完整 SDO transaction”，也不是现有 `mailbox_send` 的 poll loop，而是恰好
+一个 EtherCAT transport transaction：SM status read、mailbox write、mailbox read、Repeat
+control read、Repeat write、RepeatAck read 各自是独立 action。每个 action 只有一个 datagram
+request-response，验证 exact command/address/length/WKC/correlation，并分别消耗 attempted-wire
+和 mailbox-action budget；读取已发布 internal mailbox-state bitset 只是一项无 wire 的纯状态
+转换。SDO logical state 可以跨周期保留，但 EtherCAT datagram 不得跨周期 outstanding。只有在
+`now + per_wire_timeout <= cutoff` 时才能开始 action；否则 defer/cancel/fail。已开始 action
+违反 deadline、留下 ambiguous outstanding 或破坏 channel integrity 时，不继续下一 PDO，
+而是进入 P2-005 的统一 safe cleanup。
+
+每周期先原子发布完整 PDO snapshot，再 inbound-first、按 device round-robin 推进
+`max_mailbox_wire_actions_per_cycle`。`mailbox_queue_capacity`、scheduler transition、retained
+result 和 Emergency 都必须有被 executor 实际消费的独立 bound；不得只把未执行的数字写进
+plan digest。periodic SDO 只是同一 request schedule 的 task，不建立 sleep loop、平行协议
+API 或第二 transport。
+
+normal/segmented codec 必须按实际 mailbox capacity 构造首帧和后续 segment，短 segment
+保留规范最小长度和 padding；SDO Info 必须验证 opcode、`Incomplete`/`FragmentsLeft`
+一致性、后续 `FragmentsLeft` 的预期递减和累计 payload
+不超过 plan bound。startup PDO download 与 cyclic request 复用同一
+Base CoE machine，但分别由 PreOp coordinator 和 cyclic scheduler 拥有 lifecycle。
 
 OD cache 必须绑定 profile、observed identity、session 和 read provenance；revision/reconnect 后失效。
 
-FoE、EoE、SoE 是独立 feature pack。FoE/Boot 还必须固定 destructive effect、file digest、Boot-state lifecycle 和 power-loss recovery，不能借 Base Master 的普通 SDO 权限执行。
+FoE、EoE、SoE 和 ETG.8200 Mailbox Gateway 是独立 feature pack。FoE/Boot 还必须固定
+destructive effect、file digest、Boot-state lifecycle 和 power-loss recovery，不能借 Base
+Master 的普通 SDO 权限执行。Mailbox Gateway 的 UDP/TCP/raw mailbox routing 不能进入
+root/Workbench Base CoE surface。
 
 ## Distributed Clocks 与时间证据
 
@@ -210,9 +266,14 @@ Workbench 至少按下列 read/action surface 分离：
 
 ## 当前非声明
 
-截至 2026-08-05，accepted evidence 只包含：
+截至 2026-08-24，accepted evidence 只包含：
 
 - fixed Windows/Npcap/MoonECAT identity operation 的 link/identity scopes；
 - 同一 fixed target 的 SafeOp read-only TxPDO/WKC scopes，1000/1000 cycle exact。
 
-当前仍不得声称 OP、RxPDO/output、通用 live SDO、DC/timing、多从站、Hot Connect、reconnect、soak、object-level CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局 production readiness。
+P2-004/005 已分别完成 no-live full ESM 与双向 cyclic implementation，但 2026-08-24 的 ETG.1000/
+1500/2100 复审确认 Base CoE 仍缺 exact inbox policy、MainDevice mailbox client channel、
+resumable service machine 和 cyclic arbitration，因此仍不得声称 OP、RxPDO/output、通用 live
+SDO、Base Master Closed、DC/timing、多从站、Hot Connect、reconnect、soak、object-level
+CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局
+production readiness。

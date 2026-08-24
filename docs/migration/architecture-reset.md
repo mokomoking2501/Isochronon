@@ -161,8 +161,10 @@ ECAT2 的 implementation row 与 hardware evidence row 继续分离；只有 exa
 1. `ECAT2-00`：固化 Q1–Q63、ADR-0010、当前边界和 root/nested task tree；
 2. `ECAT2-R1` / `ECAT-P2-001..002`：固定 stack-owned production operation contract，
    让 IsoProject/Lockwire/MoonECAT 共用唯一入口并删除重复 runtime ownership；
-3. `ECAT2-R2` / `ECAT-P2-003..008`：编译 immutable `EtherCatNetworkPlan`，依次闭合
-   full ESM/safe output、双向 PDO/WKC、CoE scheduler、DC 和 multi-slave recovery；
+3. `ECAT2-R2` / `ECAT-P2-003..005`、`ECAT-P2-006A..006E`、`ECAT-P2-007..008`：
+   编译 immutable `EtherCatNetworkPlan`，依次闭合 full ESM/safe output、双向 PDO/WKC、
+   CoE codec、MainDevice mailbox client channel、ETG.2100 inbox plan、resumable Base CoE
+   machine、cyclic/startup integration、DC 和 multi-slave recovery；
 4. `ECAT2-R3`：把上述能力投影为 Workbench typed actions/read models，仍只调用 headless
    application；
 5. `ECAT2-V1..V3`：分别取得 OP/PDO/SDO、DC/timing、multi-slave/recovery/soak 的 scoped
