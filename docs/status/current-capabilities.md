@@ -1,6 +1,6 @@
 # 当前能力基线
 
-本页记录截至 2026-08-25 的代码事实，以及截至 2026-08-05 AR7M7V 的现场证据事实。规范目标仍以
+本页记录截至 2026-08-26 的代码事实，以及截至 2026-08-05 AR7M7V 的现场证据事实。规范目标仍以
 `docs/architecture/` 为准；历史任务和早期计划不能覆盖当前代码、公开 `.mbti` 与
 `TASKS.md` 的证据。
 
@@ -10,9 +10,9 @@
 | --- | --- | --- |
 | workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend；AR7V identity 与 AR7M7V SafeOp read-only PDO/WKC accepted scoped claims；AR7C exact ProductionRun claim/grant/permit gate；E5V fixed accepted graph 的只读 Workbench projection | 其他 target 与实际 production operation 现场证据 |
 | Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、hardened Windows Npcap transport、bounded pcapng/correlation、固定 identity 的 Windows no-shell host process adapter；AR7V 已实跑 Npcap/dumpcap/tshark | cyclic/timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy；跨 NIC/多从站结论 |
-| backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；AR7V 让 stack-owned identity operation 通过 fixed Windows/Npcap real target；AR7M7V 又让 exact SafeOp read-only PDO operation 通过同一运行入口、fixed `native.npcap`、独立 verifier 与 claim signer；同一 multi-protocol project 另执行 PROFINET offline runner | 通用 cyclic/timing、断线恢复、多从站与设备互操作 |
+| backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；AR7V 让 stack-owned identity operation 通过 fixed Windows/Npcap real target；AR7M7V 又让 exact SafeOp read-only PDO operation 通过同一运行入口、fixed `native.npcap`、独立 verifier 与 claim signer；ECAT2-R2 让同一 full-run ProjectRevision/template/network-plan 产生 Simulation/Replay/Fault-over-Simulation/Native 四个互斥的运行前 operation-only Runnable，但尚未执行；同一 multi-protocol project 另执行 PROFINET offline runner | 通用 cyclic/timing、断线恢复、多从站与设备互操作 |
 | object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；`CiA402SafeOpReadonlyObservation` 固定八个只读 drive→controller contract，具体 address/codec binding 由 MoonECAT 拥有 | PDO sample 到 Object Contract 的运行时 semantic bridge 与 object-level verdict |
-| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；SafeOp operation-only project 固定 timing/link/backend/budget 且零 runner assignment，并已有 exact fresh permit/request/environment/operation/verifier/claim-issuer CLI composition；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；一次 frozen bundle 显式固定 1..16 个 exact atomic scopes、完整 assessment set 与 per-Passed-scope claims；durable session replay preflight、file-backed bundle/assessment/claim/grant graph；AR7M7V 已提交一个 complete SafeOp live graph；AR7C production admission receipt；E5V 以启动前闭集 selector 重开 fixed accepted graph 并投影 interface/capture/assessment/claim/historical grant；Project/Run/Artifact/Host/Verification/Production Admission 六个独立 read model，无 global verified/override | 实际 production provider execution、现场 reconnect/timing，以及 AR7M7V graph 的 Workbench deployment selector |
+| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；SafeOp operation-only project 固定 timing/link/backend/budget 且零 runner assignment，并已有 exact fresh permit/request/environment/operation/verifier/claim-issuer CLI composition；full-run project另固定exact profile/provider/manifest、四个运行前preset、run-cyclic r4与project-bound network plan，继续为零runner assignment且未执行；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；一次 frozen bundle 显式固定 1..16 个 exact atomic scopes、完整 assessment set 与 per-Passed-scope claims；durable session replay preflight、file-backed bundle/assessment/claim/grant graph；AR7M7V 已提交一个 complete SafeOp live graph；AR7C production admission receipt；E5V 以启动前闭集 selector 重开 fixed accepted graph 并投影 interface/capture/assessment/claim/historical grant；Project/Run/Artifact/Host/Verification/Production Admission 六个独立 read model，无 global verified/override | full-run Workbench producer/permit/effect oracle、实际 production provider execution、现场 reconnect/timing，以及 AR7M7V graph 的 Workbench deployment selector |
 | live evidence | fixed “以太网 2”/Npcap/MoonECAT identity run：24 packets、12 transactions、trace/pcap/tshark exact mapping、两个 Passed assessment、两个 Ed25519 claims；同一 fixed target 的 SafeOp run：4188 packets、1000/1000 read-only LRD payload 和 WKC exact、三个 Passed assessment、三个 Ed25519 claims | OP/RxPDO/output、DC、4 ms timing 精度、multi-slave、Linux/embedded/PROFINET、重连、互操作/认证 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
@@ -321,9 +321,13 @@ wire/external timing、physical-output和clock-conversion flags仍为false。008
 又以两个不同ESI model组成A/B/A，在同一final MainDevice闭合full/degraded pre-run plan、
 multi-datagram/per-datagram WKC、mixed emulation/OpOnly、mailbox/AL/DC/device/link/driver/cancel/
 cleanup fault matrix、CopyInfo和caller-owned fresh restart deterministic tests；active Hot Connect仍拒绝。
-root full-run project/manifest/runnable selection、Workbench full-run producer和fresh hardware evidence仍未闭合，因此仍不得声明Base MainDevice
-Closure、Class B baseline closure/classification或最终发布interface。现有root manifest仍只绑定
-历史`moonecat.safeop-readonly-pdo` r2，不能静默解释成full MainDevice r4。
+ECAT2-R2现已用nested `03ca113`的provider-owned template建立独立root full-run
+ProjectRevision/profile/provider manifest/operation-only Runnable与project-bound network-plan v4；
+Simulation/Replay/Fault-over-Simulation/Native四个运行前preset保持同一project/template/plan truth、
+零runner assignment且不创建LinkSession。历史SafeOp manifest仍只绑定
+`moonecat.safeop-readonly-pdo` r2，未被静默解释为full MainDevice r4或重签。
+breaking cleanup、Workbench full-run producer和fresh hardware evidence仍未闭合，因此仍不得声明
+Base MainDevice Closure、Class B baseline closure/classification或最终发布interface。
 Base feature 301 已选择 ENI reading；
 full SII online configurator 是 optional engineering capability，boot observation 不得称为第二个
 online configuration truth。原始 ETG.1500 PDF 另确认 OCR matrix 遗漏 mandatory feature 1201；

@@ -108,6 +108,16 @@ root exhaustive typed match 映射到 `OperationEffect`，禁止 label/string fa
 VerificationRun、ProductionAdmission 与 RunPermit 都使用 immutable target 的同一 effect
 projection；catalog 变化只能产生新 composition/runnable，不能热切换 active session。
 
+root `ECAT2-R2`现在只通过provider-owned
+`vt_ex_ca20_20250705_full_run_plan_template()`建立独立full-run revision/manifest/runnable closure：
+ProjectDocument固定exact profile/provider、4 ms task/link和四个运行前preset，template再以canonical
+ProjectRevisionRecord digest编译同一immutable network-plan v4。Simulation、Replay、
+Fault-over-Simulation与Native选择产生不同Runnable/composition digest，但共享同一project、asset、
+manifest、operation和network-plan truth。该bounded run-cyclic r4仍作为operation-only task，
+不伪装成持续RunnerAdapter；没有LinkSession、RunPermit、output authority、grant或execution。
+root只核对template/plan/result/provenance identity，不读取或重建ESI/SCI/SII/ENI/PDO/SDO/WKC/
+AL/DC/CopyInfo。历史SafeOp r2 project/manifest/evidence graph保持独立且不重签。
+
 ## 工程输入与 EtherCatNetworkPlan
 
 一个 ProjectRevision 可以声明多个 `EtherCatBusInstance`。每条 bus：
@@ -375,10 +385,11 @@ P2-004/005 已分别完成 no-live ESM 与双向 cyclic implementation；2026-08
 MailboxStates plan，006D已闭合resumable logical service machine，006E `cef0aab`已闭合final
 MainDevice cyclic/startup arbitration；007 `af9051f`已闭合deterministic DC configuration/readback/
 lock/unlock cleanup与scoped facts；008 `c8a5294`已闭合deterministic multi-device/fault/cleanup/
-fresh-restart matrix。root尚未为full MainDevice r4建立project/manifest/runnable，
-因此仍不得声称OP、RxPDO/output、通用live
+fresh-restart matrix。root现已为full MainDevice r4建立provider-template-backed
+project/manifest/operation-only runnable/network-plan closure，但尚未执行，也未完成breaking cleanup、
+Workbench producer或硬件evidence，因此仍不得声称OP、RxPDO/output、通用live
 SDO、product/live Slave-to-Slave copy、Base MainDevice Closure、Class B baseline closure/classification、DC hardware/wire/external timing与clock conversion、真实多从站/Hot Connect/reconnect/soak、object-level
 CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局
 production readiness。
 
-全量参考资料二审确认的 owner cutover 已完成 `006P1` device-description/validation-summary、`006P2` full ENI document、`006P3` datalink/mailbox/optional protocol、`006P4` already-running link port、`006P5` final Network Plan Compiler、`006P6` final MainDevice与`006P7` legacy retirement七层；对应关键nested commits为`8fbde4f`、`4cad62b`、`952660e`、`210b162`和`f51963f`。P7另以ETG.1000.3/.4/.5/.6、1500、1510、1700、2000、2010、2100完整资料复审确认Configuration Function/MainDevice、AL protocol/mailbox/datalink和Base typed diagnosis/optional Master OD-Gateway边界。`006B` nested commit `11ec974`闭合唯一channel/dispatcher与SafeOp consumer迁移；`006C` nested commit `be2a7d2`闭合network-plan v3 immutable inbox policy、internal MailboxStates和executor bounds；`006D` nested commit `691768f`闭合plan-bound resumable Base CoE machine；`006E` nested commit `cef0aab`闭合final MainDevice cyclic/startup integration；`007` nested commit `af9051f`闭合network-plan v4与deterministic DC；`008` nested commit `c8a5294`闭合deterministic multi-device recovery matrix。nested P2-009现只等待root R2消费final interface；optional online Configuration Function/full SII parser不阻塞ENI-driven Base。
+全量参考资料二审确认的 owner cutover 已完成 `006P1` device-description/validation-summary、`006P2` full ENI document、`006P3` datalink/mailbox/optional protocol、`006P4` already-running link port、`006P5` final Network Plan Compiler、`006P6` final MainDevice与`006P7` legacy retirement七层；对应关键nested commits为`8fbde4f`、`4cad62b`、`952660e`、`210b162`和`f51963f`。P7另以ETG.1000.3/.4/.5/.6、1500、1510、1700、2000、2010、2100完整资料复审确认Configuration Function/MainDevice、AL protocol/mailbox/datalink和Base typed diagnosis/optional Master OD-Gateway边界。`006B` nested commit `11ec974`闭合唯一channel/dispatcher与SafeOp consumer迁移；`006C` nested commit `be2a7d2`闭合network-plan v3 immutable inbox policy、internal MailboxStates和executor bounds；`006D` nested commit `691768f`闭合plan-bound resumable Base CoE machine；`006E` nested commit `cef0aab`闭合final MainDevice cyclic/startup integration；`007` nested commit `af9051f`闭合network-plan v4与deterministic DC；`008` nested commit `c8a5294`闭合deterministic multi-device recovery matrix；`008A` nested commit `03ca113`提供provider-owned full-run plan template，root R2已消费该final interface。nested P2-009现在可以执行breaking residual cleanup；optional online Configuration Function/full SII parser不阻塞ENI-driven Base。

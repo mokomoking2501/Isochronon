@@ -30,7 +30,7 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
 - `provider_canopen`、`provider_modbus`、`provider_zenoh`：各自拥有离线
   wire binding/fixture；
 - `MoonECAT/isochronon_provider`：stack-owned closed production operation catalog；当前
-  exact identity r1 与 SafeOp read-only PDO r2 contract 原子固定 family/requirements/effects/
+  exact identity r1、SafeOp read-only PDO r2 与 final MainDevice full-run r4 contract 原子固定 family/requirements/effects/
   budget/result/cleanup/filter/scope，根 composition 只投影同一 contract 并 exhaustive typed
   映射 generic permit effects；根
   `provider_moonecat` 已删除；`provider_profinet` 仍是待迁移的根 integration；
@@ -60,6 +60,10 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   `ar7m7-136182921000000` 已在 exact VT EX CA20 target 完成 1000-cycle SafeOp
   read-only PDO run，并分别取得 link/PDO/WKC Passed assessment 与 Ed25519 claim。该证据
   不覆盖 OP、RxPDO/output、DC、4 ms timing 精度、多从站、重连或 production readiness；
+  独立 full-run composition 现只消费 MoonECAT provider-owned plan template，按同一 canonical
+  ProjectRevision 编译 immutable network-plan v4，并为 Simulation/Replay/Fault-over-Simulation/
+  Native 固定四个互斥的运行前 operation-only Runnable；四者共用同一 plan/manifest/operation
+  truth且均为零 runner assignment。该 closure 不创建 LinkSession、permit/grant或live evidence；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 

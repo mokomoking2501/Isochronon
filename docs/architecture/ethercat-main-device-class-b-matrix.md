@@ -67,6 +67,11 @@ live/interoperability/certification evidence。
 ETG.1700 CP 12/3/4、FSoE、EtherCAT P、EAP、Hot Connect、External Synchronization 和
 Device Replacement 继续是独立 profile/product track；其中 ETG.1700 V0.9.1 是 draft。
 
+root `ECAT2-R2`已把上述final owner通过provider-owned template组合为exact VT EX CA20
+ProjectRevision、run-cyclic r4 manifest、四个运行前operation-only Runnable与同一project-bound
+network-plan v4。该composition只证明implementation入口闭合；它没有执行plan、创建permit/grant、
+生成hardware evidence或改变表内任何live/conformance classification。
+
 ## Claim Gate
 
 只有下列条件同时满足，才可声明 scoped “Class B v1.0.0 baseline implementation closure” 或

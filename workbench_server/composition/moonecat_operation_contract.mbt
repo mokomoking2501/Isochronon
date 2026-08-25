@@ -9,6 +9,11 @@ fn moonecat_safeop_operation_contract() -> @isochronon_provider.ProductionOperat
 }
 
 ///|
+fn moonecat_full_run_operation_contract() -> @isochronon_provider.ProductionOperationContract {
+  @isochronon_provider.production_operation_catalog().run_cyclic()
+}
+
+///|
 /// Exhaustive typed ownership crossing. No provider label or string is used to
 /// construct a generic RunPermit effect.
 fn moonecat_operation_effect(
@@ -132,6 +137,52 @@ fn validate_moonecat_safeop_operation(
     policy.max_evidence_events() > max_evidence_events {
     raise @application.InvalidComposition(
       "MoonECAT SafeOp policy exceeds its production operation budget",
+    )
+  }
+}
+
+///|
+fn validate_moonecat_full_run_operation(
+  contract : @isochronon_provider.ProductionOperationContract,
+) -> Unit raise @application.WorkbenchApplicationError {
+  if contract.digest() != moonecat_full_run_operation_contract().digest() ||
+    contract.family() != @isochronon_provider.RunCyclic ||
+    contract.operation_id() != "moonecat.run-cyclic" ||
+    contract.revision() != 4 ||
+    contract.result_schema_id() != "moonecat.run-cyclic-result.v4" ||
+    contract.cleanup() != @isochronon_provider.ReturnToInit ||
+    contract.requirements() !=
+    [
+      @isochronon_provider.AbsoluteDeadline,
+      @isochronon_provider.ActivatedDeviceProfile,
+      @isochronon_provider.BoundedEvidenceSink,
+      @isochronon_provider.BoundedResult,
+      @isochronon_provider.CallerOwnedLinkSession,
+      @isochronon_provider.ExclusiveLinkLease,
+    ] ||
+    contract.effects() !=
+    [
+      @isochronon_provider.DrivePhysicalOutput,
+      @isochronon_provider.MutateVolatileExternalState,
+      @isochronon_provider.OpenExternalInterface,
+      @isochronon_provider.TransmitExternalData,
+    ] ||
+    contract.assurance_scopes() !=
+    [
+      "moonecat.cyclic-rxpdo", "moonecat.cyclic-txpdo", "moonecat.cyclic-wkc", "moonecat.dc-register-configuration",
+      "moonecat.dc-register-lock",
+    ] {
+    raise @application.InvalidComposition(
+      "MoonECAT full-run operation contract is not the exact final MainDevice shape",
+    )
+  }
+  let budget = contract.budget()
+  if budget.max_devices() != 64 ||
+    budget.max_wire_transactions() != Some(65_536) ||
+    budget.max_cycles() != Some(1000) ||
+    budget.max_evidence_events() != Some(65_536) {
+    raise @application.InvalidComposition(
+      "MoonECAT full-run operation budget is not exact",
     )
   }
 }

@@ -173,14 +173,16 @@ ECAT2 的 implementation row 与 hardware evidence row 继续分离；只有 exa
    006B nested `11ec974`已闭合mailbox channel，006C nested `be2a7d2`已闭合immutable inbox plan/
    internal MailboxStates/executor bounds，006D nested `691768f`已闭合resumable Base CoE machine；
    006E nested `cef0aab`已闭合cyclic-startup integration，007 nested `af9051f`已闭合
-   deterministic DC，008 nested `c8a5294`已闭合deterministic multi-slave recovery；现只剩
-   root full-run project/manifest/runnable/provider composition；
+   deterministic DC，008 nested `c8a5294`已闭合deterministic multi-slave recovery，008A
+   nested `03ca113`已提供provider-owned full-run plan template；root R2现已建立exact
+   project/profile/provider manifest、四个运行前operation-only Runnable和project-bound
+   network-plan closure；
 5. `ECAT2-R4` / `ECAT-P2-009`：P7已删除旧 MoonECAT executor、direct production
    CLI/backend和重复trace/replay/fault/time/HIL；006B nested commit `11ec974`已删除legacy
    `Rmsm`/`MailboxSession`/public counter并迁移SafeOp consumer；006C又封闭channel/verified/plan
    fields并删除旧queue/transaction API；006D已落final logical machine且未保留第二transport。
-   在006E–008 replacement后、Workbench/live
-   evidence前，只清理临时SafeOp private closure、残余旧API和
+   root R2已消费final interface；现在由nested P2-009先执行breaking residual cleanup，再由root
+   R4回填。在006E–008 replacement后、Workbench/live evidence前，只清理临时SafeOp private closure、残余旧API和
    过期maturity/release surface，不保留兼容层；
 6. `ECAT2-R3`：只对 final MainDevice/provider seam 建立 Workbench typed actions/read models，
    仍只调用 headless application；
