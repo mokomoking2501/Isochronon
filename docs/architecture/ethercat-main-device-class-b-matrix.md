@@ -16,22 +16,22 @@ live/interoperability/certification evidence。
 
 | Feature ID | ETG.1500 feature | Class B rule | Product selection | Owning closure |
 | --- | --- | --- | --- | --- |
-| 101 | Service Commands | shall if ENI import | Required；ENI reading selected | P2 preserves full ENI document；P3 datalink command codec；P5 compiles exact InitCmd/Cyclic closure；P6 executes/correlates；P8 multi-device/error regression；reject unactivated/arbitrary XML |
+| 101 | Service Commands | shall if ENI import | Required；ENI reading selected | P2 preserves full ENI document；P3 datalink command codec；P5 compiles exact InitCmd/Cyclic closure；P6 executes/correlates；P8 `c8a5294` closes multi-device/Validate/error regression；reject unactivated/arbitrary XML |
 | 102 | IRQ field in datagram | should | Not selected | future target revision；不阻塞 Base v1 |
-| 103 | SubDevices with Device Emulation | shall | Required | current legacy path is nonconforming；P1 preserves description flag；P5 compiles no-ack policy；P6 replaces all normal/error/cleanup ack paths；P8 mixed-topology regression |
-| 104 | EtherCAT State Machine | shall | Required | P1 preserves ESI/SCI timeout + OpOnly；P2 preserves ENI timeout/commands；P5 pins activated-document/default provenance/policy；P6 replaces P2-004 owner；P8 recovery regression；optional full SII is not a Base prerequisite |
-| 105 | Error Handling | shall | Required | P2-004/005/006E/007/008 typed failure and cleanup |
+| 103 | SubDevices with Device Emulation | shall | Required | P1 preserves description flag；P5 compiles no-ack policy；P6 replaces all normal/error/cleanup ack paths；P8 `c8a5294` closes mixed-topology/error-path regression |
+| 104 | EtherCAT State Machine | shall | Required | P1 preserves ESI/SCI timeout + OpOnly；P2 preserves ENI timeout/commands；P5 pins activated-document/default provenance/policy；P6 replaces P2-004 owner；P8 `c8a5294` closes stage-aware/partial-SO recovery regression；optional full SII is not a Base prerequisite |
+| 105 | Error Handling | shall | Required | P2-004/005/006E/007 plus P8 `c8a5294` typed failure/cleanup/fresh-restart matrix |
 | 106 | VLAN | may | Not selected in Base | future `ethercat_tsn`/other explicit delivery pack may select；不因 backend 支持 VLAN 自动启用 |
 | 107 | EtherCAT Frame Types | shall | Required | final `datalink` package and MainDevice correlation |
 | 108 | UDP Frame Types | may | Not selected | direct Ethernet Base v1 only |
 | 201 | Cyclic PDO | shall | Required | P2-005 semantics；P2-006P5 compiles cyclic plan；P2-006P6 performs final MainDevice cutover |
 | 202 | Multiple Tasks | may | Not selected | future plan/scheduler revision；single canonical bus cycle in Base v1 |
 | 203 | Frame repetition | may | Not selected | future explicit plan feature；不得由 retry 隐式替代 |
-| 301 | Online configuration or ENI reading | at least one | Required ENI reading；online configuration not selected | P2 full ETG.2100 document；P5 ENI→plan compiler；P6 loads only compiled plan；P8 ENI-driven multi-device regression |
-| 302 | Compare network configuration | shall | Required | P5 compiles expected compare closure；P6 boot observation/compare before activation；P8 missing/reordered/mismatch regression |
-| 303 | Explicit Device Identification | should | Selected | P1 preserves ESI/SCI mechanism；P2 preserves ENI ADO/value；P5 compiles exact policy；P6 request/direct-read/compare without full-SII dependency；P8 restart regression |
+| 301 | Online configuration or ENI reading | at least one | Required ENI reading；online configuration not selected | P2 full ETG.2100 document；P5 ENI→plan compiler；P6 loads only compiled plan；P8 `c8a5294` closes ENI-driven multi-device regression |
+| 302 | Compare network configuration | shall | Required | P5 compiles expected compare closure；P6 boot observation/compare before activation；P8 `c8a5294` closes missing/extra/reordered/mismatch regression |
+| 303 | Explicit Device Identification | should | Selected | P1 preserves ESI/SCI mechanism；P2 preserves ENI ADO/value；P5 compiles exact policy；P6 request/direct-read/compare without full-SII dependency；P8 `c8a5294` closes identification/fresh-restart regression |
 | 304 | Station Alias Addressing | may | Not selected | future explicit topology policy |
-| 305 | EEPROM access | read shall, write may | Required read；write not selected | P6 MainDevice EEPROM-read state machine；P8 timeout/error/restart regression；optional `engineering/sii`/Configuration Function may decode full SII but P1/Base runtime do not depend on it |
+| 305 | EEPROM access | read shall, write may | Required read；write not selected | P6 MainDevice EEPROM-read state machine；P8 `c8a5294` closes busy/error/fresh-restart regression；optional `engineering/sii`/Configuration Function may decode full SII but P1/Base runtime do not depend on it |
 | 401 | Support Mailbox | shall | Required | P2-006B `11ec974` channel + P2-006E `cef0aab` MainDevice integration complete |
 | 402 | Mailbox Resilient Layer | shall | Required | P2-006B `11ec974` same-Cnt/Repeat + P2-006E `cef0aab` timeout/scheduler integration complete |
 | 403 | Multiple Mailbox Channels | may | Not selected | Base v1 one logical active service per device |
@@ -45,7 +45,7 @@ live/interoperability/certification evidence。
 | 1101 | DC support | shall if supported | Selected；Required when DC mode is selected | P2-007 `af9051f` deterministic capability/config/readback/continuous FRMW complete；FreeRun plan remains valid when DC mode is not selected；hardware timing remains V2 |
 | 1102 | Continuous propagation-delay measurement | should | Not selected | future DC target revision |
 | 1103 | Sync-window monitoring | should | Selected for DC mode | P2-007 `af9051f` typed signed-magnitude monitoring/lock/unlock fact and safe stop complete；external timing evidence remains V2 |
-| 1201 | Slave-to-Slave Communication via MainDevice | shall | Required | P2 preserves ENI CopyInfo；P5 compiles exact source/destination/size/ownership graph；P6 copies valid input into next output image within two cycles under ordinary output safety/permit；P8 multi-device/WKC/conflict regression |
+| 1201 | Slave-to-Slave Communication via MainDevice | shall | Required | P2 preserves ENI CopyInfo；P5 compiles exact source/destination/size/ownership graph；P6 copies valid input into next output image within two cycles under ordinary output safety/permit；P8 `c8a5294` closes multi-device/WKC/source/destination/owner regression |
 
 ## Conditional/optional surfaces
 

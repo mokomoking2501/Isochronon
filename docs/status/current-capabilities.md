@@ -317,16 +317,20 @@ operation的private lifecycle也只驱动同一`BaseCoeMachine`，旧`SdoRespons
 codec/segment/retry owner已删除。007又闭合per-device FreeRun/exact ESI DC selection、network-plan v4
 resource bounds、32/64-bit capability、SYNC0 activation/readback、bounded lock、cycle monitor/FRMW、typed
 unlock/drift-WKC failure和deactivation cleanup；只声明DC-register与host-link observations，所有live/runtime/
-wire/external timing、physical-output和clock-conversion flags仍为false。multi-device recovery、root full-run project/manifest/runnable selection、
-Workbench full-run producer和fresh hardware evidence仍未闭合，因此仍不得声明Base MainDevice
+wire/external timing、physical-output和clock-conversion flags仍为false。008 nested commit `c8a5294`
+又以两个不同ESI model组成A/B/A，在同一final MainDevice闭合full/degraded pre-run plan、
+multi-datagram/per-datagram WKC、mixed emulation/OpOnly、mailbox/AL/DC/device/link/driver/cancel/
+cleanup fault matrix、CopyInfo和caller-owned fresh restart deterministic tests；active Hot Connect仍拒绝。
+root full-run project/manifest/runnable selection、Workbench full-run producer和fresh hardware evidence仍未闭合，因此仍不得声明Base MainDevice
 Closure、Class B baseline closure/classification或最终发布interface。现有root manifest仍只绑定
 历史`moonecat.safeop-readonly-pdo` r2，不能静默解释成full MainDevice r4。
 Base feature 301 已选择 ENI reading；
 full SII online configurator 是 optional engineering capability，boot observation 不得称为第二个
 online configuration truth。原始 ETG.1500 PDF 另确认 OCR matrix 遗漏 mandatory feature 1201；
 当前 plan 的 bounded ENI CopyInfo graph和destination ownership已由 final MainDevice在完整有效input
-之后写入下一 generation，并复用 ordinary output authority/effect receipt；这是 deterministic software
-implementation evidence，不是多设备故障恢复、live physical output或Class B conformance evidence。
+之后写入下一 generation，并复用 ordinary output authority/effect receipt；这与008多设备故障矩阵都只
+是 deterministic software implementation evidence，不是live physical output、真实双profile链/
+recovery soak或Class B conformance evidence。
 
 ## 状态来源
 
