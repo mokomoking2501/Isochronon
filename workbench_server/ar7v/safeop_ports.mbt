@@ -172,14 +172,16 @@ pub impl @verification_run.VerificationOperationPort for Ar7vSafeOpOperationPort
         "frame context: \{Repr(error)}",
       )
   }
-  let link = @isochronon_provider.SafeOpPdoLinkPort::from_link_session(
+  let adapter = @isochronon_provider.LockwireEtherCatLinkAdapter::from_link_session(
     state.session,
-    sleep_until_fn=deadline => {
-      if @native.sleep_until_micros(deadline.ns() / 1000L) != 0 {
-        raise @isochronon_provider.StackOperationFailed("native sleep failed")
-      }
-    },
-  )
+  ) catch {
+    error =>
+      raise @verification_run.StageRejected(
+        @verification_run.ProviderOperationStage,
+        "MoonECAT link adapter: \{Repr(error)}",
+      )
+  }
+  let link = @isochronon_provider.SafeOpPdoLinkPort::from_adapter(adapter)
   let bundle = self.target.composition().asset_bundle()
   let sink = @isochronon_provider.BoundedPdoEvidenceSink::new(
     max_events=bundle.policy().max_evidence_events(),

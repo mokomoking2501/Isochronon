@@ -230,14 +230,16 @@ pub impl @verification_run.VerificationOperationPort for Ar7vOperationPort with 
         "frame context: \{Repr(error)}",
       )
   }
-  let link = @isochronon_provider.IdentityLinkPort::from_link_session(
+  let adapter = @isochronon_provider.LockwireEtherCatLinkAdapter::from_link_session(
     state.session,
-    sleep_until_fn=deadline => {
-      if @native.sleep_until_micros(deadline.ns() / 1000L) != 0 {
-        raise @isochronon_provider.TransportFailure("native sleep failed")
-      }
-    },
-  )
+  ) catch {
+    error =>
+      raise @verification_run.StageRejected(
+        @verification_run.ProviderOperationStage,
+        "MoonECAT link adapter: \{Repr(error)}",
+      )
+  }
+  let link = @isochronon_provider.IdentityLinkPort::from_adapter(adapter)
   let result = @isochronon_provider.inspect_bus_identity(
     expected=self.target.composition().expected_topology(),
     context~,

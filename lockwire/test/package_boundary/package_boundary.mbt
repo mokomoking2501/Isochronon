@@ -25,6 +25,7 @@ pub(all) struct PackageBoundaryPolicyReport {
   isoproject_provider_dependency_count : Int
   retired_lockwire_dependency_count : Int
   lockwire_core_dependency_count : Int
+  moonecat_core_lockwire_dependency_count : Int
   isocontract_dependency_count : Int
   concord_runtime_dependency_count : Int
   isoconformance_dependency_shape_count : Int
@@ -73,6 +74,9 @@ pub fn package_boundary_policy_report(
       packages,
     ),
     lockwire_core_dependency_count: count_lockwire_core_deps(packages),
+    moonecat_core_lockwire_dependency_count: count_moonecat_core_lockwire_dependencies(
+      packages,
+    ),
     isocontract_dependency_count: count_isocontract_dependencies(packages),
     concord_runtime_dependency_count: count_concord_runtime_dependencies(
       packages,
@@ -149,6 +153,7 @@ pub fn PackageBoundaryPolicyReport::passes(
   self.isoproject_provider_dependency_count == 0 &&
   self.retired_lockwire_dependency_count == 0 &&
   self.lockwire_core_dependency_count == 0 &&
+  self.moonecat_core_lockwire_dependency_count == 0 &&
   self.isocontract_dependency_count == 0 &&
   self.concord_runtime_dependency_count == 0 &&
   self.isoconformance_dependency_shape_count == 0 &&
@@ -439,6 +444,17 @@ fn count_lockwire_core_deps(packages : Array[PackageBoundaryDescriptor]) -> Int 
     }
   }
   count
+}
+
+///|
+fn count_moonecat_core_lockwire_dependencies(
+  packages : Array[PackageBoundaryDescriptor],
+) -> Int {
+  count_matching_imports(
+    packages,
+    fn(pkg) { starts_with(pkg.path, "MoonECAT/main_device/") },
+    fn(import_id) { starts_with(import_id, "mokomoking2501/lockwire") },
+  )
 }
 
 ///|

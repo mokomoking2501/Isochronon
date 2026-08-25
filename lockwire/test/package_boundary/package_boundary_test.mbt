@@ -12,6 +12,7 @@ test "architecture reset package boundary accepts provider and Workbench DAG" {
   assert_eq(report.isoproject_provider_dependency_count, 0)
   assert_eq(report.retired_lockwire_dependency_count, 0)
   assert_eq(report.lockwire_core_dependency_count, 0)
+  assert_eq(report.moonecat_core_lockwire_dependency_count, 0)
   assert_eq(report.isocontract_dependency_count, 0)
   assert_eq(report.concord_runtime_dependency_count, 0)
   assert_eq(report.isoconformance_dependency_shape_count, 0)
@@ -86,6 +87,21 @@ test "Lockwire cannot depend on project profile provider or protocol owners" {
   )
   assert_false(report.passes())
   assert_eq(report.lockwire_upward_dependency_count, 4)
+}
+
+///|
+test "MoonECAT MainDevice core cannot import Lockwire" {
+  let report = package_boundary_policy_report(
+    valid_packages_with({
+      path: "MoonECAT/main_device/link_port/moon.pkg",
+      imports: ["mokomoking2501/lockwire/runtime"],
+      declares_native_stub: false,
+      declares_native_ffi_target: false,
+      test_imports: [],
+    }),
+  )
+  assert_false(report.passes())
+  assert_eq(report.moonecat_core_lockwire_dependency_count, 1)
 }
 
 ///|

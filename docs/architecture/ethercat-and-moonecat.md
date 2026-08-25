@@ -43,7 +43,7 @@ CLI / Workbench adapter
 - Workbench 只是 typed adapter，不打开 NIC、不执行协议状态机、不形成第二份 mutable truth。
 - `profile_cia402` 等 profile 拥有对象意义和控制状态机；MoonECAT 只提供 address/layout/codec 与 observed protocol facts。
 
-MoonECAT MainDevice 只接受 already-running `EtherCatLinkPort`：提交 exact frame、按 absolute deadline poll、按 absolute instant wait。该 interface 不含 `open_`、`close`、Clock/sleep、FileAccess、interface selector、backend catalog 或 buffer-pool lifecycle。Lockwire adapter 与 deterministic fake 是两个真实 adapter；MoonECAT 自己直接打开 Windows/Linux 网卡的 CLI/backend 不属于目标 production release surface。完整迁移后删除 `hal.Nic` lifecycle、`MasterConfig.interface_name`、MoonECAT FramePool/ZeroCopy/clock/file、重复 native backend/capture/evidence path，不保留兼容 alias。
+MoonECAT MainDevice 只接受 already-running `EtherCatLinkPort`：提交 exact frame、按 absolute deadline poll、按 absolute instant wait。该 interface 不含 `open_`、`close`、Clock/sleep、FileAccess、interface selector、backend catalog 或 buffer-pool lifecycle。Lockwire adapter 与 deterministic fake 是两个真实 adapter；MoonECAT 自己直接打开 Windows/Linux 网卡的 CLI/backend 不属于目标 production release surface。`006P4` 已删除 `hal.Nic` lifecycle、`MasterConfig.interface_name`、MoonECAT FramePool/ZeroCopy/clock/file 与重复 native backend/capture/evidence path，不保留兼容 alias；P5–P7 继续迁移 plan/MainDevice executor 并删除 legacy runtime facade。
 
 ## MoonECAT 深模块与依赖方向
 
@@ -80,7 +80,7 @@ isochronon_provider ──> network_plan + main_device + main_device/link_port
 - `main_device` 只消费 plan/link port，拥有 ESM/PDO/DC/mailbox scheduler、network observation、safe stop 与 cleanup。006B–006E 是内部状态 slice，不增加 public executor facade。
 - `isochronon_provider` 只拥有 operation/manifest、typed project/link requirement translation、Lockwire adapter、result normalization 和 assurance decoder；不得实现第二套 Configuration Function、plan compiler、ESM/PDO/CoE engine。
 
-截至 `006P3`，frame/PDU/address/WKC/register/SM/FMMU 已归入 final `datalink`，`mailbox` 已收窄为 protocol-neutral envelope/config/counter/geometry fragment，full SII/mapping 与 EoE/FoE/SoE 也已移出 Base runtime closure。public `runtime.Runtime` 与 `EtherCatEsmSession` 双 executor、generic HAL transport/runtime owner、`protocol` transaction consumer，以及把 plan/compiler/runtime 放在 `isochronon_provider` 的结构仍是迁移事实，不是目标结构。006B–006E 之前先完成 P4–P7 owner cutover，避免把 Base CoE 接到即将删除的 seam。
+截至 `006P4`，frame/PDU/address/WKC/register/SM/FMMU 已归入 final `datalink`，`mailbox` 已收窄为 protocol-neutral envelope/config/counter/geometry fragment，full SII/mapping 与 EoE/FoE/SoE 也已移出 Base runtime closure；core-owned `main_device/link_port.EtherCatLinkPort`、standalone deterministic fake 与唯一 provider-owned Lockwire adapter 已落地，generic HAL transport/time/file/pool owner 已删除。public `runtime.Runtime` 与 `EtherCatEsmSession` 双 executor、legacy `protocol` transaction/ESM/PDO/DC consumer，以及把 plan/compiler/runtime 放在 `isochronon_provider` 的结构仍是迁移事实，不是目标结构。006B–006E 之前先完成 P5–P7 owner cutover，避免把 Base CoE 接到即将删除的 seam。
 
 ## Provider operation taxonomy
 
@@ -359,4 +359,4 @@ SDO、Slave-to-Slave copy、Base MainDevice Closure、Class B baseline closure/c
 CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局
 production readiness。
 
-全量参考资料二审确认的 owner cutover 已完成 `006P1` device-description/validation-summary、`006P2` full ENI document 和 `006P3` datalink/mailbox/optional protocol 三层；`006P3` 由 nested commit `8fbde4f` 固定 final `datalink` 与 `coe -> mailbox -> datalink`，并把 full SII/mapping、EoE/FoE/SoE 留在未选择的 engineering/optional package。当前从 `006P4` 继续迁移 already-running link port、final network-plan compiler、MainDevice core 与 legacy runtime。legacy executor/generic HAL 仍是迁移事实；006A 的 codec semantics 已落入 `coe/`，不得接回旧 mailbox/runtime seam。optional online Configuration Function/full SII parser 不阻塞 ENI-driven Base。
+全量参考资料二审确认的 owner cutover 已完成 `006P1` device-description/validation-summary、`006P2` full ENI document、`006P3` datalink/mailbox/optional protocol 和 `006P4` already-running link port 四层；`006P3` nested commit `8fbde4f` 固定 final `datalink` 与 `coe -> mailbox -> datalink`，`006P4` nested commit `4cad62b` 固定 core three-operation port、standalone fake、唯一 Lockwire adapter 并删除 generic HAL owner。当前从 `006P5` 继续迁移 final network-plan compiler、MainDevice core 与 legacy runtime；006A 的 codec semantics 已落入 `coe/`，不得接回旧 mailbox/runtime seam。optional online Configuration Function/full SII parser 不阻塞 ENI-driven Base。
