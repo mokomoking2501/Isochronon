@@ -32,8 +32,8 @@ live/interoperability/certification evidence。
 | 303 | Explicit Device Identification | should | Selected | P1 preserves ESI/SCI mechanism；P2 preserves ENI ADO/value；P5 compiles exact policy；P6 request/direct-read/compare without full-SII dependency；P8 restart regression |
 | 304 | Station Alias Addressing | may | Not selected | future explicit topology policy |
 | 305 | EEPROM access | read shall, write may | Required read；write not selected | P6 MainDevice EEPROM-read state machine；P8 timeout/error/restart regression；optional `engineering/sii`/Configuration Function may decode full SII but P1/Base runtime do not depend on it |
-| 401 | Support Mailbox | shall | Required | P2-006B channel + P2-006E integration |
-| 402 | Mailbox Resilient Layer | shall | Required | P2-006B same-Cnt/Repeat recovery |
+| 401 | Support Mailbox | shall | Required | P2-006B `11ec974` channel complete；P2-006E MainDevice integration pending |
+| 402 | Mailbox Resilient Layer | shall | Required | P2-006B `11ec974` same-Cnt/Repeat implementation complete；P2-006E integration pending |
 | 403 | Multiple Mailbox Channels | may | Not selected | Base v1 one logical active service per device |
 | 404 | Mailbox Polling | shall | Required | P2-006C `PollTime`/`StatusBitAddr` plan + P2-006E executor |
 | 501 | SDO Up/Download | shall | Required | P2-006A codec + P2-006D machine |

@@ -302,7 +302,10 @@ adapter接入 final core。P7 nested commit `f51963f` 已删除 public legacy `r
 `EtherCatEsmSession`/result v1双 executor、legacy `protocol/hal` facade、direct run CLI、重复
 monitor/report/evidence/HIL和`legacy_runtime_compatible`；owner errors、fixture simulation、embedded
 link-port skeleton和host-only ESI/full-ENI converter已迁到final package。feature 103现在只由final P6
-no-ack path计为deterministic implementation闭合。Base CoE channel/scheduler、DC/recovery、Workbench和
+no-ack path计为deterministic implementation闭合。006B nested commit `11ec974`已在final `mailbox`
+实现唯一per-device channel、same-Cnt retry、独立SubDevice sequence、Repeat和central dispatcher，
+并删除public `MailboxCounter`/`Rmsm`/`MailboxSession`。Base CoE immutable inbox policy、resumable
+service machine、MainDevice scheduler integration、DC/recovery、Workbench和
 fresh hardware evidence仍未闭合，因此仍不得声明 Base MainDevice Closure、Class B baseline
 closure/classification 或最终发布 interface。provider-private SafeOp同步helper只作006E前migration
 closure，不能成为第二个长期executor。

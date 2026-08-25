@@ -186,7 +186,7 @@ trace 事件时戳改为 `(domain_id, raw_ns)` 对，会话头记录各域 Clock
 | 阶段 | 内容 | 完成判据 |
 |---|---|---|
 | **P0**（接 S0） | 类型层 + trait + 纯算法核（servo/convert/hlc/allan）+ VirtualClock；**第一周做 MoonBit 表达力试验**（幽灵域参数、trait 域绑定），主路/回退二选一定案；时钟层确定性自检入 S0 验收 | 纯 sim 全绿；同 seed 双跑时戳序列逐点相等 |
-| **P1** | clock/os：Linux 全套（MONOTONIC/timerfd/PHC）+ Windows（QPC/waitable timer）；moonecat runtime 全部取时点改走注入时钟 | 仓库内 `clock_gettime`/裸时戳调用清零（缺口①②收口） |
+| **P1** | clock/os：Linux 全套（MONOTONIC/timerfd/PHC）+ Windows（QPC/waitable timer）；MoonECAT MainDevice不直接读取OS时间，只经already-running `EtherCatLinkPort`的absolute poll/wait，由stack-owned provider adapter绑定当前`LinkSession` clock domain | 协议核心内`clock_gettime`/裸OS sleep清零，backend与LinkSession保持唯一时间owner（缺口①②收口） |
 | **P2**（接 sim 战役） | DC 伺服迁入 CycleTimer 纯函数核；FaultNic 时钟扰动战役跑通 master-shift / bus-shift 两模式；RLS 前馈（DcFingerprint）作为伺服可选项接入 | 注入 y_n/ε_ts/Δ_asym 下两模式均收敛且残差曲线可复现 |
 | **P3**（接 S3 真机） | clock/hal：ThreadX-R52（CNTVCT + 比较中断 + 同片 ESC 夹逼）、HPM6E8Y（mchtmr/GPTMR/TSW）；δ_probe 标定数据产出；SYNC0 示波器对标（Cena 实验协议） | 真机 cross_stamp 不确定度实测 ≤ 标定值；δ_probe 常数入库 |
 | **P4** | clock/web 展示级实现；trace 时戳归一化进比较器——E2-replay 全链路改用新时戳格式 | 一条真机轨迹与其 sim 重放在新格式下完成一次 E2 比对 |

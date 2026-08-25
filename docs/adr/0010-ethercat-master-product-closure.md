@@ -15,7 +15,7 @@ MainDevice/provider 三角色、DLL/AL package seam、full ENI 和 cleanup-befor
 
 ## Context
 
-MoonECAT 已经包含 ESM、PDO、CoE、DC、simulation/HIL 和 native CLI 等广泛实现；
+本ADR制定时的legacy MoonECAT曾包含ESM、PDO、CoE、DC、simulation/HIL和native CLI等广泛实现；
 Isochronon 也已经通过同一个 VerificationRun application 在固定 Windows/Npcap target
 上取得 identity 与 SafeOp read-only PDO/WKC 的 scoped evidence。但这两类事实不能合并成
 “EtherCAT 已完成”：当前没有通过唯一 production path 闭合 OP、受控输出、通用 live
@@ -60,8 +60,9 @@ ETG certification 证据。
 ## Consequences
 
 - root 与 nested MoonECAT 使用相互引用但独立提交的任务树；每个 seam 仍是一任务一提交。
-- MoonECAT library 可以继续接受抽象 `Nic` 供嵌入和测试，但不再把自带 host-native CLI
-  backend 作为 Isochronon production surface。
+- MoonECAT final `main_device` 只接受 already-running `EtherCatLinkPort`；deterministic fixture与
+  stack-owned Lockwire adapter实现该port，嵌入式由board package注入同一port contract。旧抽象
+  `hal.Nic`、host-native CLI/backend和public `runtime` facade已删除，不是Isochronon production surface。
 - 工程或 profile/backend/topology/mapping 改变时必须生成新 revision/runnable/plan；active
   session 禁止热切换。
 - full runtime hardware validation 必须产生新的 permit、capture、result、assessment 和
