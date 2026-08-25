@@ -80,7 +80,7 @@ isochronon_provider ──> network_plan + main_device + main_device/link_port
 - `main_device` 只消费 plan/link port，拥有 ESM/PDO/DC/mailbox scheduler、network observation、safe stop 与 cleanup。006B–006E 是内部状态 slice，不增加 public executor facade。
 - `isochronon_provider` 只拥有 operation/manifest、typed project/link requirement translation、Lockwire adapter、result normalization 和 assurance decoder；不得实现第二套 Configuration Function、plan compiler、ESM/PDO/CoE engine。
 
-截至 `006E` nested commit `cef0aab`，frame/PDU/address/WKC/register/SM/FMMU 已归入 final `datalink`；`mailbox` 已拥有protocol-neutral envelope/config/geometry、唯一per-device `MailboxClientChannel`和stateless central dispatcher，public `MailboxCounter`、错误命名的`Rmsm`/`MailboxSession`已breaking删除。channel固定private MainDevice TX Cnt、independent SubDevice sequence、canonical same-Cnt retry、Repeat/RepeatAck及exact datalink command/PDU correlation，且channel/message/pending/wire-step/verified/dispatch/plan字段全部private，外部不能绕过constructor伪造state/digest。`network_plan` schema v3按device固定PollTime raw-ms/canonical-ns或relative StatusBitAddr、exact mailbox fragment/SM/FMMU/OP-LRD/WKC、application/full-cyclic/internal input分离和完整executor bounds。final `coe`持有plan-bound per-device resumable machine；final MainDevice现在在PS process mapping前执行stale-inbox drain、activated CoE InitCmd与PDO Configuration/Assignment download+readback，并在完整PDO application snapshot发布后按inbound-first、device round-robin、cutoff和plan bounds推进mailbox action。logical service可跨cycle，但EtherCAT datagram不可跨cycle outstanding，CoE production API不暴露raw datalink PDU。full SII/mapping与EoE/FoE/SoE仍在unselected engineering/optional owner。core-owned `main_device/link_port.EtherCatLinkPort`、standalone deterministic fake、`fixtures/simulation`和唯一provider-owned Lockwire adapter已落地；provider `moonecat.run-cyclic` r3/result v3只接final core。旧public `runtime.Runtime`、provider v1 executor/result、`protocol/hal/cmd/main` facade和重复monitor/evidence/HIL已从tracked tree删除。历史SafeOp read-only operation仍是独立r2 evidence contract，但其private lifecycle也只驱动同一`BaseCoeMachine`，旧`SdoResponse`及独立codec/segment/retry loop已删除；整个历史closure最终删除归P2-009/R4。
+截至 `006E` nested commit `cef0aab`，frame/PDU/address/WKC/register/SM/FMMU 已归入 final `datalink`；`mailbox` 已拥有protocol-neutral envelope/config/geometry、唯一per-device `MailboxClientChannel`和stateless central dispatcher，public `MailboxCounter`、错误命名的`Rmsm`/`MailboxSession`已breaking删除。channel固定private MainDevice TX Cnt、independent SubDevice sequence、canonical same-Cnt retry、Repeat/RepeatAck及exact datalink command/PDU correlation，且channel/message/pending/wire-step/verified/dispatch/plan字段全部private，外部不能绕过constructor伪造state/digest。`network_plan` schema v3按device固定PollTime raw-ms/canonical-ns或relative StatusBitAddr、exact mailbox fragment/SM/FMMU/OP-LRD/WKC、application/full-cyclic/internal input分离和完整executor bounds。final `coe`持有plan-bound per-device resumable machine；final MainDevice现在在PS process mapping前执行stale-inbox drain、activated CoE InitCmd与PDO Configuration/Assignment download+readback，并在完整PDO application snapshot发布后按inbound-first、device round-robin、cutoff和plan bounds推进mailbox action。logical service可跨cycle，但EtherCAT datagram不可跨cycle outstanding，CoE production API不暴露raw datalink PDU。full SII/mapping与EoE/FoE/SoE仍在unselected engineering/optional owner。007 nested commit `af9051f`又把per-device FreeRun/exact ESI DC selection、network plan v4 aggregate bounds、32/64-bit capability、SYNC0 activation/readback、monitor→FRMW、typed failure facts和deactivation cleanup接入同一final MainDevice；provider `moonecat.run-cyclic`升r4/result v4、core result v3。core-owned `main_device/link_port.EtherCatLinkPort`、standalone deterministic fake、`fixtures/simulation`和唯一provider-owned Lockwire adapter仍是同一I/O seam。旧public `runtime.Runtime`、provider v1 executor/result、`protocol/hal/cmd/main` facade和重复monitor/evidence/HIL已从tracked tree删除。历史SafeOp read-only operation仍是独立r2 evidence contract，但其private lifecycle也只驱动同一`BaseCoeMachine`，旧`SdoResponse`及独立codec/segment/retry loop已删除；整个历史closure最终删除归P2-009/R4。
 
 ## Provider operation taxonomy
 
@@ -99,7 +99,8 @@ isochronon_provider ──> network_plan + main_device + main_device/link_port
 当前实现已把这些字段收敛为 MoonECAT-owned immutable
 `ProductionOperationContract` 与 closed `ProductionOperationCatalog`。catalog 当前宣告
 `inspect-bus-identity` r1、`moonecat.safeop-readonly-pdo` r2 和
-`moonecat.run-cyclic` r3 / `moonecat.run-cyclic-result.v3`；family enum 只是封闭路由词汇，
+`moonecat.run-cyclic` r4 / `moonecat.run-cyclic-result.v4`；其可选DC assurance scope明确分为
+register configuration与register lock。family enum 只是封闭路由词汇，
 不等于 capability。root composition 持有 exact contract，provider manifest、composition 和
 runnable provenance 固定其 digest；requirements/budget 在运行前核对，result schema、capture
 filter、assurance scope 和 cleanup 只从该 contract 投影。nested 六成员 effect enum 必须通过
@@ -356,7 +357,7 @@ Workbench 至少按下列 read/action surface 分离：
 
 ## 当前非声明
 
-截至 2026-08-24，accepted evidence 只包含：
+截至 2026-08-25，accepted evidence 只包含：
 
 - fixed Windows/Npcap/MoonECAT identity operation 的 link/identity scopes；
 - 同一 fixed target 的 SafeOp read-only TxPDO/WKC scopes，1000/1000 cycle exact。
@@ -365,10 +366,11 @@ P2-004/005 已分别完成 no-live ESM 与双向 cyclic implementation；2026-08
 1500/2000/2010/2100 二审发现的legacy feature 103反向ack已由final P6 all-path no-ack修正，
 006B已闭合MainDevice mailbox client channel，006C已闭合exact immutable inbox policy和internal
 MailboxStates plan，006D已闭合resumable logical service machine，006E `cef0aab`已闭合final
-MainDevice cyclic/startup arbitration。root尚未为full MainDevice r3建立project/manifest/runnable，
+MainDevice cyclic/startup arbitration；007 `af9051f`已闭合deterministic DC configuration/readback/
+lock/unlock cleanup与scoped facts。root尚未为full MainDevice r4建立project/manifest/runnable，
 因此仍不得声称OP、RxPDO/output、通用live
-SDO、Slave-to-Slave copy、Base MainDevice Closure、Class B baseline closure/classification、DC/timing、多从站、Hot Connect、reconnect、soak、object-level
+SDO、Slave-to-Slave copy、Base MainDevice Closure、Class B baseline closure/classification、DC hardware/wire/external timing与clock conversion、多从站、Hot Connect、reconnect、soak、object-level
 CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局
 production readiness。
 
-全量参考资料二审确认的 owner cutover 已完成 `006P1` device-description/validation-summary、`006P2` full ENI document、`006P3` datalink/mailbox/optional protocol、`006P4` already-running link port、`006P5` final Network Plan Compiler、`006P6` final MainDevice与`006P7` legacy retirement七层；对应关键nested commits为`8fbde4f`、`4cad62b`、`952660e`、`210b162`和`f51963f`。P7另以ETG.1000.3/.4/.5/.6、1500、1510、1700、2000、2010、2100完整资料复审确认Configuration Function/MainDevice、AL protocol/mailbox/datalink和Base typed diagnosis/optional Master OD-Gateway边界。`006B` nested commit `11ec974`闭合唯一channel/dispatcher与SafeOp consumer迁移；`006C` nested commit `be2a7d2`闭合network-plan v3 immutable inbox policy、internal MailboxStates和executor bounds；`006D` nested commit `691768f`闭合plan-bound resumable Base CoE machine；`006E` nested commit `cef0aab`闭合final MainDevice cyclic/startup integration。nested当前无Open，下一实现依赖为007 DC与008 multi-device recovery；optional online Configuration Function/full SII parser不阻塞ENI-driven Base。
+全量参考资料二审确认的 owner cutover 已完成 `006P1` device-description/validation-summary、`006P2` full ENI document、`006P3` datalink/mailbox/optional protocol、`006P4` already-running link port、`006P5` final Network Plan Compiler、`006P6` final MainDevice与`006P7` legacy retirement七层；对应关键nested commits为`8fbde4f`、`4cad62b`、`952660e`、`210b162`和`f51963f`。P7另以ETG.1000.3/.4/.5/.6、1500、1510、1700、2000、2010、2100完整资料复审确认Configuration Function/MainDevice、AL protocol/mailbox/datalink和Base typed diagnosis/optional Master OD-Gateway边界。`006B` nested commit `11ec974`闭合唯一channel/dispatcher与SafeOp consumer迁移；`006C` nested commit `be2a7d2`闭合network-plan v3 immutable inbox policy、internal MailboxStates和executor bounds；`006D` nested commit `691768f`闭合plan-bound resumable Base CoE machine；`006E` nested commit `cef0aab`闭合final MainDevice cyclic/startup integration；`007` nested commit `af9051f`闭合network-plan v4与deterministic DC。nested当前无Open，下一实现依赖为008 multi-device recovery；optional online Configuration Function/full SII parser不阻塞ENI-driven Base。

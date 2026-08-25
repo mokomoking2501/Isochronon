@@ -47,6 +47,7 @@ test "exact VT EX CA20 bundle pins only stack-owned SafeOp asset seams" {
       cycle_time_ns=config.cycle_time_ns(),
       watchdog_timeout_ns=config.watchdog_timeout_ns(),
       startup_target=config.startup_target(),
+      dc_selection=@device_profile.MoonEcatDeviceDcSelection::free_run(),
     ),
   )
   @debug.assert_eq(
@@ -92,7 +93,7 @@ test "exact VT EX CA20 bundle pins only stack-owned SafeOp asset seams" {
   )
   @debug.assert_eq(
     bundle.digest_hex(),
-    "6cd5083f78afdc9ea6b3a5465e6b0fae194e875f049b1b231d809b2db3d29438",
+    "7ff118fe774fa0bbdfe5b8337119f5a73524c09dd22196f4d477e9267da62eca",
   )
   @debug.assert_eq(
     try! exact_vt_ex_ca20_safeop_asset_bundle().digest_hex(),

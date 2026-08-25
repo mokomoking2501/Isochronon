@@ -66,6 +66,7 @@ pub fn exact_vt_ex_ca20_safeop_asset_bundle() -> MoonEcatSafeOpAssetBundle raise
       watchdog_timeout_ns=100_000_000L,
       startup_target=@device_profile.MoonEcatStartupTarget::safe_operational(),
       pdo_download=@device_profile.MoonEcatPdoDownloadSelection::assignment_and_configuration(),
+      dc_selection=@device_profile.MoonEcatDeviceDcSelection::free_run(),
     ),
   ) catch {
     error =>

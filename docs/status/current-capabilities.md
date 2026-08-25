@@ -297,7 +297,7 @@ final `network_plan`，把 ENI envelope/InitCmd/Cyclic/ProcessImage/CopyInfo/103
 fragments编入immutable plan。P6 已新增 final `main_device`，闭合 typed 302/303/305 observation、
 feature101 InitCmd/original multi-PDU cyclic execution、103 emulated all-path no-ack、104 compiled
 timeout/OpOnly、1201 complete-input→next-generation CopyInfo 与 bounded safe cleanup；provider catalog
-`moonecat.run-cyclic` 已由nested `cef0aab`升为revision 3/result v3，core result v2，并由running Lockwire session/provenance/effect-authority
+`moonecat.run-cyclic` 已由nested `af9051f`升为revision 4/result v4，core result v3，并由running Lockwire session/provenance/effect-authority
 adapter接入 final core。P7 nested commit `f51963f` 已删除 public legacy `runtime.Runtime`、旧
 `EtherCatEsmSession`/result v1双 executor、legacy `protocol/hal` facade、direct run CLI、重复
 monitor/report/evidence/HIL和`legacy_runtime_compatible`；owner errors、fixture simulation、embedded
@@ -314,10 +314,13 @@ CoE production API不暴露raw datalink PDU。006E又闭合PreOp stale-inbox dra
 InitCmd、PDO Configuration/Assignment download+readback、完整PDO发布后的inbound-first/device
 round-robin/cutoff scheduler、timeout/backpressure/result/Emergency history和统一cleanup。历史SafeOp
 operation的private lifecycle也只驱动同一`BaseCoeMachine`，旧`SdoResponse`和独立
-codec/segment/retry owner已删除。DC/recovery、root full-run project/manifest/runnable selection、
+codec/segment/retry owner已删除。007又闭合per-device FreeRun/exact ESI DC selection、network-plan v4
+resource bounds、32/64-bit capability、SYNC0 activation/readback、bounded lock、cycle monitor/FRMW、typed
+unlock/drift-WKC failure和deactivation cleanup；只声明DC-register与host-link observations，所有live/runtime/
+wire/external timing、physical-output和clock-conversion flags仍为false。multi-device recovery、root full-run project/manifest/runnable selection、
 Workbench full-run producer和fresh hardware evidence仍未闭合，因此仍不得声明Base MainDevice
 Closure、Class B baseline closure/classification或最终发布interface。现有root manifest仍只绑定
-历史`moonecat.safeop-readonly-pdo` r2，不能静默解释成full MainDevice r3。
+历史`moonecat.safeop-readonly-pdo` r2，不能静默解释成full MainDevice r4。
 Base feature 301 已选择 ENI reading；
 full SII online configurator 是 optional engineering capability，boot observation 不得称为第二个
 online configuration truth。原始 ETG.1500 PDF 另确认 OCR matrix 遗漏 mandatory feature 1201；

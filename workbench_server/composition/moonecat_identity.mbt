@@ -585,6 +585,7 @@ fn default_moonecat_binding() -> @device_profile.ProviderDeviceInstanceBinding {
       cycle_time_ns=1_000_000L,
       watchdog_timeout_ns=100_000_000L,
       startup_target=@device_profile.MoonEcatStartupTarget::pre_operational(),
+      dc_selection=@device_profile.MoonEcatDeviceDcSelection::free_run(),
     ),
   )
 }

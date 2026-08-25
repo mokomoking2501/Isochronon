@@ -42,9 +42,9 @@ live/interoperability/certification evidence。
 | 504 | SDO Information Service | should | Selected | P2-006A codec + P2-006D `691768f` fragment/Error machine + P2-006E `cef0aab` cyclic integration complete |
 | 505 | Emergency Message | shall | Required | P2-006A decoder + P2-006B dispatcher + P2-006D `691768f` queue + P2-006E `cef0aab` bounded startup/cyclic delivery complete |
 | 506 | PDO transmission with CoE | may | Not selected | Base PDO uses cyclic process image, not acyclic CoE PDO service |
-| 1101 | DC support | shall if supported | Selected；Required when DC mode is selected | P2-007；FreeRun plan remains valid when DC mode is not selected |
+| 1101 | DC support | shall if supported | Selected；Required when DC mode is selected | P2-007 `af9051f` deterministic capability/config/readback/continuous FRMW complete；FreeRun plan remains valid when DC mode is not selected；hardware timing remains V2 |
 | 1102 | Continuous propagation-delay measurement | should | Not selected | future DC target revision |
-| 1103 | Sync-window monitoring | should | Selected for DC mode | P2-007 typed monitoring/lock/unlock and safe stop |
+| 1103 | Sync-window monitoring | should | Selected for DC mode | P2-007 `af9051f` typed signed-magnitude monitoring/lock/unlock fact and safe stop complete；external timing evidence remains V2 |
 | 1201 | Slave-to-Slave Communication via MainDevice | shall | Required | P2 preserves ENI CopyInfo；P5 compiles exact source/destination/size/ownership graph；P6 copies valid input into next output image within two cycles under ordinary output safety/permit；P8 multi-device/WKC/conflict regression |
 
 ## Conditional/optional surfaces

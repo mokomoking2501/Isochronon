@@ -172,7 +172,8 @@ ECAT2 的 implementation row 与 hardware evidence row 继续分离；只有 exa
    link port、Network Plan Compiler、MainDevice core、legacy runtime/optional packs（P7由nested `f51963f`完成）；
    006B nested `11ec974`已闭合mailbox channel，006C nested `be2a7d2`已闭合immutable inbox plan/
    internal MailboxStates/executor bounds，006D nested `691768f`已闭合resumable Base CoE machine；
-   随后闭合cyclic-startup integration、DC和multi-slave recovery；
+   006E nested `cef0aab`已闭合cyclic-startup integration，007 nested `af9051f`已闭合
+   deterministic DC；随后只剩008 multi-slave recovery和root full-run composition；
 5. `ECAT2-R4` / `ECAT-P2-009`：P7已删除旧 MoonECAT executor、direct production
    CLI/backend和重复trace/replay/fault/time/HIL；006B nested commit `11ec974`已删除legacy
    `Rmsm`/`MailboxSession`/public counter并迁移SafeOp consumer；006C又封闭channel/verified/plan

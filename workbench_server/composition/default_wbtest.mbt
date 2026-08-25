@@ -274,6 +274,7 @@ test "two device instances may reuse one selected MoonECAT profile" {
       cycle_time_ns=1_000_000L,
       watchdog_timeout_ns=100_000_000L,
       startup_target=@device_profile.MoonEcatStartupTarget::pre_operational(),
+      dc_selection=@device_profile.MoonEcatDeviceDcSelection::free_run(),
     ),
   )
   let composition = try! resolve_moonecat_identity_composition(record, [
