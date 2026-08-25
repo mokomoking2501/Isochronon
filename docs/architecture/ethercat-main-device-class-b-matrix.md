@@ -32,15 +32,15 @@ live/interoperability/certification evidence。
 | 303 | Explicit Device Identification | should | Selected | P1 preserves ESI/SCI mechanism；P2 preserves ENI ADO/value；P5 compiles exact policy；P6 request/direct-read/compare without full-SII dependency；P8 restart regression |
 | 304 | Station Alias Addressing | may | Not selected | future explicit topology policy |
 | 305 | EEPROM access | read shall, write may | Required read；write not selected | P6 MainDevice EEPROM-read state machine；P8 timeout/error/restart regression；optional `engineering/sii`/Configuration Function may decode full SII but P1/Base runtime do not depend on it |
-| 401 | Support Mailbox | shall | Required | P2-006B `11ec974` channel complete；P2-006E MainDevice integration pending |
-| 402 | Mailbox Resilient Layer | shall | Required | P2-006B `11ec974` same-Cnt/Repeat implementation complete；P2-006E integration pending |
+| 401 | Support Mailbox | shall | Required | P2-006B `11ec974` channel + P2-006E `cef0aab` MainDevice integration complete |
+| 402 | Mailbox Resilient Layer | shall | Required | P2-006B `11ec974` same-Cnt/Repeat + P2-006E `cef0aab` timeout/scheduler integration complete |
 | 403 | Multiple Mailbox Channels | may | Not selected | Base v1 one logical active service per device |
-| 404 | Mailbox Polling | shall | Required | P2-006C `be2a7d2` PollTime/StatusBitAddr plan complete；P2-006E executor pending |
-| 501 | SDO Up/Download | shall | Required | P2-006A codec + P2-006D `691768f` resumable machine complete；P2-006E MainDevice integration pending |
-| 502 | Segmented Transfer | should | Selected | P2-006A codec + P2-006D `691768f` toggle/size state complete；P2-006E integration pending |
-| 503 | Complete Access | should; shall if ENI import | Required because full ENI selected | P2-006P2 full ENI + P2-006A codec + P2-006D `691768f` machine complete；P2-006E startup execution pending |
-| 504 | SDO Information Service | should | Selected | P2-006A codec + P2-006D `691768f` fragment/Error machine complete；P2-006E integration pending |
-| 505 | Emergency Message | shall | Required | P2-006A decoder + P2-006B dispatcher + P2-006D `691768f` bounded active/idle observation complete；P2-006E integration pending |
+| 404 | Mailbox Polling | shall | Required | P2-006C `be2a7d2` PollTime/StatusBitAddr plan + P2-006E `cef0aab` due-time executor complete |
+| 501 | SDO Up/Download | shall | Required | P2-006A codec + P2-006D `691768f` machine + P2-006E `cef0aab` startup/cyclic integration complete |
+| 502 | Segmented Transfer | should | Selected | P2-006A codec + P2-006D `691768f` toggle/size state + P2-006E `cef0aab` scheduler integration complete |
+| 503 | Complete Access | should; shall if ENI import | Required because full ENI selected | P2-006P2 full ENI + P2-006A codec + P2-006D `691768f` machine + P2-006E `cef0aab` startup execution complete |
+| 504 | SDO Information Service | should | Selected | P2-006A codec + P2-006D `691768f` fragment/Error machine + P2-006E `cef0aab` cyclic integration complete |
+| 505 | Emergency Message | shall | Required | P2-006A decoder + P2-006B dispatcher + P2-006D `691768f` queue + P2-006E `cef0aab` bounded startup/cyclic delivery complete |
 | 506 | PDO transmission with CoE | may | Not selected | Base PDO uses cyclic process image, not acyclic CoE PDO service |
 | 1101 | DC support | shall if supported | Selected；Required when DC mode is selected | P2-007；FreeRun plan remains valid when DC mode is not selected |
 | 1102 | Continuous propagation-delay measurement | should | Not selected | future DC target revision |

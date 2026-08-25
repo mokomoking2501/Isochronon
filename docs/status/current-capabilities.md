@@ -297,7 +297,7 @@ final `network_plan`，把 ENI envelope/InitCmd/Cyclic/ProcessImage/CopyInfo/103
 fragments编入immutable plan。P6 已新增 final `main_device`，闭合 typed 302/303/305 observation、
 feature101 InitCmd/original multi-PDU cyclic execution、103 emulated all-path no-ack、104 compiled
 timeout/OpOnly、1201 complete-input→next-generation CopyInfo 与 bounded safe cleanup；provider catalog
-`moonecat.run-cyclic` 已升 revision 2/result v2，并由 running Lockwire session/provenance/effect-authority
+`moonecat.run-cyclic` 已由nested `cef0aab`升为revision 3/result v3，core result v2，并由running Lockwire session/provenance/effect-authority
 adapter接入 final core。P7 nested commit `f51963f` 已删除 public legacy `runtime.Runtime`、旧
 `EtherCatEsmSession`/result v1双 executor、legacy `protocol/hal` facade、direct run CLI、重复
 monitor/report/evidence/HIL和`legacy_runtime_compatible`；owner errors、fixture simulation、embedded
@@ -310,10 +310,14 @@ cyclic/internal input分离及全部executor bounds；MainDevice只发布applica
 retry只从plan取得，公开state fields均private。006D nested commit `691768f`已在final `coe`闭合
 plan-bound per-device resumable SDO/Info/Abort/Emergency logical machine，实际消费pending/result/
 octet/transition/deadline bounds，且logical state可跨cycle而EtherCAT datagram不可跨cycle outstanding；
-CoE production API不暴露raw datalink PDU。MainDevice cyclic/startup scheduler integration、DC/recovery、Workbench和
-fresh hardware evidence仍未闭合，因此仍不得声明 Base MainDevice Closure、Class B baseline
-closure/classification 或最终发布 interface。provider-private SafeOp同步helper只作006E前migration
-closure，不能成为第二个长期executor。
+CoE production API不暴露raw datalink PDU。006E又闭合PreOp stale-inbox drain、activated CoE
+InitCmd、PDO Configuration/Assignment download+readback、完整PDO发布后的inbound-first/device
+round-robin/cutoff scheduler、timeout/backpressure/result/Emergency history和统一cleanup。历史SafeOp
+operation的private lifecycle也只驱动同一`BaseCoeMachine`，旧`SdoResponse`和独立
+codec/segment/retry owner已删除。DC/recovery、root full-run project/manifest/runnable selection、
+Workbench full-run producer和fresh hardware evidence仍未闭合，因此仍不得声明Base MainDevice
+Closure、Class B baseline closure/classification或最终发布interface。现有root manifest仍只绑定
+历史`moonecat.safeop-readonly-pdo` r2，不能静默解释成full MainDevice r3。
 Base feature 301 已选择 ENI reading；
 full SII online configurator 是 optional engineering capability，boot observation 不得称为第二个
 online configuration truth。原始 ETG.1500 PDF 另确认 OCR matrix 遗漏 mandatory feature 1201；
