@@ -80,7 +80,7 @@ isochronon_provider ──> network_plan + main_device + main_device/link_port
 - `main_device` 只消费 plan/link port，拥有 ESM/PDO/DC/mailbox scheduler、network observation、safe stop 与 cleanup。006B–006E 是内部状态 slice，不增加 public executor facade。
 - `isochronon_provider` 只拥有 operation/manifest、typed project/link requirement translation、Lockwire adapter、result normalization 和 assurance decoder；不得实现第二套 Configuration Function、plan compiler、ESM/PDO/CoE engine。
 
-当前 `device_profile -> runtime -> protocol -> mailbox -> hal`、public `runtime.Runtime` 与 `EtherCatEsmSession` 双 executor、以及把 plan/compiler/runtime 放在 `isochronon_provider` 的结构是迁移事实，不是目标结构。006B–006E 之前先完成 owner cutover，避免把 Base CoE 接到即将删除的 seam。
+截至 `006P3`，frame/PDU/address/WKC/register/SM/FMMU 已归入 final `datalink`，`mailbox` 已收窄为 protocol-neutral envelope/config/counter/geometry fragment，full SII/mapping 与 EoE/FoE/SoE 也已移出 Base runtime closure。public `runtime.Runtime` 与 `EtherCatEsmSession` 双 executor、generic HAL transport/runtime owner、`protocol` transaction consumer，以及把 plan/compiler/runtime 放在 `isochronon_provider` 的结构仍是迁移事实，不是目标结构。006B–006E 之前先完成 P4–P7 owner cutover，避免把 Base CoE 接到即将删除的 seam。
 
 ## Provider operation taxonomy
 
@@ -359,4 +359,4 @@ SDO、Slave-to-Slave copy、Base MainDevice Closure、Class B baseline closure/c
 CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局
 production readiness。
 
-全量参考资料二审确认的 owner cutover 已完成 `006P1` device-description/validation-summary 与 `006P2` full ENI document 两层；当前从 `006P3` 开始继续迁移 datalink/mailbox/optional protocol、already-running link port、final network-plan compiler、MainDevice core 与 legacy runtime。legacy executor/generic HAL 仍是迁移事实；006A 的 codec semantics 已落入 `coe/`，不得接回旧 mailbox/runtime seam。optional online Configuration Function/full SII parser 不阻塞 ENI-driven Base。
+全量参考资料二审确认的 owner cutover 已完成 `006P1` device-description/validation-summary、`006P2` full ENI document 和 `006P3` datalink/mailbox/optional protocol 三层；`006P3` 由 nested commit `8fbde4f` 固定 final `datalink` 与 `coe -> mailbox -> datalink`，并把 full SII/mapping、EoE/FoE/SoE 留在未选择的 engineering/optional package。当前从 `006P4` 继续迁移 already-running link port、final network-plan compiler、MainDevice core 与 legacy runtime。legacy executor/generic HAL 仍是迁移事实；006A 的 codec semantics 已落入 `coe/`，不得接回旧 mailbox/runtime seam。optional online Configuration Function/full SII parser 不阻塞 ENI-driven Base。
