@@ -369,6 +369,14 @@ Workbench 至少按下列 read/action surface 分离：
 
 浏览器只提交 typed intent。server 复核 exact active revision、operation/effect、permit/grant 和 target，再调用 headless application。network inspection 只产生 `EtherCatNetworkObservation`/diff；用户必须经 Configuration Function/ENI preview 显式 activate 新 revision。live stream 复用现有 bounded journal/cursor/reconnect 模型，不建立 EtherCAT 私有 mutable truth。
 
+ECAT2-R3 已实现该 typed adapter：`workbench_api` 公开九分区 aggregate、十四个 closed action kind
+和 canonical request/response；application 只持 provider-neutral registration，并把 current active
+`ProjectRevisionRecord` 与 trusted `ProductionAdmissionReadModel` 交给 composition gate。默认
+Workbench 只注册 R2 full-run candidate，没有激活它，也没有 effectful producer，因此
+`active_project_selected=false`，action 的 active-project、production-admission、permit、grant、
+provider-session/action-registration gate 至少一项失败且 `executed=false`。这不是 V1/V2/V3
+现场证据，也不是 continuous runner。
+
 ## Assurance、平台和发布
 
 首批 atomic scope 至少分离：link、identity、mapping、ESM、TxPDO、RxPDO transmission/effect、WKC、mailbox、DC configuration/lock、timing 和 recovery。
@@ -394,7 +402,7 @@ MainDevice cyclic/startup arbitration；007 `af9051f`已闭合deterministic DC c
 lock/unlock cleanup与scoped facts；008 `c8a5294`已闭合deterministic multi-device/fault/cleanup/
 fresh-restart matrix。root现已为full MainDevice r4建立provider-template-backed
 project/manifest/operation-only runnable/network-plan closure，但尚未执行；P2-009/R4 breaking
-cleanup已完成，Workbench producer和新硬件evidence仍未闭合，因此仍不得声称OP、RxPDO/output、通用live
+cleanup和R3 typed Workbench adapter已完成，effectful producer和新硬件evidence仍未闭合，因此仍不得声称OP、RxPDO/output、通用live
 SDO、product/live Slave-to-Slave copy、Base MainDevice Closure、Class B baseline closure/classification、DC hardware/wire/external timing与clock conversion、真实多从站/Hot Connect/reconnect/soak、object-level
 CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局
 production readiness。

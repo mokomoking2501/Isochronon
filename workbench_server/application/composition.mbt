@@ -30,6 +30,63 @@ pub(all) struct HostProviderRegistration {
 }
 
 ///|
+/// Provider-neutral headless seam for a provider-specific Workbench surface.
+/// Only the composition root may construct the closures.
+pub struct EtherCatSurfaceRegistration {
+  priv read_fn : () -> @workbench_api.EtherCatWorkbenchReadModel raise WorkbenchApplicationError
+  priv action_fn : (
+    @workbench_api.EtherCatActionRequest,
+    String,
+    @workbench_api.ProductionAdmissionReadModel,
+  ) -> @workbench_api.EtherCatActionResponse raise WorkbenchApplicationError
+}
+
+///|
+pub fn EtherCatSurfaceRegistration::new(
+  read_fn~ : () -> @workbench_api.EtherCatWorkbenchReadModel raise WorkbenchApplicationError,
+  action_fn~ : (
+    @workbench_api.EtherCatActionRequest,
+    String,
+    @workbench_api.ProductionAdmissionReadModel,
+  ) -> @workbench_api.EtherCatActionResponse raise WorkbenchApplicationError,
+) -> EtherCatSurfaceRegistration raise WorkbenchApplicationError {
+  let registration = { read_fn, action_fn }
+  if !registration.read().passes_boundary() {
+    raise InvalidComposition("EtherCAT Workbench surface failed boundary")
+  }
+  registration
+}
+
+///|
+fn EtherCatSurfaceRegistration::read(
+  self : EtherCatSurfaceRegistration,
+) -> @workbench_api.EtherCatWorkbenchReadModel raise WorkbenchApplicationError {
+  let value = (self.read_fn)()
+  if !value.passes_boundary() {
+    raise InvalidComposition("EtherCAT Workbench read model failed boundary")
+  }
+  value
+}
+
+///|
+fn EtherCatSurfaceRegistration::submit(
+  self : EtherCatSurfaceRegistration,
+  request : @workbench_api.EtherCatActionRequest,
+  active_project_revision_digest : String,
+  admission : @workbench_api.ProductionAdmissionReadModel,
+) -> @workbench_api.EtherCatActionResponse raise WorkbenchApplicationError {
+  let response = (self.action_fn)(
+    request, active_project_revision_digest, admission,
+  )
+  if !response.passes_boundary() {
+    raise InvalidComposition(
+      "EtherCAT Workbench action response failed boundary",
+    )
+  }
+  response
+}
+
+///|
 pub struct WorkbenchComposition {
   priv generation : Int64
   priv digest : String
@@ -43,6 +100,7 @@ pub struct WorkbenchComposition {
   priv configuration_factory : (String, @activation.RunnerAssignment) -> @runtime.RunConfiguration raise WorkbenchApplicationError
   priv conformance : Array[ConformanceRegistration]
   priv host_providers : Array[HostProviderRegistration]
+  priv ethercat_surface : EtherCatSurfaceRegistration?
 }
 
 ///|
@@ -59,6 +117,7 @@ pub fn WorkbenchComposition::new(
   configuration_factory~ : (String, @activation.RunnerAssignment) -> @runtime.RunConfiguration raise WorkbenchApplicationError,
   conformance~ : Array[ConformanceRegistration],
   host_providers~ : Array[HostProviderRegistration],
+  ethercat_surface? : EtherCatSurfaceRegistration? = None,
 ) -> WorkbenchComposition raise WorkbenchApplicationError {
   if generation <= 0L ||
     !valid_application_digest(digest) ||
@@ -97,6 +156,7 @@ pub fn WorkbenchComposition::new(
       provider_id: item.provider_id,
       runner_ids: item.runner_ids.copy(),
     }),
+    ethercat_surface,
   }
 }
 
@@ -135,6 +195,32 @@ pub fn WorkbenchComposition::host_providers(
     provider_id: item.provider_id,
     runner_ids: item.runner_ids.copy(),
   })
+}
+
+///|
+fn WorkbenchComposition::ethercat(
+  self : WorkbenchComposition,
+) -> @workbench_api.EtherCatWorkbenchReadModel raise WorkbenchApplicationError {
+  match self.ethercat_surface {
+    Some(registration) => registration.read()
+    None =>
+      raise InvalidComposition("EtherCAT Workbench surface is not registered")
+  }
+}
+
+///|
+fn WorkbenchComposition::submit_ethercat(
+  self : WorkbenchComposition,
+  request : @workbench_api.EtherCatActionRequest,
+  active_project_revision_digest : String,
+  admission : @workbench_api.ProductionAdmissionReadModel,
+) -> @workbench_api.EtherCatActionResponse raise WorkbenchApplicationError {
+  match self.ethercat_surface {
+    Some(registration) =>
+      registration.submit(request, active_project_revision_digest, admission)
+    None =>
+      raise InvalidComposition("EtherCAT Workbench surface is not registered")
+  }
 }
 
 ///|

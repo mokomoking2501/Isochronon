@@ -33,6 +33,43 @@ fn decode_production_admission(text : String) -> String {
 }
 
 ///|
+fn decode_ethercat(text : String) -> String {
+  @api.encode_ethercat_response(try! @api.decode_ethercat_response(text))
+}
+
+///|
+fn decode_ethercat_action(text : String) -> String {
+  @api.encode_ethercat_action_response(
+    try! @api.decode_ethercat_action_response(text),
+  )
+}
+
+///|
+fn ethercat_start_gate_request(
+  request_id : String,
+  project_revision_digest : String,
+  runnable_digest : String,
+  operation_digest : String,
+  target_identity : String,
+) -> String {
+  @api.encode_ethercat_action_request({
+    schema: "isochronon.workbench.ethercat-action.v1",
+    request_id,
+    action: @api.EtherCatStartRun,
+    expected_project_revision_digest: project_revision_digest,
+    expected_runnable_digest: runnable_digest,
+    expected_operation_digest: operation_digest,
+    target_identity,
+    device_node_id: None,
+    object_index: None,
+    object_subindex: None,
+    input_digest: None,
+    permit_digest: None,
+    grant_digest: None,
+  })
+}
+
+///|
 fn start_request(session_id : String, activated_digest : String) -> String {
   @api.encode_start_request({
     schema: "isochronon.workbench.start-run.v1",
@@ -66,11 +103,14 @@ extern "js" fn install_workbench(
   host_decoder : (String) -> String,
   verification_decoder : (String) -> String,
   production_admission_decoder : (String) -> String,
+  ethercat_decoder : (String) -> String,
+  ethercat_action_decoder : (String) -> String,
+  ethercat_start_gate_builder : (String, String, String, String, String) -> String,
   start_builder : (String, String) -> String,
   poll_builder : (String) -> String,
   cancel_builder : (String, String) -> String,
 ) -> Unit =
-  #|function(projectDecoder, runDecoder, artifactDecoder, hostDecoder, verificationDecoder, productionAdmissionDecoder, startBuilder, pollBuilder, cancelBuilder) {
+  #|function(projectDecoder, runDecoder, artifactDecoder, hostDecoder, verificationDecoder, productionAdmissionDecoder, ethercatDecoder, ethercatActionDecoder, ethercatStartGateBuilder, startBuilder, pollBuilder, cancelBuilder) {
   #|  "use strict";
   #|  const typed = Object.freeze({
   #|    project: text => JSON.parse(projectDecoder(text)),
@@ -79,6 +119,9 @@ extern "js" fn install_workbench(
   #|    host: text => JSON.parse(hostDecoder(text)),
   #|    verification: text => JSON.parse(verificationDecoder(text)),
   #|    productionAdmission: text => JSON.parse(productionAdmissionDecoder(text)),
+  #|    ethercat: text => JSON.parse(ethercatDecoder(text)),
+  #|    ethercatAction: text => JSON.parse(ethercatActionDecoder(text)),
+  #|    ethercatStartGate: (requestId, revision, runnable, operation, target) => ethercatStartGateBuilder(requestId, revision, runnable, operation, target),
   #|    start: (sessionId, digest) => startBuilder(sessionId, digest),
   #|    poll: sessionId => pollBuilder(sessionId),
   #|    cancel: (sessionId, reason) => cancelBuilder(sessionId, reason),
@@ -95,6 +138,7 @@ extern "js" fn install_workbench(
   #|          <button id="start">Start</button>
   #|          <button id="poll">Poll</button>
   #|          <button id="cancel">Cancel</button>
+  #|          <button id="ethercat-gate">Check EtherCAT Gate</button>
   #|        </div>
   #|      </header>
   #|      <p id="status" role="status">Loading typed read models…</p>
@@ -105,6 +149,7 @@ extern "js" fn install_workbench(
   #|        <article><h2>Host</h2><pre id="host"></pre></article>
   #|        <article><h2>Verification</h2><pre id="verification"></pre></article>
   #|        <article><h2>Production Admission</h2><pre id="production-admission"></pre></article>
+  #|        <article><h2>EtherCAT</h2><pre id="ethercat"></pre></article>
   #|      </section>
   #|    </main>`;
   #|  const style = document.createElement("style");
@@ -122,7 +167,7 @@ extern "js" fn install_workbench(
   #|    @media(max-width:850px){header{align-items:flex-start;flex-direction:column}.grid{grid-template-columns:1fr}.shell{padding:14px}}
   #|  `;
   #|  document.head.appendChild(style);
-  #|  const state = { project: null, run: null, artifact: null, host: null, verification: null, productionAdmission: null };
+  #|  const state = { project: null, run: null, artifact: null, host: null, verification: null, productionAdmission: null, ethercat: null, ethercatAction: null };
   #|  const byId = id => document.getElementById(id);
   #|  const show = (id, value) => { byId(id).textContent = JSON.stringify(value, null, 2); };
   #|  const setStatus = (text, error = false) => { byId("status").textContent = text; byId("status").style.color = error ? "#a22f2f" : "#28626a"; };
@@ -133,16 +178,21 @@ extern "js" fn install_workbench(
   #|    return decoder(text);
   #|  }
   #|  async function refresh() {
-  #|    const [project, run, artifact, host, verification, productionAdmission] = await Promise.all([
+  #|    const [project, run, artifact, host, verification, productionAdmission, ethercat] = await Promise.all([
   #|      exact("/api/project", typed.project),
   #|      exact("/api/run?cursor=1", typed.run),
   #|      exact("/api/artifact", typed.artifact),
   #|      exact("/api/host", typed.host),
   #|      exact("/api/verification", typed.verification),
   #|      exact("/api/production-admission", typed.productionAdmission),
+  #|      exact("/api/ethercat", typed.ethercat),
   #|    ]);
-  #|    Object.assign(state, { project, run, artifact, host, verification, productionAdmission });
-  #|    show("project", project); show("run", run); show("artifact", artifact); show("host", host); show("verification", verification); show("production-admission", productionAdmission);
+  #|    const previousEthercat = state.ethercat;
+  #|    if (!previousEthercat || previousEthercat.project_revision_digest !== ethercat.project_revision_digest || previousEthercat.runnable_digest !== ethercat.runnable_digest || previousEthercat.run_control.operation_digest !== ethercat.run_control.operation_digest || previousEthercat.target_identity !== ethercat.target_identity) {
+  #|      state.ethercatAction = null;
+  #|    }
+  #|    Object.assign(state, { project, run, artifact, host, verification, productionAdmission, ethercat });
+  #|    show("project", project); show("run", run); show("artifact", artifact); show("host", host); show("verification", verification); show("production-admission", productionAdmission); show("ethercat", {surface: ethercat, last_action: state.ethercatAction});
   #|    setStatus(`revision ${project.revision} · ${run.state} · composition ${project.composition_digest.slice(0,12)}`);
   #|  }
   #|  async function post(path, body, decoder) {
@@ -170,6 +220,16 @@ extern "js" fn install_workbench(
   #|      show("run", state.run); await refresh();
   #|    } catch (error) { setStatus(String(error), true); }
   #|  };
+  #|  byId("ethercat-gate").onclick = async () => {
+  #|    try {
+  #|      const e = state.ethercat;
+  #|      if (!e) throw new Error("EtherCAT surface not loaded");
+  #|      const body = typed.ethercatStartGate("browser-ethercat-gate", e.project_revision_digest, e.runnable_digest, e.run_control.operation_digest, e.target_identity);
+  #|      state.ethercatAction = await post("/api/ethercat/action", body, typed.ethercatAction);
+  #|      show("ethercat", {surface: e, last_action: state.ethercatAction});
+  #|      setStatus(`EtherCAT ${state.ethercatAction.disposition} · executed ${state.ethercatAction.executed}`);
+  #|    } catch (error) { setStatus(String(error), true); }
+  #|  };
   #|  refresh().catch(error => setStatus(String(error), true));
   #|}
 
@@ -177,6 +237,7 @@ extern "js" fn install_workbench(
 fn main {
   install_workbench(
     decode_project, decode_run, decode_artifact, decode_host, decode_verification,
-    decode_production_admission, start_request, poll_request, cancel_request,
+    decode_production_admission, decode_ethercat, decode_ethercat_action, ethercat_start_gate_request,
+    start_request, poll_request, cancel_request,
   )
 }

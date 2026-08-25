@@ -41,8 +41,9 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   `production_admission` 从 exact CAS graph 派生短期 grant、消费独立 one-time permit，
   冻结 canonical receipt 与 pre-run-only selection；
   filesystem capability 不新增 domain port；
-- `workbench_api`：不依赖 framework owner 的六个顶层 read model、route-specific
-  request/response codec 与 typed client contract；
+- `workbench_api`：不依赖 framework owner 的六个 framework 顶层 read model、
+  provider-neutral EtherCAT typed extension、route-specific request/response codec 与 typed
+  client contract；
 - `workbench_server`：headless application、composition root 和只接受
   `127.0.0.1` 的 native localhost server；从 exact
   Activated/Runnable/assignment/selected provider 建立固定 session，
@@ -62,7 +63,10 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   独立 full-run composition 现只消费 MoonECAT provider-owned plan template，按同一 canonical
   ProjectRevision 编译 immutable network-plan v4，并为 Simulation/Replay/Fault-over-Simulation/
   Native 固定四个互斥的运行前 operation-only Runnable；四者共用同一 plan/manifest/operation
-  truth且均为零 runner assignment。该 closure 不创建 LinkSession、permit/grant或live evidence；
+  truth且均为零 runner assignment。Workbench composition 已把该 closure 投影为九分区
+  EtherCAT read surface 和十四个 typed action；当前默认 active project 与该 full-run revision
+  不同，`active_project_selected=false`，全部 action 在 active-revision/admission/provider-session
+  gate 前保持 blocked，且不创建 LinkSession、permit/grant或live evidence；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 

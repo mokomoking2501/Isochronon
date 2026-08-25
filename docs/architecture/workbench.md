@@ -39,7 +39,7 @@ core validated object 与 wire DTO 分离。所有 persistent payload 采用 ver
 
 ## Read model
 
-Workbench 只维护六个顶层 read model：
+Workbench core 只维护六个 framework 顶层 read model：
 
 - Project
 - Run
@@ -49,6 +49,12 @@ Workbench 只维护六个顶层 read model：
 - Production Admission
 
 每个 read model 显式携带适用 pin。Validation、Libraries、Protocols、Profiles 是 Project read model 的投影；Tasks、Diagnostics、Objects 是 Run 投影；Reports、Timeline、Evidence 是 Artifact 投影；Interfaces/Permissions 是 Host 投影。
+
+provider-specific detail 不扩张 core mutable truth。composition root 可以注册 bounded typed
+extension；当前 EtherCAT extension 是独立 aggregate route，包含 Bus/Topology、Profile/Mapping、
+Commissioning、Run/Stop、PDO、SDO/OD、Diagnostics、DC/Timing、Capture/Evidence。它由 application
+在每次读取/动作时比较 registered revision 与 current active `ProjectRevisionRecord`；不匹配时
+`active_project_selected=false`，所有 action 必须 disabled。
 
 read model 不能重新编译 project、重新运行 conformance、签发 claim 或提升 assurance。
 
@@ -68,11 +74,13 @@ composition root 不属于 `isoproject`。`workbench_server` 或专用 executabl
   `provider_contracts`，不导入具体 provider/profile；
 - `workbench_server/composition` 显式注册 MoonECAT、PROFINET 和额外未选 Modbus
   bundle，并为默认双协议工程构造 exact assignments、backend catalog 与
-  conformance evaluator；
+  conformance evaluator；ECAT2-R3 另把 final MoonECAT full-run candidate 注册为 provider-specific
+  typed extension，但默认 active 工程不选择该 revision；
 - `workbench_server/cmd/main` 只接受 `127.0.0.1`，拒绝 wildcard/remote bind，提供
   localhost HTTP lifecycle 和确定性 gzip frontend；
 - `isoproject_workbench_frontend` 只依赖 `workbench_api`，response 先读 text，再由
-  route-specific typed decoder 写入状态。
+  route-specific typed decoder 写入状态；EtherCAT panel 只提交 opaque digest/typed intent，
+  不解码 PDO/SDO payload。
 
 session start 后 composition、Runnable 和 selected adapters 都冻结。project
 replacement 可为下一次运行替换 active revision，但不能改变当前 session。Run stream

@@ -100,6 +100,9 @@ pub fn typed_client_contract_gate() -> Bool {
   let poll_source = poll_fixture()
   let cancel_source = cancel_fixture()
   let replace_source = replace_fixture()
+  let ethercat_source = ethercat_fixture()
+  let ethercat_start_source = ethercat_start_fixture()
+  let ethercat_blocked_source = ethercat_blocked_fixture()
   let project = try! @api.decode_project_response(
     @api.encode_project_response(project_source),
   )
@@ -122,6 +125,15 @@ pub fn typed_client_contract_gate() -> Bool {
   let replace = try! @api.decode_replace_project_request(
     @api.encode_replace_project_request(replace_source),
   )
+  let ethercat = try! @api.decode_ethercat_response(
+    @api.encode_ethercat_response(ethercat_source),
+  )
+  let ethercat_start = try! @api.decode_ethercat_action_request(
+    @api.encode_ethercat_action_request(ethercat_start_source),
+  )
+  let ethercat_blocked = try! @api.decode_ethercat_action_response(
+    @api.encode_ethercat_action_response(ethercat_blocked_source),
+  )
   project == project_source &&
   run == run_source &&
   artifact == artifact_source &&
@@ -130,6 +142,9 @@ pub fn typed_client_contract_gate() -> Bool {
   poll == poll_source &&
   cancel == cancel_source &&
   replace == replace_source &&
+  ethercat == ethercat_source &&
+  ethercat_start == ethercat_start_source &&
+  ethercat_blocked == ethercat_blocked_source &&
   project.passes_boundary() &&
   run.passes_boundary() &&
   artifact.passes_boundary() &&
@@ -138,6 +153,18 @@ pub fn typed_client_contract_gate() -> Bool {
   poll.passes_boundary() &&
   cancel.passes_boundary() &&
   replace.passes_boundary() &&
+  ethercat.passes_boundary() &&
+  ethercat_start.passes_boundary() &&
+  ethercat_blocked.passes_boundary() &&
+  ethercat.project_revision_digest ==
+  ethercat_start.expected_project_revision_digest &&
+  ethercat.runnable_digest == ethercat_start.expected_runnable_digest &&
+  ethercat.run_control.operation_digest ==
+  ethercat_start.expected_operation_digest &&
+  ethercat.target_identity == ethercat_start.target_identity &&
+  ethercat_start.request_id == ethercat_blocked.request_id &&
+  ethercat_start.action == ethercat_blocked.action &&
+  !ethercat_blocked.executed &&
   read_models_correlate(project, run, artifact, host) &&
   requests_correlate(project, run, start, poll, cancel, replace)
 }

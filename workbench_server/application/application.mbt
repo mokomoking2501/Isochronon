@@ -1330,6 +1330,43 @@ pub fn WorkbenchApplication::host(
 }
 
 ///|
+pub fn WorkbenchApplication::ethercat(
+  self : WorkbenchApplication,
+) -> @workbench_api.EtherCatWorkbenchReadModel raise WorkbenchApplicationError {
+  let surface = self.composition.ethercat()
+  {
+    ..surface,
+    active_project_selected: surface.project_revision_digest ==
+    self.active_project_revision_digest(),
+  }
+}
+
+///|
+pub fn WorkbenchApplication::submit_ethercat_action(
+  self : WorkbenchApplication,
+  request : @workbench_api.EtherCatActionRequest,
+) -> @workbench_api.EtherCatActionResponse raise WorkbenchApplicationError {
+  if !request.passes_boundary() {
+    raise InvalidApplicationState("EtherCAT action request failed boundary")
+  }
+  self.composition.submit_ethercat(
+    request,
+    self.active_project_revision_digest(),
+    self.production_admission(),
+  )
+}
+
+///|
+fn WorkbenchApplication::active_project_revision_digest(
+  self : WorkbenchApplication,
+) -> String raise WorkbenchApplicationError {
+  let activated = self.activated()
+  (@storage.ProjectRevisionRecord::new(self.project, activated) catch {
+    error => raise StorageFailure("EtherCAT active revision: \{Repr(error)}")
+  }).digest_hex()
+}
+
+///|
 fn cleanup_prepared(prepared : Array[PreparedAssignment]) -> Unit {
   for item in prepared {
     try item.adapter.cleanup() catch {

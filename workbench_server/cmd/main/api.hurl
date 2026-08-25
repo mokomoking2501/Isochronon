@@ -55,6 +55,53 @@ jsonpath "$.grant_claim_digests" count == 0
 jsonpath "$.grant" not exists
 jsonpath "$.permit" not exists
 
+GET {{base_url}}/api/ethercat
+HTTP 200
+[Captures]
+ethercat_project_revision_digest: jsonpath "$.project_revision_digest"
+ethercat_runnable_digest: jsonpath "$.runnable_digest"
+ethercat_operation_digest: jsonpath "$.run_control.operation_digest"
+ethercat_target_identity: jsonpath "$.target_identity"
+[Asserts]
+jsonpath "$.schema" == "isochronon.workbench.ethercat.v1"
+jsonpath "$.provider_id" == "moonecat"
+jsonpath "$.active_project_selected" == false
+jsonpath "$.bus_topology.state" == "EtherCatConfigured"
+jsonpath "$.bus_topology.devices" count == 1
+jsonpath "$.profile_mapping.state" == "EtherCatConfigured"
+jsonpath "$.commissioning.online_configuration_supported" == false
+jsonpath "$.run_control.state" == "EtherCatBlocked"
+jsonpath "$.run_control.operation_id" == "moonecat.run-cyclic"
+jsonpath "$.pdo.state" == "EtherCatNotObserved"
+jsonpath "$.sdo_od.state" == "EtherCatNotObserved"
+jsonpath "$.diagnostics.state" == "EtherCatNotObserved"
+jsonpath "$.dc_timing.state" == "EtherCatNotObserved"
+jsonpath "$.capture_evidence.state" == "EtherCatNotObserved"
+jsonpath "$.actions" count == 14
+
+POST {{base_url}}/api/ethercat/action
+Content-Type: application/json
+{"schema":"isochronon.workbench.ethercat-action.v1","request_id":"hurl-ethercat-gate","action":"EtherCatStartRun","expected_project_revision_digest":"{{ethercat_project_revision_digest}}","expected_runnable_digest":"{{ethercat_runnable_digest}}","expected_operation_digest":"{{ethercat_operation_digest}}","target_identity":"{{ethercat_target_identity}}"}
+HTTP 200
+[Asserts]
+jsonpath "$.schema" == "isochronon.workbench.ethercat-action-response.v1"
+jsonpath "$.request_id" == "hurl-ethercat-gate"
+jsonpath "$.action" == "EtherCatStartRun"
+jsonpath "$.disposition" == "EtherCatActionBlocked"
+jsonpath "$.executed" == false
+jsonpath "$.session_id" not exists
+jsonpath "$.artifact_digest" not exists
+jsonpath "$.gates" count == 10
+jsonpath "$.gates[4].gate" == "active-project"
+jsonpath "$.gates[4].passed" == false
+
+POST {{base_url}}/api/ethercat/action
+Content-Type: application/json
+{"schema":"isochronon.workbench.ethercat-action.v1","request_id":"hurl-invalid-sdo","action":"EtherCatReadSdo","expected_project_revision_digest":"{{ethercat_project_revision_digest}}","expected_runnable_digest":"{{ethercat_runnable_digest}}","expected_operation_digest":"{{ethercat_operation_digest}}","target_identity":"{{ethercat_target_identity}}"}
+HTTP 400
+[Asserts]
+jsonpath "$.code" == "invalid-request"
+
 POST {{base_url}}/api/production-admission
 Content-Type: application/json
 {}

@@ -293,3 +293,181 @@ fn replace_fixture() -> @api.ReplaceProjectRequest {
     canonical_project_document: "{\"project_id\":\"external-project\"}",
   }
 }
+
+///|
+fn ethercat_actions_fixture() -> Array[@api.EtherCatActionView] {
+  let kinds = [
+    @api.EtherCatInspectBus,
+    @api.EtherCatPreviewCommissioning,
+    @api.EtherCatActivateCommissioning,
+    @api.EtherCatStartRun,
+    @api.EtherCatStopRun,
+    @api.EtherCatObservePdo,
+    @api.EtherCatSubmitPdoOutput,
+    @api.EtherCatReadSdo,
+    @api.EtherCatWriteSdo,
+    @api.EtherCatBrowseOd,
+    @api.EtherCatRefreshDiagnostics,
+    @api.EtherCatObserveDcTiming,
+    @api.EtherCatStartCapture,
+    @api.EtherCatStopCapture,
+  ]
+  kinds.map(action => {
+    action,
+    enabled: false,
+    required_effects: ["transmit-external-data"],
+    blocked_reason: Some("external client observes an offline-only projection"),
+  })
+}
+
+///|
+fn ethercat_fixture() -> @api.EtherCatWorkbenchReadModel {
+  {
+    schema: "isochronon.workbench.ethercat.v1",
+    provider_id: "moonecat",
+    project_revision_digest: digest_a(),
+    runnable_digest: digest_b(),
+    composition_digest: digest_c(),
+    network_plan_digest: digest_d(),
+    target_identity: "windows-npcap.i226v-2",
+    active_project_selected: false,
+    bus_topology: {
+      state: @api.EtherCatConfigured,
+      bus_id: "ethercat-main",
+      expected_topology_digest: digest_e(),
+      observed_topology_digest: None,
+      devices: [
+        {
+          device_node_id: "drive/1",
+          physical_position: 0,
+          configured_station_address: 0x1001U,
+          profile_digest: digest_f(),
+          mapping_digest: digest_g(),
+        },
+      ],
+    },
+    profile_mapping: {
+      state: @api.EtherCatConfigured,
+      devices: [
+        {
+          device_node_id: "drive/1",
+          profile_digest: digest_f(),
+          mapping_digest: digest_g(),
+          input_byte_offset: 25,
+          input_byte_length: 21,
+          output_byte_offset: 0,
+          output_byte_length: 25,
+          pdo_mapping_count: 2,
+        },
+      ],
+      application_input_octets: 21,
+      application_output_octets: 25,
+    },
+    commissioning: {
+      state: @api.EtherCatConfigured,
+      eni_digest: digest_f(),
+      project_revision_digest: digest_a(),
+      network_plan_digest: digest_d(),
+      pdo_download_mode: "assignment-and-configuration",
+      change_requires_new_revision: true,
+      online_configuration_supported: false,
+    },
+    run_control: {
+      state: @api.EtherCatBlocked,
+      operation_id: "moonecat.run-cyclic",
+      operation_revision: 4,
+      operation_digest: digest_g(),
+      result_schema_id: "moonecat.run-cyclic-result.v4",
+      effects: ["drive-physical-output", "transmit-external-data"],
+      selected_mode: "native",
+      runnable_digest: digest_b(),
+      session_id: None,
+      permit_digest: None,
+      grant_digest: None,
+    },
+    pdo: {
+      state: @api.EtherCatNotObserved,
+      input_octets: 21,
+      output_octets: 25,
+      datagram_count: 2,
+      expected_wkc: 2,
+      input_snapshot_digest: None,
+      output_snapshot_digest: None,
+      output_generation: None,
+    },
+    sdo_od: {
+      state: @api.EtherCatNotObserved,
+      device_count: 1,
+      coe_device_count: 1,
+      complete_access_device_count: 1,
+      sdo_info_device_count: 1,
+      pending_request_count: 0,
+      retained_result_count: 0,
+    },
+    diagnostics: {
+      state: @api.EtherCatNotObserved,
+      expected_wkc: 2,
+      observed_wkc: None,
+      wkc_mismatch_count: 0,
+      al_error_count: 0,
+      last_failure: None,
+    },
+    dc_timing: {
+      state: @api.EtherCatNotObserved,
+      mode: "free-run",
+      cycle_time_ns: 4_000_000L,
+      cycle_deadline_ns: 2_000_000L,
+      reference_position: None,
+      lock_threshold_ns: 0U,
+      register_lock_observed: false,
+      wire_timing_verified: false,
+      clock_conversion_verified: false,
+    },
+    capture_evidence: {
+      state: @api.EtherCatNotObserved,
+      trace_digest: None,
+      capture_digest: None,
+      evidence_bundle_digest: None,
+      loss_count: 0,
+      verified_scopes: [],
+    },
+    actions: ethercat_actions_fixture(),
+  }
+}
+
+///|
+fn ethercat_start_fixture() -> @api.EtherCatActionRequest {
+  {
+    schema: "isochronon.workbench.ethercat-action.v1",
+    request_id: "external-ethercat-start",
+    action: @api.EtherCatStartRun,
+    expected_project_revision_digest: digest_a(),
+    expected_runnable_digest: digest_b(),
+    expected_operation_digest: digest_g(),
+    target_identity: "windows-npcap.i226v-2",
+    device_node_id: None,
+    object_index: None,
+    object_subindex: None,
+    input_digest: None,
+    permit_digest: None,
+    grant_digest: None,
+  }
+}
+
+///|
+fn ethercat_blocked_fixture() -> @api.EtherCatActionResponse {
+  {
+    schema: "isochronon.workbench.ethercat-action-response.v1",
+    request_id: "external-ethercat-start",
+    action: @api.EtherCatStartRun,
+    disposition: @api.EtherCatActionBlocked,
+    executed: false,
+    session_id: None,
+    artifact_digest: None,
+    gates: [
+      { gate: "revision", passed: true, detail: "exact revision" },
+      { gate: "provider-session", passed: false, detail: "not connected" },
+    ],
+    detail: "provider session is not active",
+  }
+}

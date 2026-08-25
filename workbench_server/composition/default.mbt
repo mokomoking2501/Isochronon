@@ -190,6 +190,7 @@ fn workbench_composition(
           )
       }
     },
+    ethercat_surface=Some(moonecat_full_run_workbench_surface_registration()),
     conformance~,
     host_providers=[
       {

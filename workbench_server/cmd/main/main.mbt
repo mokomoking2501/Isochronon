@@ -245,6 +245,45 @@ async fn handle_request_locked(
     )
     return
   }
+  if request.meth == Get && path == "/api/ethercat" {
+    let response = app.ethercat() catch {
+      error => {
+        send_application_error(conn, error)
+        return
+      }
+    }
+    send_content(
+      conn,
+      200,
+      "OK",
+      "application/json; charset=utf-8",
+      @api.encode_ethercat_response(response),
+    )
+    return
+  }
+  if request.meth == Post && path == "/api/ethercat/action" {
+    guard request_body_or_error(body, conn) is Some(text) else { return }
+    let decoded = @api.decode_ethercat_action_request(text) catch {
+      error => {
+        send_error(conn, 400, "invalid-request", "\{Repr(error)}")
+        return
+      }
+    }
+    let response = app.submit_ethercat_action(decoded) catch {
+      error => {
+        send_application_error(conn, error)
+        return
+      }
+    }
+    send_content(
+      conn,
+      200,
+      "OK",
+      "application/json; charset=utf-8",
+      @api.encode_ethercat_action_response(response),
+    )
+    return
+  }
   if request.meth == Post && path == "/api/project/replace" {
     guard request_body_or_error(body, conn) is Some(text) else { return }
     let decoded = @api.decode_replace_project_request(text) catch {

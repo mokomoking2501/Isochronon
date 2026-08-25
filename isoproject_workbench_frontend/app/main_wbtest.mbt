@@ -51,4 +51,17 @@ test "frontend typed bridges use concrete API codecs" {
     }),
   )
   assert_true(production.contains("production-admission.v1"))
+  let digest = "a".repeat(64)
+  let ethercat_action = try! @api.decode_ethercat_action_request(
+    ethercat_start_gate_request(
+      "frontend-ethercat-gate",
+      digest,
+      "b".repeat(64),
+      "c".repeat(64),
+      "windows-npcap.i226v-2",
+    ),
+  )
+  assert_eq(ethercat_action.action, @api.EtherCatStartRun)
+  assert_eq(ethercat_action.request_id, "frontend-ethercat-gate")
+  assert_eq(ethercat_action.expected_project_revision_digest, digest)
 }
