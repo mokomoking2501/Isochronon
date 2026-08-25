@@ -295,55 +295,6 @@ pub fn cia402_object_contracts() -> @isocontract.ContractSet {
 }
 
 ///|
-/// Read-only application semantics for one SafeOp TxPDO observation sample.
-/// EtherCAT mapping and byte layout remain owned by MoonECAT; this profile only
-/// names the CiA 402 values after the provider has produced an opaque sample.
-pub fn cia402_safeop_readonly_observation_contracts() -> @isocontract.ContractSet {
-  try! @isocontract.ContractSet::new([
-    cia402_signal_contract(
-      "axis.statusword",
-      @isocontract.U16Value,
-      freshness_ns=8_000_000L,
-    ),
-    cia402_signal_contract(
-      "axis.actual_position",
-      @isocontract.I32Value,
-      freshness_ns=8_000_000L,
-    ),
-    cia402_signal_contract(
-      "axis.actual_velocity",
-      @isocontract.I32Value,
-      freshness_ns=8_000_000L,
-    ),
-    cia402_signal_contract(
-      "axis.mode_display",
-      @isocontract.I8Value,
-      freshness_ns=8_000_000L,
-    ),
-    cia402_signal_contract(
-      "axis.actual_current",
-      @isocontract.I16Value,
-      freshness_ns=8_000_000L,
-    ),
-    cia402_signal_contract(
-      "axis.actual_torque",
-      @isocontract.I16Value,
-      freshness_ns=8_000_000L,
-    ),
-    cia402_signal_contract(
-      "axis.touchprobe_status",
-      @isocontract.I16Value,
-      freshness_ns=8_000_000L,
-    ),
-    cia402_signal_contract(
-      "axis.touchprobe_position",
-      @isocontract.I32Value,
-      freshness_ns=8_000_000L,
-    ),
-  ])
-}
-
-///|
 fn cia402_command_contract(
   id : String,
   schema : @isocontract.ValueSchema,
@@ -410,35 +361,5 @@ pub fn cia402_enable_fault_reset_protocol() -> @protocol_ast.GlobalProtocol {
   try! @protocol_ast.GlobalProtocol::linear(
     protocol_id="CiA402EnableFaultReset",
     interactions~,
-  )
-}
-
-///|
-/// One canonical read-only observation sample. Repetition and EtherCAT cycle
-/// execution are provider/runtime concerns and are not encoded as write steps.
-pub fn cia402_safeop_readonly_observation_protocol() -> @protocol_ast.GlobalProtocol {
-  let controller = try! @protocol_ast.role(name="controller")
-  let drive = try! @protocol_ast.role(name="drive")
-  let specs = [
-    ("cia402.statusword.observe", "axis.statusword"),
-    ("cia402.actual_position.observe", "axis.actual_position"),
-    ("cia402.actual_velocity.observe", "axis.actual_velocity"),
-    ("cia402.mode_display.observe", "axis.mode_display"),
-    ("cia402.actual_current.observe", "axis.actual_current"),
-    ("cia402.actual_torque.observe", "axis.actual_torque"),
-    ("cia402.touchprobe_status.observe", "axis.touchprobe_status"),
-    ("cia402.touchprobe_position.observe", "axis.touchprobe_position"),
-  ]
-  try! @protocol_ast.GlobalProtocol::linear(
-    protocol_id="CiA402SafeOpReadonlyObservation",
-    interactions=specs.map(spec => {
-      let (label, id) = spec
-      try! @protocol_ast.Interaction::new(
-        from=drive,
-        to=controller,
-        label~,
-        contract_id=try! @isocontract.ContractId::new(id),
-      )
-    }),
   )
 }

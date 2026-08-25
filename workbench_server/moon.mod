@@ -5,7 +5,7 @@ version = "0.1.0"
 import {
   "hustcer/ed25519@0.5.1",
   "mokomoking2501/concord@0.1.0",
-  "mokomoking2501/MoonECAT@0.2.0",
+  "mokomoking2501/MoonECAT@0.3.0",
   "mokomoking2501/isocontract@0.1.0",
   "mokomoking2501/isoproject@0.1.0",
   "mokomoking2501/isoconformance@0.1.0",

@@ -5,9 +5,6 @@ pub let ar7v_target_identity : String = "windows-npcap.i226v-2"
 pub let ar7v_verifier_id : String = "verifier.moonecat.windows-npcap.v1"
 
 ///|
-pub let ar7m7_safeop_verifier_id : String = "moonecat.safeop.verifier.v1"
-
-///|
 pub let ar7v_link_scope_operation : String = "lockwire.windows-npcap.link-io"
 
 ///|
@@ -17,32 +14,10 @@ pub let ar7v_cas_root : String = "C:\\Users\\afate\\Repos\\Isochronon\\_build\\a
 pub let ar7v_verifier_path : String = "C:\\Users\\afate\\Repos\\Isochronon\\_build\\ar7v\\isochronon-ar7v-verifier.exe"
 
 ///|
-/// Exact end-to-end deadline for the SafeOp verification operation. It covers
-/// bounded PDO startup download/readback plus the fixed cyclic observation and
-/// cleanup; the independent verifier has its own process deadline.
-pub let ar7m7_safeop_run_deadline_ns : Int64 = 30_000_000_000L
-
-///|
-/// The one-time permit remains valid long enough to be consumed after bounded
-/// admission/capture setup, but selection is frozen before the run starts.
-pub let ar7m7_safeop_permit_ttl_ns : Int64 = 35_000_000_000L
-
-///|
-/// Exact pre-run resource bounds for the fixed SafeOp composition. These are
-/// transport/evidence capacities, not EtherCAT protocol semantics.
-pub let ar7m7_safeop_max_trace_events : Int = 32_768
-
-///|
-pub let ar7m7_safeop_max_frames : Int = 8192
-
-///|
-pub let ar7m7_safeop_max_evidence_events : Int = 12_288
-
-///|
 pub let ar7v_verifier_key_id : String = "ar7v-device-verifier-2026"
 
 ///|
-pub let ar7m7_safeop_environment_schema_id : String = "isochronon.ar7m7.windows-npcap-safeop-environment.v1"
+pub let historical_ar7m7_safeop_environment_schema_id : String = "isochronon.ar7m7.windows-npcap-safeop-environment.v1"
 
 ///|
 pub fn ar7v_raw_sha256_hex(value : Bytes) -> String {
@@ -106,7 +81,9 @@ pub fn Ar7vEnvironmentEvidence::parse(
 }
 
 ///|
-pub struct Ar7vSafeOpEnvironmentEvidence {
+/// Bounded decoder model for already-committed AR7M7 evidence. It is not a
+/// current target, verifier, permit, or executable capability.
+pub struct HistoricalAr7m7SafeOpEnvironmentEvidence {
   priv target_identity : String
   priv capture_interface : String
   priv interface_index : Int
@@ -123,14 +100,14 @@ pub struct Ar7vSafeOpEnvironmentEvidence {
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::parse(
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::parse(
   bytes : Bytes,
-) -> Ar7vSafeOpEnvironmentEvidence raise @verification_run.VerificationRunError {
+) -> HistoricalAr7m7SafeOpEnvironmentEvidence raise @verification_run.VerificationRunError {
   let fields = ar7v_parse_fields(bytes)
   let interface_index = ar7v_validate_fixed_environment_fields(
     fields,
     expected_count=34,
-    expected_schema=ar7m7_safeop_environment_schema_id,
+    expected_schema=historical_ar7m7_safeop_environment_schema_id,
   )
   for index in 26..<33 {
     if !ar7v_valid_digest(fields[index]) {
@@ -157,92 +134,92 @@ pub fn Ar7vSafeOpEnvironmentEvidence::parse(
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::target_identity(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::target_identity(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> String {
   self.target_identity
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::capture_interface(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::capture_interface(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> String {
   self.capture_interface
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::interface_index(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::interface_index(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> Int {
   self.interface_index
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::current_mac(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::current_mac(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> String {
   self.current_mac
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::verifier_sha256(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::verifier_sha256(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> String {
   self.verifier_sha256
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::composition_digest(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::composition_digest(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> String {
   self.composition_digest
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::verification_target_digest(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::verification_target_digest(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> String {
   self.verification_target_digest
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::identity_policy_digest(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::identity_policy_digest(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> String {
   self.identity_policy_digest
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::binding_digest(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::binding_digest(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> String {
   self.binding_digest
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::profile_digest(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::profile_digest(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> String {
   self.profile_digest
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::operation_policy_digest(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::operation_policy_digest(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> String {
   self.operation_policy_digest
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::mapping_digest(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::mapping_digest(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> String {
   self.mapping_digest
 }
 
 ///|
-pub fn Ar7vSafeOpEnvironmentEvidence::reobserved_at_ns(
-  self : Ar7vSafeOpEnvironmentEvidence,
+pub fn HistoricalAr7m7SafeOpEnvironmentEvidence::reobserved_at_ns(
+  self : HistoricalAr7m7SafeOpEnvironmentEvidence,
 ) -> Int64 {
   self.reobserved_at_ns
 }

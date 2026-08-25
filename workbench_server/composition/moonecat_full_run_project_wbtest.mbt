@@ -208,23 +208,8 @@ test "full-run assurance policy remains atomic and unfulfilled" {
 }
 
 ///|
-test "full-run resolver rejects SafeOp and selected-mode substitution" {
+test "full-run resolver rejects selected-mode substitution" {
   let full = try! exact_vt_ex_ca20_full_run_project_composition(@model.Native)
-  let safeop = try! exact_vt_ex_ca20_safeop_project_composition()
-  try {
-    ignore(
-      resolve_moonecat_full_run_project_composition(
-        safeop.revision_record(),
-        safeop.runnable(),
-        full.asset_bundle(),
-        @model.Native,
-      ),
-    )
-    fail("historical SafeOp closure was accepted as full-run r4")
-  } catch {
-    @application.InvalidComposition(_) => ()
-    error => fail("unexpected SafeOp/full-run mismatch error: \{Repr(error)}")
-  }
   try {
     ignore(
       resolve_moonecat_full_run_project_composition(

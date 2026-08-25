@@ -51,12 +51,13 @@ atomic scope 均取得 Passed assessment 和 Ed25519 claim。完整 digest 与�
 runnable/profile/单从站 topology/tool identity/run；不证明 cyclic、timing、zero-copy、
 多从站、断线恢复或 production readiness。
 
-AR7M7 随后把 exact VT EX CA20 SafeOp project 接入同一
+AR7M7 当时把 exact VT EX CA20 SafeOp project 接入同一
 `VerificationRunApplicationEntry`：fresh request/permit 固定 runnable、operation、
 resolved backend/config、target/effects 与 link/PDO/WKC 三个 atomic scope；operation port
 只经 already-open Lockwire `LinkSession` 调 MoonECAT，独立 verifier 从 CAS 重开 exact
-environment/result/trace/pcap 后调用 stack-owned verifier。该 composition 和 CLI 已可执行，
-但 AR7M7 本身未打开 NIC、启动 capture、连接设备或生成 SafeOp claim。
+environment/result/trace/pcap 后调用 stack-owned verifier。该composition和CLI在AR7M7时可执行，
+但AR7M7本身未打开NIC、启动capture、连接设备或生成SafeOp claim；P2-009/R4现已删除current
+project/runner/verifier/CLI，以下内容只描述历史evidence schema。
 
 AR7M7V 已在后续 fresh run 闭合该 exact hardware row：session
 `ar7m7-136182921000000` 的 complete bundle
@@ -265,7 +266,8 @@ ProjectDocument、Lockwire、Workbench core/frontend 都不得解析具体协议
 
 ### MoonECAT SafeOp/PDO 扩展
 
-SafeOp/PDO 纵切仍遵守 stack-owned integration 边界。MoonECAT 拥有 ESI projection、
+以下纵切是AR7M7V已提交artifact/claim的历史设计，不是current executable capability。
+当时SafeOp/PDO纵切遵守stack-owned integration边界：MoonECAT拥有ESI projection、
 CoE discovery、SM/FMMU 配置、PDO layout、WKC 计算、ESM transition、result schema 和
 assurance decoder；root composition 只固定这些 public asset 的 identity/digest，并把它们
 装入后续的 exact project revision、runnable 和 verification request。root、IsoProject 与
@@ -415,9 +417,9 @@ operator-facing native live executable 的 argv dispatch 也是运行前安全�
 只把零个用户参数解释为 live execute；assessment/bundle inspection 只接受各自 exact flag 加
 一个非空 digest。unknown、缺值、额外、重复或混合参数必须在读取 host clock、打开 CAS、
 构造 session/permit/target、spawn capture/verifier 或打开 NIC 前拒绝。CLI 形状 gate 不能替代
-内部 exact permit，也不能靠宽松 option lookup fallback 到 live operation。fixed `ar7m7`
-SafeOp executable 只接受零个用户参数，不继承 AR7V inspection command；任何其他 argv
-使用同一 pre-side-effect reject 原则。
+内部 exact permit，也不能靠宽松 option lookup fallback 到 live operation。历史fixed `ar7m7`
+SafeOp executable只接受零个用户参数；P2-009/R4已删除该binary和SafeOp verifier branch，
+current tree不提供兼容alias或重跑入口。
 
 Workbench 分别显示 configured、permit、capture、run、assessment、claim、grant 和 artifact 状态，不合成为全局“verified”绿灯，也不提供绕过 permit/grant 的 override button。provider-specific detail 通过编译期注册的有界 projection 显示；frontend/core 不解析具体协议。
 

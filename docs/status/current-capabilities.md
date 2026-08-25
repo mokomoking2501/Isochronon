@@ -8,16 +8,16 @@
 
 | 区域 | 当前已有 | 仍未闭合 / 不得声称 |
 | --- | --- | --- |
-| workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend；AR7V identity 与 AR7M7V SafeOp read-only PDO/WKC accepted scoped claims；AR7C exact ProductionRun claim/grant/permit gate；E5V fixed accepted graph 的只读 Workbench projection | 其他 target 与实际 production operation 现场证据 |
+| workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend；AR7V identity current path；AR7M7V SafeOp read-only PDO/WKC只保留accepted historical scoped claims；AR7C exact ProductionRun claim/grant/permit gate；E5V fixed accepted graph 的只读 Workbench projection | 其他 target 与实际 production operation 现场证据；retired SafeOp schema不能由current binary重跑 |
 | Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、hardened Windows Npcap transport、bounded pcapng/correlation、固定 identity 的 Windows no-shell host process adapter；AR7V 已实跑 Npcap/dumpcap/tshark | cyclic/timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy；跨 NIC/多从站结论 |
-| backend matrix | workspace 外 consumer 让同一 MoonECAT protocol runner registration 通过 simulation、strict replay、Fault→simulation decorator、no-live native-contract；AR7V 让 stack-owned identity operation 通过 fixed Windows/Npcap real target；AR7M7V 又让 exact SafeOp read-only PDO operation 通过同一运行入口、fixed `native.npcap`、独立 verifier 与 claim signer；ECAT2-R2 让同一 full-run ProjectRevision/template/network-plan 产生 Simulation/Replay/Fault-over-Simulation/Native 四个互斥的运行前 operation-only Runnable，但尚未执行；同一 multi-protocol project 另执行 PROFINET offline runner | 通用 cyclic/timing、断线恢复、多从站与设备互操作 |
-| object/protocol | `ContractSet` 只含逻辑对象语义；Concord 持有唯一 closed `GlobalProtocol`；`isoconformance` 给出 typed verdict；`CiA402SafeOpReadonlyObservation` 固定八个只读 drive→controller contract，具体 address/codec binding 由 MoonECAT 拥有 | PDO sample 到 Object Contract 的运行时 semantic bridge 与 object-level verdict |
-| project/workbench | validated `ProjectDocument`、单一 `ProjectInspection`、Activated/Runnable revision、exact assignment、三个 persistent storage ports；SafeOp operation-only project 固定 timing/link/backend/budget 且零 runner assignment，并已有 exact fresh permit/request/environment/operation/verifier/claim-issuer CLI composition；full-run project另固定exact profile/provider/manifest、四个运行前preset、run-cyclic r4与project-bound network plan，继续为零runner assignment且未执行；`VerificationRunApplication` 和 CLI/Workbench 共用 entry；一次 frozen bundle 显式固定 1..16 个 exact atomic scopes、完整 assessment set 与 per-Passed-scope claims；durable session replay preflight、file-backed bundle/assessment/claim/grant graph；AR7M7V 已提交一个 complete SafeOp live graph；AR7C production admission receipt；E5V 以启动前闭集 selector 重开 fixed accepted graph 并投影 interface/capture/assessment/claim/historical grant；Project/Run/Artifact/Host/Verification/Production Admission 六个独立 read model，无 global verified/override | full-run Workbench producer/permit/effect oracle、实际 production provider execution、现场 reconnect/timing，以及 AR7M7V graph 的 Workbench deployment selector |
-| live evidence | fixed “以太网 2”/Npcap/MoonECAT identity run：24 packets、12 transactions、trace/pcap/tshark exact mapping、两个 Passed assessment、两个 Ed25519 claims；同一 fixed target 的 SafeOp run：4188 packets、1000/1000 read-only LRD payload 和 WKC exact、三个 Passed assessment、三个 Ed25519 claims | OP/RxPDO/output、DC、4 ms timing 精度、multi-slave、Linux/embedded/PROFINET、重连、互操作/认证 |
+| backend matrix | workspace 外 consumer验证current identity与同一full-run ProjectRevision/template/network-plan的Simulation/Replay/Fault-over-Simulation/Native四个互斥运行前Runnable；AR7V identity operation已有fixed Windows/Npcap real target；AR7M7V SafeOp backend/verifier只作为历史artifact graph存在，current producer已删除；同一multi-protocol project另执行PROFINET offline runner | full-run producer、通用cyclic/timing、断线恢复、多从站与设备互操作 |
+| object/protocol | `ContractSet`只含逻辑对象语义；Concord持有唯一closed `GlobalProtocol`；`isoconformance`给出typed verdict；`profile_cia402`保留generic application contracts/protocol，已删除retired SafeOp operation专用profile | PDO sample到Object Contract的运行时semantic bridge与object-level verdict |
+| project/workbench | validated `ProjectDocument`、单一`ProjectInspection`、Activated/Runnable revision、exact assignment与三个persistent storage ports；current full-run project固定exact profile/provider/manifest、四个运行前preset、run-cyclic r4与project-bound network plan，零runner assignment且未执行；generic verification/CAS/claim/grant graph与六个read model仍在；AR7M7V complete SafeOp graph只读保留，current SafeOp project/runner/verifier/CLI已删除 | full-run Workbench producer/permit/effect oracle、实际production provider execution与现场reconnect/timing |
+| live evidence | fixed “以太网 2”/Npcap/MoonECAT identity run：24 packets、12 transactions、trace/pcap/tshark exact mapping、两个Passed assessment、两个Ed25519 claims；同一fixed target另有历史SafeOp run：4188 packets、1000/1000 read-only LRD payload和WKC exact、三个Passed assessment、三个Ed25519 claims | OP/RxPDO/output、DC、4 ms timing精度、multi-slave、Linux/embedded/PROFINET、重连、互操作/认证；历史SafeOp evidence不可重签或扩展 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
 2026-08-05 接受的 [EtherCAT 产品闭环架构](../architecture/ethercat-and-moonecat.md)
-定义目标而非新增当前能力。它没有把现有 SafeOp claim 扩大为 OP、output、通用 CoE、DC、
+定义目标而非新增当前能力。它没有把历史SafeOp claim扩大为OP、output、通用CoE、DC、
 multi-slave、recovery、Workbench live control、Linux/embedded、互操作、认证或发布证据。
 
 ## Lockwire 当前事实
@@ -86,12 +86,13 @@ AR7V 已闭合一个 concrete MoonECAT identity operation/backend/capture/verifi
 composition 与真实运行证据；当前 Npcap 路径仍正确声明为 `Copied`，不能称
 DMA/AF_XDP/end-to-end zero-copy，也不能从单次 identity run 推导 cyclic/timing 能力。
 
-AR7M7 先完成 SafeOp executable composition：fresh request/permit 精确固定 runnable、
+AR7M7 当时完成SafeOp executable composition：fresh request/permit精确固定runnable、
 operation、backend binding/config、target/effects 与 link/PDO/WKC 三 scope；operation port
 复用 already-open Lockwire session 调用 MoonECAT，独立 verifier 从 CAS 重开
 environment/result/trace/pcap 并调用 stack-owned external join。SafeOp result `.v2` 内嵌
 identity artifact，MoonECAT 先关联同次 native trace 的 identity TX/SII raw evidence，再给出
-PDO/WKC disposition。
+PDO/WKC disposition。P2-009/R4已删除current composition/runner/verifier/CLI/API；这段只记录
+已提交artifact graph的生成路径，不能由current tree重跑。
 
 AR7M7V 随后在 verifier SHA-256
 `21c0cdc667f940bc4f74117c60764c73815a6096ce1a8bc60ca1972d48d45467`
@@ -159,17 +160,11 @@ SafeOp 结果见
   与 PROFINET 组合，但当前 selected offline preset 只有 PROFINET runner assignment；
   MoonECAT 只形成 revision-bound typed identity operation selection，未混入周期 runner。
   catalog 中额外未选 Modbus bundle 不影响执行。
-  独立 SafeOp project composition 进一步固定 exact VT EX CA20 asset、只读 CiA 402
-  semantic profile、provider manifest、`ProjectRevisionRecord` 与 Native/NativeHost
-  `RunnableRevision`；selected task binding 不含 protocol role，因此 runner assignment 为零，
-  operation 由 AR7M7 的 exact verification request/permit 单独选择。AR7M7 还复用统一
-  application lifecycle、fixed host/CAS/capture/独立 verifier 和三 atomic scope CLI；
-  AR7M7V 已用该 exact composition 完成一次 fresh live evidence graph，但没有把
-  operation-only project 变成持续 `RunnerAssignment`，也没有解除其他 target/scope 的 blocker。
-  MoonECAT identity r1 与 SafeOp r2 现由同一 closed `ProductionOperationCatalog` 宣告；root
-  composition/manifest/runnable 固定 exact contract digest，并从 contract 取得 schema、filter、
-  scope、budget、cleanup 与 exhaustive typed generic effects。active session 持有原
-  Runnable/composition，工程或 catalog replacement 不热切换已运行 adapter。
+  历史SafeOp project曾固定exact VT EX CA20 asset/profile/manifest/operation-only Runnable并由
+  AR7M7V生成fresh evidence graph；P2-009/R4已删除该project、专用CiA 402 profile、runner、
+  verifier和CLI。MoonECAT current `ProductionOperationCatalog`只宣告identity r1与final
+  run-cyclic r4；root full-run composition从contract取得schema/filter/scope/budget/cleanup和
+  exhaustive typed effects，active session仍禁止热切换。
 - `fieldbus_core` 已整体删除且没有 re-export、deprecated alias 或旧 CLI。CiA 402
   语义位于 `profile_cia402`；CANopen、Modbus、Zenoh、MoonECAT、PROFINET 的具体
   binding/fixture 的 ownership 正在迁入各自 stack。MoonECAT 已切换到
@@ -190,8 +185,8 @@ SafeOp 结果见
   不是第四种 Lockwire backend mode。
 - MoonECAT stack owner 已提供 typed ordered `inspect-bus-identity`：显式 Ethernet
   context/absolute deadline、有界 transaction/retry/poll、own-TX echo relation、typed
-  result/effect witness、provider-owned capture filter 和独立 assurance decoder；同一 catalog
-  还固定现有 SafeOp read-only PDO contract。根组合不再复制 raw ID/schema/filter/scope 或手写
+  result/effect witness、provider-owned capture filter 和独立 assurance decoder；同一catalog
+  只再固定final run-cyclic r4。根组合不再复制raw ID/schema/filter/scope或手写
   permit effects，而是从 exact contract 投影并在运行前核对 policy budget。根组合
   从 exact `ProjectRevisionRecord` profile pin 构造 ordered instance binding/topology，
   缺失、错配或未消费的 selected MoonECAT profile fail closed；该 operation 不进入
@@ -251,8 +246,8 @@ SafeOp 结果见
   inspection → activation → persisted revision closure → runnable，并验证三个 storage
   port、power-cut recovery、artifact graph/claim pin/GC lifecycle；
 - 独立 `compat/provider_composition_consumer` 从公开 `.mbti` 消费根组合，证明
-  stack-owned MoonECAT identity/SafeOp contract、typed effect projection、budget/cleanup/
-  result/filter/scope/policy/topology 与 exact persisted profile closure 一致，同时只执行 selected
+  stack-owned MoonECAT identity/final full-run contract、typed effect projection、budget/cleanup/
+  result/filter/scope/policy/topology与exact persisted profile closure一致，同时只执行selected
   PROFINET offline runner；不再保留旧
   MoonECAT 四后端伪周期 runner 或 string `count_slaves` action；
 - 独立 `compat/workbench_typed_client_consumer` 只从公开 `.mbti` 使用顶层 read model
@@ -282,8 +277,8 @@ SafeOp 结果见
 `native-contract` 不打开 NIC。编译、contract test、loopback 和 descriptor 各自只是
 具体测试 provenance，不能形成全局 verified 状态。AR7V 只对 exact
 `windows-npcap.i226v-2`、exact runnable/profile/单从站 topology 和两个 identity-run scope
-形成 scoped verifier assessment/claim；AR7M7V 只对同一 target 的 exact SafeOp runnable、
-read-only PDO 与 WKC 三 scope 形成另一组 scoped assessment/claim。其他 NIC、OP/output、
+形成 scoped verifier assessment/claim；AR7M7V历史graph只对同一target当时的exact SafeOp
+runnable、read-only PDO与WKC三scope形成另一组scoped assessment/claim。其他NIC、OP/output、
 DC、timing、多从站、ThreadX board、802.1AS、PROFINET、重连与互操作 evidence row 继续保持
 对应 `Blocked`/`Deferred`，不得由这两个 graph 横向解除。
 
@@ -312,9 +307,9 @@ plan-bound per-device resumable SDO/Info/Abort/Emergency logical machine，实�
 octet/transition/deadline bounds，且logical state可跨cycle而EtherCAT datagram不可跨cycle outstanding；
 CoE production API不暴露raw datalink PDU。006E又闭合PreOp stale-inbox drain、activated CoE
 InitCmd、PDO Configuration/Assignment download+readback、完整PDO发布后的inbound-first/device
-round-robin/cutoff scheduler、timeout/backpressure/result/Emergency history和统一cleanup。历史SafeOp
-operation的private lifecycle也只驱动同一`BaseCoeMachine`，旧`SdoResponse`和独立
-codec/segment/retry owner已删除。007又闭合per-device FreeRun/exact ESI DC selection、network-plan v4
+round-robin/cutoff scheduler、timeout/backpressure/result/Emergency history和统一cleanup。P2-009/R4
+随后删除整个历史SafeOp operation closure、root project/runner/verifier/CLI与专用profile，不保留
+alias。007又闭合per-device FreeRun/exact ESI DC selection、network-plan v4
 resource bounds、32/64-bit capability、SYNC0 activation/readback、bounded lock、cycle monitor/FRMW、typed
 unlock/drift-WKC failure和deactivation cleanup；只声明DC-register与host-link observations，所有live/runtime/
 wire/external timing、physical-output和clock-conversion flags仍为false。008 nested commit `c8a5294`
@@ -324,9 +319,9 @@ cleanup fault matrix、CopyInfo和caller-owned fresh restart deterministic tests
 ECAT2-R2现已用nested `03ca113`的provider-owned template建立独立root full-run
 ProjectRevision/profile/provider manifest/operation-only Runnable与project-bound network-plan v4；
 Simulation/Replay/Fault-over-Simulation/Native四个运行前preset保持同一project/template/plan truth、
-零runner assignment且不创建LinkSession。历史SafeOp manifest仍只绑定
-`moonecat.safeop-readonly-pdo` r2，未被静默解释为full MainDevice r4或重签。
-breaking cleanup、Workbench full-run producer和fresh hardware evidence仍未闭合，因此仍不得声明
+零runner assignment且不创建LinkSession。历史SafeOp manifest/current API已删除；既有CAS graph
+未被静默解释为full MainDevice r4或重签。breaking cleanup已闭合，Workbench full-run producer和
+fresh hardware evidence仍未闭合，因此仍不得声明
 Base MainDevice Closure、Class B baseline closure/classification或最终发布interface。
 Base feature 301 已选择 ENI reading；
 full SII online configurator 是 optional engineering capability，boot observation 不得称为第二个

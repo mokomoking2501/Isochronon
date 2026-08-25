@@ -4,11 +4,6 @@ fn moonecat_identity_operation_contract() -> @isochronon_provider.ProductionOper
 }
 
 ///|
-fn moonecat_safeop_operation_contract() -> @isochronon_provider.ProductionOperationContract {
-  @isochronon_provider.production_operation_catalog().safeop_readonly_pdo()
-}
-
-///|
 fn moonecat_full_run_operation_contract() -> @isochronon_provider.ProductionOperationContract {
   @isochronon_provider.production_operation_catalog().run_cyclic()
 }
@@ -83,60 +78,6 @@ fn validate_moonecat_identity_operation(
     policy.max_wire_transactions() > max_wire_transactions {
     raise @application.InvalidComposition(
       "MoonECAT identity policy exceeds its production operation budget",
-    )
-  }
-}
-
-///|
-fn validate_moonecat_safeop_operation(
-  contract : @isochronon_provider.ProductionOperationContract,
-  policy : @isochronon_provider.SafeOpPdoPolicy,
-) -> Unit raise @application.WorkbenchApplicationError {
-  let requirements = contract.requirements()
-  let effects = contract.effects()
-  if contract.family() != @isochronon_provider.RunCyclic ||
-    contract.revision() != 2 ||
-    contract.cleanup() != @isochronon_provider.ReturnToPreOperational ||
-    contract.assurance_scopes().length() != 2 ||
-    effects !=
-    [
-      @isochronon_provider.MutateVolatileExternalState,
-      @isochronon_provider.OpenExternalInterface,
-      @isochronon_provider.TransmitExternalData,
-    ] ||
-    requirements !=
-    [
-      @isochronon_provider.AbsoluteDeadline,
-      @isochronon_provider.ActivatedDeviceProfile,
-      @isochronon_provider.BoundedEvidenceSink,
-      @isochronon_provider.BoundedResult,
-      @isochronon_provider.CallerOwnedLinkSession,
-      @isochronon_provider.ExclusiveLinkLease,
-    ] {
-    raise @application.InvalidComposition(
-      "MoonECAT SafeOp operation contract is not the exact supported shape",
-    )
-  }
-  let budget = contract.budget()
-  let max_cycles = match budget.max_cycles() {
-    Some(value) => value
-    None =>
-      raise @application.InvalidComposition(
-        "MoonECAT SafeOp operation has no finite cycle budget",
-      )
-  }
-  let max_evidence_events = match budget.max_evidence_events() {
-    Some(value) => value
-    None =>
-      raise @application.InvalidComposition(
-        "MoonECAT SafeOp operation has no finite evidence budget",
-      )
-  }
-  if budget.max_devices() != 1 ||
-    policy.cycles() > max_cycles ||
-    policy.max_evidence_events() > max_evidence_events {
-    raise @application.InvalidComposition(
-      "MoonECAT SafeOp policy exceeds its production operation budget",
     )
   }
 }

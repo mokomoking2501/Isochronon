@@ -177,13 +177,10 @@ ECAT2 的 implementation row 与 hardware evidence row 继续分离；只有 exa
    nested `03ca113`已提供provider-owned full-run plan template；root R2现已建立exact
    project/profile/provider manifest、四个运行前operation-only Runnable和project-bound
    network-plan closure；
-5. `ECAT2-R4` / `ECAT-P2-009`：P7已删除旧 MoonECAT executor、direct production
-   CLI/backend和重复trace/replay/fault/time/HIL；006B nested commit `11ec974`已删除legacy
-   `Rmsm`/`MailboxSession`/public counter并迁移SafeOp consumer；006C又封闭channel/verified/plan
-   fields并删除旧queue/transaction API；006D已落final logical machine且未保留第二transport。
-   root R2已消费final interface；现在由nested P2-009先执行breaking residual cleanup，再由root
-   R4回填。在006E–008 replacement后、Workbench/live evidence前，只清理临时SafeOp private closure、残余旧API和
-   过期maturity/release surface，不保留兼容层；
+5. `ECAT2-R4` / `ECAT-P2-009`：已由nested `934c7ef`与root R4完成。P7删除旧
+   runtime/backend与重复mechanics，R2消费final interface；P2-009/R4随后breaking删除历史SafeOp
+   provider API、project/runner/verifier/CLI、专用profile与过期release surface，不保留兼容层。
+   历史CAS/claim只读保留，不能通过current binary重跑retired schema；
 6. `ECAT2-R3`：只对 final MainDevice/provider seam 建立 Workbench typed actions/read models，
    仍只调用 headless application；
 7. `ECAT2-V1..V3`：对 cleanup 后 exact runnable/binary 分别取得 OP/PDO/SDO、DC/timing、

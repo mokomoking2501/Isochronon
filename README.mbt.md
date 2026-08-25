@@ -29,8 +29,8 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   runner/action selection 与 lifecycle contract；
 - `provider_canopen`、`provider_modbus`、`provider_zenoh`：各自拥有离线
   wire binding/fixture；
-- `MoonECAT/isochronon_provider`：stack-owned closed production operation catalog；当前
-  exact identity r1、SafeOp read-only PDO r2 与 final MainDevice full-run r4 contract 原子固定 family/requirements/effects/
+- `MoonECAT/isochronon_provider`：stack-owned closed production operation catalog；当前只由
+  exact identity r1 与 final MainDevice full-run r4 contract 原子固定 family/requirements/effects/
   budget/result/cleanup/filter/scope，根 composition 只投影同一 contract 并 exhaustive typed
   映射 generic permit effects；根
   `provider_moonecat` 已删除；`provider_profinet` 仍是待迁移的根 integration；
@@ -51,15 +51,14 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   E5V 可在 server 启动前用闭集 `ar7vf-fixed` selector 只读重开 exact accepted CAS graph，
   投影 interface/capture/evidence/historical grant，但不重跑现场 operation，也不把历史
   grant 变成当前 admission；不合成 global verified，也不提供 admission override；
-  SafeOp composition 固定 exact VT EX CA20 asset、只读 CiA 402 profile、provider
-  manifest、operation contract digest、operation-only `RunProfilePlan` 与零 runner assignment
-  runnable；identity/SafeOp target、Verification/Production admission 和 RunPermit 不再手写
-  operation metadata/effect 数组；AR7M7 已把
-  它接入唯一 `VerificationRunApplicationEntry`、fixed Windows/Npcap host、CAS/capture、
-  独立 verifier 和三个 atomic scope；AR7M7V 的 fresh session
+  历史AR7M7曾将SafeOp operation-only composition接入
+  `VerificationRunApplicationEntry`、fixed Windows/Npcap host、CAS/capture和独立verifier；
+  AR7M7V 的 fresh session
   `ar7m7-136182921000000` 已在 exact VT EX CA20 target 完成 1000-cycle SafeOp
   read-only PDO run，并分别取得 link/PDO/WKC Passed assessment 与 Ed25519 claim。该证据
-  不覆盖 OP、RxPDO/output、DC、4 ms timing 精度、多从站、重连或 production readiness；
+  仍可按CAS digest只读检查，但current SafeOp project/runner/verifier/CLI/provider API已breaking
+  删除，不能重跑或扩展；它也不覆盖 OP、RxPDO/output、DC、4 ms timing 精度、多从站、重连或
+  production readiness；
   独立 full-run composition 现只消费 MoonECAT provider-owned plan template，按同一 canonical
   ProjectRevision 编译 immutable network-plan v4，并为 Simulation/Replay/Fault-over-Simulation/
   Native 固定四个互斥的运行前 operation-only Runnable；四者共用同一 plan/manifest/operation
@@ -87,5 +86,5 @@ fixed native `ar7v` executable 只有零个用户参数可进入 live identity r
 `--inspect-assessment DIGEST` / `--inspect-bundle DIGEST` 两个 exact argv 形状可执行
 只读 CAS inspection，任何 unknown、缺值、空值、额外或混合参数都在 host clock、CAS、
 session/permit、capture 和 NIC side effect 前 fail closed。该 CLI gate 不替代 run 内部 permit。
-fixed native `ar7m7` SafeOp executable 更窄：只接受零个用户参数，不提供 inspection、
-`--run` 或兼容 alias；任何其他 argv 同样在副作用前拒绝。
+历史fixed native `ar7m7` SafeOp executable及对应current verifier branch已退役；需要复核旧
+artifact时只读CAS/Git history，不通过current binary重跑retired schema。

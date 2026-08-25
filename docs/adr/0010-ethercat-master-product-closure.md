@@ -67,8 +67,8 @@ ETG certification 证据。
   session 禁止热切换。
 - full runtime hardware validation 必须产生新的 permit、capture、result、assessment 和
   claim；历史 identity/SafeOp claim 不得重签或升级。
-- 当前能力页必须继续明确只证明 fixed target 的 identity 与 SafeOp read-only PDO/WKC，
-  直到相应 implementation 和 live evidence task 分别闭合。
+- 当前能力页必须把fixed target identity与SafeOp read-only PDO/WKC标为历史scoped evidence；
+  P2-009/R4删除SafeOp current executor后，该graph只能只读检查，不能作为current capability重跑。
 
 ## Rejected Alternatives
 

@@ -36,15 +36,14 @@ test "claim signer requires passed assessment with fixed verifier identity" {
   let identity = ar7v_verifier_test_assessment(
     verifier_id=@contract.ar7v_verifier_id,
   )
-  let safeop = ar7v_verifier_test_assessment(
-    verifier_id=@contract.ar7m7_safeop_verifier_id,
-  )
   assert_true(
     ar7v_claim_signer_accepts_assessment(identity, identity.digest_hex()),
   )
-  assert_true(ar7v_claim_signer_accepts_assessment(safeop, safeop.digest_hex()))
   assert_false(
-    ar7v_claim_signer_accepts_assessment(safeop, ar7v_verifier_test_digest('d')),
+    ar7v_claim_signer_accepts_assessment(
+      identity,
+      ar7v_verifier_test_digest('d'),
+    ),
   )
   for
     status in [
@@ -53,7 +52,7 @@ test "claim signer requires passed assessment with fixed verifier identity" {
       @isoassurance.Untrusted,
     ] {
     let rejected = ar7v_verifier_test_assessment(
-      verifier_id=@contract.ar7m7_safeop_verifier_id,
+      verifier_id=@contract.ar7v_verifier_id,
       status~,
     )
     assert_false(

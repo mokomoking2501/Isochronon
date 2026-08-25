@@ -23,7 +23,6 @@ import {
   "mokomoking2501/provider_profinet",
   "mokomoking2501/provider_profinet/trace_bridge",
   "mokomoking2501/workbench_server/application",
-  "mokomoking2501/workbench_server/ar7v_contract",
   "mokomoking2501/workbench_server/ar7v_deployment",
   "moonbitlang/core/encoding/utf8",
 }

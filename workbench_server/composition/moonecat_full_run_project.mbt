@@ -403,7 +403,7 @@ pub fn resolve_moonecat_full_run_project_composition(
   }
   let selected_assets = record.selected_assets()
   if selected_assets.length() != 2 ||
-    !contains_exact_selected_asset(
+    !full_run_contains_exact_selected_asset(
       selected_assets,
       @activation.ProfileDependency,
       moonecat_full_run_profile_requirement_id,
@@ -412,7 +412,7 @@ pub fn resolve_moonecat_full_run_project_composition(
       moonecat_profile_asset_revision,
       profile.digest(),
     ) ||
-    !contains_exact_selected_asset(
+    !full_run_contains_exact_selected_asset(
       selected_assets,
       @activation.ProviderManifestDependency,
       moonecat_full_run_provider_requirement_id,
@@ -515,6 +515,26 @@ pub fn resolve_moonecat_full_run_project_composition(
     selected_mode: mode,
     digest,
   }
+}
+
+///|
+fn full_run_contains_exact_selected_asset(
+  assets : ArrayView[@storage.SelectedProjectAssetPin],
+  kind : @activation.ResolvedDependencyKind,
+  requirement_id : String,
+  owner_identity : String,
+  asset_identity : String,
+  revision : Int,
+  digest : String,
+) -> Bool {
+  assets.any(asset => {
+    asset.kind() == kind &&
+    asset.requirement_id() == requirement_id &&
+    asset.owner_identity() == owner_identity &&
+    asset.asset_identity() == asset_identity &&
+    asset.revision() == revision &&
+    asset.digest() == digest
+  })
 }
 
 ///|

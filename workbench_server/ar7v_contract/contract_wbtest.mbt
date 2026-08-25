@@ -19,16 +19,6 @@ test "AR7V environment evidence accepts the fixed host and UTC observation" {
 }
 
 ///|
-test "AR7M7 deadline and permit remain bounded and ordered" {
-  assert_eq(ar7m7_safeop_run_deadline_ns, 30_000_000_000L)
-  assert_eq(ar7m7_safeop_permit_ttl_ns, 35_000_000_000L)
-  assert_eq(ar7m7_safeop_max_trace_events, 32_768)
-  assert_eq(ar7m7_safeop_max_frames, 8192)
-  assert_eq(ar7m7_safeop_max_evidence_events, 12_288)
-  assert_true(ar7m7_safeop_permit_ttl_ns > ar7m7_safeop_run_deadline_ns)
-}
-
-///|
 test "AR7V environment evidence preserves a fresh positive interface index" {
   let evidence = Ar7vEnvironmentEvidence::parse(
     ar7v_environment_fixture("1785781427829804300", interface_index="11"),
@@ -77,9 +67,9 @@ test "AR7V verifier decoder preserves a bounded assess rejection" {
 }
 
 ///|
-test "AR7M7 SafeOp environment preserves exact composition and operation pins" {
-  let evidence = Ar7vSafeOpEnvironmentEvidence::parse(
-    ar7m7_safeop_environment_fixture(),
+test "historical AR7M7 SafeOp environment decoder preserves committed pins" {
+  let evidence = HistoricalAr7m7SafeOpEnvironmentEvidence::parse(
+    historical_ar7m7_safeop_environment_fixture(),
   )
   assert_eq(evidence.target_identity(), ar7v_target_identity)
   assert_eq(evidence.interface_index(), 11)
@@ -91,8 +81,8 @@ test "AR7M7 SafeOp environment preserves exact composition and operation pins" {
   assert_eq(evidence.operation_policy_digest(), "1".repeat(64))
   assert_eq(evidence.mapping_digest(), "2".repeat(64))
   try {
-    let _ = Ar7vSafeOpEnvironmentEvidence::parse(
-      ar7m7_safeop_environment_fixture(mapping_digest="z".repeat(64)),
+    let _ = HistoricalAr7m7SafeOpEnvironmentEvidence::parse(
+      historical_ar7m7_safeop_environment_fixture(mapping_digest="z".repeat(64)),
     )
   } catch {
     _ => ()
@@ -149,13 +139,13 @@ fn ar7v_environment_fixture(
 }
 
 ///|
-fn ar7m7_safeop_environment_fixture(
+fn historical_ar7m7_safeop_environment_fixture(
   mapping_digest? : String = "2".repeat(64),
 ) -> Bytes {
   let builder = StringBuilder::new()
   for
     value in [
-      ar7m7_safeop_environment_schema_id,
+      historical_ar7m7_safeop_environment_schema_id,
       ar7v_target_identity,
       "\\Device\\NPF_{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
       "{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
