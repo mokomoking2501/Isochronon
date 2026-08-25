@@ -36,11 +36,11 @@ live/interoperability/certification evidence。
 | 402 | Mailbox Resilient Layer | shall | Required | P2-006B `11ec974` same-Cnt/Repeat implementation complete；P2-006E integration pending |
 | 403 | Multiple Mailbox Channels | may | Not selected | Base v1 one logical active service per device |
 | 404 | Mailbox Polling | shall | Required | P2-006C `be2a7d2` PollTime/StatusBitAddr plan complete；P2-006E executor pending |
-| 501 | SDO Up/Download | shall | Required | P2-006A codec + P2-006D machine |
-| 502 | Segmented Transfer | should | Selected | P2-006A/P2-006D |
-| 503 | Complete Access | should; shall if ENI import | Required because full ENI selected | P2-006A/P2-006D/P2-006P2 |
-| 504 | SDO Information Service | should | Selected | P2-006A/P2-006D |
-| 505 | Emergency Message | shall | Required | P2-006A decoder + central dispatcher/P2-006D |
+| 501 | SDO Up/Download | shall | Required | P2-006A codec + P2-006D `691768f` resumable machine complete；P2-006E MainDevice integration pending |
+| 502 | Segmented Transfer | should | Selected | P2-006A codec + P2-006D `691768f` toggle/size state complete；P2-006E integration pending |
+| 503 | Complete Access | should; shall if ENI import | Required because full ENI selected | P2-006P2 full ENI + P2-006A codec + P2-006D `691768f` machine complete；P2-006E startup execution pending |
+| 504 | SDO Information Service | should | Selected | P2-006A codec + P2-006D `691768f` fragment/Error machine complete；P2-006E integration pending |
+| 505 | Emergency Message | shall | Required | P2-006A decoder + P2-006B dispatcher + P2-006D `691768f` bounded active/idle observation complete；P2-006E integration pending |
 | 506 | PDO transmission with CoE | may | Not selected | Base PDO uses cyclic process image, not acyclic CoE PDO service |
 | 1101 | DC support | shall if supported | Selected；Required when DC mode is selected | P2-007；FreeRun plan remains valid when DC mode is not selected |
 | 1102 | Continuous propagation-delay measurement | should | Not selected | future DC target revision |

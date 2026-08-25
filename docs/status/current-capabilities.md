@@ -307,8 +307,10 @@ no-ack path计为deterministic implementation闭合。006B nested commit `11ec97
 并删除public `MailboxCounter`/`Rmsm`/`MailboxSession`。006C nested commit `be2a7d2`又将network plan
 升为schema v3，固定per-device PollTime/StatusBitAddr、exact SM/FMMU/OP-LRD/WKC、application/full-
 cyclic/internal input分离及全部executor bounds；MainDevice只发布application input，channel timeout/
-retry只从plan取得，公开state fields均private。Base CoE resumable service machine、MainDevice scheduler
-integration、DC/recovery、Workbench和
+retry只从plan取得，公开state fields均private。006D nested commit `691768f`已在final `coe`闭合
+plan-bound per-device resumable SDO/Info/Abort/Emergency logical machine，实际消费pending/result/
+octet/transition/deadline bounds，且logical state可跨cycle而EtherCAT datagram不可跨cycle outstanding；
+CoE production API不暴露raw datalink PDU。MainDevice cyclic/startup scheduler integration、DC/recovery、Workbench和
 fresh hardware evidence仍未闭合，因此仍不得声明 Base MainDevice Closure、Class B baseline
 closure/classification 或最终发布 interface。provider-private SafeOp同步helper只作006E前migration
 closure，不能成为第二个长期executor。
