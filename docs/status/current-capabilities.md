@@ -287,7 +287,7 @@ read-only PDO 与 WKC 三 scope 形成另一组 scoped assessment/claim。其他
 DC、timing、多从站、ThreadX board、802.1AS、PROFINET、重连与互操作 evidence row 继续保持
 对应 `Blocked`/`Deferred`，不得由这两个 graph 横向解除。
 
-2026-08-25 的 P1–P6 owner cutover 已新增 bounded full ETG.2100/ENI v1.7 document、canonical
+2026-08-25 的 P1–P7 owner cutover 已新增 bounded full ETG.2100/ENI v1.7 document、canonical
 asset/exact activation，固定 final `datalink` frame/PDU/address/WKC/register/SM/FMMU owner，收窄
 protocol-neutral `mailbox`，形成 `coe -> mailbox -> datalink` plan-fragment dependency，并把 full
 SII/mapping 与 EoE/FoE/SoE 移入未选择的 engineering/optional packages。P2-004/005 的 no-live
@@ -298,13 +298,14 @@ fragments编入immutable plan。P6 已新增 final `main_device`，闭合 typed 
 feature101 InitCmd/original multi-PDU cyclic execution、103 emulated all-path no-ack、104 compiled
 timeout/OpOnly、1201 complete-input→next-generation CopyInfo 与 bounded safe cleanup；provider catalog
 `moonecat.run-cyclic` 已升 revision 2/result v2，并由 running Lockwire session/provenance/effect-authority
-adapter接入 final core。当前 MoonECAT 仍有 public legacy `runtime.Runtime`、旧
-`EtherCatEsmSession`/result v1双 executor residual和legacy `protocol` transaction consumer。新增资料还证明 legacy
-`protocol.request_state_aware(device_emulation=true)` 会设置 ETG.1500 §5.3.3 明确禁止的
-Error Indication Ack，production cleanup 也未消费 device-emulation policy；因此 feature 103
-只能由final P6 path计为implementation闭合，legacy path不得advertise。P7 尚未完成旧 runtime/protocol/HAL
-facade删除，因此
-仍不得声明 Base MainDevice Closure、Class B baseline closure/classification 或最终发布 interface。
+adapter接入 final core。P7 nested commit `f51963f` 已删除 public legacy `runtime.Runtime`、旧
+`EtherCatEsmSession`/result v1双 executor、legacy `protocol/hal` facade、direct run CLI、重复
+monitor/report/evidence/HIL和`legacy_runtime_compatible`；owner errors、fixture simulation、embedded
+link-port skeleton和host-only ESI/full-ENI converter已迁到final package。feature 103现在只由final P6
+no-ack path计为deterministic implementation闭合。Base CoE channel/scheduler、DC/recovery、Workbench和
+fresh hardware evidence仍未闭合，因此仍不得声明 Base MainDevice Closure、Class B baseline
+closure/classification 或最终发布 interface。provider-private SafeOp同步helper只作006E前migration
+closure，不能成为第二个长期executor。
 Base feature 301 已选择 ENI reading；
 full SII online configurator 是 optional engineering capability，boot observation 不得称为第二个
 online configuration truth。原始 ETG.1500 PDF 另确认 OCR matrix 遗漏 mandatory feature 1201；
@@ -339,7 +340,7 @@ implementation evidence，不是多设备故障恢复、live physical output或C
 - `provider_modbus/`
 - `provider_zenoh/`
 - `MoonECAT/{device_profile,datalink,mailbox,coe,engineering,network_plan,main_device}/`
-- `MoonECAT/{protocol,runtime}/` 与旧 provider executor（P7待删除的事实，不是 ADR-0011 目标 package graph）
+- `MoonECAT/fixtures/simulation/`、`MoonECAT/main_device/link_port/embedded/`
 - `MoonECAT/isochronon_provider/`
 - `provider_profinet/`
 - `compat/provider_composition_consumer/`

@@ -84,9 +84,10 @@ workbench_api
 - 删除 production facade 中的 package inventory、source scanning、self-proof reports。
 - 根 `provider_moonecat` 已在 AR7M3 迁入 `MoonECAT/isochronon_provider` 后直接删除；
   `provider_profinet` 等迁入各自 stack owner 后同样直接删除，不保留 compatibility re-export。
-- MoonECAT 删除 `device_profile -> runtime` 依赖倒置、public legacy `runtime.Runtime` 与 production
-  `EtherCatEsmSession` 双 executor，以及 `hal.Nic.open_/close`、MoonECAT Clock/FileAccess/
-  FramePool/ZeroCopy lifecycle。MainDevice 只接受 caller-owned already-running link port。
+- MoonECAT P7（nested `f51963f`）已删除 `device_profile -> runtime` 依赖倒置、public legacy
+  `runtime.Runtime` 与 production `EtherCatEsmSession` 双 executor，以及 `hal.Nic.open_/close`、
+  MoonECAT Clock/FileAccess/FramePool/ZeroCopy lifecycle。MainDevice 只接受 caller-owned
+  already-running link port；这些旧入口不得在后续任务恢复。
 - MoonECAT `mailbox` 不再聚合 SII/FMMU 与 CoE/FoE/EoE/SoE；DLL mailbox、Base CoE 和 optional
   application protocol pack 分包并由运行前 selected catalog 组合。
 - MoonECAT 不再把 online configuration 与启动 network observation 合并为 `scan` truth；Base 选择

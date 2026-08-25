@@ -169,11 +169,12 @@ ECAT2 的 implementation row 与 hardware evidence row 继续分离；只有 exa
    `ECAT-P2-006B..006E`、`ECAT-P2-007..008`：保留已验证 plan/ESM/PDO semantics，先把 CoE
    codec 放入最终 `coe/`，再依次切分 device-description/full ENI、把 legacy SII 移出 mailbox
    （full SII/online Configuration Function 保持 optional）、datalink/mailbox、already-running
-   link port、Network Plan Compiler、MainDevice core、legacy runtime/optional packs，最后闭合 mailbox channel/inbox plan/
+   link port、Network Plan Compiler、MainDevice core、legacy runtime/optional packs（P7由nested `f51963f`完成），最后闭合 mailbox channel/inbox plan/
    resumable CoE/cyclic-startup integration、DC 和 multi-slave recovery；
-5. `ECAT2-R4` / `ECAT-P2-009`：在 Workbench/live evidence 前删除旧 MoonECAT executor、
-   direct production CLI/backend、重复 trace/replay/fault/time/HIL、旧 API 和过期 maturity，
-   不保留兼容层；
+5. `ECAT2-R4` / `ECAT-P2-009`：P7已删除旧 MoonECAT executor、direct production
+   CLI/backend和重复trace/replay/fault/time/HIL；在006B–008 replacement后、Workbench/live
+   evidence前，只清理临时SafeOp private closure、legacy `Rmsm`/mailbox seam、残余旧API和
+   过期maturity/release surface，不保留兼容层；
 6. `ECAT2-R3`：只对 final MainDevice/provider seam 建立 Workbench typed actions/read models，
    仍只调用 headless application；
 7. `ECAT2-V1..V3`：对 cleanup 后 exact runnable/binary 分别取得 OP/PDO/SDO、DC/timing、
