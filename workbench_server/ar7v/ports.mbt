@@ -256,12 +256,14 @@ pub impl @verification_run.VerificationOperationPort for Ar7vOperationPort with 
         "MoonECAT: \{Repr(error)}",
       )
   }
-  @verification_run.VerificationEvidenceArtifact::from_content_address(
-    owner=@isochronon_provider.isochronon_provider_package_id(),
-    schema_id=result.schema_id(),
-    content_digest=result.digest(),
-    canonical_bytes=result.canonical_bytes(),
-  )
+  @verification_run.VerificationOperationStepResult::completed([
+    @verification_run.VerificationEvidenceArtifact::from_content_address(
+      owner=@isochronon_provider.isochronon_provider_package_id(),
+      schema_id=result.schema_id(),
+      content_digest=result.digest(),
+      canonical_bytes=result.canonical_bytes(),
+    ),
+  ])
 }
 
 ///|
@@ -308,14 +310,14 @@ pub impl @verification_run.VerificationOperationPort for Ar7vOperationPort with 
       )
   }
   self.remove(handle)
-  Some(
+  @verification_run.VerificationOperationStepResult::completed([
     @verification_run.VerificationEvidenceArtifact::from_content_address(
       owner="lockwire.trace",
       schema_id="lockwire.run-trace-artifact.v2",
       content_digest=trace.digest_hex(),
       canonical_bytes=trace.canonical_bytes(),
     ),
-  )
+  ])
 }
 
 ///|
@@ -324,22 +326,25 @@ pub impl @verification_run.VerificationOperationPort for Ar7vOperationPort with 
   handle,
 ) {
   let state = self.find(handle, @verification_run.BackendTerminalStage)
-  let trace = state.session.abort("verification-run-abort") catch {
+  let step = try {
+    let trace = state.session.abort("verification-run-abort")
+    @verification_run.VerificationOperationStepResult::completed([
+      @verification_run.VerificationEvidenceArtifact::from_content_address(
+        owner="lockwire.trace",
+        schema_id="lockwire.run-trace-artifact.v2",
+        content_digest=trace.digest_hex(),
+        canonical_bytes=trace.canonical_bytes(),
+      ),
+    ])
+  } catch {
     error =>
-      raise @verification_run.StageRejected(
-        @verification_run.BackendTerminalStage,
-        "abort: \{Repr(error)}",
+      @verification_run.VerificationOperationStepResult::failed(
+        [],
+        detail="abort: \{Repr(error)}",
       )
   }
   self.remove(handle)
-  Some(
-    @verification_run.VerificationEvidenceArtifact::from_content_address(
-      owner="lockwire.trace",
-      schema_id="lockwire.run-trace-artifact.v2",
-      content_digest=trace.digest_hex(),
-      canonical_bytes=trace.canonical_bytes(),
-    ),
-  )
+  step
 }
 
 ///|

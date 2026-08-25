@@ -37,7 +37,9 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
 - `isoproject`：canonical 工程文档、检查、激活、运行许可与三个持久化端口；
   file adapter 已覆盖 immutable revision closure、checksum transaction、CAS claim
   graph、recovery/quarantine 和 pin-aware GC；`VerificationRunApplication` 在同一
-  frozen bundle 上固定 1..16 个 exact atomic scopes，并分别追加 assessment/claim；
+  frozen bundle 上固定 1..16 个 exact atomic scopes，并分别追加 assessment/claim；provider
+  execute/backend terminal/abort以bounded multi-artifact step result原子返回partial evidence与
+  failure，使Incomplete路径也不丢stack terminal artifact或Lockwire trace；
   `production_admission` 从 exact CAS graph 派生短期 grant、消费独立 one-time permit，
   冻结 canonical receipt 与 pre-run-only selection；
   filesystem capability 不新增 domain port；

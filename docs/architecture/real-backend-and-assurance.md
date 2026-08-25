@@ -236,6 +236,14 @@ TX truth point 分开记录：
 
 `finish`、`abort` 和 cleanup 必须幂等，总是尝试 close。cleanup 失败也必须产生 terminal `Incomplete`，不能遗失已经发生的 effects。
 
+provider operation的execute、backend terminal和abort通过bounded
+`VerificationOperationStepResult`原子返回零到16个content-addressed artifact及optional failure
+detail。execute/reach失败时application先保留partial provider/trace artifact，再执行abort；abort
+返回后port必须释放handle，即使同一result报告cleanup incomplete。application把全部可得artifact
+写入同一frozen VerificationRun bundle并标记原stage或cleanup为`Incomplete`。`open_backend`在尚未
+产生handle/evidence前失败仍使用typed exception；不得用exception-only路径丢弃已经形成的stack
+terminal artifact，也不得把provider artifact和Lockwire trace合成第二种私有bundle。
+
 ## Windows/Npcap backend
 
 AR7B 必须深化现有 `native.npcap`，不得新建重复的 `windows_npcap` backend。目标改造包括：

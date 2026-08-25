@@ -93,8 +93,67 @@ pub(open) trait VerificationEnvironmentPort {
 }
 
 ///|
+/// Bounded evidence returned atomically with one operation lifecycle step.
+/// A failed execute or terminal step retains all evidence produced before the
+/// failure while the application still owns cleanup and bundle disposition.
+pub struct VerificationOperationStepResult {
+  priv artifacts : Array[VerificationEvidenceArtifact]
+  priv failure_detail : String?
+}
+
+///|
+fn VerificationOperationStepResult::make(
+  artifacts : Array[VerificationEvidenceArtifact],
+  failure_detail : String?,
+) -> VerificationOperationStepResult raise VerificationRunError {
+  if artifacts.length() > 16 ||
+    Set::Set(artifacts.map(value => value.digest_hex())).length() !=
+    artifacts.length() ||
+    failure_detail
+    .map(value => value.is_empty() || @utf8.encode(value).length() > 4096)
+    .unwrap_or(false) {
+    raise InvalidVerificationRequest(
+      "verification operation step result is invalid or unbounded",
+    )
+  }
+  { artifacts: artifacts.copy(), failure_detail }
+}
+
+///|
+pub fn VerificationOperationStepResult::completed(
+  artifacts : Array[VerificationEvidenceArtifact],
+) -> VerificationOperationStepResult raise VerificationRunError {
+  VerificationOperationStepResult::make(artifacts, None)
+}
+
+///|
+pub fn VerificationOperationStepResult::failed(
+  artifacts : Array[VerificationEvidenceArtifact],
+  detail~ : String,
+) -> VerificationOperationStepResult raise VerificationRunError {
+  VerificationOperationStepResult::make(artifacts, Some(detail))
+}
+
+///|
+pub fn VerificationOperationStepResult::artifacts(
+  self : VerificationOperationStepResult,
+) -> Array[VerificationEvidenceArtifact] {
+  self.artifacts.copy()
+}
+
+///|
+pub fn VerificationOperationStepResult::failure_detail(
+  self : VerificationOperationStepResult,
+) -> String? {
+  self.failure_detail
+}
+
+///|
 /// Bridges one selected provider operation. The application owns permit,
-/// capture, backend lifecycle, persistence and assurance policy.
+/// capture, backend lifecycle, persistence and assurance policy. Once a step
+/// has produced evidence, the port must return a failed step result instead of
+/// raising and discarding it. A failed execute or reach-terminal result keeps
+/// the handle abortable; abort returns only after relinquishing handle ownership.
 pub(open) trait VerificationOperationPort {
   fn open_backend(Self, VerificationRunRequest, VerificationRunLease) -> VerificationBackendHandle raise VerificationRunError
   fn execute(
@@ -102,9 +161,11 @@ pub(open) trait VerificationOperationPort {
     VerificationRunRequest,
     @activation.ConsumedRunPermit,
     VerificationBackendHandle,
-  ) -> VerificationEvidenceArtifact raise VerificationRunError
-  fn reach_terminal(Self, VerificationBackendHandle) -> VerificationEvidenceArtifact? raise VerificationRunError
-  fn abort_backend(Self, VerificationBackendHandle) -> VerificationEvidenceArtifact? raise VerificationRunError
+  ) -> VerificationOperationStepResult raise VerificationRunError
+  fn reach_terminal(Self, VerificationBackendHandle) -> VerificationOperationStepResult raise VerificationRunError
+  /// Returning from abort transfers terminal ownership back to the
+  /// application even when the result reports cleanup failure.
+  fn abort_backend(Self, VerificationBackendHandle) -> VerificationOperationStepResult raise VerificationRunError
 }
 
 ///|
@@ -506,20 +567,35 @@ pub fn[
       raise InvalidVerificationRequest("verification operation lost backend")
     }
     try {
-      verification_push_evidence(
+      let step = VerificationOperationPort::execute(
+        operation_port, request, consumed, active_backend,
+      )
+      let step_failure = verification_merge_operation_step(
         evidence,
-        VerificationOperationPort::execute(
-          operation_port, request, consumed, active_backend,
-        ),
+        step,
         ProviderOperationStage,
       )
-      records.push(
-        VerificationStageRecord::new(
-          ProviderOperationStage,
-          StageCompleted,
-          "provider-operation-completed",
-        ),
-      )
+      match step_failure {
+        Some(detail) => {
+          failure_stage = Some(ProviderOperationStage)
+          failure_detail = detail
+          records.push(
+            VerificationStageRecord::new(
+              ProviderOperationStage,
+              StageFailedAfterPermit,
+              detail,
+            ),
+          )
+        }
+        None =>
+          records.push(
+            VerificationStageRecord::new(
+              ProviderOperationStage,
+              StageCompleted,
+              "provider-operation-completed",
+            ),
+          )
+      }
     } catch {
       error => {
         failure_stage = Some(ProviderOperationStage)
@@ -540,22 +616,41 @@ pub fn[
       raise InvalidVerificationRequest("verification terminal lost backend")
     }
     try {
-      match
-        VerificationOperationPort::reach_terminal(
-          operation_port, active_backend,
-        ) {
-        Some(artifact) =>
-          verification_push_evidence(evidence, artifact, BackendTerminalStage)
-        None => ()
-      }
-      backend = None
-      records.push(
-        VerificationStageRecord::new(
-          BackendTerminalStage,
-          StageCompleted,
-          "backend-terminal-and-closed",
-        ),
+      let step = VerificationOperationPort::reach_terminal(
+        operation_port, active_backend,
       )
+      if step.failure_detail() is None {
+        // A successful terminal step has already relinquished the handle. Mark
+        // that ownership transfer before validating/merging its evidence so a
+        // duplicate artifact cannot trigger a second abort on a closed backend.
+        backend = None
+      }
+      let step_failure = verification_merge_operation_step(
+        evidence,
+        step,
+        BackendTerminalStage,
+      )
+      match step_failure {
+        Some(detail) => {
+          failure_stage = Some(BackendTerminalStage)
+          failure_detail = detail
+          records.push(
+            VerificationStageRecord::new(
+              BackendTerminalStage,
+              StageFailedAfterPermit,
+              detail,
+            ),
+          )
+        }
+        None =>
+          records.push(
+            VerificationStageRecord::new(
+              BackendTerminalStage,
+              StageCompleted,
+              "backend-terminal-and-closed",
+            ),
+          )
+      }
     } catch {
       error => {
         failure_stage = Some(BackendTerminalStage)
@@ -607,15 +702,27 @@ pub fn[
   match backend {
     Some(active_backend) =>
       try {
+        let step = VerificationOperationPort::abort_backend(
+          operation_port, active_backend,
+        )
+        backend = None
         match
-          VerificationOperationPort::abort_backend(
-            operation_port, active_backend,
+          verification_merge_operation_step(
+            evidence,
+            step,
+            BackendTerminalStage,
           ) {
-          Some(artifact) =>
-            verification_push_evidence(evidence, artifact, BackendTerminalStage)
+          Some(detail) => {
+            if failure_stage is None {
+              failure_stage = Some(BackendTerminalStage)
+            }
+            failure_detail = verification_join_failure(
+              failure_detail,
+              "backend cleanup failed: " + detail,
+            )
+          }
           None => ()
         }
-        backend = None
       } catch {
         error => {
           if failure_stage is None {
@@ -817,6 +924,27 @@ fn verification_push_evidence(
     raise StageRejected(stage, "duplicate evidence content address")
   }
   evidence.push(artifact)
+}
+
+///|
+fn verification_merge_operation_step(
+  evidence : Array[VerificationEvidenceArtifact],
+  step : VerificationOperationStepResult,
+  stage : VerificationRunStage,
+) -> String? {
+  let mut failure_detail = step.failure_detail()
+  for artifact in step.artifacts() {
+    verification_push_evidence(evidence, artifact, stage) catch {
+      error =>
+        failure_detail = Some(
+          verification_join_failure(
+            failure_detail.unwrap_or(""),
+            "\{Repr(error)}",
+          ),
+        )
+    }
+  }
+  failure_detail
 }
 
 ///|

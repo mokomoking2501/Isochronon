@@ -306,6 +306,7 @@ struct ScriptedOperationPort {
   log : Array[String]
   fail_stage : VerificationRunStage?
   duplicate_evidence : Bool
+  duplicate_terminal_evidence : Bool
 }
 
 ///|
@@ -330,16 +331,29 @@ impl VerificationOperationPort for ScriptedOperationPort with fn execute(
 ) {
   self.log.push("provider-operation")
   if self.fail_stage == Some(ProviderOperationStage) {
-    raise StageRejected(
-      ProviderOperationStage,
-      "injected provider operation failure",
+    return VerificationOperationStepResult::failed(
+      if self.duplicate_evidence {
+        [
+          verification_test_artifact("provider-partial"),
+          verification_test_artifact("environment"),
+        ]
+      } else {
+        [verification_test_artifact("provider-partial")]
+      },
+      detail="injected provider operation failure",
     )
   }
-  verification_test_artifact(
+  VerificationOperationStepResult::completed(
     if self.duplicate_evidence {
-      "environment"
+      [
+        verification_test_artifact("provider-sidecar"),
+        verification_test_artifact("environment"),
+      ]
     } else {
-      "provider"
+      [
+        verification_test_artifact("provider"),
+        verification_test_artifact("provider-sidecar"),
+      ]
     },
   )
 }
@@ -351,12 +365,20 @@ impl VerificationOperationPort for ScriptedOperationPort with fn reach_terminal(
 ) {
   self.log.push("backend-terminal")
   if self.fail_stage == Some(BackendTerminalStage) {
-    raise StageRejected(
-      BackendTerminalStage,
-      "injected backend terminal failure",
+    return VerificationOperationStepResult::failed(
+      [verification_test_artifact("backend-terminal-partial")],
+      detail="injected backend terminal failure",
     )
   }
-  Some(verification_test_artifact("backend-terminal"))
+  VerificationOperationStepResult::completed([
+    verification_test_artifact(
+      if self.duplicate_terminal_evidence {
+        "environment"
+      } else {
+        "backend-terminal"
+      },
+    ),
+  ])
 }
 
 ///|
@@ -366,12 +388,14 @@ impl VerificationOperationPort for ScriptedOperationPort with fn abort_backend(
 ) {
   self.log.push("backend-abort")
   if self.fail_stage == Some(ProviderOperationStage) {
-    raise StageRejected(
-      BackendTerminalStage,
-      "injected backend cleanup failure",
+    return VerificationOperationStepResult::failed(
+      [verification_test_artifact("backend-abort")],
+      detail="injected backend cleanup failure",
     )
   }
-  Some(verification_test_artifact("backend-abort"))
+  VerificationOperationStepResult::completed([
+    verification_test_artifact("backend-abort"),
+  ])
 }
 
 ///|
@@ -610,6 +634,7 @@ fn verification_scripted_run(
   commit_failures? : Int = 0,
   verifier_reject? : Bool = false,
   duplicate_evidence? : Bool = false,
+  duplicate_terminal_evidence? : Bool = false,
   assessment_status? : @isoassurance.AssuranceAssessmentStatus,
   admission_now_ns? : Int64,
 ) -> (VerificationRunResult, Array[String], ScriptedPersistencePort) {
@@ -622,6 +647,7 @@ fn verification_scripted_run(
     log,
     fail_stage: failure,
     duplicate_evidence,
+    duplicate_terminal_evidence,
   }
   let verifier : ScriptedVerifierPort = {
     log,
@@ -646,6 +672,18 @@ fn verification_scripted_run(
 }
 
 ///|
+fn verification_expect_invalid_operation_step(
+  action : () -> Unit raise,
+) -> Unit raise {
+  try action() catch {
+    InvalidVerificationRequest(_) => ()
+    error => fail("unexpected step-result error: \{Repr(error)}")
+  } noraise {
+    _ => fail("invalid operation step result was accepted")
+  }
+}
+
+///|
 fn verification_batch_run(
   request : VerificationRunRequest,
   mode : ScriptedAssessmentBatchMode,
@@ -662,6 +700,7 @@ fn verification_batch_run(
       log,
       fail_stage: None,
       duplicate_evidence: false,
+      duplicate_terminal_evidence: false,
     },
     persistence_port=persistence,
     verifier_port=ScriptedAssessmentBatchVerifier::{ log, mode },
@@ -683,6 +722,7 @@ fn[P : VerificationPersistencePort] verification_run_with_persistence(
     log,
     fail_stage: None,
     duplicate_evidence: false,
+    duplicate_terminal_evidence: false,
   }
   let verifier : ScriptedVerifierPort = {
     log,
@@ -716,6 +756,13 @@ test "verification application owns fixed success lifecycle and freezes before v
   ])
   assert_true(result.authorization().accepted())
   assert_eq(result.bundle().unwrap().terminal(), VerificationCompleted)
+  let evidence_owners = result
+    .bundle()
+    .unwrap()
+    .evidence()
+    .map(artifact => artifact.owner())
+  assert_true(evidence_owners.contains("provider"))
+  assert_true(evidence_owners.contains("provider-sidecar"))
   assert_eq(result.assessments()[0].status(), @isoassurance.Passed)
   assert_eq(result.claims().length(), 1)
   assert_eq(persistence.bundles.length(), 1)
@@ -747,6 +794,51 @@ test "verification application owns fixed success lifecycle and freezes before v
     result.authorization().permit_digest(),
   )
   assert_true(authorization.accepted())
+}
+
+///|
+test "operation step result is bounded unique and defensive" {
+  let source = [
+    verification_test_artifact("step-a"),
+    verification_test_artifact("step-b"),
+  ]
+  let completed = try! VerificationOperationStepResult::completed(source)
+  source.clear()
+  assert_eq(completed.artifacts().length(), 2)
+  let detached = completed.artifacts()
+  detached.clear()
+  assert_eq(completed.artifacts().length(), 2)
+  assert_true(completed.failure_detail() is None)
+  let failed = try! VerificationOperationStepResult::failed(
+    [verification_test_artifact("step-partial")],
+    detail="provider terminal result retained",
+  )
+  assert_eq(failed.artifacts().length(), 1)
+  assert_eq(failed.failure_detail(), Some("provider terminal result retained"))
+
+  verification_expect_invalid_operation_step(fn() raise {
+    ignore(
+      VerificationOperationStepResult::completed([
+        verification_test_artifact("duplicate-step"),
+        verification_test_artifact("duplicate-step"),
+      ]),
+    )
+  })
+  verification_expect_invalid_operation_step(fn() raise {
+    let values : Array[VerificationEvidenceArtifact] = []
+    for index in 0..<17 {
+      values.push(
+        verification_test_artifact("too-many-step-" + index.to_string()),
+      )
+    }
+    ignore(VerificationOperationStepResult::completed(values))
+  })
+  verification_expect_invalid_operation_step(fn() raise {
+    ignore(VerificationOperationStepResult::failed([], detail=""))
+  })
+  verification_expect_invalid_operation_step(fn() raise {
+    ignore(VerificationOperationStepResult::failed([], detail="x".repeat(4097)))
+  })
 }
 
 ///|
@@ -791,6 +883,14 @@ test "each consumed lifecycle failure commits one incomplete terminal bundle" {
       assert_true(log.contains("capture-abort"))
     }
     if stage == ProviderOperationStage {
+      let owners = result
+        .bundle()
+        .unwrap()
+        .evidence()
+        .map(artifact => artifact.owner())
+      assert_true(owners.contains("provider-partial"))
+      assert_true(owners.contains("backend-abort"))
+      assert_true(owners.contains("partial-capture"))
       assert_true(
         result
         .bundle()
@@ -800,6 +900,17 @@ test "each consumed lifecycle failure commits one incomplete terminal bundle" {
       )
       assert_true(log.contains("capture-abort"))
       assert_true(log.contains("lease-release"))
+    }
+    if stage == BackendTerminalStage {
+      let owners = result
+        .bundle()
+        .unwrap()
+        .evidence()
+        .map(artifact => artifact.owner())
+      assert_true(owners.contains("provider"))
+      assert_true(owners.contains("backend-terminal-partial"))
+      assert_true(owners.contains("backend-abort"))
+      assert_true(owners.contains("partial-capture"))
     }
     if stage == EnvironmentSampleStage {
       assert_true(
@@ -847,6 +958,44 @@ test "duplicate evidence address fails the owning stage and freezes incomplete" 
   assert_eq(bundle.terminal(), VerificationIncomplete)
   assert_eq(bundle.failure_stage(), Some(ProviderOperationStage))
   assert_true(bundle.failure_detail().contains("duplicate evidence"))
+  assert_true(
+    bundle.evidence().any(artifact => artifact.owner() == "provider-sidecar"),
+  )
+  assert_eq(persistence.bundles.length(), 1)
+}
+
+///|
+test "duplicate partial evidence does not mask the provider failure" {
+  let (result, log, persistence) = verification_scripted_run(
+    verification_test_request(nonce="duplicate-provider-failure-session"),
+    failure=ProviderOperationStage,
+    duplicate_evidence=true,
+  )
+  let bundle = result.bundle().unwrap()
+  assert_eq(bundle.terminal(), VerificationIncomplete)
+  assert_eq(bundle.failure_stage(), Some(ProviderOperationStage))
+  assert_true(
+    bundle.failure_detail().contains("injected provider operation failure"),
+  )
+  assert_true(bundle.failure_detail().contains("duplicate evidence"))
+  assert_true(
+    bundle.evidence().any(artifact => artifact.owner() == "provider-partial"),
+  )
+  assert_true(log.contains("backend-abort"))
+  assert_eq(persistence.bundles.length(), 1)
+}
+
+///|
+test "invalid terminal evidence never aborts an already closed backend" {
+  let (result, log, persistence) = verification_scripted_run(
+    verification_test_request(nonce="duplicate-terminal-evidence-session"),
+    duplicate_terminal_evidence=true,
+  )
+  let bundle = result.bundle().unwrap()
+  assert_eq(bundle.terminal(), VerificationIncomplete)
+  assert_eq(bundle.failure_stage(), Some(BackendTerminalStage))
+  assert_true(bundle.failure_detail().contains("duplicate evidence"))
+  assert_false(log.contains("backend-abort"))
   assert_eq(persistence.bundles.length(), 1)
 }
 
@@ -952,6 +1101,7 @@ test "permit remains reusable when the deadline expires while acquiring lease" {
       log,
       fail_stage: None,
       duplicate_evidence: false,
+      duplicate_terminal_evidence: false,
     },
     persistence_port=persistence,
     verifier_port=ScriptedVerifierPort::{
@@ -1296,6 +1446,7 @@ test "reopened file storage rejects a recreated permit nonce before lease and co
       log,
       fail_stage: None,
       duplicate_evidence: false,
+      duplicate_terminal_evidence: false,
     },
     persistence_port=reopened,
     verifier_port=ScriptedVerifierPort::{
@@ -1325,6 +1476,7 @@ test "CLI adapter executes the same application entry point" {
       log,
       fail_stage: None,
       duplicate_evidence: false,
+      duplicate_terminal_evidence: false,
     },
     persistence_port=persistence,
     verifier_port=ScriptedVerifierPort::{

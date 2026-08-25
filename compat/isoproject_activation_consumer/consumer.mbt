@@ -26,6 +26,28 @@ fn external_catalog() -> @activation.ProjectCompilationCatalog {
 }
 
 ///|
+pub fn external_verification_operation_step() -> String {
+  let artifact = try! @verification_run.VerificationEvidenceArtifact::new(
+    owner="external-provider",
+    schema_id="external.provider.partial.v1",
+    canonical_bytes=b"external-partial-evidence",
+  )
+  let source = [artifact]
+  let step = try! @verification_run.VerificationOperationStepResult::failed(
+    source,
+    detail="external provider retained partial evidence",
+  )
+  source.clear()
+  let detached = step.artifacts()
+  detached.clear()
+  guard step.artifacts() is [retained] &&
+    step.failure_detail() == Some("external provider retained partial evidence") else {
+    abort("operation step result was not defensive")
+  }
+  retained.digest_hex()
+}
+
+///|
 pub fn external_activation_lifecycle() -> String {
   let canonical = @project.project_document_to_canonical_json(
     @project.project_document_fixture(),
