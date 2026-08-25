@@ -1,0 +1,9 @@
+import {
+  "mokomoking2501/isoproject/model",
+  "mokomoking2501/workbench_server/moonecat_full_run_fixture" @fixture,
+  "moonbitlang/core/env",
+}
+
+supported_targets = "+native"
+
+pkgtype(kind: "executable")

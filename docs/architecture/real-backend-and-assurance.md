@@ -244,6 +244,18 @@ detail。execute/reach失败时application先保留partial provider/trace artifa
 产生handle/evidence前失败仍使用typed exception；不得用exception-only路径丢弃已经形成的stack
 terminal artifact，也不得把provider artifact和Lockwire trace合成第二种私有bundle。
 
+current MoonECAT full-run adapter在打开session前生成immutable bounded cycle program。program
+digest固定exact composition/runnable/operation/network-plan、cycle count与run nonce，并作为完整
+Lockwire session identity进入`RunConfiguration.digest`；VerificationRun request与fresh one-time
+permit同时绑定该configuration digest和session nonce。adapter再次核对actual running session、request、
+consumed permit、mode、program和provider output-authority receipt，拒绝任一替换。provider-owned
+safe-cycle完成或失败后返回P2-010 terminal artifact，LinkSession finish/abort独立返回Lockwire trace，
+两者由上述multi-artifact lifecycle写入同一bundle。当前headless/CLI只覆盖deterministic simulation、
+replay、fault和no-live Native contract；不启动Npcap、dumpcap或真实capture/device，不产生Passed
+assessment/claim。
+Workbench显式verification launch、active-project gate和HTTP/UI terminal read model由R3B2单独闭合，
+不能复用Production `StartRun`或把只读admission projection恢复成permit。
+
 ## Windows/Npcap backend
 
 AR7B 必须深化现有 `native.npcap`，不得新建重复的 `windows_npcap` backend。目标改造包括：

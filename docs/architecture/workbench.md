@@ -75,7 +75,8 @@ composition root 不属于 `isoproject`。`workbench_server` 或专用 executabl
 - `workbench_server/composition` 显式注册 MoonECAT、PROFINET 和额外未选 Modbus
   bundle，并为默认双协议工程构造 exact assignments、backend catalog 与
   conformance evaluator；ECAT2-R3 另把 final MoonECAT full-run candidate 注册为 provider-specific
-  typed extension，但默认 active 工程不选择该 revision；
+  typed extension，但默认 active 工程不选择该 revision；R3B1的exact no-live operation/CLI仍是
+  独立headless entry，没有注册为Workbench action，R3B2才拥有server-owned launch state；
 - `workbench_server/cmd/main` 只接受 `127.0.0.1`，拒绝 wildcard/remote bind，提供
   localhost HTTP lifecycle 和确定性 gzip frontend；
 - `isoproject_workbench_frontend` 只依赖 `workbench_api`，response 先读 text，再由

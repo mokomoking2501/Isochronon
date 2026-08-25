@@ -10,9 +10,9 @@
 | --- | --- | --- |
 | workspace | `isocontent`、纯 `isoassurance` contract/trust core、终态 Lockwire runtime、纯 `isocontract`、封闭 Concord AST、新 `isoconformance`、headless `isoproject`、独立 profile/provider release、`workbench_api`、`workbench_server` 与 typed frontend；AR7V identity current path；AR7M7V SafeOp read-only PDO/WKC只保留accepted historical scoped claims；AR7C exact ProductionRun claim/grant/permit gate；E5V fixed accepted graph 的只读 Workbench projection | 其他 target 与实际 production operation 现场证据；retired SafeOp schema不能由current binary重跑 |
 | Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、hardened Windows Npcap transport、bounded pcapng/correlation、固定 identity 的 Windows no-shell host process adapter；AR7V 已实跑 Npcap/dumpcap/tshark | cyclic/timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy；跨 NIC/多从站结论 |
-| backend matrix | workspace 外 consumer验证current identity与同一full-run ProjectRevision/template/network-plan的Simulation/Replay/Fault-over-Simulation/Native四个互斥运行前Runnable；AR7V identity operation已有fixed Windows/Npcap real target；AR7M7V SafeOp backend/verifier只作为历史artifact graph存在，current producer已删除；同一multi-protocol project另执行PROFINET offline runner | full-run producer、通用cyclic/timing、断线恢复、多从站与设备互操作 |
+| backend matrix | workspace 外consumer验证current identity与同一full-run ProjectRevision/template/network-plan的Simulation/Replay/Fault-over-Simulation/Native四个互斥运行前Runnable；R3B1又让四者经同一operation adapter完成8-cycle no-live execution并保留provider+trace artifacts；AR7V identity operation已有fixed Windows/Npcap real target；AR7M7V SafeOp backend/verifier只作为历史artifact graph存在，current producer已删除；同一multi-protocol project另执行PROFINET offline runner | full-run live producer/evidence、通用cyclic/timing、断线恢复、多从站与设备互操作 |
 | object/protocol | `ContractSet`只含逻辑对象语义；Concord持有唯一closed `GlobalProtocol`；`isoconformance`给出typed verdict；`profile_cia402`保留generic application contracts/protocol，已删除retired SafeOp operation专用profile | PDO sample到Object Contract的运行时semantic bridge与object-level verdict |
-| project/workbench | validated `ProjectDocument`、单一`ProjectInspection`、Activated/Runnable revision、exact assignment与三个persistent storage ports；current full-run project固定exact profile/provider/manifest、四个运行前preset、run-cyclic r4与project-bound network plan，零runner assignment且未执行；generic verification/CAS/claim/grant graph与六个framework read model仍在；R3新增九分区EtherCAT typed extension与十四个action，默认`active_project_selected=false`且全部在trusted admission/provider-session前blocked；AR7M7V complete SafeOp graph只读保留，current SafeOp project/runner/verifier/CLI已删除 | effectful full-run Workbench producer、fresh permit/grant/output oracle、实际production provider execution与现场reconnect/timing |
+| project/workbench | validated `ProjectDocument`、单一`ProjectInspection`、Activated/Runnable revision、exact assignment与三个persistent storage ports；current full-run project固定exact profile/provider/manifest、四个运行前preset、run-cyclic r4与project-bound network plan，零runner assignment；R3B1用pre-session program/config/permit pin从同一headless entry执行四mode no-live fixture；generic verification/CAS/claim/grant graph与六个framework read model仍在；R3新增九分区EtherCAT typed extension与十四个action，默认`active_project_selected=false`且全部在trusted admission/provider-session前blocked；AR7M7V complete SafeOp graph只读保留，current SafeOp project/runner/verifier/CLI已删除 | R3B2 effectful full-run Workbench launch、fresh live permit/grant/output oracle、实际production provider execution与现场reconnect/timing |
 | live evidence | fixed “以太网 2”/Npcap/MoonECAT identity run：24 packets、12 transactions、trace/pcap/tshark exact mapping、两个Passed assessment、两个Ed25519 claims；同一fixed target另有历史SafeOp run：4188 packets、1000/1000 read-only LRD payload和WKC exact、三个Passed assessment、三个Ed25519 claims | OP/RxPDO/output、DC、4 ms timing精度、multi-slave、Linux/embedded/PROFINET、重连、互操作/认证；历史SafeOp evidence不可重签或扩展 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
@@ -319,9 +319,12 @@ cleanup fault matrix、CopyInfo和caller-owned fresh restart deterministic tests
 ECAT2-R2现已用nested `03ca113`的provider-owned template建立独立root full-run
 ProjectRevision/profile/provider manifest/operation-only Runnable与project-bound network-plan v4；
 Simulation/Replay/Fault-over-Simulation/Native四个运行前preset保持同一project/template/plan truth、
-零runner assignment且不创建LinkSession。历史SafeOp manifest/current API已删除；既有CAS graph
-未被静默解释为full MainDevice r4或重签。breaking cleanup已闭合，Workbench full-run producer和
-fresh hardware evidence仍未闭合，因此仍不得声明
+零runner assignment。R3B1在session前把composition/runnable/operation/network-plan/cycle count/
+run nonce编成program digest并作为session identity，使RunConfiguration/request/fresh fixture permit
+共同固定；四mode随后经同一operation adapter执行8个safe cycles并在同一bundle保留P2-010
+provider artifact与Lockwire trace。该fixture所有live/runtime/output/timing facts为false且不签claim。
+历史SafeOp manifest/current API已删除；既有CAS graph未被静默解释为full MainDevice r4或重签。
+breaking cleanup已闭合，R3B2 Workbench launch和fresh hardware evidence仍未闭合，因此仍不得声明
 Base MainDevice Closure、Class B baseline closure/classification或最终发布interface。
 Base feature 301 已选择 ENI reading；
 full SII online configurator 是 optional engineering capability，boot observation 不得称为第二个

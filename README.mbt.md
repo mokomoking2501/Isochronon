@@ -68,7 +68,13 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   truth且均为零 runner assignment。Workbench composition 已把该 closure 投影为九分区
   EtherCAT read surface 和十四个 typed action；当前默认 active project 与该 full-run revision
   不同，`active_project_selected=false`，全部 action 在 active-revision/admission/provider-session
-  gate 前保持 blocked，且不创建 LinkSession、permit/grant或live evidence；
+  gate 前保持 blocked，且不创建 LinkSession、permit/grant或live evidence。独立R3B1 no-live
+  operation adapter在打开session前构造bounded safe-cycle `MoonEcatFullRunProgram`，把其完整digest
+  写入session identity，进而由`RunConfiguration`与fresh VerificationRun permit共同固定；同一
+  `VerificationRunApplicationEntry`可由headless或CLI执行Simulation/Replay/Fault/no-live Native，
+  在同一bundle保留MoonECAT terminal artifact与Lockwire finish/abort trace。该fixture不接HTTP/UI、
+  不读取ProductionAdmission projection且全部live/runtime/output/timing事实保持false；显式Workbench
+  verification action仍由R3B2闭合；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 
@@ -83,6 +89,18 @@ research -> implementation -> audit -> validation -> TASKS backfill -> one commi
 ```
 
 MoonBit 变更至少运行 `moon fmt`、`moon check`、目标测试和 `moon info`，并审计 `pkg.generated.mbti`。文档变更必须验证内部链接、裁决覆盖和 `git diff --check`。
+
+R3B1 的 MoonECAT full-run no-live fixture 可从同一 headless entry 执行：
+
+```powershell
+moon run workbench_server/cmd/moonecat_full_run_fixture --target native -- --mode simulation
+moon run workbench_server/cmd/moonecat_full_run_fixture --target native -- --mode replay
+moon run workbench_server/cmd/moonecat_full_run_fixture --target native -- --mode fault
+moon run workbench_server/cmd/moonecat_full_run_fixture --target native -- --mode native-contract
+```
+
+`native-contract`仍是deterministic no-live contract fixture，不打开Npcap、dumpcap或设备；真实full-run
+只由`ECAT2-V1`的fresh permit、机械安全条件和现场证据验收。
 
 ## Live 边界
 

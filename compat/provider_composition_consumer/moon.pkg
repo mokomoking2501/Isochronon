@@ -7,4 +7,5 @@ import {
   "mokomoking2501/workbench_api",
   "mokomoking2501/workbench_server/application",
   "mokomoking2501/workbench_server/composition",
+  "mokomoking2501/workbench_server/moonecat_full_run_fixture" @full_run_fixture,
 }

@@ -348,6 +348,13 @@ pub fn VerificationRunRequest::session_id(
 }
 
 ///|
+pub fn VerificationRunRequest::permit_digest(
+  self : VerificationRunRequest,
+) -> String {
+  self.permit.digest_hex()
+}
+
+///|
 pub fn VerificationRunRequest::runnable(
   self : VerificationRunRequest,
 ) -> @activation.RunnableRevision {

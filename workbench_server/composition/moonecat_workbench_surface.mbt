@@ -1,7 +1,4 @@
 ///|
-let moonecat_workbench_target_identity : String = "windows-npcap.i226v-2"
-
-///|
 fn moonecat_full_run_workbench_surface_registration() -> @application.EtherCatSurfaceRegistration raise @application.WorkbenchApplicationError {
   let composition = exact_vt_ex_ca20_full_run_project_composition(@model.Native)
   @application.EtherCatSurfaceRegistration::new(
@@ -40,7 +37,7 @@ fn moonecat_full_run_workbench_read_model(
     runnable_digest: composition.runnable().pin().digest_hex(),
     composition_digest: composition.digest_hex(),
     network_plan_digest: plan.digest(),
-    target_identity: moonecat_workbench_target_identity,
+    target_identity: composition.target_identity(),
     active_project_selected: false,
     bus_topology: {
       state: @workbench_api.EtherCatConfigured,

@@ -633,6 +633,20 @@ pub fn MoonEcatFullRunProjectComposition::assurance_policy(
 }
 
 ///|
+pub fn MoonEcatFullRunProjectComposition::target_identity(
+  _self : MoonEcatFullRunProjectComposition,
+) -> String {
+  moonecat_full_run_environment
+}
+
+///|
+pub fn MoonEcatFullRunProjectComposition::verifier_id(
+  _self : MoonEcatFullRunProjectComposition,
+) -> String {
+  moonecat_full_run_verifier_id
+}
+
+///|
 pub fn MoonEcatFullRunProjectComposition::digest_hex(
   self : MoonEcatFullRunProjectComposition,
 ) -> String {

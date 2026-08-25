@@ -1,0 +1,15 @@
+import {
+  "mokomoking2501/MoonECAT/isochronon_provider",
+  "mokomoking2501/MoonECAT/isochronon_provider/fixtures",
+  "mokomoking2501/isoassurance",
+  "mokomoking2501/isoproject/activation",
+  "mokomoking2501/isoproject/model",
+  "mokomoking2501/isoproject/verification_run",
+  "mokomoking2501/lockwire/clock",
+  "mokomoking2501/lockwire/runtime",
+  "mokomoking2501/workbench_server/composition",
+}
+
+import {
+  "moonbitlang/core/debug",
+} for "wbtest"

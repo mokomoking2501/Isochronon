@@ -97,6 +97,32 @@ pub fn stack_owned_moonecat_full_run_contract() -> Array[String] {
 }
 
 ///|
+pub fn stack_owned_moonecat_full_run_fixture_contract() -> Array[String] {
+  let report = try! @full_run_fixture.run_moonecat_full_run_fixture(
+    @model.Simulation,
+  )
+  if report.terminal() != "completed" ||
+    report.cycle_count() != 8 ||
+    report.assessment_count() != 5 ||
+    !report.link_terminal() ||
+    !report.session_id().contains(report.program_digest()) ||
+    !report.text().contains("live_connected=false") ||
+    !report.text().contains("runtime_verified=false") ||
+    !report.text().contains("physical_output_verified=false") ||
+    !report.text().contains("wire_timing_verified=false") {
+    abort("external full-run fixture crossed its public no-live boundary")
+  }
+  [
+    report.program_digest(),
+    report.run_configuration_digest(),
+    report.permit_digest(),
+    report.bundle_digest(),
+    report.provider_artifact_digest(),
+    report.trace_artifact_digest(),
+  ]
+}
+
+///|
 pub fn provider_catalog_digest() -> String {
   let composition = try! @composition.default_workbench_composition()
   if composition.provider_count() != 2 || composition.backend_count() != 1 {

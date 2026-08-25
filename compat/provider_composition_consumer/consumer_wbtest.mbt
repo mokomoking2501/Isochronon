@@ -17,6 +17,15 @@ test "external consumer resolves one full-run plan across pre-run backends" {
 }
 
 ///|
+test "external consumer runs the public no-live full-run CLI seam" {
+  let digests = stack_owned_moonecat_full_run_fixture_contract()
+  assert_eq(digests.length(), 6)
+  for digest in digests {
+    assert_eq(digest.length(), 64)
+  }
+}
+
+///|
 test "external consumer executes only the selected offline runner" {
   assert_eq(provider_catalog_digest().length(), 64)
   assert_eq(default_offline_run_artifact_digest().length(), 64)

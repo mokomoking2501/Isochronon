@@ -71,6 +71,9 @@ root `ECAT2-R2`已把上述final owner通过provider-owned template组合为exac
 ProjectRevision、run-cyclic r4 manifest、四个运行前operation-only Runnable与同一project-bound
 network-plan v4。该composition只证明implementation入口闭合；它没有执行plan、创建permit/grant、
 生成hardware evidence或改变表内任何live/conformance classification。
+R3B1随后以fresh fixture permit在同一adapter执行8-cycle deterministic/no-live safe-cycle program，
+五个scope全部保持`Incomplete`且不签claim；这补强executable implementation seam，但仍不改变表内
+live、Class B或conformance classification。
 
 ## Claim Gate
 
