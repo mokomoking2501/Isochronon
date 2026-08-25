@@ -170,11 +170,13 @@ ECAT2 的 implementation row 与 hardware evidence row 继续分离；只有 exa
    codec 放入最终 `coe/`，再依次切分 device-description/full ENI、把 legacy SII 移出 mailbox
    （full SII/online Configuration Function 保持 optional）、datalink/mailbox、already-running
    link port、Network Plan Compiler、MainDevice core、legacy runtime/optional packs（P7由nested `f51963f`完成）；
-   006B nested `11ec974`已闭合mailbox channel，随后闭合inbox plan/resumable CoE/
-   cyclic-startup integration、DC和multi-slave recovery；
+   006B nested `11ec974`已闭合mailbox channel，006C nested `be2a7d2`已闭合immutable inbox plan/
+   internal MailboxStates/executor bounds；随后闭合resumable CoE/cyclic-startup integration、DC和
+   multi-slave recovery；
 5. `ECAT2-R4` / `ECAT-P2-009`：P7已删除旧 MoonECAT executor、direct production
    CLI/backend和重复trace/replay/fault/time/HIL；006B nested commit `11ec974`已删除legacy
-   `Rmsm`/`MailboxSession`/public counter并迁移SafeOp consumer。在006C–008 replacement后、Workbench/live
+   `Rmsm`/`MailboxSession`/public counter并迁移SafeOp consumer；006C又封闭channel/verified/plan
+   fields并删除旧queue/transaction API。在006D–008 replacement后、Workbench/live
    evidence前，只清理临时SafeOp private closure、残余旧API和
    过期maturity/release surface，不保留兼容层；
 6. `ECAT2-R3`：只对 final MainDevice/provider seam 建立 Workbench typed actions/read models，

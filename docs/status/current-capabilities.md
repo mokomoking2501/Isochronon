@@ -1,6 +1,6 @@
 # 当前能力基线
 
-本页记录截至 2026-08-05 AR7M7V 的代码与现场证据事实。规范目标仍以
+本页记录截至 2026-08-25 的代码事实，以及截至 2026-08-05 AR7M7V 的现场证据事实。规范目标仍以
 `docs/architecture/` 为准；历史任务和早期计划不能覆盖当前代码、公开 `.mbti` 与
 `TASKS.md` 的证据。
 
@@ -304,8 +304,11 @@ monitor/report/evidence/HIL和`legacy_runtime_compatible`；owner errors、fixtu
 link-port skeleton和host-only ESI/full-ENI converter已迁到final package。feature 103现在只由final P6
 no-ack path计为deterministic implementation闭合。006B nested commit `11ec974`已在final `mailbox`
 实现唯一per-device channel、same-Cnt retry、独立SubDevice sequence、Repeat和central dispatcher，
-并删除public `MailboxCounter`/`Rmsm`/`MailboxSession`。Base CoE immutable inbox policy、resumable
-service machine、MainDevice scheduler integration、DC/recovery、Workbench和
+并删除public `MailboxCounter`/`Rmsm`/`MailboxSession`。006C nested commit `be2a7d2`又将network plan
+升为schema v3，固定per-device PollTime/StatusBitAddr、exact SM/FMMU/OP-LRD/WKC、application/full-
+cyclic/internal input分离及全部executor bounds；MainDevice只发布application input，channel timeout/
+retry只从plan取得，公开state fields均private。Base CoE resumable service machine、MainDevice scheduler
+integration、DC/recovery、Workbench和
 fresh hardware evidence仍未闭合，因此仍不得声明 Base MainDevice Closure、Class B baseline
 closure/classification 或最终发布 interface。provider-private SafeOp同步helper只作006E前migration
 closure，不能成为第二个长期executor。

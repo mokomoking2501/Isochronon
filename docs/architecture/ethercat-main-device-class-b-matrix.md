@@ -35,7 +35,7 @@ live/interoperability/certification evidence。
 | 401 | Support Mailbox | shall | Required | P2-006B `11ec974` channel complete；P2-006E MainDevice integration pending |
 | 402 | Mailbox Resilient Layer | shall | Required | P2-006B `11ec974` same-Cnt/Repeat implementation complete；P2-006E integration pending |
 | 403 | Multiple Mailbox Channels | may | Not selected | Base v1 one logical active service per device |
-| 404 | Mailbox Polling | shall | Required | P2-006C `PollTime`/`StatusBitAddr` plan + P2-006E executor |
+| 404 | Mailbox Polling | shall | Required | P2-006C `be2a7d2` PollTime/StatusBitAddr plan complete；P2-006E executor pending |
 | 501 | SDO Up/Download | shall | Required | P2-006A codec + P2-006D machine |
 | 502 | Segmented Transfer | should | Selected | P2-006A/P2-006D |
 | 503 | Complete Access | should; shall if ENI import | Required because full ENI selected | P2-006A/P2-006D/P2-006P2 |
