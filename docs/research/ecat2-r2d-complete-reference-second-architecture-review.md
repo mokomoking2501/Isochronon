@@ -94,7 +94,7 @@ isochronon_provider ──> network_plan + main_device + main_device/link_port +
    digest pin、全部消费；SCI 必须 fixed/self-contained、声明 exact matching ESI pin且自身不引用
    companion。host file adapter 只负责读 bytes，
    embedded 继续使用 canonical embedded assets/filesystem。
-4. runtime plan 额外固定 Ethernet envelope、global-before-device/per-transition command order、
+4. runtime plan 额外固定 Ethernet envelope、global-before/device/global-after per-transition command order、
    `BeforeSlave`/`Requires`、command/address union、Data/DataLength、expected WKC、retry/validate/deadline、
    protocol InitCmd capability、Cyclic/ProcessImage、feature 1201 CopyInfo graph 和 selected single-task restriction。
 5. `network_plan` 聚合 lower module-owned plan fragments；不得再复制 datalink/mailbox/CoE DTO。

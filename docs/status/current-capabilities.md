@@ -287,24 +287,26 @@ read-only PDO 与 WKC 三 scope 形成另一组 scoped assessment/claim。其他
 DC、timing、多从站、ThreadX board、802.1AS、PROFINET、重连与互操作 evidence row 继续保持
 对应 `Blocked`/`Deferred`，不得由这两个 graph 横向解除。
 
-2026-08-25 的 P1–P3 owner cutover 已新增 bounded full ETG.2100/ENI v1.7 document、canonical
+2026-08-25 的 P1–P5 owner cutover 已新增 bounded full ETG.2100/ENI v1.7 document、canonical
 asset/exact activation，固定 final `datalink` frame/PDU/address/WKC/register/SM/FMMU owner，收窄
 protocol-neutral `mailbox`，形成 `coe -> mailbox -> datalink` plan-fragment dependency，并把 full
 SII/mapping 与 EoE/FoE/SoE 移入未选择的 engineering/optional packages。P2-004/005 的 no-live
-ESM/PDO semantics 和 `moonecat.run-cyclic` contract 也已存在，但当前 MoonECAT 仍有 public legacy
-`runtime.Runtime` 与 production `EtherCatEsmSession` 双 executor、`hal.Nic.open_/close`/
-Clock/FileAccess/FramePool/ZeroCopy 重复运行 owner、legacy `protocol` transaction consumer 和
-provider 内置 plan/compiler/runtime。新增资料还证明 legacy
+ESM/PDO semantics 和 `moonecat.run-cyclic` contract 也已存在；P4 已建立 core-owned already-running
+link port并删除generic HAL lifecycle/time/file/pool owner，P5 已把唯一四参数 compiler/types迁入
+final `network_plan`，把 ENI envelope/InitCmd/Cyclic/ProcessImage/CopyInfo/103/104/302/303 和 lower
+fragments编入immutable plan。但当前 MoonECAT 仍有 public legacy `runtime.Runtime` 与 production
+`EtherCatEsmSession` 双 executor和legacy `protocol` transaction consumer。新增资料还证明 legacy
 `protocol.request_state_aware(device_emulation=true)` 会设置 ETG.1500 §5.3.3 明确禁止的
 Error Indication Ack，production cleanup 也未消费 device-emulation policy；因此 feature 103
-当前未闭合。P4–P7 尚未完成 already-running link port、Network Plan Compiler、MainDevice Core/
-provider adapter 与 legacy runtime cutover，因此 full ENI document 尚未降低为 final runtime plan，
-也不得声明 Base MainDevice Closure、Class B baseline closure/classification 或最终发布 interface。
+当前未闭合。P6–P7 尚未完成 MainDevice Core/provider adapter 与 legacy runtime cutover；P5 provider
+只执行 exact `legacy_runtime_compatible` subset，general ENI plan 在首个 wire effect 前拒绝。因此
+仍不得声明 Base MainDevice Closure、Class B baseline closure/classification 或最终发布 interface。
 Base feature 301 已选择 ENI reading；
 full SII online configurator 是 optional engineering capability，boot observation 不得称为第二个
 online configuration truth。原始 ETG.1500 PDF 另确认 OCR matrix 遗漏 mandatory feature 1201；
-当前 plan/runtime 尚无 bounded ENI CopyInfo graph、two-cycle copy owner 和 output-safety gate，
-因此 Slave-to-Slave Communication 也未闭合。
+当前 plan 已有 bounded ENI CopyInfo graph和destination ownership，但 MainDevice仍无在完整有效input
+之后执行的two-cycle copy owner；ordinary output-safety/effect/permit execution gate也尚未接入，
+因此 Slave-to-Slave Communication 仍未闭合。
 
 ## 状态来源
 
@@ -332,8 +334,8 @@ online configuration truth。原始 ETG.1500 PDF 另确认 OCR matrix 遗漏 man
 - `provider_canopen/`
 - `provider_modbus/`
 - `provider_zenoh/`
-- `MoonECAT/{device_profile,datalink,mailbox,coe,engineering}/`
-- `MoonECAT/{hal,protocol,runtime}/`（P4–P7 待删除的迁移事实，不是 ADR-0011 目标 package graph）
+- `MoonECAT/{device_profile,datalink,mailbox,coe,engineering,network_plan,main_device/link_port}/`
+- `MoonECAT/{protocol,runtime}/` 与 provider executor（P6–P7 待删除/迁移的事实，不是 ADR-0011 目标 package graph）
 - `MoonECAT/isochronon_provider/`
 - `provider_profinet/`
 - `compat/provider_composition_consumer/`
