@@ -43,7 +43,7 @@ CLI / Workbench adapter
 - Workbench 只是 typed adapter，不打开 NIC、不执行协议状态机、不形成第二份 mutable truth。
 - `profile_cia402` 等 profile 拥有对象意义和控制状态机；MoonECAT 只提供 address/layout/codec 与 observed protocol facts。
 
-MoonECAT MainDevice 只接受 already-running `EtherCatLinkPort`：提交 exact frame、按 absolute deadline poll、按 absolute instant wait。该 interface 不含 `open_`、`close`、Clock/sleep、FileAccess、interface selector、backend catalog 或 buffer-pool lifecycle。Lockwire adapter 与 deterministic fake 是两个真实 adapter；MoonECAT 自己直接打开 Windows/Linux 网卡的 CLI/backend 不属于目标 production release surface。`006P4` 已删除 `hal.Nic` lifecycle、`MasterConfig.interface_name`、MoonECAT FramePool/ZeroCopy/clock/file 与重复 native backend/capture/evidence path，不保留兼容 alias；`006P5` 已把唯一 compiler/types 迁入 final `network_plan`，P6–P7 继续迁移 MainDevice executor 并删除 legacy runtime facade。
+MoonECAT MainDevice 只接受 already-running `EtherCatLinkPort`：提交 exact frame、按 absolute deadline poll、按 absolute instant wait。该 interface 不含 `open_`、`close`、Clock/sleep、FileAccess、interface selector、backend catalog 或 buffer-pool lifecycle。Lockwire adapter 与 deterministic fake 是两个真实 adapter；MoonECAT 自己直接打开 Windows/Linux 网卡的 CLI/backend 不属于目标 production release surface。`006P4` 已删除 `hal.Nic` lifecycle、`MasterConfig.interface_name`、MoonECAT FramePool/ZeroCopy/clock/file 与重复 native backend/capture/evidence path，不保留兼容 alias；`006P5` 已把唯一 compiler/types 迁入 final `network_plan`，`006P6` 已把 general ENI executor迁入 final `main_device` 并接上 provider，P7只删除 legacy runtime facade。
 
 ## MoonECAT 深模块与依赖方向
 
@@ -80,7 +80,7 @@ isochronon_provider ──> network_plan + main_device + main_device/link_port
 - `main_device` 只消费 plan/link port，拥有 ESM/PDO/DC/mailbox scheduler、network observation、safe stop 与 cleanup。006B–006E 是内部状态 slice，不增加 public executor facade。
 - `isochronon_provider` 只拥有 operation/manifest、typed project/link requirement translation、Lockwire adapter、result normalization 和 assurance decoder；不得实现第二套 Configuration Function、plan compiler、ESM/PDO/CoE engine。
 
-截至 `006P5`，frame/PDU/address/WKC/register/SM/FMMU 已归入 final `datalink`，`mailbox` 已收窄为 protocol-neutral envelope/config/counter/geometry fragment，full SII/mapping 与 EoE/FoE/SoE 也已移出 Base runtime closure；core-owned `main_device/link_port.EtherCatLinkPort`、standalone deterministic fake 与唯一 provider-owned Lockwire adapter 已落地，generic HAL transport/time/file/pool owner 已删除；唯一四参数 compiler/types 与 CoE ENI lowering 已归入 final `network_plan`/`coe/eni_plan`。public `runtime.Runtime` 与 provider `EtherCatEsmSession` 双 executor、legacy `protocol` transaction/ESM/PDO/DC consumer 仍是迁移事实，不是目标结构；provider 只允许执行 exact `legacy_runtime_compatible` subset，general ENI 在首个 wire effect 前拒绝。006B–006E 之前先完成 P6–P7 owner cutover，避免把 Base CoE 接到即将删除的 seam。
+截至 `006P6`，frame/PDU/address/WKC/register/SM/FMMU 已归入 final `datalink`，`mailbox` 已收窄为 protocol-neutral envelope/config/counter/geometry fragment，full SII/mapping 与 EoE/FoE/SoE 也已移出 Base runtime closure；core-owned `main_device/link_port.EtherCatLinkPort`、standalone deterministic fake 与唯一 provider-owned Lockwire adapter 已落地，generic HAL transport/time/file/pool owner 已删除；唯一四参数 compiler/types 与 CoE ENI lowering 已归入 final `network_plan`/`coe/eni_plan`。final `main_device` 已执行 typed 302/303/305 observation、feature101 InitCmd/original cyclic frame、103 no-ack、104 OpOnly/timeout、1201 next-generation CopyInfo 和 bounded safe cleanup；provider catalog 的 `moonecat.run-cyclic` 已升 r2/result v2并只接 final core。public `runtime.Runtime`、旧 provider `EtherCatEsmSession`/result v1 与 legacy `protocol` consumer 仍是 P7 deletion residual，不是目标结构或advertised operation。006B–006E 之前先完成 P7，避免把 Base CoE 接到即将删除的 seam。
 
 ## Provider operation taxonomy
 
@@ -99,7 +99,7 @@ isochronon_provider ──> network_plan + main_device + main_device/link_port
 当前实现已把这些字段收敛为 MoonECAT-owned immutable
 `ProductionOperationContract` 与 closed `ProductionOperationCatalog`。catalog 当前宣告
 `inspect-bus-identity` r1、`moonecat.safeop-readonly-pdo` r2 和
-`moonecat.run-cyclic` r1；family enum 只是封闭路由词汇，
+`moonecat.run-cyclic` r2 / `moonecat.run-cyclic-result.v2`；family enum 只是封闭路由词汇，
 不等于 capability。root composition 持有 exact contract，provider manifest、composition 和
 runnable provenance 固定其 digest；requirements/budget 在运行前核对，result schema、capture
 filter、assurance scope 和 cleanup 只从该 contract 投影。nested 六成员 effect enum 必须通过
@@ -140,7 +140,7 @@ Base 从 activated ENI 开始；前一段 Configuration Function 可由 Workbenc
 | EtherCAT Network Observation | 现场 topology/identity/config/EEPROM facts 和 diff；不自动修改 ProjectRevision/ENI/plan |
 | EtherCatNetworkPlan | Network Plan Compiler 从 activated ENI lowering 的 immutable runtime truth |
 
-`ConfigurationModel` 与 `engineering/eni_summary` 仍只保存 identity 和 SM/FMMU/PDO/DC count summary，其正式名称只能是 ENI validation summary，不能作为 full ENI import、boot/run 或 plan-completeness 证据。MoonECAT `engineering/eni` 已独立消费 local ETG.2100 V1.0.3/schema V1.7/sample，保存完整 `Master/Slave InitCmds`、`Cyclic`、`ProcessImage`、SM/FMMU service commands、`PollTime/StatusBitAddr`，并以 bounded canonical asset 和 candidate→preview→activate 拒绝 unknown/duplicate/misplaced/overflow/unconsumed entry；`cmd/eni_json --kind eni --canonical` 只是 host file adapter。`006P5` 的 final Network Plan Compiler 已把 exact activated closure 编入 immutable plan；summary 没有升级入口，general plan execution 仍等待 P6。
+`ConfigurationModel` 与 `engineering/eni_summary` 仍只保存 identity 和 SM/FMMU/PDO/DC count summary，其正式名称只能是 ENI validation summary，不能作为 full ENI import、boot/run 或 plan-completeness 证据。MoonECAT `engineering/eni` 已独立消费 local ETG.2100 V1.0.3/schema V1.7/sample，保存完整 `Master/Slave InitCmds`、`Cyclic`、`ProcessImage`、SM/FMMU service commands、`PollTime/StatusBitAddr`，并以 bounded canonical asset 和 candidate→preview→activate 拒绝 unknown/duplicate/misplaced/overflow/unconsumed entry；`cmd/eni_json --kind eni --canonical` 只是 host file adapter。`006P5` 的 final Network Plan Compiler 已把 exact activated closure 编入 immutable plan，`006P6` final MainDevice已执行general plan；summary 没有升级入口。
 
 `EtherCatNetworkPlan` 必须固定并 digest：
 
@@ -366,4 +366,4 @@ SDO、Slave-to-Slave copy、Base MainDevice Closure、Class B baseline closure/c
 CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局
 production readiness。
 
-全量参考资料二审确认的 owner cutover 已完成 `006P1` device-description/validation-summary、`006P2` full ENI document、`006P3` datalink/mailbox/optional protocol、`006P4` already-running link port 和 `006P5` final Network Plan Compiler 五层；`006P3` nested commit `8fbde4f` 固定 final `datalink` 与 `coe -> mailbox -> datalink`，`006P4` nested commit `4cad62b` 固定 core three-operation port、standalone fake、唯一 Lockwire adapter并删除generic HAL owner，`006P5` nested commit `952660e` 固定四参数 compiler、ENI/lower-fragment closure与general-plan pre-wire gate。当前从 `006P6` 继续迁移 MainDevice core 与 legacy runtime；006A 的 codec semantics 已落入 `coe/`，不得接回旧 mailbox/runtime seam。optional online Configuration Function/full SII parser 不阻塞 ENI-driven Base。
+全量参考资料二审确认的 owner cutover 已完成 `006P1` device-description/validation-summary、`006P2` full ENI document、`006P3` datalink/mailbox/optional protocol、`006P4` already-running link port、`006P5` final Network Plan Compiler 与 `006P6` final MainDevice 六层；`006P3` nested commit `8fbde4f` 固定 final `datalink` 与 `coe -> mailbox -> datalink`，`006P4` nested commit `4cad62b` 固定 core three-operation port、standalone fake、唯一 Lockwire adapter并删除generic HAL owner，`006P5` nested commit `952660e` 固定四参数 compiler、ENI/lower-fragment closure与general-plan pre-wire gate，`006P6` nested commit `210b162` 固定 final MainDevice、typed observation/ESM/cyclic/CopyInfo/cleanup、provider run-cyclic r2与external consumer。当前唯一 nested Open 为 `006P7` legacy runtime retirement；006A codec semantics不得接回旧 mailbox/runtime seam。optional online Configuration Function/full SII parser 不阻塞 ENI-driven Base。
