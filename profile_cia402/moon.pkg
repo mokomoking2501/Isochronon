@@ -3,4 +3,5 @@ import {
   "mokomoking2501/isocontent",
   "mokomoking2501/isocontract",
   "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/string",
 }

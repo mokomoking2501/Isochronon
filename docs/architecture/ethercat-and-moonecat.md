@@ -425,6 +425,22 @@ V1B现已完成第二步：`fixed_npcap_target`从AR7V抽出protocol-neutral hos
 dumpcap/tshark identity均通过不等于链路ready。下一步V1C只能消费future fresh Ready artifact并在open
 前再次reobserve；不得把V1B artifact、历史claim或client digest当作live authority。
 
+V1C按owner和副作用时序固定拆成四个连续提交，而不是一个同时修改profile、composition、native
+runtime和Workbench的巨型入口：V1C1由`profile_cia402`拥有oracle identity、safe-output effect
+expectation、per-run request、canonical observation与replaceable port；V1C2由root composition拥有
+机械安全manifest、compiled safe-image exact join、短期有效期和server-owned execute-once guard；V1C3
+只在capture ready之后消费guard、fresh reobserve并open真实`LinkSession`，随后复用R3B1 operation adapter，
+并在terminal前把V1C1 oracle observation与exact external evidence payload一同加入bundle，再完成dumpcap和
+file CAS；V1C4固定独立verifier/issuer、closed CLI与Workbench pre-listen registration。
+V1C1显式区分independent physical sensor、independent hardwired feedback与`TransportEvidenceOnly`：最后一种
+即使报告confirmed也不能使`cia402.safe-output-effect`获得physical-effect Pass。四项共同构成原V1C，
+V1V仍是唯一允许产生fresh hardware assessment/claim的任务。
+
+V1C1现已闭合profile-owned contract：request必须pin exact observation clock domain与fresh not-before/deadline；
+observation及opaque external evidence payload必须以joined result出现，missing/mismatched evidence、stale observation、
+effect/evidence-class mismatch和non-canonical reopen均fail closed。该contract本身不部署sensor、不创建assessment/claim，
+也不解除V1V hardware gate；下一Open项是root-owned V1C2 safety manifest与execute-once guard。
+
 平台顺序固定为：Windows/Npcap product slice，随后 Linux raw，再到 embedded target。embedded 使用相同 canonical artifact 和基本文件系统，不要求数据库或 Workbench。每个平台独立声明 evidence；Windows 不能替代 Linux/embedded。
 
 自有从站闭环、第三方 interoperability 和 ETG certification 是三个不同 qualification track。package release 只能在 public `.mbti`、SemVer、workspace 外 consumer、依赖 pin 和发布文档闭合后执行。
