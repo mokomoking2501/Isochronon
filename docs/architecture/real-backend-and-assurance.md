@@ -253,8 +253,9 @@ safe-cycle完成或失败后返回P2-010 terminal artifact，LinkSession finish/
 两者由上述multi-artifact lifecycle写入同一bundle。当前headless/CLI只覆盖deterministic simulation、
 replay、fault和no-live Native contract；不启动Npcap、dumpcap或真实capture/device，不产生Passed
 assessment/claim。
-Workbench显式verification launch、active-project gate和HTTP/UI terminal read model由R3B2单独闭合，
-不能复用Production `StartRun`或把只读admission projection恢复成permit。
+R3B2已用pre-listen exact revision、server-owned authority与独立`EtherCatVerifyRun`闭合Workbench
+active-project gate、HTTP/UI和terminal read model；不能复用Production `StartRun`或把只读admission
+projection恢复成permit。该路径当前仍调用上述no-live Native fixture，不打开Npcap/dumpcap/device。
 
 ## Windows/Npcap backend
 
