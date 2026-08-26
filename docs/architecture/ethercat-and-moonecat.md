@@ -404,6 +404,15 @@ V1的live assurance plan按owner分离：Lockwire只证明exact link I/O；MoonE
 transmission、TxPDO observation、per-datagram WKC、Base CoE和DC register facts；profile/application owner
 单独证明safe image对应的外部output effect。当前run-cyclic r4只列RxPDO/TxPDO/WKC/DC configuration/DC
 lock五个scope，因此live前必须breaking补齐ESM与Base CoE，并由root组合link与profile effect scope。
+V1A固定的current replacement共有九项：Lockwire的`lockwire.windows-npcap.link-io`；MoonECAT的
+`moonecat.esm-op`、`moonecat.cyclic-rxpdo`、`moonecat.cyclic-txpdo`、`moonecat.cyclic-wkc`、
+`moonecat.base-coe`、`moonecat.dc-register-configuration`与`moonecat.dc-register-lock`；以及
+`profile_cia402`拥有的`cia402.safe-output-effect`。前七项非DC scope属于V1 track，两个DC register
+scope属于V2 track；它们仍处于同一exact expected set，因此V1 verifier必须把尚未现场闭合的V2项
+保持Incomplete，而不是删scope换取全绿。MoonECAT operation只拥有其中七个protocol scope并升r5，
+result wire未改变时保持`moonecat.run-cyclic-result.v4`；root typed plan另外固定owner、track、
+environment、operation/profile provenance及自身digest。provider manifest不得吸收link或CiA 402
+semantics，profile effect也不得由provider artifact或pcap自行签发。
 交付顺序固定为scope plan→no-open fixed-target preflight→guarded live entry/independent verifier→fresh
 hardware run；不得先跑现场再用文档或verifier补签缺失scope。
 
