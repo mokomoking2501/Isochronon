@@ -61,7 +61,7 @@ test "frontend typed bridges use concrete API codecs" {
       "windows-npcap.i226v-2",
     ),
   )
-  assert_eq(ethercat_action.action, @api.EtherCatStartRun)
+  assert_eq(ethercat_action.action, EtherCatStartRun)
   assert_eq(ethercat_action.request_id, "frontend-ethercat-gate")
   assert_eq(ethercat_action.expected_project_revision_digest, digest)
   let verification_action = try! @api.decode_ethercat_action_request(
@@ -73,7 +73,7 @@ test "frontend typed bridges use concrete API codecs" {
       "windows-npcap.i226v-2",
     ),
   )
-  assert_eq(verification_action.action, @api.EtherCatVerifyRun)
+  assert_eq(verification_action.action, EtherCatVerifyRun)
   assert_eq(verification_action.permit_digest, None)
   assert_eq(verification_action.grant_digest, None)
 }

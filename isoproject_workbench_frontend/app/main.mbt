@@ -55,7 +55,7 @@ fn ethercat_start_gate_request(
   @api.encode_ethercat_action_request({
     schema: "isochronon.workbench.ethercat-action.v1",
     request_id,
-    action: @api.EtherCatStartRun,
+    action: EtherCatStartRun,
     expected_project_revision_digest: project_revision_digest,
     expected_runnable_digest: runnable_digest,
     expected_operation_digest: operation_digest,
@@ -80,7 +80,7 @@ fn ethercat_verify_request(
   @api.encode_ethercat_action_request({
     schema: "isochronon.workbench.ethercat-action.v1",
     request_id,
-    action: @api.EtherCatVerifyRun,
+    action: EtherCatVerifyRun,
     expected_project_revision_digest: project_revision_digest,
     expected_runnable_digest: runnable_digest,
     expected_operation_digest: operation_digest,
@@ -166,7 +166,7 @@ extern "js" fn install_workbench(
   #|          <button id="poll">Poll</button>
   #|          <button id="cancel">Cancel</button>
   #|          <button id="ethercat-gate">Check EtherCAT Gate</button>
-  #|          <button id="ethercat-verify">Run EtherCAT Verification</button>
+  #|          <button id="ethercat-verify" disabled aria-disabled="true">Run EtherCAT Verification</button>
   #|        </div>
   #|      </header>
   #|      <p id="status" role="status">Loading typed read models…</p>
@@ -187,7 +187,7 @@ extern "js" fn install_workbench(
   #|    header{display:flex;justify-content:space-between;gap:24px;align-items:center}
   #|    h1{margin:0;font-size:24px}header p{margin:5px 0 0;color:#5b6670}
   #|    .actions{display:flex;gap:8px;flex-wrap:wrap}button{padding:8px 14px;border:1px solid #70808c;border-radius:5px;background:#fff;cursor:pointer}
-  #|    button:hover{border-color:#00747a;background:#eefafa}#status{min-height:24px;color:#28626a}
+  #|    button:hover{border-color:#00747a;background:#eefafa}button:disabled{cursor:not-allowed;opacity:.58}#status{min-height:24px;color:#28626a}
   #|    .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
   #|    article{min-width:0;border:1px solid #cbd4da;border-radius:8px;background:#fff;box-shadow:0 2px 9px #1b2a3510}
   #|    h2{margin:0;padding:12px 14px;border-bottom:1px solid #d8dfe3;font-size:14px}
@@ -199,6 +199,15 @@ extern "js" fn install_workbench(
   #|  const byId = id => document.getElementById(id);
   #|  const show = (id, value) => { byId(id).textContent = JSON.stringify(value, null, 2); };
   #|  const setStatus = (text, error = false) => { byId("status").textContent = text; byId("status").style.color = error ? "#a22f2f" : "#28626a"; };
+  #|  const ethercatAction = (surface, action) => surface?.actions?.find(item => item.action === action) || null;
+  #|  const syncEthercatControls = () => {
+  #|    const button = byId("ethercat-verify");
+  #|    const action = ethercatAction(state.ethercat, "EtherCatVerifyRun");
+  #|    const enabled = action?.enabled === true;
+  #|    button.disabled = !enabled;
+  #|    button.setAttribute("aria-disabled", String(!enabled));
+  #|    button.title = enabled ? "" : (action?.blocked_reason || "EtherCAT verification is unavailable");
+  #|  };
   #|  async function exact(path, decoder, init) {
   #|    const response = await fetch(path, init);
   #|    const text = await response.text();
@@ -220,6 +229,7 @@ extern "js" fn install_workbench(
   #|      state.ethercatAction = null;
   #|    }
   #|    Object.assign(state, { project, run, artifact, host, verification, productionAdmission, ethercat });
+  #|    syncEthercatControls();
   #|    show("project", project); show("run", run); show("artifact", artifact); show("host", host); show("verification", verification); show("production-admission", productionAdmission); show("ethercat", {surface: ethercat, last_action: state.ethercatAction});
   #|    setStatus(`revision ${project.revision} · ${run.state} · composition ${project.composition_digest.slice(0,12)}`);
   #|  }
@@ -262,6 +272,8 @@ extern "js" fn install_workbench(
   #|    try {
   #|      const e = state.ethercat;
   #|      if (!e) throw new Error("EtherCAT surface not loaded");
+  #|      const action = ethercatAction(e, "EtherCatVerifyRun");
+  #|      if (action?.enabled !== true) throw new Error(action?.blocked_reason || "EtherCAT verification is unavailable");
   #|      const requestId = `browser-ethercat-verify-${Date.now()}`;
   #|      const body = typed.ethercatVerify(requestId, e.project_revision_digest, e.runnable_digest, e.run_control.operation_digest, e.target_identity);
   #|      state.ethercatAction = await post("/api/ethercat/action", body, typed.ethercatAction);

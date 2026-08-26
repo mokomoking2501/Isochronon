@@ -85,7 +85,9 @@ composition root 不属于 `isoproject`。`workbench_server` 或专用 executabl
   route-specific typed decoder 写入状态；EtherCAT panel 只提交 opaque digest/typed intent，
   不解码 PDO/SDO payload。`Run EtherCAT Verification`完成后同时刷新EtherCAT action response和
   唯一Verification read model；R3B2已由Edge extension实际完成browser load/click验收，而非以
-  Hurl/Node替代。
+  Hurl/Node替代。E5VBV又在fixed accepted snapshot上完成desktop/mobile visual验收；该button的
+  disabled、`aria-disabled`和blocked reason由typed `EtherCatVerifyRun` action同步，default blocked
+  surface不可点击，explicit special composition的enabled path保持可用。
 
 session start 后 composition、Runnable 和 selected adapters 都冻结。project
 replacement 可为下一次运行替换 active revision，但不能改变当前 session。Run stream

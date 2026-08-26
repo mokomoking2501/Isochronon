@@ -158,3 +158,17 @@ boundary 为 91 packages/222 sources/54 required generated interfaces/0 violatio
 fixed lifecycle Hurl `4/4`、typed client、frontend bundle、host composition 与 port cleanup
 PASS；`moon info`、format、verifier image digest、Markdown link 和 `git diff --check` 均
 完成。
+
+## 2026-08-26 E5VBV Visual Blocker Closure
+
+用户连接受支持Edge extension后，独立E5VBV任务已用fresh default server与同一
+`ar7vf-fixed` snapshot补齐desktop/mobile DOM、console、viewport与截图。实际页面strict投影本任务
+accepted bundle、2个Passed assessment、2个claim与historical grant；Production Admission继续
+`not-observed`，默认EtherCAT surface继续blocked且PDO/SDO/DC/capture均NotObserved。
+
+首轮visual audit发现typed `EtherCatVerifyRun.enabled=false`但DOM button仍可点击；server没有被绕过，
+但UI truth不一致。frontend现按typed action同步disabled/`aria-disabled`/blocked reason，并用special
+composition正向证明enabled path仍可用。desktop`1232×1274`和mobile`390×844`均无横向溢出或重叠，
+console warning/error为0；完整证据、截图hash、audit和validation见
+`docs/research/e5vbv-workbench-browser-visual-evidence.md`。该closure只解除visual tooling blocker，不生成
+新live evidence，也不扩大E5VB identity claim。

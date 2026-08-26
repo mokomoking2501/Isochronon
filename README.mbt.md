@@ -81,7 +81,9 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   root live assurance plan固定Lockwire 1、MoonECAT protocol 7、CiA 402 effect 1的owner closure，并将
   V1七项与V2两个DC项保留在同一expected set；special selector不读取ProductionAdmission
   projection，且全部live/runtime/output/timing事实保持false。HTTP/Hurl/
-  typed-client/lifecycle以及Edge extension真实browser load/click/read-model验收均已通过；
+  typed-client/lifecycle以及Edge extension真实browser load/click/read-model验收均已通过；E5VBV又对
+  fixed accepted snapshot完成desktop/mobile viewport、console与截图验收，default verification
+  button按typed blocked reason禁用，special composition的enabled path保持可用；
   `fixed_npcap_target`又把AR7V私有host truth抽为identity/full-run可共享的exact
   Windows/Npcap target：interface observation允许记录offline事实，但只有connected/100 Mbps
   exact row才能生成binding/catalog；fixed loader、dumpcap、tshark均以只读hash/version复核。
