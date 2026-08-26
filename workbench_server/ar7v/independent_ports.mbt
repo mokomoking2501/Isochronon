@@ -139,7 +139,7 @@ fn ar7v_invoke_verifier(
     domain=@clock.DomainId::new(name="native-monotonic"),
     ns=@native_process.host_process_now_ns() + 10_000_000_000L,
   )
-  let argv = if action == "assess" { [action, tool.sha256()] } else { [action] }
+  let argv = [action, tool.sha256()]
   let request = @pcapng.HostProcessRequest::new(
     tool~,
     argv~,

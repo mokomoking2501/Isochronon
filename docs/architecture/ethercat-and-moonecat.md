@@ -461,8 +461,30 @@ interface lease、fresh permit/config/program、native session和basic filesyste
 通过journal/CAS在permit consume前拒绝restart replay。`execute_once(false)`在capture/NIC前拒绝，真实effectful入口没有
 注册到CLI/HTTP/Workbench；V1C3自带verifier固定九项Incomplete且不签claim。injected NativeMode测试覆盖success、
 provider/oracle/reobserve/open failure、post-capture cancel、cleanup、逐artifact CAS reopen与reboot replay，但不是设备、
-pcap、timing或physical-effect evidence。下一Open项V1C4负责固定独立verifier/issuer、closed CLI与Workbench pre-listen
-registration；只有随后V1V fresh现场run可产生硬件assessment/claim。
+pcap、timing或physical-effect evidence。
+
+V1C4现已闭合software entry与independent verification：immutable deployment descriptor固定verifier/tshark/key/
+nine-scope plan/field set并进入bundle；full-run verifier从file CAS strict reopen exact policy、无重复九scope和12/13项
+owner graph，以MoonECAT decoder与tshark逐packet互验，再按ENI frame/command ordinal、index、WKC及LRD/LWR payload
+把每个provider cyclic fact关联到具体capture PDU。RxPDO固定为controller-to-device output/LWR，TxPDO固定为
+device-to-controller input/LRD；WKC不依赖CoE，Base CoE则同时要求外部CoE projection与无abort/mailbox/deadline
+failure的application result。issuer在sign前用固定binary hash重跑完整graph，只签byte-exact重算出的Passed assessment，
+两个V2 DC项保持Incomplete且不能被单独伪造为Passed后签名。signer key、deployment public key与shared trust pin exact join，
+verifier release SHA-256固定为`d1a5356e02e6db8e2815d03abbf33fcfe275688e5e502084a09c89246719e03f`。
+
+closed native CLI默认dry-run并先持久化exact preflight；execute只读取同一preflight上的15分钟内`safety.ready`，
+随后仍fresh reobserve。Workbench在listener前安装同一server-owned single-use launch，client不能提交manifest、permit、
+grant或filesystem path。当前directory file oracle被固定为`TransportEvidenceOnly`，绝不能由CLI identity/ready/response
+文件升级为independent physical sensor，因此production launch在没有V1V真实eligible oracle adapter时继续fail closed；
+stage-aware CLI对capture/backend completed报告已发生live effect，对provider post-permit failure或effectful异常只报告
+`live_executed=unknown`，不会伪报false。V1C4关闭不等于hardware closure；只有
+随后V1V在fresh Ready link、现场机械安全确认和真实external physical/hardwired oracle部署下运行，才可产生新的
+OP/PDO/SDO/profile assessment与claim。当前fresh preflight仍为Disconnected/0 bps，未打开NIC或发送frame。
+
+V1C4审计还确认当前R3B1 program没有enqueue application-owned Base CoE request；selected protocol与mailbox capability
+不等于本次run产生了application CoE result。V1V之前必须由独立`ECAT2-V1D-FULL-RUN-BASE-COE-PROBE`在MoonECAT
+provider-owned typed seam固定一个bounded read-only probe与completion条件，root/Workbench不得直接构造CoE payload，
+verifier也不得仅凭startup mailbox traffic把`moonecat.base-coe`判Passed。
 
 平台顺序固定为：Windows/Npcap product slice，随后 Linux raw，再到 embedded target。embedded 使用相同 canonical artifact 和基本文件系统，不要求数据库或 Workbench。每个平台独立声明 evidence；Windows 不能替代 Linux/embedded。
 

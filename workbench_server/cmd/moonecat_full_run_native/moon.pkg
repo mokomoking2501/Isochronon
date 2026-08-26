@@ -1,0 +1,15 @@
+import {
+  "mokomoking2501/workbench_server/ar7v_host" @os_native,
+  "mokomoking2501/workbench_server/moonecat_full_run_native" @native_entry,
+  "mokomoking2501/isoproject/verification_run",
+  "moonbitlang/core/env",
+  "moonbitlang/core/string",
+}
+
+import {
+  "moonbitlang/core/debug",
+} for "wbtest"
+
+supported_targets = "+native"
+
+pkgtype(kind: "executable")

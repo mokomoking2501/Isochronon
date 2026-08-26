@@ -44,6 +44,16 @@ let moonecat_full_run_environment : String = @fixed_npcap_target.fixed_npcap_tar
 let moonecat_full_run_verifier_id : String = "moonecat.full-run.verifier.v1"
 
 ///|
+pub fn moonecat_full_run_verifier_identity() -> String {
+  moonecat_full_run_verifier_id
+}
+
+///|
+pub fn moonecat_full_run_verification_operation_id() -> String {
+  moonecat_full_run_operation_contract().operation_id()
+}
+
+///|
 pub struct MoonEcatFullRunProjectComposition {
   priv revision_record : @storage.ProjectRevisionRecord
   priv runnable : @activation.RunnableRevision

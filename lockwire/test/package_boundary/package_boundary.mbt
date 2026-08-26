@@ -583,8 +583,16 @@ fn count_ar7v_verifier_dependency_shape(
     packages,
     "workbench_server/ar7v_deployment/moon.pkg",
     [
+      "mokomoking2501/isoassurance", "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/workbench_server/ar7v_contract",
+      "mokomoking2501/workbench_server/ar7v_policy",
+    ],
+  ) +
+  count_exact_package_import_shape(
+    packages,
+    "workbench_server/ar7v_policy/moon.pkg",
+    [
       "mokomoking2501/MoonECAT/isochronon_provider", "mokomoking2501/isoassurance",
-      "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/workbench_server/ar7v_contract",
+      "mokomoking2501/workbench_server/ar7v_contract",
     ],
   ) +
   count_exact_package_import_shape(
@@ -596,12 +604,26 @@ fn count_ar7v_verifier_dependency_shape(
     packages,
     "workbench_server/cmd/ar7v_verifier/moon.pkg",
     [
-      "hustcer/ed25519", "mokomoking2501/MoonECAT/isochronon_provider", "mokomoking2501/MoonECAT/isochronon_provider/verification",
-      "mokomoking2501/isoassurance", "mokomoking2501/isoproject/storage", "mokomoking2501/isoproject/storage/native",
+      "hustcer/ed25519", "mokomoking2501/MoonECAT/datalink", "mokomoking2501/MoonECAT/isochronon_provider",
+      "mokomoking2501/MoonECAT/isochronon_provider/verification", "mokomoking2501/MoonECAT/network_plan",
+      "mokomoking2501/isoassurance", "mokomoking2501/isocontent", "mokomoking2501/isoproject/model",
+      "mokomoking2501/isoproject/storage", "mokomoking2501/isoproject/storage/native",
       "mokomoking2501/isoproject/verification_run", "mokomoking2501/lockwire/capture/native_process",
       "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/lockwire/clock",
-      "mokomoking2501/workbench_server/ar7v_contract", "mokomoking2501/workbench_server/ar7v_host",
-      "moonbitlang/core/encoding/utf8", "moonbitlang/core/env",
+      "mokomoking2501/lockwire/trace", "mokomoking2501/profile_cia402", "mokomoking2501/workbench_server/ar7v_contract",
+      "mokomoking2501/workbench_server/ar7v_host", "mokomoking2501/workbench_server/composition",
+      "mokomoking2501/workbench_server/fixed_npcap_target", "mokomoking2501/workbench_server/moonecat_full_run_native_artifact",
+      "moonbitlang/core/encoding/utf8", "moonbitlang/core/env", "moonbitlang/core/string",
+    ],
+  ) +
+  count_exact_package_import_shape(
+    packages,
+    "workbench_server/moonecat_full_run_native_artifact/moon.pkg",
+    [
+      "mokomoking2501/isocontent", "mokomoking2501/isoproject/verification_run",
+      "mokomoking2501/lockwire/runtime", "mokomoking2501/workbench_server/composition",
+      "mokomoking2501/workbench_server/fixed_npcap_target", "moonbitlang/core/encoding/utf8",
+      "moonbitlang/core/string",
     ],
   ) +
   count_exact_package_import_shape(packages, "workbench_server/ar7v/moon.pkg", [

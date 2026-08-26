@@ -171,3 +171,50 @@ test "full-run live assurance plan is order independent and rejects owner drift"
     error => fail("unexpected track drift error: \{Repr(error)}")
   }
 }
+
+///|
+test "full-run verifier deployment pins executable tshark trust and scope plan" {
+  let deployment = try! MoonEcatFullRunVerifierDeployment::new(
+    try! @pcapng.HostToolIdentity::windows_independent_verifier(
+      absolute_path="C:\\fixed\\isochronon-ar7v-verifier.exe",
+      sha256=guard_test_digest('7'),
+    ),
+    try! @pcapng.HostToolIdentity::windows_tshark(
+      absolute_path="C:\\fixed\\tshark.exe",
+      version="4.6.3",
+      sha256=guard_test_digest('8'),
+    ),
+    public_key=Bytes::make(32, b'k'),
+  )
+  let reopened = try! MoonEcatFullRunVerifierDeployment::from_canonical_bytes(
+    deployment.canonical_bytes(),
+    expected_digest=deployment.digest_hex(),
+  )
+  @debug.assert_eq(
+    reopened.verifier_id(),
+    moonecat_full_run_verifier_identity(),
+  )
+  @debug.assert_eq(reopened.tool().sha256(), guard_test_digest('7'))
+  @debug.assert_eq(reopened.tshark().sha256(), guard_test_digest('8'))
+  @debug.assert_eq(reopened.public_key(), Bytes::make(32, b'k'))
+  @debug.assert_eq(
+    reopened.assurance_plan_digest(),
+    (try! moonecat_full_run_live_assurance_plan()).digest_hex(),
+  )
+  @debug.assert_eq(moonecat_full_run_tshark_fields().length(), 21)
+  let key = reopened.public_key().to_array()
+  key[0] = b'x'
+  @debug.assert_eq(reopened.public_key()[0], b'k')
+  let tampered = reopened.canonical_bytes().to_array()
+  tampered[tampered.length() - 1] = b'x'
+  try
+    MoonEcatFullRunVerifierDeployment::from_canonical_bytes(
+      Bytes::from_array(tampered),
+      expected_digest=reopened.digest_hex(),
+    )
+  catch {
+    InvalidMoonEcatFullRunGuard(_) => ()
+  } noraise {
+    _ => fail("tampered verifier deployment was accepted")
+  }
+}

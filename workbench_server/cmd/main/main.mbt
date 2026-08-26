@@ -462,6 +462,159 @@ fn workbench_application_for_composition(
 }
 
 ///|
+fn native_launch_option(
+  args : Array[String],
+  name : String,
+) -> String raise @application.WorkbenchApplicationError {
+  let matches : Array[String] = []
+  for index in 0..<args.length() {
+    if args[index] == name {
+      if index + 1 >= args.length() || args[index + 1].has_prefix("--") {
+        raise @application.InvalidApplicationState(
+          "native full-run startup option requires one value: " + name,
+        )
+      }
+      matches.push(args[index + 1])
+    }
+  }
+  guard matches is [value] else {
+    raise @application.InvalidApplicationState(
+      "native full-run startup option must occur exactly once: " + name,
+    )
+  }
+  value
+}
+
+///|
+fn native_launch_authorization(
+  args : Array[String],
+) -> @full_run_native.MoonEcatFullRunNativeOperatorAuthorization raise @application.WorkbenchApplicationError {
+  let value_options = [
+    "--host", "--port", "--evidence-snapshot", "--composition", "--operator-id",
+    "--procedure-digest", "--confirmation-digest", "--oracle-id", "--oracle-revision",
+    "--oracle-binding-digest", "--manifest-digest", "--grant", "--permit", "--oracle-path",
+  ]
+  let flag_options = [
+    "--execute-once", "--emergency-stop-verified", "--axis-mechanically-secured",
+    "--load-path-safe", "--personnel-clear",
+  ]
+  let mut cursor = 1
+  while cursor < args.length() {
+    if flag_options.contains(args[cursor]) {
+      cursor = cursor + 1
+    } else if value_options.contains(args[cursor]) {
+      if cursor + 1 >= args.length() || args[cursor + 1].has_prefix("--") {
+        raise @application.InvalidApplicationState(
+          "native full-run startup option is missing its value",
+        )
+      }
+      cursor = cursor + 2
+    } else {
+      raise @application.InvalidApplicationState(
+        "unknown native full-run server startup argument",
+      )
+    }
+  }
+  for
+    name in [
+      "--execute-once", "--emergency-stop-verified", "--axis-mechanically-secured",
+      "--load-path-safe", "--personnel-clear",
+    ] {
+    if args.filter(value => value == name).length() != 1 {
+      raise @application.InvalidApplicationState(
+        "native full-run startup flag must occur exactly once: " + name,
+      )
+    }
+  }
+  for forbidden in ["--manifest-digest", "--grant", "--permit", "--oracle-path"] {
+    if args.contains(forbidden) {
+      raise @application.InvalidApplicationState(
+        "client/runtime authority option is forbidden for native Workbench",
+      )
+    }
+  }
+  let revision_text = native_launch_option(args, "--oracle-revision")
+  let revision = @string.parse_int(revision_text[:]) catch {
+    _ =>
+      raise @application.InvalidApplicationState(
+        "native full-run oracle revision is not an integer",
+      )
+  }
+  if revision.to_string() != revision_text {
+    raise @application.InvalidApplicationState(
+      "native full-run oracle revision is not canonical",
+    )
+  }
+  @full_run_native.MoonEcatFullRunNativeOperatorAuthorization::new(
+    operator_id=native_launch_option(args, "--operator-id"),
+    procedure_digest=native_launch_option(args, "--procedure-digest"),
+    confirmation_evidence_digest=native_launch_option(
+      args, "--confirmation-digest",
+    ),
+    oracle_id=native_launch_option(args, "--oracle-id"),
+    oracle_revision=revision,
+    oracle_binding_digest=native_launch_option(args, "--oracle-binding-digest"),
+    emergency_stop_verified=true,
+    axis_mechanically_secured=true,
+    load_path_safe=true,
+    personnel_clear=true,
+  ) catch {
+    error =>
+      raise @application.InvalidApplicationState(
+        "native full-run operator authorization: \{Repr(error)}",
+      )
+  }
+}
+
+///|
+fn workbench_application_for_startup(
+  selector : String,
+  args : Array[String],
+) -> @application.WorkbenchApplication raise @application.WorkbenchApplicationError {
+  if selector != "moonecat-full-run-native-verification" {
+    return workbench_application_for_composition(selector)
+  }
+  let authorization = native_launch_authorization(args)
+  let app = @composition.default_workbench_application()
+  install_single_use_native_verification(app, server_nonce => {
+    let prepared = @full_run_native.prepare_moonecat_full_run_native_execution(
+      run_nonce=server_nonce,
+      authorization~,
+    ) catch {
+      error =>
+        raise @application.InvalidApplicationState(
+          "native full-run preparation: \{Repr(error)}",
+        )
+    }
+    prepared.execute_once() catch {
+      error =>
+        raise @application.InvalidApplicationState(
+          "native full-run execute-once: \{Repr(error)}",
+        )
+    }
+  })
+}
+
+///|
+fn install_single_use_native_verification(
+  app : @application.WorkbenchApplication,
+  launch_fn : (String) -> @verification_run.VerificationRunResult raise @application.WorkbenchApplicationError,
+) -> @application.WorkbenchApplication raise @application.WorkbenchApplicationError {
+  let mut launch_consumed = false
+  let registration = @composition.moonecat_full_run_verification_registration(launch_fn=server_nonce => {
+    if launch_consumed {
+      raise @application.InvalidApplicationState(
+        "native full-run Workbench launch is already consumed",
+      )
+    }
+    launch_consumed = true
+    launch_fn(server_nonce)
+  })
+  ignore(app.install_ethercat_verification(registration))
+  app
+}
+
+///|
 async fn main {
   let args = @env.args()
   let host = parse_option(args, "--host", "127.0.0.1")
@@ -481,7 +634,9 @@ async fn main {
     )
     return
   }
-  if composition_selector == "moonecat-full-run-verification" &&
+  if ["moonecat-full-run-verification", "moonecat-full-run-native-verification"].contains(
+      composition_selector,
+    ) &&
     evidence_snapshot != "none" {
     println(
       "schema=isochronon.workbench-server.start.v1 status=failed error=verification-composition-rejects-evidence-snapshot",
@@ -489,7 +644,7 @@ async fn main {
     return
   }
   let address = host + ":" + port
-  let app = workbench_application_for_composition(composition_selector) catch {
+  let app = workbench_application_for_startup(composition_selector, args) catch {
     error => {
       println(
         "schema=isochronon.workbench-server.start.v1 status=failed error=\{Repr(error)}",

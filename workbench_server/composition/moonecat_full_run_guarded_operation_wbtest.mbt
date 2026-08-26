@@ -236,6 +236,7 @@ priv struct GuardedFixtureSetup {
   configuration : @runtime.RunConfiguration
   target : MoonEcatFullRunGuardTargetPin
   oracle : @profile_cia402.Cia402EffectOracleIdentity
+  verifier_deployment : MoonEcatFullRunVerifierDeployment
   manifest : MoonEcatFullRunSafetyManifest
   execute_guard : MoonEcatFullRunExecuteGuard
   permit : @activation.RunPermit
@@ -267,6 +268,18 @@ fn guarded_fixture_setup(
     catalog_digest=configuration.backend_catalog_digest().to_hex(),
   )
   let oracle = guard_test_oracle()
+  let verifier_deployment = try! MoonEcatFullRunVerifierDeployment::new(
+    try! @pcapng.HostToolIdentity::windows_independent_verifier(
+      absolute_path="C:\\fixture\\isochronon-ar7v-verifier.exe",
+      sha256=guard_test_digest('7'),
+    ),
+    try! @pcapng.HostToolIdentity::windows_tshark(
+      absolute_path="C:\\fixture\\tshark.exe",
+      version="4.6.3",
+      sha256=guard_test_digest('8'),
+    ),
+    public_key=Bytes::make(32, b'k'),
+  )
   let manifest = try! guard_test_manifest(
     composition,
     program,
@@ -335,6 +348,7 @@ fn guarded_fixture_setup(
     configuration,
     target,
     oracle,
+    verifier_deployment,
     manifest,
     execute_guard,
     permit,
@@ -378,6 +392,7 @@ fn guarded_fixture_operation(
     setup.configuration,
     manifest=setup.manifest,
     oracle=setup.oracle,
+    verifier_deployment=setup.verifier_deployment,
     execute_guard=setup.execute_guard,
     explicit_execute_once~,
     session_port={
@@ -459,7 +474,7 @@ test "guarded operation preserves exact open and terminal evidence" {
     @verification_run.VerificationRunLease::new("guarded-direct-lease"),
   )
   @debug.assert_eq(opened.failure_detail(), None)
-  @debug.assert_eq(opened.artifacts().length(), 5)
+  @debug.assert_eq(opened.artifacts().length(), 6)
   assert_true(
     opened
     .artifacts()
@@ -517,7 +532,7 @@ test "guarded operation fails closed before session open and retains receipt" {
     @verification_run.VerificationRunLease::new("guarded-missing-explicit"),
   )
   assert_true(missing.failure_detail() is Some(_))
-  @debug.assert_eq(missing.artifacts().length(), 3)
+  @debug.assert_eq(missing.artifacts().length(), 4)
   @debug.assert_eq(missing_operation.guard_consumed(), false)
   @debug.assert_eq(missing_explicit.log, [])
   missing_explicit.harness.finish()
@@ -536,7 +551,7 @@ test "guarded operation fails closed before session open and retains receipt" {
   )
   assert_true(failed.failure_detail().unwrap().contains("re-observation"))
   assert_true(failed.handle() is None)
-  @debug.assert_eq(failed.artifacts().length(), 4)
+  @debug.assert_eq(failed.artifacts().length(), 5)
   @debug.assert_eq(reobserve_operation.guard_consumed(), true)
   @debug.assert_eq(reobserve_failure.log, ["target-reobserve"])
   @debug.assert_eq(reobserve_failure.harness.session_state(), SessionRunning)
@@ -551,7 +566,7 @@ test "guarded operation fails closed before session open and retains receipt" {
   )
   assert_true(open_failed.failure_detail().unwrap().contains("session open"))
   assert_true(open_failed.handle() is None)
-  @debug.assert_eq(open_failed.artifacts().length(), 6)
+  @debug.assert_eq(open_failed.artifacts().length(), 7)
   assert_true(
     open_failed
     .artifacts()
@@ -689,7 +704,7 @@ test "verification application orders capture before guard and persists file CAS
     fail("guarded application did not produce a terminal bundle")
   }
   @debug.assert_eq(bundle.terminal(), VerificationCompleted)
-  @debug.assert_eq(bundle.evidence().length(), 12)
+  @debug.assert_eq(bundle.evidence().length(), 13)
   @debug.assert_eq(result.assessments().length(), 9)
   assert_true(result.assessments().all(item => item.status() == Incomplete))
   assert_true(result.claims().is_empty())

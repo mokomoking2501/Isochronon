@@ -4,6 +4,10 @@ priv enum MoonEcatFullRunExecutionContextDomain {
 }
 
 ///|
+/// Fixed bounded program used by the V1 native verifier entry.
+pub let moonecat_full_run_verification_cycle_count : Int = 8
+
+///|
 priv enum MoonEcatFullRunProgramDomain {
   MoonEcatFullRunProgramContent
 }

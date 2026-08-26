@@ -89,7 +89,11 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   exact row才能生成binding/catalog；fixed loader、dumpcap、tshark均以只读hash/version复核。
   `fixed_npcap_preflight` CLI只接受无参数或`--help`，输出canonical bounded artifact且明确
   adapter/capture/frame/live-evidence均为false；current“以太网 2”断链时typed拒绝为
-  `link-offline`，不退化成live open；
+  `link-offline`，不退化成live open；V1C4又增加fixed independent full-run verifier/issuer、
+  default-dry-run native CLI与pre-listen selector `moonecat-full-run-native-verification`。verifier从CAS
+  重开exact 12/13项owner graph并逐PDU join provider/pcap/tshark；issuer签名前重新评估同一graph，
+  V2 DC或forged Passed不能单独签名。当前filesystem oracle只按`TransportEvidenceOnly`进入诊断graph，
+  不会产生physical-effect Pass；真实external sensor/hardwired adapter和fresh OP/PDO/SDO evidence仍由V1V承担；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 
@@ -126,6 +130,19 @@ moon run workbench_server/cmd/fixed_npcap_preflight --target native -- --help
 
 Ready返回0；typed rejection返回1。不存在interface/path/upload/execute参数，Rejected artifact也不产生
 permit、assessment或claim。
+
+V1C4 native入口默认只运行同一no-open preflight：
+
+```powershell
+moon run workbench_server/cmd/moonecat_full_run_native --target native -- --dry-run
+```
+
+`--execute-once`是server/operator入口而不是一般用户便利命令；它还要求persisted Ready preflight、同一
+preflight上的短期`safety.ready`及真正由V1V注入的physical-effect-eligible oracle。仓库内固定directory
+handoff只有transport diagnostic等级，不能解除该gate。CLI只在`provider-operation` stage completed时输出
+`live_executed=true`；post-permit/provider失败或effectful异常报告`unknown`，不会伪报false。当前R3B1
+program尚未enqueue application-owned Base CoE probe；V1D必须先通过MoonECAT provider seam补齐该read-only
+probe，V1V才可尝试七项V1现场闭环。
 
 ## Live 边界
 

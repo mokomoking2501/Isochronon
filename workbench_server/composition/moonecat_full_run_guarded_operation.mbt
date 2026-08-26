@@ -84,6 +84,7 @@ pub struct MoonEcatFullRunGuardedOperationPort[S, O] {
   priv configuration : @runtime.RunConfiguration
   priv manifest : MoonEcatFullRunSafetyManifest
   priv oracle : @profile_cia402.Cia402EffectOracleIdentity
+  priv verifier_deployment : MoonEcatFullRunVerifierDeployment
   priv execute_guard : MoonEcatFullRunExecuteGuard
   priv explicit_execute_once : Bool
   priv expected_backend_id : @model.BackendId
@@ -102,6 +103,7 @@ pub fn[S, O] MoonEcatFullRunGuardedOperationPort::new(
   configuration : @runtime.RunConfiguration,
   manifest~ : MoonEcatFullRunSafetyManifest,
   oracle~ : @profile_cia402.Cia402EffectOracleIdentity,
+  verifier_deployment~ : MoonEcatFullRunVerifierDeployment,
   execute_guard~ : MoonEcatFullRunExecuteGuard,
   explicit_execute_once~ : Bool,
   session_port~ : S,
@@ -143,6 +145,9 @@ pub fn[S, O] MoonEcatFullRunGuardedOperationPort::new(
     manifest.target_identity() != composition.target_identity() ||
     manifest.oracle_identity_digest() != oracle.digest_hex() ||
     manifest.expectation().oracle_identity_digest() != oracle.digest_hex() ||
+    verifier_deployment.verifier_id() != composition.verifier_id() ||
+    verifier_deployment.assurance_plan_digest() !=
+    composition.live_assurance_plan().digest_hex() ||
     execute_guard.manifest.digest_hex() != manifest.digest_hex() ||
     execute_guard.composition_digest != composition.digest_hex() ||
     execute_guard.program_digest != program.digest_hex() ||
@@ -161,6 +166,7 @@ pub fn[S, O] MoonEcatFullRunGuardedOperationPort::new(
     configuration,
     manifest,
     oracle,
+    verifier_deployment,
     execute_guard,
     explicit_execute_once,
     expected_backend_id,
@@ -530,6 +536,7 @@ fn[S, O] MoonEcatFullRunGuardedOperationPort::static_authority_artifacts(
   self : MoonEcatFullRunGuardedOperationPort[S, O],
 ) -> Array[@verification_run.VerificationEvidenceArtifact] {
   [
+    moonecat_full_run_verifier_deployment_artifact(self.verifier_deployment),
     moonecat_full_run_oracle_identity_artifact(self.oracle),
     moonecat_full_run_expectation_artifact(self.manifest.expectation()),
     moonecat_full_run_safety_manifest_artifact(self.manifest),

@@ -142,6 +142,37 @@ pub fn FixedNpcapPreflightArtifact::passes_no_open_boundary(
 }
 
 ///|
+/// Rebuild the exact runtime target from a persisted Ready artifact without
+/// enumerating or opening the adapter. Callers must still invoke `reobserve`
+/// immediately before a live session open.
+pub fn FixedNpcapPreflightArtifact::ready_target(
+  self : FixedNpcapPreflightArtifact,
+) -> FixedNpcapHostTarget raise FixedNpcapTargetError {
+  if self.status() != FixedNpcapPreflightReady ||
+    !self.passes_no_open_boundary() {
+    raise InvalidFixedNpcapTarget(
+      "persisted preflight is not eligible to rebuild the fixed target",
+    )
+  }
+  guard self.observation() is Some(observation) else {
+    raise InvalidFixedNpcapTarget(
+      "Ready preflight is missing its interface observation",
+    )
+  }
+  let target = FixedNpcapHostTarget::from_ready_observation(
+    observation,
+    preflight_digest=self.digest_hex(),
+  )
+  if self.binding_digest() != Some(target.binding().digest().to_hex()) ||
+    self.catalog_digest() != Some(target.catalog().digest().to_hex()) {
+    raise InvalidFixedNpcapTarget(
+      "persisted preflight no longer derives the same backend resources",
+    )
+  }
+  target
+}
+
+///|
 pub fn FixedNpcapPreflightArtifact::canonical_json(
   self : FixedNpcapPreflightArtifact,
 ) -> String {

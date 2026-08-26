@@ -1,6 +1,10 @@
 import {
-  "mokomoking2501/MoonECAT/isochronon_provider" @moonecat,
   "mokomoking2501/isoassurance",
   "mokomoking2501/lockwire/capture/pcapng",
   "mokomoking2501/workbench_server/ar7v_contract" @contract,
+  "mokomoking2501/workbench_server/ar7v_policy",
 }
+
+import {
+  "mokomoking2501/MoonECAT/isochronon_provider" @moonecat,
+} for "wbtest"

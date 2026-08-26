@@ -1,0 +1,5 @@
+import {
+  "mokomoking2501/MoonECAT/isochronon_provider" @moonecat,
+  "mokomoking2501/isoassurance",
+  "mokomoking2501/workbench_server/ar7v_contract" @contract,
+}

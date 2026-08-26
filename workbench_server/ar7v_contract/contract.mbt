@@ -17,6 +17,11 @@ pub let ar7v_verifier_path : String = "C:\\Users\\afate\\Repos\\Isochronon\\_bui
 pub let ar7v_verifier_key_id : String = "ar7v-device-verifier-2026"
 
 ///|
+/// Public trust pin shared by the runner and verifier. The private key remains
+/// confined to the independent verifier key root.
+pub let ar7v_verifier_public_key_hex : String = "3b2e84640e95ff4937fc2c525bd41756da07cea02cb81549bd1609b66d9f3580"
+
+///|
 pub let historical_ar7m7_safeop_environment_schema_id : String = "isochronon.ar7m7.windows-npcap-safeop-environment.v1"
 
 ///|

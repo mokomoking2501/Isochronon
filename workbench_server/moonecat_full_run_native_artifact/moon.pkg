@@ -1,0 +1,13 @@
+import {
+  "mokomoking2501/isoproject/verification_run",
+  "mokomoking2501/isocontent",
+  "mokomoking2501/lockwire/runtime",
+  "mokomoking2501/workbench_server/composition",
+  "mokomoking2501/workbench_server/fixed_npcap_target" @fixed_target,
+  "moonbitlang/core/encoding/utf8",
+  "moonbitlang/core/string",
+}
+
+import {
+  "moonbitlang/core/debug",
+} for "wbtest"

@@ -1,37 +1,14 @@
 ///|
 /// Exact deployment pin for the independently built verifier executable.
 /// This package is imported by the runner only, never by the verifier.
-pub let ar7v_verifier_sha256 : String = "21c0cdc667f940bc4f74117c60764c73815a6096ce1a8bc60ca1972d48d45467"
-
-///|
-pub let ar7v_verifier_public_key_hex : String = "3b2e84640e95ff4937fc2c525bd41756da07cea02cb81549bd1609b66d9f3580"
+pub let ar7v_verifier_sha256 : String = "d1a5356e02e6db8e2815d03abbf33fcfe275688e5e502084a09c89246719e03f"
 
 ///|
 /// Deployment-owned closed policy for the fixed AR7V identity slice. Claim
 /// subjects are supplied by grant derivation from the exact runnable digest;
 /// keeping them out of this policy avoids a policy/runnable digest cycle.
 pub fn ar7v_production_assurance_policy() -> @isoassurance.AssurancePolicy raise @isoassurance.AssuranceError {
-  let operation = @moonecat.production_operation_catalog().inspect_bus_identity()
-  let operation_scope = operation.assurance_scopes()[0]
-  @isoassurance.AssurancePolicy::new(
-    policy_id="policy.moonecat.windows-npcap.identity",
-    revision=1,
-    admission_operation=operation_scope,
-    admission_environment=@contract.ar7v_target_identity,
-    requirements=[
-      @isoassurance.ClaimRequirement::new(
-        operation=@contract.ar7v_link_scope_operation,
-        environment=@contract.ar7v_target_identity,
-        verifier_id=@contract.ar7v_verifier_id,
-      ),
-      @isoassurance.ClaimRequirement::new(
-        operation=operation_scope,
-        environment=@contract.ar7v_target_identity,
-        verifier_id=@contract.ar7v_verifier_id,
-      ),
-    ],
-    grant_ttl_ns=60_000_000_000L,
-  )
+  @ar7v_policy.ar7v_production_assurance_policy()
 }
 
 ///|
@@ -44,7 +21,7 @@ pub fn ar7v_verifier_tool() -> @pcapng.HostToolIdentity raise @pcapng.PcapngErro
 
 ///|
 pub fn ar7v_verifier_public_key() -> Bytes raise @contract.Ar7vVerifierProtocolError {
-  @contract.ar7v_public_key_from_hex(ar7v_verifier_public_key_hex)
+  @contract.ar7v_public_key_from_hex(@contract.ar7v_verifier_public_key_hex)
 }
 
 ///|

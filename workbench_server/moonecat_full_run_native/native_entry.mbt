@@ -198,38 +198,9 @@ impl @verification_run.VerificationEnvironmentPort for MoonEcatFullRunNativeEnvi
 }
 
 ///|
-priv struct MoonEcatFullRunV1C3Verifier {
-  marker : Unit
-}
-
-///|
-impl @verification_run.VerificationVerifierPort for MoonEcatFullRunV1C3Verifier with fn assess(
-  self,
-  request,
-  bundle,
-) {
-  let _ = self.marker
-  request
-  .expected_scopes()
-  .map(scope => {
-    @isoassurance.AssuranceAssessment::new(
-      status=Incomplete,
-      scope~,
-      policy=request.runnable().activated().plan().assurance_policy(),
-      verifier_id=request.verifier_id(),
-      assessed_at_ns=@native_process.host_process_now_ns(),
-      artifact_digests=[bundle.digest_hex()],
-      detail="V1C3 persists evidence but V1C4 independent verifier is not installed",
-    ) catch {
-      error => raise @verification_run.VerifierRejected("\{Repr(error)}")
-    }
-  })
-}
-
-///|
 /// One pre-authorized native execution composition. Construction does not open
 /// the NIC or start capture; `execute_once(true)` is the only effectful entry.
-pub struct MoonEcatFullRunNativeExecution[O] {
+pub struct MoonEcatFullRunNativeExecution[O, V, I] {
   priv preflight : @fixed_target.FixedNpcapPreflightArtifact
   priv target : @fixed_target.FixedNpcapHostTarget
   priv composition : @composition.MoonEcatFullRunProjectComposition
@@ -237,23 +208,29 @@ pub struct MoonEcatFullRunNativeExecution[O] {
   priv configuration : @runtime.RunConfiguration
   priv manifest : @composition.MoonEcatFullRunSafetyManifest
   priv oracle : @profile_cia402.Cia402EffectOracleIdentity
+  priv verifier_deployment : @composition.MoonEcatFullRunVerifierDeployment
   priv execute_guard : @composition.MoonEcatFullRunExecuteGuard
   priv oracle_port : O
+  priv verifier_port : V
+  priv claim_issuer : I
   priv filesystem : @storage_native.NativeDirectoryStorageFileSystem
 }
 
 ///|
-pub fn[O] MoonEcatFullRunNativeExecution::new(
+pub fn[O, V, I] MoonEcatFullRunNativeExecution::new(
   preflight : @fixed_target.FixedNpcapPreflightArtifact,
   target : @fixed_target.FixedNpcapHostTarget,
   composition : @composition.MoonEcatFullRunProjectComposition,
   program : @composition.MoonEcatFullRunProgram,
   manifest~ : @composition.MoonEcatFullRunSafetyManifest,
   oracle~ : @profile_cia402.Cia402EffectOracleIdentity,
+  verifier_deployment~ : @composition.MoonEcatFullRunVerifierDeployment,
   execute_guard~ : @composition.MoonEcatFullRunExecuteGuard,
   oracle_port~ : O,
+  verifier_port~ : V,
+  claim_issuer~ : I,
   filesystem~ : @storage_native.NativeDirectoryStorageFileSystem,
-) -> MoonEcatFullRunNativeExecution[O] raise MoonEcatFullRunNativeError {
+) -> MoonEcatFullRunNativeExecution[O, V, I] raise MoonEcatFullRunNativeError {
   let configuration = target.run_configuration(session_id=program.session_id()) catch {
     error => raise InvalidMoonEcatFullRunNative("configuration: \{Repr(error)}")
   }
@@ -267,6 +244,10 @@ pub fn[O] MoonEcatFullRunNativeExecution::new(
     target.binding().digest().to_hex() !=
     manifest.resolved_backend_binding_digest() ||
     target.catalog().digest().to_hex() != manifest.backend_catalog_digest() ||
+    verifier_deployment.verifier_id() != composition.verifier_id() ||
+    verifier_deployment.assurance_plan_digest() !=
+    composition.live_assurance_plan().digest_hex() ||
+    verifier_deployment.tshark().digest_hex() != target.tshark().digest_hex() ||
     target.config().filter_expression !=
     composition.operation_contract().capture_filter().canonical_bpf() {
     raise InvalidMoonEcatFullRunNative(
@@ -281,15 +262,22 @@ pub fn[O] MoonEcatFullRunNativeExecution::new(
     configuration,
     manifest,
     oracle,
+    verifier_deployment,
     execute_guard,
     oracle_port,
+    verifier_port,
+    claim_issuer,
     filesystem,
   }
 }
 
 ///|
-pub fn[O : @profile_cia402.Cia402SafeOutputEffectOraclePort] MoonEcatFullRunNativeExecution::execute_once(
-  self : MoonEcatFullRunNativeExecution[O],
+pub fn[
+  O : @profile_cia402.Cia402SafeOutputEffectOraclePort,
+  V : @verification_run.VerificationVerifierPort,
+  I : @verification_run.VerificationClaimIssuerPort,
+] MoonEcatFullRunNativeExecution::execute_once(
+  self : MoonEcatFullRunNativeExecution[O, V, I],
   explicit_execute_once~ : Bool,
 ) -> @verification_run.VerificationRunResult raise MoonEcatFullRunNativeError {
   if !explicit_execute_once {
@@ -379,6 +367,7 @@ pub fn[O : @profile_cia402.Cia402SafeOutputEffectOraclePort] MoonEcatFullRunNati
     self.configuration,
     manifest=self.manifest,
     oracle=self.oracle,
+    verifier_deployment=self.verifier_deployment,
     execute_guard=self.execute_guard,
     explicit_execute_once=true,
     session_port=MoonEcatFullRunNativeSessionPort::new(
@@ -425,8 +414,8 @@ pub fn[O : @profile_cia402.Cia402SafeOutputEffectOraclePort] MoonEcatFullRunNati
     },
     operation_port=operation,
     persistence_port=persistence,
-    verifier_port=MoonEcatFullRunV1C3Verifier::{ marker: () },
-    claim_issuer=@verification_run.NoVerificationClaimIssuer::new(),
+    verifier_port=self.verifier_port,
+    claim_issuer=self.claim_issuer,
   )
   @verification_run.execute_verification_from_cli(entry, request) catch {
     error =>

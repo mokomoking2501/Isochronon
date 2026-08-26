@@ -3,9 +3,10 @@ param(
   [string]$OutDir = "_build\workbench-server-lifecycle",
   [ValidateSet("none", "ar7vf-fixed")]
   [string]$EvidenceSnapshot = "none",
-  [ValidateSet("default", "moonecat-full-run-verification")]
+  [ValidateSet("default", "moonecat-full-run-verification", "moonecat-full-run-native-verification")]
   [string]$Composition = "default",
-  [string]$HurlFile = "workbench_server\cmd\main\api.hurl"
+  [string]$HurlFile = "workbench_server\cmd\main\api.hurl",
+  [string[]]$ExtraServerArgument = @()
 )
 
 $ErrorActionPreference = "Stop"
@@ -34,13 +35,14 @@ foreach ($path in @($stdout, $stderr, $hostEvidencePath, $summaryPath)) {
   if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
 }
 
+$serverArguments = @(
+  "--host", "127.0.0.1", "--port", "$Port",
+  "--evidence-snapshot", $EvidenceSnapshot,
+  "--composition", $Composition
+) + $ExtraServerArgument
 $server = Start-Process `
   -FilePath $serverExe `
-  -ArgumentList @(
-    "--host", "127.0.0.1", "--port", "$Port",
-    "--evidence-snapshot", $EvidenceSnapshot,
-    "--composition", $Composition
-  ) `
+  -ArgumentList $serverArguments `
   -RedirectStandardOutput $stdout `
   -RedirectStandardError $stderr `
   -WindowStyle Hidden `

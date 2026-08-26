@@ -107,6 +107,18 @@ fn moonecat_full_run_oracle_identity_artifact(
 }
 
 ///|
+fn moonecat_full_run_verifier_deployment_artifact(
+  deployment : MoonEcatFullRunVerifierDeployment,
+) -> @verification_run.VerificationEvidenceArtifact {
+  try! @verification_run.VerificationEvidenceArtifact::from_content_address(
+    owner="mokomoking2501/workbench_server/composition",
+    schema_id="isochronon.moonecat-full-run-verifier-deployment.v1",
+    content_digest=deployment.digest_hex(),
+    canonical_bytes=deployment.canonical_bytes(),
+  )
+}
+
+///|
 fn moonecat_full_run_expectation_artifact(
   expectation : @profile_cia402.Cia402SafeOutputEffectExpectation,
 ) -> @verification_run.VerificationEvidenceArtifact {
