@@ -84,7 +84,7 @@ isochronon_provider ──> network_plan + main_device + main_device/link_port
 resumable Base CoE machine、network-plan v4、final MainDevice ESM/PDO/DC/multi-device recovery和
 provider-owned Lockwire adapter均已归入final owner。旧public runtime/provider-v1/protocol/hal/CLI
 facade及历史SafeOp r2 executor/project/runner/verifier/CLI已breaking删除；current catalog只保留
-identity r1与final run-cyclic r4。旧SafeOp artifact/claim仅由generic CAS和显式`Historical...`
+identity r1与final run-cyclic r5/result v4。旧SafeOp artifact/claim仅由generic CAS和显式`Historical...`
 固定字节decoder只读，不构成current operation capability。
 
 ## Provider operation taxonomy
@@ -104,8 +104,8 @@ identity r1与final run-cyclic r4。旧SafeOp artifact/claim仅由generic CAS和
 当前实现已把这些字段收敛为 MoonECAT-owned immutable
 `ProductionOperationContract` 与 closed `ProductionOperationCatalog`。catalog 当前只宣告
 `inspect-bus-identity` r1 和
-`moonecat.run-cyclic` r4 / `moonecat.run-cyclic-result.v4`；其可选DC assurance scope明确分为
-register configuration与register lock。family enum 只是封闭路由词汇，
+`moonecat.run-cyclic` r5 / `moonecat.run-cyclic-result.v4`；其七个protocol assurance scope已分离
+ESM/OP、Base CoE、RxPDO、TxPDO、WKC、DC register configuration与DC register lock。family enum只是封闭路由词汇，
 不等于 capability。root composition 持有 exact contract，provider manifest、composition 和
 runnable provenance 固定其 digest；requirements/budget 在运行前核对，result schema、capture
 filter、assurance scope 和 cleanup 只从该 contract 投影。nested 六成员 effect enum 必须通过
@@ -118,7 +118,7 @@ root `ECAT2-R2`现在只通过provider-owned
 ProjectDocument固定exact profile/provider、4 ms task/link和四个运行前preset，template再以canonical
 ProjectRevisionRecord digest编译同一immutable network-plan v4。Simulation、Replay、
 Fault-over-Simulation与Native选择产生不同Runnable/composition digest，但共享同一project、asset、
-manifest、operation和network-plan truth。该bounded run-cyclic r4仍作为operation-only task，
+manifest、operation和network-plan truth。该bounded run-cyclic r5仍作为operation-only task，
 不伪装成持续RunnerAdapter；没有LinkSession、RunPermit、output authority、grant或execution。
 root只核对template/plan/result/provenance identity，不读取或重建ESI/SCI/SII/ENI/PDO/SDO/WKC/
 AL/DC/CopyInfo。历史SafeOp r2 artifact/assessment/claim graph保持CAS只读且不重签；其current
@@ -389,7 +389,7 @@ ECAT2-R3/R3B2 已实现该 typed adapter：`workbench_api` 公开九分区 aggre
 default Workbench只注册 R2 full-run candidate而不激活它，因此`active_project_selected=false`，action 的active-project、
 production-admission、permit、grant、provider-session/action-registration gate至少一项失败且
 `executed=false`。显式`moonecat-full-run-verification` selector则在listen前安装exact revision和
-server-owned R3B1 launch；`EtherCatVerifyRun`产生terminal no-live bundle、五个Incomplete assessment与
+server-owned R3B1 launch；`EtherCatVerifyRun`产生terminal no-live bundle、九个Incomplete assessment与
 零claim，并拒绝client authority、request/session replay、Production `StartRun`和project replacement
 后的stale intent。HTTP/Hurl/typed-client/lifecycle和Edge extension真实browser click均已通过；
 这不是V1/V2/V3现场证据，也不是continuous runner。
@@ -402,8 +402,8 @@ server-owned R3B1 launch；`EtherCatVerifyRun`产生terminal no-live bundle、�
 
 V1的live assurance plan按owner分离：Lockwire只证明exact link I/O；MoonECAT只证明ESM/OP、RxPDO
 transmission、TxPDO observation、per-datagram WKC、Base CoE和DC register facts；profile/application owner
-单独证明safe image对应的外部output effect。当前run-cyclic r4只列RxPDO/TxPDO/WKC/DC configuration/DC
-lock五个scope，因此live前必须breaking补齐ESM与Base CoE，并由root组合link与profile effect scope。
+单独证明safe image对应的外部output effect。V1A1已把run-cyclic升为r5并补齐ESM与Base CoE；V1A2
+又由root组合link与profile effect scope，并把CiA 402 manifest作为第二个exact project profile选择。
 V1A固定的current replacement共有九项：Lockwire的`lockwire.windows-npcap.link-io`；MoonECAT的
 `moonecat.esm-op`、`moonecat.cyclic-rxpdo`、`moonecat.cyclic-txpdo`、`moonecat.cyclic-wkc`、
 `moonecat.base-coe`、`moonecat.dc-register-configuration`与`moonecat.dc-register-lock`；以及
@@ -413,6 +413,9 @@ scope属于V2 track；它们仍处于同一exact expected set，因此V1 verifie
 result wire未改变时保持`moonecat.run-cyclic-result.v4`；root typed plan另外固定owner、track、
 environment、operation/profile provenance及自身digest。provider manifest不得吸收link或CiA 402
 semantics，profile effect也不得由provider artifact或pcap自行签发。
+current provider manifest为v2/revision 2；assurance policy为revision 2，完整九项进入
+VerificationRun request/bundle。deterministic/no-live fixture与Workbench只返回九个Incomplete和零claim，
+不把scope-plan闭合升级为V1/V2现场证据。
 交付顺序固定为scope plan→no-open fixed-target preflight→guarded live entry/independent verifier→fresh
 hardware run；不得先跑现场再用文档或verifier补签缺失scope。
 

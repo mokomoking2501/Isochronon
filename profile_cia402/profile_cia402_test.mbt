@@ -23,6 +23,9 @@ test "state machine enable fault reset flow" {
 
 ///|
 test "statusword constants and typed manifest are stable" {
+  assert_eq(
+    @profile_cia402.cia402_safe_output_effect_assurance_operation, "cia402.safe-output-effect",
+  )
   assert_eq(@profile_cia402.cia402_controlword_index, 0x6040U)
   assert_eq(@profile_cia402.cia402_statusword_index, 0x6041U)
   assert_eq(@profile_cia402.cia402_mode_of_operation_index, 0x6060U)

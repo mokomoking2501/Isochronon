@@ -30,7 +30,7 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
 - `provider_canopen`、`provider_modbus`、`provider_zenoh`：各自拥有离线
   wire binding/fixture；
 - `MoonECAT/isochronon_provider`：stack-owned closed production operation catalog；当前只由
-  exact identity r1 与 final MainDevice full-run r4 contract 原子固定 family/requirements/effects/
+  exact identity r1 与 final MainDevice full-run r5/result-v4 contract 原子固定 family/requirements/effects/
   budget/result/cleanup/filter/scope，根 composition 只投影同一 contract 并 exhaustive typed
   映射 generic permit effects；根
   `provider_moonecat` 已删除；`provider_profinet` 仍是待迁移的根 integration；
@@ -62,7 +62,8 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   仍可按CAS digest只读检查，但current SafeOp project/runner/verifier/CLI/provider API已breaking
   删除，不能重跑或扩展；它也不覆盖 OP、RxPDO/output、DC、4 ms timing 精度、多从站、重连或
   production readiness；
-  独立 full-run composition 现只消费 MoonECAT provider-owned plan template，按同一 canonical
+  独立 full-run composition 现只消费 MoonECAT provider-owned plan template，并选择exact MoonECAT
+  device profile与CiA 402 application profile；provider manifest为v2/revision 2。它按同一 canonical
   ProjectRevision 编译 immutable network-plan v4，并为 Simulation/Replay/Fault-over-Simulation/
   Native 固定四个互斥的运行前 operation-only Runnable；四者共用同一 plan/manifest/operation
   truth且均为零 runner assignment。Workbench composition 已把该 closure 投影为九分区
@@ -76,8 +77,10 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   `EtherCatVerifyRun`与pre-listen closed selector `moonecat-full-run-verification`：server先激活exact
   operation-only revision，再为每个fresh intent内部构造program/session/config/permit/output authority/
   entry；client不能提交permit/grant，也不能借Production `StartRun`执行该revision。default selector
-  继续全部blocked，special selector的terminal bundle只投影五个Incomplete assessment与零claim，
-  不读取ProductionAdmission projection且全部live/runtime/output/timing事实保持false。HTTP/Hurl/
+  继续全部blocked，special selector的terminal bundle只投影九个Incomplete assessment与零claim；
+  root live assurance plan固定Lockwire 1、MoonECAT protocol 7、CiA 402 effect 1的owner closure，并将
+  V1七项与V2两个DC项保留在同一expected set；special selector不读取ProductionAdmission
+  projection，且全部live/runtime/output/timing事实保持false。HTTP/Hurl/
   typed-client/lifecycle以及Edge extension真实browser load/click/read-model验收均已通过；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。

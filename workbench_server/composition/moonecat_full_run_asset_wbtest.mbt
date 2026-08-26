@@ -3,7 +3,7 @@ test "exact VT EX CA20 full-run asset consumes only provider-owned seams" {
   let bundle = try! exact_vt_ex_ca20_full_run_asset_bundle()
   let operation = bundle.operation_contract()
   @debug.assert_eq(operation.operation_id(), "moonecat.run-cyclic")
-  @debug.assert_eq(operation.revision(), 4)
+  @debug.assert_eq(operation.revision(), 5)
   @debug.assert_eq(
     operation.result_schema_id(),
     "moonecat.run-cyclic-result.v4",

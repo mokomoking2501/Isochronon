@@ -7,6 +7,12 @@ pub fn package_id() -> String {
 }
 
 ///|
+/// Profile-owned assurance identity for an independently observed external
+/// effect of the exact safe output image. Transport or fieldbus evidence alone
+/// cannot satisfy this scope.
+pub let cia402_safe_output_effect_assurance_operation : String = "cia402.safe-output-effect"
+
+///|
 pub let cia402_controlword_index : UInt = 0x6040U
 
 ///|

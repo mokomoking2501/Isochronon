@@ -29,6 +29,7 @@ import {
   "mokomoking2501/workbench_api",
   "mokomoking2501/workbench_server/application",
   "mokomoking2501/workbench_server/ar7v_deployment",
+  "mokomoking2501/workbench_server/ar7v_contract",
   "moonbitlang/core/encoding/utf8",
 }
 

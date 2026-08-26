@@ -180,20 +180,9 @@ pub fn MoonEcatFullRunOperationBinding::new(
       "MoonECAT full-run session does not match the selected backend mode or exact program",
     )
   }
-  let scopes = operation
-    .assurance_scopes()
-    .map(operation_scope => {
-      @isoassurance.AssuranceScope::new(
-        subject=composition.runnable().pin().digest_hex(),
-        operation=operation_scope,
-        environment=composition.target_identity(),
-      ) catch {
-        error =>
-          raise @application.InvalidComposition(
-            "MoonECAT full-run scope: \{Repr(error)}",
-          )
-      }
-    })
+  let scopes = composition
+    .live_assurance_plan()
+    .assurance_scopes(composition.runnable().pin().digest_hex())
   {
     composition,
     session_id: configuration.session_id(),

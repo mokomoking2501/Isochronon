@@ -68,8 +68,8 @@ jsonpath "$.target_identity" == "{{target_identity}}"
 jsonpath "$.terminal" == "completed"
 jsonpath "$.bundle_digest" == "{{verification_bundle_digest}}"
 jsonpath "$.failure_stage" not exists
-jsonpath "$.assessments" count == 5
-jsonpath "$.assessments[?(@.status == 'incomplete')]" count == 5
+jsonpath "$.assessments" count == 9
+jsonpath "$.assessments[?(@.status == 'incomplete')]" count == 9
 jsonpath "$.claims" count == 0
 jsonpath "$.evidence_artifacts[?(@.owner == 'mokomoking2501/MoonECAT/isochronon_provider')].owner" == "mokomoking2501/MoonECAT/isochronon_provider"
 jsonpath "$.evidence_artifacts[?(@.owner == 'lockwire.trace')].owner" == "lockwire.trace"

@@ -1,6 +1,6 @@
 name = "mokomoking2501/profile_cia402"
 
-version = "0.1.0"
+version = "0.2.0"
 
 import {
   "mokomoking2501/concord@0.1.0",

@@ -11,11 +11,11 @@ test "full-run native composition closes project runnable operation and plan" {
   @debug.assert_eq(document.id().value(), "moonecat-full-run")
   @debug.assert_eq(record.pin().revision().value(), 1L)
   assert_true(record.matches_activated(activated))
-  @debug.assert_eq(record.selected_assets().length(), 2)
+  @debug.assert_eq(record.selected_assets().length(), 3)
   @debug.assert_eq(document.dependencies().object_contracts().length(), 0)
   @debug.assert_eq(document.dependencies().protocols().length(), 0)
   @debug.assert_eq(document.protocol_role_bindings().length(), 0)
-  @debug.assert_eq(document.dependencies().profiles().length(), 1)
+  @debug.assert_eq(document.dependencies().profiles().length(), 2)
   @debug.assert_eq(document.dependencies().providers().length(), 1)
   guard document.deployment("full-run-on-axis") is Some(deployment) &&
     deployment.task_bindings() is [task_binding] else {
@@ -42,7 +42,7 @@ test "full-run native composition closes project runnable operation and plan" {
 
   let operation = composition.operation_contract()
   @debug.assert_eq(operation.operation_id(), "moonecat.run-cyclic")
-  @debug.assert_eq(operation.revision(), 4)
+  @debug.assert_eq(operation.revision(), 5)
   @debug.assert_eq(
     operation.result_schema_id(),
     "moonecat.run-cyclic-result.v4",
@@ -55,10 +55,20 @@ test "full-run native composition closes project runnable operation and plan" {
   ])
   @debug.assert_eq(
     composition.provider_manifest_id(),
-    "moonecat.run-cyclic.manifest.v1",
+    "moonecat.run-cyclic.manifest.v2",
   )
-  @debug.assert_eq(composition.provider_manifest_revision(), 1)
+  @debug.assert_eq(composition.provider_manifest_revision(), 2)
   @debug.assert_eq(composition.provider_manifest_digest().length(), 64)
+  let live_assurance_plan = composition.live_assurance_plan()
+  @debug.assert_eq(
+    live_assurance_plan.schema_id(),
+    "isochronon.moonecat-full-run-live-assurance-plan.v1",
+  )
+  @debug.assert_eq(live_assurance_plan.entries().length(), 9)
+  @debug.assert_eq(
+    live_assurance_plan.protocol_operation_digest(),
+    operation.digest(),
+  )
 
   let network_plan = composition.network_plan()
   let plan_template = composition.asset_bundle().plan_template()
@@ -83,33 +93,53 @@ test "full-run native composition closes project runnable operation and plan" {
     "moonecat.ethercat-network-plan.v4",
   )
   @debug.assert_eq(composition.selected_mode(), @model.Native)
-  @debug.assert_eq(
+  inspect(
     composition.asset_bundle().digest_hex(),
-    "2401b502098be663ed8218fc45dd2fc15d4c10485b31f95089e29b2f398f15f4",
+    content=(
+      #|e417e0002ecf822a184e172234ec991d8eaabc07bd8e51cd081b58195a4e7178
+    ),
   )
-  @debug.assert_eq(
+  inspect(
     composition.provider_manifest_digest(),
-    "ded7baf2181d346d75fc7d950a63703a8a2df372ab1abfc8701c0111bc0c17f4",
+    content=(
+      #|2190230e25b6a5e70af94b5006191afc3b9be44dd26bb52b7d6b455149b7371d
+    ),
   )
-  @debug.assert_eq(
+  inspect(
+    composition.live_assurance_plan().digest_hex(),
+    content=(
+      #|9254ace2dc3c95a308b387179134e70442f0908c9b8a453ceda83c1804ebcffb
+    ),
+  )
+  inspect(
     composition.assurance_policy().digest_hex(),
-    "583c40f175fe332e99b4fa394016f96d4246e06f164e0291a8e2bab1a223ab63",
+    content=(
+      #|dadad49c323f08670f2817a83d3847b9ab3b0a1fc444aa2852e548cb66fa1aa3
+    ),
   )
-  @debug.assert_eq(
+  inspect(
     record.digest_hex(),
-    "03d00920b496dc513643213bc5fd9e1005be5c0524000967a3d0af3d15653806",
+    content=(
+      #|23a4f28034686fdeff57c10b19268447e4216fb354decad52dcbac54d487cf22
+    ),
   )
-  @debug.assert_eq(
+  inspect(
     network_plan.digest(),
-    "8ecf0bf0021863152dad8533135fa48ca7e34ea547830d99bd958e312157603e",
+    content=(
+      #|4c573ab9218cf432ee64515a2aa095c0c7112743391da6ed4afe45e9478a592e
+    ),
   )
-  @debug.assert_eq(
+  inspect(
     runnable.pin().digest_hex(),
-    "dc7f4a9e13928c27f65db7fef1f95c2ec812e7290933e187e51a8a04a9856233",
+    content=(
+      #|d801a598e698454a662cd3260cb31b4add5484587ddf8b8890d941f31f12d0a2
+    ),
   )
-  @debug.assert_eq(
+  inspect(
     composition.digest_hex(),
-    "c16d4c9efd72d5d6bf23d25e5bb22ac53a50201f778656569f110a2d1a8a582e",
+    content=(
+      #|96e807590b26cb5b248db6ab8a7c7be01d6a6dc85b31d858f067f6f0ad2a5356
+    ),
   )
   @debug.assert_eq(
     try! exact_vt_ex_ca20_full_run_project_composition(@model.Native).digest_hex(),
@@ -123,25 +153,26 @@ test "full-run backend modes are pre-run selections over one immutable plan" {
   let expected_backends = [
     "lockwire.simulation", "lockwire.replay", "lockwire.fault-over-simulation", "native.npcap",
   ]
-  let expected_runnables = [
-    "b9829872c7bd05fb19125224a0e34292f383c90b05e391adfe82127d7b69551a", "e5162abc8bd191815aa0c8fb99c96e7a152731d672aa1354d077151a0252fcc6",
-    "7175bc6351a1ec419023100b792fdd966aaf2f815090b5b51f3a2d6c6ee9644f", "dc7f4a9e13928c27f65db7fef1f95c2ec812e7290933e187e51a8a04a9856233",
-  ]
-  let expected_compositions = [
-    "8a73a6cef01d0bb126633b47dcfd9c4c2b5479b0cc90be951fae9ca1f2f0a806", "cae7703875a25436f536c22ff410f3ce26befbb943110a106627ef909adaa114",
-    "03a220d27cd3434abee7a1faf1373dde30e5a5d8cfd6203c6235d274faf9e122", "c16d4c9efd72d5d6bf23d25e5bb22ac53a50201f778656569f110a2d1a8a582e",
-  ]
   let compositions = modes.map(mode => {
     try! exact_vt_ex_ca20_full_run_project_composition(mode)
   })
+  inspect(
+    compositions
+    .map(composition => composition.runnable().pin().digest_hex())
+    .join(","),
+    content=(
+      #|6959d7a18be020977f1f58044b94cbb91148d1aab75452801e3e08130265e348,769f208d69aff75cc828161764dfcc8163801dfdd2d08ea77eb2c925eba7dcd7,65d3740c9658496220af03406e1041384437368997f24d01338826410f5aa946,d801a598e698454a662cd3260cb31b4add5484587ddf8b8890d941f31f12d0a2
+    ),
+  )
+  inspect(
+    compositions.map(composition => composition.digest_hex()).join(","),
+    content=(
+      #|28bd20881558d9e209f6fc884a79371ff1962071414d73230286d3dfc77609de,968c2dc7ba5c3f8e6cfdb6770980d1b013e04d6ac6189e3f4c687e9d0cead1d3,4a3f0c02f696bb8dad0118d269fc3a2b05dd7fe477bd0b9b3bb4df83dcc20dea,96e807590b26cb5b248db6ab8a7c7be01d6a6dc85b31d858f067f6f0ad2a5356
+    ),
+  )
   let first = compositions[0]
   for index, composition in compositions {
     @debug.assert_eq(composition.selected_mode(), modes[index])
-    @debug.assert_eq(
-      composition.runnable().pin().digest_hex(),
-      expected_runnables[index],
-    )
-    @debug.assert_eq(composition.digest_hex(), expected_compositions[index])
     @debug.assert_eq(
       composition.runnable().activated().plan().backend_id().value(),
       expected_backends[index],
@@ -188,14 +219,16 @@ test "full-run backend modes are pre-run selections over one immutable plan" {
 test "full-run assurance policy remains atomic and unfulfilled" {
   let policy = try! moonecat_full_run_assurance_policy()
   @debug.assert_eq(policy.policy_id(), "policy.moonecat.windows-npcap.full-run")
+  @debug.assert_eq(policy.revision(), 2)
   @debug.assert_eq(policy.admission_operation(), "moonecat.cyclic-rxpdo")
   @debug.assert_eq(policy.admission_environment(), "windows-npcap.i226v-2")
   let requirements = policy.requirements()
-  @debug.assert_eq(requirements.length(), 5)
+  @debug.assert_eq(requirements.length(), 9)
   for
     operation in [
+      "cia402.safe-output-effect", "lockwire.windows-npcap.link-io", "moonecat.base-coe",
       "moonecat.cyclic-rxpdo", "moonecat.cyclic-txpdo", "moonecat.cyclic-wkc", "moonecat.dc-register-configuration",
-      "moonecat.dc-register-lock",
+      "moonecat.dc-register-lock", "moonecat.esm-op",
     ] {
     assert_true(
       requirements.any(requirement => requirement.operation() == operation),

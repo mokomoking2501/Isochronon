@@ -63,7 +63,7 @@ if (verificationMode) {
   const verificationText = await verificationResponse.text();
   if (!verificationResponse.ok) throw new Error(`/api/verification: ${verificationResponse.status} ${verificationText}`);
   const verification = typed.verification(verificationText);
-  if (!verification.available || verification.authorization_status !== "accepted" || verification.terminal !== "completed" || verification.bundle_digest !== action.artifact_digest || verification.claims.length !== 0 || verification.assessments.length !== 5 || verification.assessments.some(item => item.status !== "incomplete")) {
+  if (!verification.available || verification.authorization_status !== "accepted" || verification.terminal !== "completed" || verification.bundle_digest !== action.artifact_digest || verification.claims.length !== 0 || verification.assessments.length !== 9 || verification.assessments.some(item => item.status !== "incomplete")) {
     throw new Error("EtherCAT verification read model crossed its no-live terminal boundary");
   }
 } else if (action.disposition !== "EtherCatActionBlocked" || action.executed !== false) {

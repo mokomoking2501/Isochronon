@@ -459,7 +459,7 @@ fn moonecat_full_run_fixture_report(
     reopened.physical_output_verified() ||
     reopened.wire_timing_verified() ||
     result.claims().length() != 0 ||
-    result.assessments().length() != 5 ||
+    result.assessments().length() != 9 ||
     result.assessments().any(item => item.status() != Incomplete) ||
     execution.harness.session_state() != SessionTerminal {
     raise InvalidMoonEcatFullRunFixture(

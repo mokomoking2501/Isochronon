@@ -290,7 +290,7 @@ test "full-run operation adapter preserves provider and trace evidence in four m
     @debug.assert_eq(bundle.terminal(), VerificationCompleted)
     @debug.assert_eq(bundle.failure_stage(), None)
     @debug.assert_eq(result.claims().length(), 0)
-    @debug.assert_eq(result.assessments().length(), 5)
+    @debug.assert_eq(result.assessments().length(), 9)
     for assessment in result.assessments() {
       @debug.assert_eq(assessment.status(), Incomplete)
     }
@@ -804,7 +804,12 @@ test "full-run binding collections and oversized failure detail are defensive an
   let effects = binding.effects()
   scopes.clear()
   effects.clear()
-  @debug.assert_eq(binding.expected_scopes().length(), 5)
+  @debug.assert_eq(binding.expected_scopes().length(), 9)
+  @debug.assert_eq(binding.expected_scopes().map(scope => scope.operation()), [
+    "cia402.safe-output-effect", "lockwire.windows-npcap.link-io", "moonecat.base-coe",
+    "moonecat.cyclic-rxpdo", "moonecat.cyclic-txpdo", "moonecat.cyclic-wkc", "moonecat.dc-register-configuration",
+    "moonecat.dc-register-lock", "moonecat.esm-op",
+  ])
   @debug.assert_eq(binding.effects().length(), 4)
   let bounded = moonecat_full_run_bounded_failure_detail("x".repeat(5_000))
   assert_true(@utf8.encode(bounded).length() <= 4_096)

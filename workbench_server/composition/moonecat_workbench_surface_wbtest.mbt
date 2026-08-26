@@ -27,7 +27,7 @@ test "Workbench projects all EtherCAT sections from one final immutable plan" {
   assert_true(surface.passes_boundary())
   @debug.assert_eq(surface.provider_id, "moonecat")
   @debug.assert_eq(surface.run_control.operation_id, "moonecat.run-cyclic")
-  @debug.assert_eq(surface.run_control.operation_revision, 4)
+  @debug.assert_eq(surface.run_control.operation_revision, 5)
   @debug.assert_eq(
     surface.run_control.result_schema_id,
     "moonecat.run-cyclic-result.v4",

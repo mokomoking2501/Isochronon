@@ -12,7 +12,7 @@ test "no-live full-run fixture CLI report spans every pre-run mode" {
     @debug.assert_eq(report.run_configuration_digest().length(), 64)
     @debug.assert_eq(report.permit_digest().length(), 64)
     @debug.assert_eq(report.cycle_count(), 8)
-    @debug.assert_eq(report.assessment_count(), 5)
+    @debug.assert_eq(report.assessment_count(), 9)
     @debug.assert_eq(report.link_terminal(), true)
     @debug.assert_eq(report.bundle_digest().length(), 64)
     @debug.assert_eq(report.provider_artifact_digest().length(), 64)
@@ -115,7 +115,15 @@ test "Workbench installs exact project and executes fresh server-owned verificat
   @debug.assert_eq(verification.bundle_digest, Some(bundle_digest))
   @debug.assert_eq(verification.terminal, Some("completed"))
   @debug.assert_eq(verification.failure_stage, None)
-  @debug.assert_eq(verification.assessments.length(), 5)
+  @debug.assert_eq(verification.assessments.length(), 9)
+  @debug.assert_eq(
+    verification.assessments.map(assessment => assessment.operation),
+    [
+      "cia402.safe-output-effect", "lockwire.windows-npcap.link-io", "moonecat.base-coe",
+      "moonecat.cyclic-rxpdo", "moonecat.cyclic-txpdo", "moonecat.cyclic-wkc", "moonecat.dc-register-configuration",
+      "moonecat.dc-register-lock", "moonecat.esm-op",
+    ],
+  )
   assert_true(
     verification.assessments.all(assessment => assessment.status == "incomplete"),
   )

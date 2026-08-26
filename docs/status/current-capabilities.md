@@ -12,7 +12,7 @@
 | Lockwire | lease-oriented `LinkBackend`/`LinkSession`、显式不可变 backend catalog、固定 decorator、单一 `RunTrace`、`SimulationKernel`/`MediumModel`、单链 Fault、poll scenario、有界资源、hardened Windows Npcap transport、bounded pcapng/correlation、固定 identity 的 Windows no-shell host process adapter；AR7V 已实跑 Npcap/dumpcap/tshark | cyclic/timing/ThreadX board；DMA/AF_XDP/完整 hot-path zero-copy；跨 NIC/多从站结论 |
 | backend matrix | workspace 外consumer验证current identity与同一full-run ProjectRevision/template/network-plan的Simulation/Replay/Fault-over-Simulation/Native四个互斥运行前Runnable；R3B1又让四者经同一operation adapter完成8-cycle no-live execution并保留provider+trace artifacts；AR7V identity operation已有fixed Windows/Npcap real target；AR7M7V SafeOp backend/verifier只作为历史artifact graph存在，current producer已删除；同一multi-protocol project另执行PROFINET offline runner | full-run live producer/evidence、通用cyclic/timing、断线恢复、多从站与设备互操作 |
 | object/protocol | `ContractSet`只含逻辑对象语义；Concord持有唯一closed `GlobalProtocol`；`isoconformance`给出typed verdict；`profile_cia402`保留generic application contracts/protocol，已删除retired SafeOp operation专用profile | PDO sample到Object Contract的运行时semantic bridge与object-level verdict |
-| project/workbench | validated `ProjectDocument`、单一`ProjectInspection`、Activated/Runnable revision、exact assignment与三个persistent storage ports；current full-run project固定exact profile/provider/manifest、四个运行前preset、run-cyclic r4与project-bound network plan，零runner assignment；R3B1用pre-session program/config/permit pin从同一headless entry执行四mode no-live fixture；generic verification/CAS/claim/grant graph与六个framework read model仍在；R3/R3B2提供九分区EtherCAT typed extension与十五个action，default selector保持`active_project_selected=false`且全部blocked，显式special selector只在listen前激活exact revision并以server-owned authority执行`EtherCatVerifyRun`；Hurl/lifecycle与Edge browser click已证明terminal bundle、5个Incomplete和0 claim；AR7M7V complete SafeOp graph只读保留，current SafeOp project/runner/verifier/CLI已删除 | fresh live permit/capture/output oracle、实际production provider execution、physical-output evidence与现场reconnect/timing |
+| project/workbench | validated `ProjectDocument`、单一`ProjectInspection`、Activated/Runnable revision、exact assignment与三个persistent storage ports；current full-run project固定MoonECAT device profile、CiA 402 application profile、provider manifest v2、四个运行前preset、run-cyclic r5与project-bound network plan，零runner assignment；root live assurance plan另外固定九项owner/track scope，V1七项与V2两个DC项仍在同一expected set；R3B1用pre-session program/config/permit pin从同一headless entry执行四mode no-live fixture；generic verification/CAS/claim/grant graph与六个framework read model仍在；R3/R3B2提供九分区EtherCAT typed extension与十五个action，default selector保持`active_project_selected=false`且全部blocked，显式special selector只在listen前激活exact revision并以server-owned authority执行`EtherCatVerifyRun`；Hurl/lifecycle已证明terminal bundle、9个Incomplete和0 claim；AR7M7V complete SafeOp graph只读保留，current SafeOp project/runner/verifier/CLI已删除 | fresh live permit/capture/output oracle、实际production provider execution、physical-output evidence与现场reconnect/timing |
 | live evidence | fixed “以太网 2”/Npcap/MoonECAT identity run：24 packets、12 transactions、trace/pcap/tshark exact mapping、两个Passed assessment、两个Ed25519 claims；同一fixed target另有历史SafeOp run：4188 packets、1000/1000 read-only LRD payload和WKC exact、三个Passed assessment、三个Ed25519 claims | OP/RxPDO/output、DC、4 ms timing精度、multi-slave、Linux/embedded/PROFINET、重连、互操作/认证；历史SafeOp evidence不可重签或扩展 |
 | TSN/time sync | typed clock relation/cross stamp；`SimulationKernel` 可承载链路时序模型 | IEEE 802.1AS/gPTP protocol engine、BMCA、port state、hardware timestamp、servo、真实同步测量 |
 
@@ -163,7 +163,7 @@ SafeOp 结果见
   历史SafeOp project曾固定exact VT EX CA20 asset/profile/manifest/operation-only Runnable并由
   AR7M7V生成fresh evidence graph；P2-009/R4已删除该project、专用CiA 402 profile、runner、
   verifier和CLI。MoonECAT current `ProductionOperationCatalog`只宣告identity r1与final
-  run-cyclic r4；root full-run composition从contract取得schema/filter/scope/budget/cleanup和
+  run-cyclic r5/result v4；root full-run composition从contract取得schema/filter/scope/budget/cleanup和
   exhaustive typed effects，active session仍禁止热切换。
 - `fieldbus_core` 已整体删除且没有 re-export、deprecated alias 或旧 CLI。CiA 402
   语义位于 `profile_cia402`；CANopen、Modbus、Zenoh、MoonECAT、PROFINET 的具体
@@ -186,7 +186,7 @@ SafeOp 结果见
 - MoonECAT stack owner 已提供 typed ordered `inspect-bus-identity`：显式 Ethernet
   context/absolute deadline、有界 transaction/retry/poll、own-TX echo relation、typed
   result/effect witness、provider-owned capture filter 和独立 assurance decoder；同一catalog
-  只再固定final run-cyclic r4。根组合不再复制raw ID/schema/filter/scope或手写
+  只再固定final run-cyclic r5。根组合不再复制raw ID/schema/filter/scope或手写
   permit effects，而是从 exact contract 投影并在运行前核对 policy budget。根组合
   从 exact `ProjectRevisionRecord` profile pin 构造 ordered instance binding/topology，
   缺失、错配或未消费的 selected MoonECAT profile fail closed；该 operation 不进入
@@ -292,7 +292,8 @@ final `network_plan`，把 ENI envelope/InitCmd/Cyclic/ProcessImage/CopyInfo/103
 fragments编入immutable plan。P6 已新增 final `main_device`，闭合 typed 302/303/305 observation、
 feature101 InitCmd/original multi-PDU cyclic execution、103 emulated all-path no-ack、104 compiled
 timeout/OpOnly、1201 complete-input→next-generation CopyInfo 与 bounded safe cleanup；provider catalog
-`moonecat.run-cyclic` 已由nested `af9051f`升为revision 4/result v4，core result v3，并由running Lockwire session/provenance/effect-authority
+`moonecat.run-cyclic` 曾由nested `af9051f`升为revision 4/result v4，随后`8ec42cb`在不改变
+result v4/core v3 wire的前提下升为revision 5并增加ESM/Base CoE protocol scope；它由running Lockwire session/provenance/effect-authority
 adapter接入 final core。P7 nested commit `f51963f` 已删除 public legacy `runtime.Runtime`、旧
 `EtherCatEsmSession`/result v1双 executor、legacy `protocol/hal` facade、direct run CLI、重复
 monitor/report/evidence/HIL和`legacy_runtime_compatible`；owner errors、fixture simulation、embedded

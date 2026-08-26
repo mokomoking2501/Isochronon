@@ -89,7 +89,7 @@ fn validate_moonecat_full_run_operation(
   if contract.digest() != moonecat_full_run_operation_contract().digest() ||
     contract.family() != @isochronon_provider.RunCyclic ||
     contract.operation_id() != "moonecat.run-cyclic" ||
-    contract.revision() != 4 ||
+    contract.revision() != 5 ||
     contract.result_schema_id() != "moonecat.run-cyclic-result.v4" ||
     contract.cleanup() != @isochronon_provider.ReturnToInit ||
     contract.requirements() !=
@@ -110,8 +110,8 @@ fn validate_moonecat_full_run_operation(
     ] ||
     contract.assurance_scopes() !=
     [
-      "moonecat.cyclic-rxpdo", "moonecat.cyclic-txpdo", "moonecat.cyclic-wkc", "moonecat.dc-register-configuration",
-      "moonecat.dc-register-lock",
+      "moonecat.base-coe", "moonecat.cyclic-rxpdo", "moonecat.cyclic-txpdo", "moonecat.cyclic-wkc",
+      "moonecat.dc-register-configuration", "moonecat.dc-register-lock", "moonecat.esm-op",
     ] {
     raise @application.InvalidComposition(
       "MoonECAT full-run operation contract is not the exact final MainDevice shape",

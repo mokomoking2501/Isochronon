@@ -17,6 +17,9 @@ let moonecat_full_run_project_id : String = "moonecat-full-run"
 let moonecat_full_run_profile_requirement_id : String = "moonecat-full-run-vt-ex-ca20-profile"
 
 ///|
+let moonecat_full_run_application_profile_requirement_id : String = "moonecat-full-run-cia402-profile"
+
+///|
 let moonecat_full_run_provider_requirement_id : String = "moonecat-full-run-provider"
 
 ///|
@@ -47,6 +50,7 @@ pub struct MoonEcatFullRunProjectComposition {
   priv asset_bundle : MoonEcatFullRunAssetBundle
   priv network_plan : @network_plan.EtherCatNetworkPlan
   priv provider_manifest : MoonEcatProviderManifestPin
+  priv live_assurance_plan : MoonEcatFullRunLiveAssurancePlan
   priv assurance_policy : @isoassurance.AssurancePolicy
   priv selected_mode : @model.RunMode
   priv digest : String
@@ -78,24 +82,26 @@ fn moonecat_full_run_budget() -> @model.RunBudget {
 }
 
 ///|
-pub fn moonecat_full_run_assurance_policy() -> @isoassurance.AssurancePolicy raise @application.WorkbenchApplicationError {
-  let operation = moonecat_full_run_operation_contract()
-  let scopes = operation.assurance_scopes()
-  if scopes.length() != 5 {
+fn moonecat_full_run_assurance_policy_from_plan(
+  plan : MoonEcatFullRunLiveAssurancePlan,
+) -> @isoassurance.AssurancePolicy raise @application.WorkbenchApplicationError {
+  let entries = plan.entries()
+  if entries.length() != 9 ||
+    !entries.any(entry => entry.operation() == "moonecat.cyclic-rxpdo") {
     raise @application.InvalidComposition(
-      "MoonECAT full-run operation does not expose five atomic scopes",
+      "MoonECAT full-run live assurance plan is not the exact nine-scope closure",
     )
   }
   @isoassurance.AssurancePolicy::new(
     policy_id="policy.moonecat.windows-npcap.full-run",
-    revision=1,
-    admission_operation=scopes[0],
-    admission_environment=moonecat_full_run_environment,
-    requirements=scopes.map(operation => {
+    revision=2,
+    admission_operation="moonecat.cyclic-rxpdo",
+    admission_environment=plan.environment(),
+    requirements=entries.map(entry => {
       @isoassurance.ClaimRequirement::new(
-        operation~,
-        environment=moonecat_full_run_environment,
-        verifier_id=moonecat_full_run_verifier_id,
+        operation=entry.operation(),
+        environment=plan.environment(),
+        verifier_id=plan.verifier_id(),
       )
     }),
     grant_ttl_ns=60_000_000_000L,
@@ -108,6 +114,13 @@ pub fn moonecat_full_run_assurance_policy() -> @isoassurance.AssurancePolicy rai
 }
 
 ///|
+pub fn moonecat_full_run_assurance_policy() -> @isoassurance.AssurancePolicy raise @application.WorkbenchApplicationError {
+  moonecat_full_run_assurance_policy_from_plan(
+    try! moonecat_full_run_live_assurance_plan(),
+  )
+}
+
+///|
 fn moonecat_full_run_provider_manifest(
   bundle : MoonEcatFullRunAssetBundle,
 ) -> MoonEcatProviderManifestPin {
@@ -117,8 +130,8 @@ fn moonecat_full_run_provider_manifest(
     abort("exact MoonECAT full-run asset lost its single-device closure")
   }
   let provider_id = operation.capture_filter().provider_id()
-  let manifest_id = "moonecat.run-cyclic.manifest.v1"
-  let revision = 1
+  let manifest_id = "moonecat.run-cyclic.manifest.v2"
+  let revision = 2
   let builder = StringBuilder::new()
   for
     field in [
@@ -165,6 +178,7 @@ fn moonecat_full_run_project(
   guard bundle.profiles() is [profile] && bundle.bindings() is [binding] else {
     abort("exact MoonECAT full-run asset lost its single-device closure")
   }
+  let application_profile = @profile_cia402.cia402_profile_manifest()
   let presets = [@model.Simulation, @model.Replay, @model.Fault, @model.Native].map(mode => {
       try! @model.RunPreset::new(
         id=moonecat_full_run_preset_id(mode),
@@ -193,7 +207,9 @@ fn moonecat_full_run_project(
         label="EtherCAT Full MainDevice Run",
         object_contract_requirement_ids=[],
         protocol_requirement_ids=[],
-        profile_requirement_ids=[moonecat_full_run_profile_requirement_id],
+        profile_requirement_ids=[
+          moonecat_full_run_application_profile_requirement_id, moonecat_full_run_profile_requirement_id,
+        ],
       ),
     ],
     deployments=[
@@ -246,6 +262,12 @@ fn moonecat_full_run_project(
           revision=moonecat_profile_asset_revision,
           profile_digest=profile.digest(),
         ),
+        try! @model.ProfileRequirement::new(
+          id=moonecat_full_run_application_profile_requirement_id,
+          profile_id=application_profile.profile_id(),
+          revision=application_profile.revision(),
+          profile_digest=application_profile.digest_hex(),
+        ),
       ],
       providers=[
         try! @model.ProviderRequirement::new(
@@ -269,6 +291,7 @@ fn moonecat_full_run_catalog(
   guard bundle.profiles() is [profile] else {
     abort("exact MoonECAT full-run asset lost its single profile")
   }
+  let application_profile = @profile_cia402.cia402_profile_manifest()
   let modes = [@model.Simulation, @model.Replay, @model.Fault, @model.Native]
   try! @activation.ProjectCompilationCatalog::new(
     generation=1L,
@@ -279,6 +302,11 @@ fn moonecat_full_run_catalog(
         profile_id=moonecat_profile_asset_identity(profile.profile()),
         revision=moonecat_profile_asset_revision,
         digest=profile.digest(),
+      ),
+      try! @activation.ProfileOffer::new(
+        profile_id=application_profile.profile_id(),
+        revision=application_profile.revision(),
+        digest=application_profile.digest_hex(),
       ),
     ],
     provider_manifests=[
@@ -317,7 +345,10 @@ pub fn exact_vt_ex_ca20_full_run_project_composition(
 ) -> MoonEcatFullRunProjectComposition raise @application.WorkbenchApplicationError {
   let bundle = exact_vt_ex_ca20_full_run_asset_bundle()
   let manifest = moonecat_full_run_provider_manifest(bundle)
-  let assurance_policy = moonecat_full_run_assurance_policy()
+  let live_assurance_plan = moonecat_full_run_live_assurance_plan()
+  let assurance_policy = moonecat_full_run_assurance_policy_from_plan(
+    live_assurance_plan,
+  )
   let project = moonecat_full_run_project(bundle, manifest, assurance_policy)
   let revision = try! @document.ProjectRevision::new(1L)
   let catalog = moonecat_full_run_catalog(bundle, manifest)
@@ -377,7 +408,10 @@ pub fn resolve_moonecat_full_run_project_composition(
   }
   let document = record.document()
   let manifest = moonecat_full_run_provider_manifest(bundle)
-  let assurance_policy = moonecat_full_run_assurance_policy()
+  let live_assurance_plan = moonecat_full_run_live_assurance_plan()
+  let assurance_policy = moonecat_full_run_assurance_policy_from_plan(
+    live_assurance_plan,
+  )
   let expected_project = moonecat_full_run_project(
     bundle, manifest, assurance_policy,
   )
@@ -402,7 +436,8 @@ pub fn resolve_moonecat_full_run_project_composition(
     )
   }
   let selected_assets = record.selected_assets()
-  if selected_assets.length() != 2 ||
+  let application_profile = @profile_cia402.cia402_profile_manifest()
+  if selected_assets.length() != 3 ||
     !full_run_contains_exact_selected_asset(
       selected_assets,
       @activation.ProfileDependency,
@@ -411,6 +446,15 @@ pub fn resolve_moonecat_full_run_project_composition(
       moonecat_profile_asset_identity(profile.profile()),
       moonecat_profile_asset_revision,
       profile.digest(),
+    ) ||
+    !full_run_contains_exact_selected_asset(
+      selected_assets,
+      @activation.ProfileDependency,
+      moonecat_full_run_application_profile_requirement_id,
+      "",
+      application_profile.profile_id(),
+      application_profile.revision(),
+      application_profile.digest_hex(),
     ) ||
     !full_run_contains_exact_selected_asset(
       selected_assets,
@@ -489,6 +533,7 @@ pub fn resolve_moonecat_full_run_project_composition(
       runnable.pin().digest_hex(),
       bundle.digest_hex(),
       manifest.digest_hex(),
+      live_assurance_plan.digest_hex(),
       assurance_policy.digest_hex(),
       bundle.operation_contract().digest(),
       network_plan.digest(),
@@ -511,6 +556,7 @@ pub fn resolve_moonecat_full_run_project_composition(
     asset_bundle: bundle,
     network_plan,
     provider_manifest: manifest,
+    live_assurance_plan,
     assurance_policy,
     selected_mode: mode,
     digest,
@@ -630,6 +676,13 @@ pub fn MoonEcatFullRunProjectComposition::assurance_policy(
   self : MoonEcatFullRunProjectComposition,
 ) -> @isoassurance.AssurancePolicy {
   self.assurance_policy
+}
+
+///|
+pub fn MoonEcatFullRunProjectComposition::live_assurance_plan(
+  self : MoonEcatFullRunProjectComposition,
+) -> MoonEcatFullRunLiveAssurancePlan {
+  self.live_assurance_plan
 }
 
 ///|
