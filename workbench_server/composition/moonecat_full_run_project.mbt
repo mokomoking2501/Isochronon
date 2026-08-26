@@ -38,7 +38,7 @@ let moonecat_full_run_timing_id : String = "full-run-four-ms"
 let moonecat_full_run_link_id : String = "ethercat-full-run-link"
 
 ///|
-let moonecat_full_run_environment : String = "windows-npcap.i226v-2"
+let moonecat_full_run_environment : String = @fixed_npcap_target.fixed_npcap_target_identity
 
 ///|
 let moonecat_full_run_verifier_id : String = "moonecat.full-run.verifier.v1"

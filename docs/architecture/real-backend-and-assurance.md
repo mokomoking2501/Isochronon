@@ -51,6 +51,18 @@ atomic scope 均取得 Passed assessment 和 Ed25519 claim。完整 digest 与�
 runnable/profile/单从站 topology/tool identity/run；不证明 cyclic、timing、zero-copy、
 多从站、断线恢复或 production readiness。
 
+ECAT2-V1B把AR7V中混合identity composition/verifier的私有host struct替换为独立
+`workbench_server/fixed_npcap_target`。Lockwire现区分可表示offline的
+`NativeNpcapInterfaceObservation`与只允许connected/non-zero speed的
+`NativeNpcapBindingFacts`；existing live binding/open gate没有放宽。shared target只拥有exact
+NPF/GUID/LUID/MAC、opaque link config、loader、binding/catalog和dumpcap/tshark identity，AR7V
+identity与full-run使用同一`windows-npcap.i226v-2` truth，不含ESM/PDO/SDO/WKC/CiA 402语义。
+preflight按固定顺序验证resolved loader/listing、读取SDK row、只读校验tool hash/version并生成可重开
+canonical artifact；artifact固定`native-monotonic` observation time和
+`adapter_opened/capture_started/frames_transmitted/live_evidence=false`。2026-08-26 fresh CLI观察
+ifIndex 10与固定identity/tool仍exact，但link为Disconnected/0 bps，因此只产生
+`link-offline` rejection，不生成binding/catalog target，也不解除V1V blocker。
+
 AR7M7 当时把 exact VT EX CA20 SafeOp project 接入同一
 `VerificationRunApplicationEntry`：fresh request/permit 固定 runnable、operation、
 resolved backend/config、target/effects 与 link/PDO/WKC 三个 atomic scope；operation port
@@ -441,6 +453,11 @@ operator-facing native live executable 的 argv dispatch 也是运行前安全�
 内部 exact permit，也不能靠宽松 option lookup fallback 到 live operation。历史fixed `ar7m7`
 SafeOp executable只接受零个用户参数；P2-009/R4已删除该binary和SafeOp verifier branch，
 current tree不提供兼容alias或重跑入口。
+
+V1B的`fixed_npcap_preflight`是独立no-open CLI，只接受无参数或`--help`。unknown、extra、
+interface、project path、upload或execute形状都在host observation前拒绝；默认命令即使得到Ready也只
+返回preflight artifact，不创建permit、不调用`pcap_create`、不spawn dumpcap/tshark、不发送frame。
+Rejected返回non-zero并保留typed issue，不能fallback到`ar7v` live execution。
 
 Workbench 分别显示 configured、permit、capture、run、assessment、claim、grant 和 artifact 状态，不合成为全局“verified”绿灯，也不提供绕过 permit/grant 的 override button。provider-specific detail 通过编译期注册的有界 projection 显示；frontend/core 不解析具体协议。
 

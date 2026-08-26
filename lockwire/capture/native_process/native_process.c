@@ -474,6 +474,29 @@ static int lockwire_verify_tool(const wchar_t *path, const char *version,
   return strcmp(actual_hash, sha256) == 0 && strcmp(actual_version, version) == 0;
 }
 
+MOONBIT_FFI_EXPORT int32_t lockwire_native_process_verify_tool(
+    moonbit_bytes_t path_bytes, moonbit_bytes_t version_bytes,
+    moonbit_bytes_t sha256_bytes)
+{
+  wchar_t path[1024];
+  char version[129];
+  char sha256[65];
+  size_t path_length = Moonbit_array_length(path_bytes);
+  size_t version_length = Moonbit_array_length(version_bytes);
+  size_t sha256_length = Moonbit_array_length(sha256_bytes);
+  if (version_length == 0 || version_length >= sizeof(version) ||
+      sha256_length != 64 ||
+      !lockwire_utf8_to_wide((const char *)path_bytes, path_length, path,
+                             1024)) {
+    return 0;
+  }
+  memcpy(version, version_bytes, version_length);
+  version[version_length] = '\0';
+  memcpy(sha256, sha256_bytes, sha256_length);
+  sha256[sha256_length] = '\0';
+  return lockwire_verify_tool(path, version, sha256) ? 1 : 0;
+}
+
 MOONBIT_FFI_EXPORT
 lockwire_native_process *lockwire_native_process_spawn(
     moonbit_bytes_t path_bytes, moonbit_bytes_t version_bytes,
@@ -951,6 +974,15 @@ typedef struct lockwire_native_process {
 } lockwire_native_process;
 
 static void lockwire_process_destroy(void *value) { (void)value; }
+
+MOONBIT_FFI_EXPORT int32_t lockwire_native_process_verify_tool(
+    moonbit_bytes_t path, moonbit_bytes_t version, moonbit_bytes_t sha256)
+{
+  (void)path;
+  (void)version;
+  (void)sha256;
+  return 0;
+}
 
 MOONBIT_FFI_EXPORT
 lockwire_native_process *lockwire_native_process_spawn(

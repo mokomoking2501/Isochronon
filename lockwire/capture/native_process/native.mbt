@@ -19,6 +19,21 @@ pub fn NativeHostProcessPort::new() -> NativeHostProcessPort {
 }
 
 ///|
+/// Re-read a fixed host executable's SHA-256 and Windows file version without
+/// spawning it. This is a read-only preflight check; success is not execution
+/// evidence and does not create a process handle.
+pub fn native_host_tool_identity_matches(
+  tool : @pcapng.HostToolIdentity,
+) -> Bool {
+  native_process_verify_tool_ffi(
+    @utf8.encode(tool.absolute_path()),
+    @utf8.encode(tool.version()),
+    @utf8.encode(tool.sha256()),
+  ) ==
+  1
+}
+
+///|
 pub impl @pcapng.HostProcessPort for NativeHostProcessPort with fn spawn(
   self,
   request,

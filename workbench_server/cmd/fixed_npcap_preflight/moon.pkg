@@ -1,0 +1,9 @@
+import {
+  "mokomoking2501/workbench_server/fixed_npcap_target" @preflight,
+  "moonbitlang/core/env",
+  "moonbitlang/x/sys",
+}
+
+supported_targets = "+native"
+
+pkgtype(kind: "executable")

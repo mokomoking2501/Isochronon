@@ -9,6 +9,13 @@ pub fn NativeHostProcessPort::new() -> NativeHostProcessPort {
 }
 
 ///|
+pub fn native_host_tool_identity_matches(
+  _tool : @pcapng.HostToolIdentity,
+) -> Bool {
+  false
+}
+
+///|
 pub fn host_process_now_ns() -> Int64 {
   -1L
 }

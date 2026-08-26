@@ -2,6 +2,14 @@
 priv type NativeProcessHandle
 
 ///|
+#borrow(path, version, sha256)
+extern "c" fn native_process_verify_tool_ffi(
+  path : Bytes,
+  version : Bytes,
+  sha256 : Bytes,
+) -> Int = "lockwire_native_process_verify_tool"
+
+///|
 #borrow(path, version, sha256, argv_blob, stdin)
 extern "c" fn native_process_spawn_ffi(
   path : Bytes,

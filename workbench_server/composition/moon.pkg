@@ -30,6 +30,7 @@ import {
   "mokomoking2501/workbench_server/application",
   "mokomoking2501/workbench_server/ar7v_deployment",
   "mokomoking2501/workbench_server/ar7v_contract",
+  "mokomoking2501/workbench_server/fixed_npcap_target",
   "moonbitlang/core/encoding/utf8",
 }
 

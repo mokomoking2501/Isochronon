@@ -46,6 +46,9 @@ workbench_api
   │      ├─> isoassurance application ports
   │      ├─> lockwire
   │      └─> providers
+  ├─> fixed_npcap_target -> Lockwire native binding + fixed host tools
+  │      ├─> AR7V identity composition
+  │      └─> full-run guarded entry（V1C）
   └─> frontend
 ```
 
@@ -73,6 +76,7 @@ workbench_api
 | stack-owned provider integration | binding、manifest、execution requirements、Lockwire adapter、runner/action、result normalization、assurance decoder | protocol-core implementation、engineering compiler、project truth、generic Lockwire semantics |
 | `workbench_api` | typed wire contract/client | provider/runtime implementation |
 | server/root | composition、storage adapters、application hosting | duplicated domain compiler |
+| fixed host target integration | exact host interface/loader/tool pins、no-open observation/preflight、resolved backend resources | protocol state/PDO/SDO/WKC、profile/object semantics、permit/claim、project path、在preflight中open/capture/transmit |
 | frontend | interaction and read-model state | domain truth、generic JSON dispatch |
 
 ## 删除项

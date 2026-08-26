@@ -1,6 +1,6 @@
 name = "mokomoking2501/workbench_server"
 
-version = "0.2.0"
+version = "0.3.0"
 
 import {
   "hustcer/ed25519@0.5.1",

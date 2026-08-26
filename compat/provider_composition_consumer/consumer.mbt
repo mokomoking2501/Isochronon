@@ -110,6 +110,31 @@ pub fn stack_owned_moonecat_full_run_contract() -> Array[String] {
 }
 
 ///|
+pub fn fixed_npcap_preflight_public_contract_shape() -> Array[String] {
+  [
+    @fixed_npcap_target.fixed_npcap_target_identity,
+    @fixed_npcap_target.FixedNpcapPreflightReady.label(),
+    @fixed_npcap_target.FixedNpcapPreflightRejected.label(),
+    @fixed_npcap_target.LinkOffline.label(),
+  ]
+}
+
+///|
+pub fn inspect_fixed_npcap_preflight_result(
+  result : @fixed_npcap_target.FixedNpcapPreflightResult,
+) -> Array[String] {
+  let artifact = result.artifact()
+  [
+    artifact.status().label(),
+    artifact.digest_hex(),
+    artifact.binding_digest().unwrap_or(""),
+    artifact.catalog_digest().unwrap_or(""),
+    artifact.issues().map(issue => issue.label()).join(","),
+    result.is_ready().to_string(),
+  ]
+}
+
+///|
 pub fn stack_owned_moonecat_full_run_fixture_contract() -> Array[String] {
   let report = try! @full_run_fixture.run_moonecat_full_run_fixture(
     @model.Simulation,

@@ -163,6 +163,58 @@ test "resolved Npcap loader identity is exact and canonical" {
 }
 
 ///|
+test "Npcap observation keeps offline facts separate from live binding facts" {
+  let (config, _) = npcap_binding_fixture()
+  let loader = NativeNpcapLoaderIdentity::new(
+    wpcap_path="C:\\Windows\\System32\\Npcap\\wpcap.dll",
+    wpcap_sha256="cc843f391bda19188e900f66aaa409e3a1a89f50070d0da58d81c571e1cb3678",
+    packet_path="C:\\Windows\\System32\\Npcap\\Packet.dll",
+    packet_sha256="6a4b87288bf5bc35de2c0831f1833686d4a6a1de9b6e71b3d22e1f856870ebcb",
+  )
+  let offline = NativeNpcapInterfaceObservation::new(
+    npf_interface_name=config.interface_name,
+    interface_guid="{82A62AE6-53AD-431E-8283-4E7F3F2CE4B3}",
+    interface_luid="123456",
+    interface_index=10,
+    current_mac="c8:ff:bf:03:53:af",
+    permanent_mac="c8:ff:bf:03:53:af",
+    interface_type=6,
+    physical_medium=14,
+    media_connect_state=2,
+    link_up=false,
+    transmit_speed_bps=0L,
+    receive_speed_bps=0L,
+    loader,
+  )
+  assert_eq(offline.interface_index(), 10)
+  assert_eq(offline.media_connect_state(), 2)
+  assert_true(!offline.is_link_ready())
+  try offline.binding_facts(config) catch {
+    @runtime.InvalidIdentity("Npcap interface is not link ready") => ()
+    error => fail("unexpected offline observation error: \{Repr(error)}")
+  } noraise {
+    _ => fail("offline observation became live binding facts")
+  }
+  let ready = NativeNpcapInterfaceObservation::new(
+    npf_interface_name=config.interface_name,
+    interface_guid=offline.interface_guid(),
+    interface_luid=offline.interface_luid(),
+    interface_index=offline.interface_index(),
+    current_mac=offline.current_mac(),
+    permanent_mac=offline.permanent_mac(),
+    interface_type=offline.interface_type(),
+    physical_medium=offline.physical_medium(),
+    media_connect_state=1,
+    link_up=true,
+    transmit_speed_bps=100_000_000L,
+    receive_speed_bps=100_000_000L,
+    loader,
+  )
+  assert_true(ready.is_link_ready())
+  assert_eq(ready.binding_facts(config).interface_index, 10)
+}
+
+///|
 test "resolved Npcap binding is canonical defensive and registration exact" {
   let (config, facts) = npcap_binding_fixture()
   let first = resolve_native_backend_binding(config, npcap=Some(facts))

@@ -419,6 +419,12 @@ VerificationRun request/bundle。deterministic/no-live fixture与Workbench只返
 交付顺序固定为scope plan→no-open fixed-target preflight→guarded live entry/independent verifier→fresh
 hardware run；不得先跑现场再用文档或verifier补签缺失scope。
 
+V1B现已完成第二步：`fixed_npcap_target`从AR7V抽出protocol-neutral host truth，并由identity/full-run
+共享同一target identity；closed CLI只observe/hash/resolve并产生canonical no-open artifact。当前fresh
+“以太网 2”仍为Disconnected/0 bps，所以结果是exact `link-offline` rejection；loader和fixed
+dumpcap/tshark identity均通过不等于链路ready。下一步V1C只能消费future fresh Ready artifact并在open
+前再次reobserve；不得把V1B artifact、历史claim或client digest当作live authority。
+
 平台顺序固定为：Windows/Npcap product slice，随后 Linux raw，再到 embedded target。embedded 使用相同 canonical artifact 和基本文件系统，不要求数据库或 Workbench。每个平台独立声明 evidence；Windows 不能替代 Linux/embedded。
 
 自有从站闭环、第三方 interoperability 和 ETG certification 是三个不同 qualification track。package release 只能在 public `.mbti`、SemVer、workspace 外 consumer、依赖 pin 和发布文档闭合后执行。

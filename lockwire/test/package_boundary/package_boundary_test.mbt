@@ -25,7 +25,7 @@ test "architecture reset package boundary accepts provider and Workbench DAG" {
   assert_eq(report.native_stub_placement_count, 0)
   assert_eq(report.native_ffi_target_placement_count, 0)
   assert_true(report.passes())
-  assert_eq(report.package_count, 31)
+  assert_eq(report.package_count, 33)
   assert_eq(report.fieldbus_reference_count, 0)
   assert_eq(report.test_import_count, 1)
   assert_false(report.live_io_evidence)
@@ -383,10 +383,19 @@ fn valid_packages() -> Array[PackageBoundaryDescriptor] {
       "mokomoking2501/isoassurance", "mokomoking2501/isoproject/activation", "mokomoking2501/isoproject/model",
       "mokomoking2501/isoproject/verification_run", "mokomoking2501/lockwire/capture/pcapng",
       "mokomoking2501/lockwire/capture/native_process", "mokomoking2501/lockwire/clock",
-      "mokomoking2501/lockwire/driver/native", "mokomoking2501/lockwire/fault", "mokomoking2501/lockwire/runtime",
+      "mokomoking2501/lockwire/driver/native", "mokomoking2501/lockwire/runtime",
       "mokomoking2501/lockwire/trace", "mokomoking2501/workbench_server/ar7v_host",
       "mokomoking2501/workbench_server/composition", "mokomoking2501/workbench_server/ar7v_contract",
-      "moonbitlang/core/encoding/utf8",
+      "mokomoking2501/workbench_server/fixed_npcap_target", "moonbitlang/core/encoding/utf8",
+    ]),
+    descriptor("workbench_server/fixed_npcap_target/moon.pkg", [
+      "mokomoking2501/isocontent", "mokomoking2501/lockwire/capture/native_process",
+      "mokomoking2501/lockwire/capture/pcapng", "mokomoking2501/lockwire/driver/native",
+      "mokomoking2501/lockwire/fault", "mokomoking2501/lockwire/runtime", "moonbitlang/core/encoding/utf8",
+    ]),
+    descriptor("workbench_server/cmd/fixed_npcap_preflight/moon.pkg", [
+      "mokomoking2501/workbench_server/fixed_npcap_target", "moonbitlang/core/env",
+      "moonbitlang/x/sys",
     ]),
     descriptor("workbench_server/cmd/main/moon.pkg", [
       "mokomoking2501/workbench_api", "mokomoking2501/workbench_server/application",

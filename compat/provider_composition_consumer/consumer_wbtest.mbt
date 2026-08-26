@@ -17,6 +17,13 @@ test "external consumer resolves one full-run plan across pre-run backends" {
 }
 
 ///|
+test "external consumer sees the shared fixed Npcap preflight vocabulary" {
+  assert_eq(fixed_npcap_preflight_public_contract_shape(), [
+    "windows-npcap.i226v-2", "ready", "rejected", "link-offline",
+  ])
+}
+
+///|
 test "external consumer runs the public no-live full-run CLI seam" {
   let digests = stack_owned_moonecat_full_run_fixture_contract()
   assert_eq(digests.length(), 6)

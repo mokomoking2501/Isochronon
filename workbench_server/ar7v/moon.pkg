@@ -9,11 +9,11 @@ import {
   "mokomoking2501/lockwire/capture/native_process",
   "mokomoking2501/lockwire/clock",
   "mokomoking2501/lockwire/driver/native",
-  "mokomoking2501/lockwire/fault",
   "mokomoking2501/workbench_server/ar7v_host" @os_native,
   "mokomoking2501/lockwire/runtime",
   "mokomoking2501/lockwire/trace",
   "mokomoking2501/workbench_server/composition",
   "mokomoking2501/workbench_server/ar7v_contract" @contract,
+  "mokomoking2501/workbench_server/fixed_npcap_target" @fixed_target,
   "moonbitlang/core/encoding/utf8",
 }

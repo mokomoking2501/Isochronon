@@ -82,6 +82,12 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   V1七项与V2两个DC项保留在同一expected set；special selector不读取ProductionAdmission
   projection，且全部live/runtime/output/timing事实保持false。HTTP/Hurl/
   typed-client/lifecycle以及Edge extension真实browser load/click/read-model验收均已通过；
+  `fixed_npcap_target`又把AR7V私有host truth抽为identity/full-run可共享的exact
+  Windows/Npcap target：interface observation允许记录offline事实，但只有connected/100 Mbps
+  exact row才能生成binding/catalog；fixed loader、dumpcap、tshark均以只读hash/version复核。
+  `fixed_npcap_preflight` CLI只接受无参数或`--help`，输出canonical bounded artifact且明确
+  adapter/capture/frame/live-evidence均为false；current“以太网 2”断链时typed拒绝为
+  `link-offline`，不退化成live open；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 
@@ -108,6 +114,16 @@ moon run workbench_server/cmd/moonecat_full_run_fixture --target native -- --mod
 
 `native-contract`仍是deterministic no-live contract fixture，不打开Npcap、dumpcap或设备；真实full-run
 只由`ECAT2-V1`的fresh permit、机械安全条件和现场证据验收。
+
+V1B fixed-host preflight只读重观察Windows row并校验固定工具，不打开adapter：
+
+```powershell
+moon run workbench_server/cmd/fixed_npcap_preflight --target native
+moon run workbench_server/cmd/fixed_npcap_preflight --target native -- --help
+```
+
+Ready返回0；typed rejection返回1。不存在interface/path/upload/execute参数，Rejected artifact也不产生
+permit、assessment或claim。
 
 ## Live 边界
 

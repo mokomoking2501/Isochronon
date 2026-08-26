@@ -78,6 +78,228 @@ pub(all) struct NativeNpcapBindingFacts {
 } derive(Eq, Debug)
 
 ///|
+/// Fresh Windows interface observation gathered without opening Npcap. Unlike
+/// `NativeNpcapBindingFacts`, this value may represent an offline adapter so a
+/// preflight can preserve the actual rejection reason. Converting it into
+/// binding facts remains fail closed until the link is connected with non-zero
+/// transmit and receive speeds.
+pub struct NativeNpcapInterfaceObservation {
+  priv npf_interface_name : String
+  priv interface_guid : String
+  priv interface_luid : String
+  priv interface_index : Int
+  priv current_mac : String
+  priv permanent_mac : String
+  priv interface_type : Int
+  priv physical_medium : Int
+  priv media_connect_state : Int
+  priv link_up : Bool
+  priv transmit_speed_bps : Int64
+  priv receive_speed_bps : Int64
+  priv wpcap_path : String
+  priv wpcap_sha256 : String
+  priv packet_path : String
+  priv packet_sha256 : String
+} derive(Eq, Debug)
+
+///|
+pub fn NativeNpcapInterfaceObservation::new(
+  npf_interface_name~ : String,
+  interface_guid~ : String,
+  interface_luid~ : String,
+  interface_index~ : Int,
+  current_mac~ : String,
+  permanent_mac~ : String,
+  interface_type~ : Int,
+  physical_medium~ : Int,
+  media_connect_state~ : Int,
+  link_up~ : Bool,
+  transmit_speed_bps~ : Int64,
+  receive_speed_bps~ : Int64,
+  loader : NativeNpcapLoaderIdentity,
+) -> NativeNpcapInterfaceObservation raise @runtime.BackendError {
+  let observation : NativeNpcapInterfaceObservation = {
+    npf_interface_name,
+    interface_guid,
+    interface_luid,
+    interface_index,
+    current_mac,
+    permanent_mac,
+    interface_type,
+    physical_medium,
+    media_connect_state,
+    link_up,
+    transmit_speed_bps,
+    receive_speed_bps,
+    wpcap_path: loader.wpcap_path(),
+    wpcap_sha256: loader.wpcap_sha256(),
+    packet_path: loader.packet_path(),
+    packet_sha256: loader.packet_sha256(),
+  }
+  validate_npcap_observation_shape(observation)
+  observation
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::npf_interface_name(
+  self : NativeNpcapInterfaceObservation,
+) -> String {
+  self.npf_interface_name
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::interface_guid(
+  self : NativeNpcapInterfaceObservation,
+) -> String {
+  self.interface_guid
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::interface_luid(
+  self : NativeNpcapInterfaceObservation,
+) -> String {
+  self.interface_luid
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::interface_index(
+  self : NativeNpcapInterfaceObservation,
+) -> Int {
+  self.interface_index
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::current_mac(
+  self : NativeNpcapInterfaceObservation,
+) -> String {
+  self.current_mac
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::permanent_mac(
+  self : NativeNpcapInterfaceObservation,
+) -> String {
+  self.permanent_mac
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::interface_type(
+  self : NativeNpcapInterfaceObservation,
+) -> Int {
+  self.interface_type
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::physical_medium(
+  self : NativeNpcapInterfaceObservation,
+) -> Int {
+  self.physical_medium
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::media_connect_state(
+  self : NativeNpcapInterfaceObservation,
+) -> Int {
+  self.media_connect_state
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::link_up(
+  self : NativeNpcapInterfaceObservation,
+) -> Bool {
+  self.link_up
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::transmit_speed_bps(
+  self : NativeNpcapInterfaceObservation,
+) -> Int64 {
+  self.transmit_speed_bps
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::receive_speed_bps(
+  self : NativeNpcapInterfaceObservation,
+) -> Int64 {
+  self.receive_speed_bps
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::wpcap_path(
+  self : NativeNpcapInterfaceObservation,
+) -> String {
+  self.wpcap_path
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::wpcap_sha256(
+  self : NativeNpcapInterfaceObservation,
+) -> String {
+  self.wpcap_sha256
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::packet_path(
+  self : NativeNpcapInterfaceObservation,
+) -> String {
+  self.packet_path
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::packet_sha256(
+  self : NativeNpcapInterfaceObservation,
+) -> String {
+  self.packet_sha256
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::is_link_ready(
+  self : NativeNpcapInterfaceObservation,
+) -> Bool {
+  self.media_connect_state == 1 &&
+  self.link_up &&
+  self.transmit_speed_bps > 0L &&
+  self.receive_speed_bps > 0L
+}
+
+///|
+pub fn NativeNpcapInterfaceObservation::binding_facts(
+  self : NativeNpcapInterfaceObservation,
+  config : NativeLinkSessionConfig,
+) -> NativeNpcapBindingFacts raise @runtime.BackendError {
+  validate_native_config(config)
+  if config.kind != NativeSessionNpcap ||
+    config.interface_name != self.npf_interface_name {
+    raise @runtime.InvalidIdentity(
+      "Npcap observation does not match the requested interface",
+    )
+  }
+  validate_npcap_observation_shape(self)
+  if !self.is_link_ready() {
+    raise @runtime.InvalidIdentity("Npcap interface is not link ready")
+  }
+  let facts : NativeNpcapBindingFacts = {
+    npf_interface_name: self.npf_interface_name,
+    interface_guid: self.interface_guid,
+    interface_luid: self.interface_luid,
+    interface_index: self.interface_index,
+    current_mac: self.current_mac,
+    permanent_mac: self.permanent_mac,
+    interface_type: self.interface_type,
+    physical_medium: self.physical_medium,
+    media_connect_state: self.media_connect_state,
+    link_up: self.link_up,
+    transmit_speed_bps: self.transmit_speed_bps,
+    receive_speed_bps: self.receive_speed_bps,
+    wpcap_path: self.wpcap_path,
+    wpcap_sha256: self.wpcap_sha256,
+    packet_path: self.packet_path,
+    packet_sha256: self.packet_sha256,
+  }
+  facts
+}
+
+///|
 priv struct NativeNpcapObservationDocument {
   schema : String
   interface_guid : String
@@ -206,6 +428,17 @@ pub fn native_npcap_observe_binding_facts(
   config : NativeLinkSessionConfig,
   loader : NativeNpcapLoaderIdentity,
 ) -> NativeNpcapBindingFacts raise @runtime.BackendError {
+  native_npcap_observe_interface(config, loader).binding_facts(config)
+}
+
+///|
+/// Read the current Windows interface row without opening an adapter. Offline
+/// rows are returned as observations; callers must explicitly convert a ready
+/// observation into binding facts before constructing a live backend binding.
+pub fn native_npcap_observe_interface(
+  config : NativeLinkSessionConfig,
+  loader : NativeNpcapLoaderIdentity,
+) -> NativeNpcapInterfaceObservation raise @runtime.BackendError {
   validate_native_config(config)
   if config.kind != NativeSessionNpcap {
     raise @runtime.InvalidIdentity("Npcap observation requires Npcap config")
@@ -219,7 +452,7 @@ fn decode_native_npcap_observation(
   config : NativeLinkSessionConfig,
   loader : NativeNpcapLoaderIdentity,
   bytes : Bytes,
-) -> NativeNpcapBindingFacts raise @runtime.BackendError {
+) -> NativeNpcapInterfaceObservation raise @runtime.BackendError {
   if bytes.is_empty() || bytes.length() > 4096 {
     raise @runtime.InvalidIdentity("Windows Npcap observation is unavailable")
   }
@@ -243,26 +476,21 @@ fn decode_native_npcap_observation(
     ToJson::to_json(document).stringify() != text {
     raise @runtime.InvalidIdentity("Windows Npcap observation is non-canonical")
   }
-  let facts : NativeNpcapBindingFacts = {
-    npf_interface_name: config.interface_name,
-    interface_guid: document.interface_guid,
-    interface_luid: document.interface_luid,
-    interface_index: document.interface_index,
-    current_mac: document.current_mac,
-    permanent_mac: document.permanent_mac,
-    interface_type: document.interface_type,
-    physical_medium: document.physical_medium,
-    media_connect_state: document.media_connect_state,
-    link_up: document.link_up,
-    transmit_speed_bps: document.transmit_speed_bps,
-    receive_speed_bps: document.receive_speed_bps,
-    wpcap_path: loader.wpcap_path(),
-    wpcap_sha256: loader.wpcap_sha256(),
-    packet_path: loader.packet_path(),
-    packet_sha256: loader.packet_sha256(),
-  }
-  validate_npcap_facts(config, facts)
-  facts
+  NativeNpcapInterfaceObservation::new(
+    npf_interface_name=config.interface_name,
+    interface_guid=document.interface_guid,
+    interface_luid=document.interface_luid,
+    interface_index=document.interface_index,
+    current_mac=document.current_mac,
+    permanent_mac=document.permanent_mac,
+    interface_type=document.interface_type,
+    physical_medium=document.physical_medium,
+    media_connect_state=document.media_connect_state,
+    link_up=document.link_up,
+    transmit_speed_bps=document.transmit_speed_bps,
+    receive_speed_bps=document.receive_speed_bps,
+    loader,
+  )
 }
 
 ///|
@@ -354,32 +582,68 @@ fn validate_npcap_facts(
   config : NativeLinkSessionConfig,
   facts : NativeNpcapBindingFacts,
 ) -> Unit raise @runtime.BackendError {
-  if config.interface_name != facts.npf_interface_name ||
-    !valid_npf_name(facts.npf_interface_name, facts.interface_guid) ||
-    !valid_decimal_luid(facts.interface_luid) ||
-    facts.interface_index <= 0 ||
-    facts.interface_type != 6 ||
-    facts.physical_medium < 0 ||
-    facts.media_connect_state != 1 ||
-    !facts.link_up ||
-    facts.transmit_speed_bps <= 0L ||
-    facts.receive_speed_bps <= 0L {
-    raise @runtime.InvalidIdentity("Npcap interface facts are invalid")
-  }
-  if !valid_mac(facts.current_mac) ||
-    facts.current_mac != facts.current_mac.to_lower() ||
-    facts.current_mac != facts.permanent_mac {
+  validate_native_config(config)
+  if config.kind != NativeSessionNpcap ||
+    config.interface_name != facts.npf_interface_name {
     raise @runtime.InvalidIdentity(
-      "Npcap current/permanent MAC must be the same six-byte address",
+      "Npcap binding facts do not match the requested interface",
+    )
+  }
+  let observation = NativeNpcapInterfaceObservation::new(
+    npf_interface_name=facts.npf_interface_name,
+    interface_guid=facts.interface_guid,
+    interface_luid=facts.interface_luid,
+    interface_index=facts.interface_index,
+    current_mac=facts.current_mac,
+    permanent_mac=facts.permanent_mac,
+    interface_type=facts.interface_type,
+    physical_medium=facts.physical_medium,
+    media_connect_state=facts.media_connect_state,
+    link_up=facts.link_up,
+    transmit_speed_bps=facts.transmit_speed_bps,
+    receive_speed_bps=facts.receive_speed_bps,
+    NativeNpcapLoaderIdentity::new(
+      wpcap_path=facts.wpcap_path,
+      wpcap_sha256=facts.wpcap_sha256,
+      packet_path=facts.packet_path,
+      packet_sha256=facts.packet_sha256,
+    ),
+  )
+  if !observation.is_link_ready() {
+    raise @runtime.InvalidIdentity("Npcap interface is not link ready")
+  }
+}
+
+///|
+fn validate_npcap_observation_shape(
+  observation : NativeNpcapInterfaceObservation,
+) -> Unit raise @runtime.BackendError {
+  if !valid_npf_name(observation.npf_interface_name, observation.interface_guid) ||
+    !valid_decimal_luid(observation.interface_luid) ||
+    observation.interface_index <= 0 ||
+    observation.interface_type != 6 ||
+    observation.physical_medium < 0 ||
+    observation.media_connect_state < 0 ||
+    observation.media_connect_state > 2 ||
+    observation.transmit_speed_bps < 0L ||
+    observation.receive_speed_bps < 0L ||
+    (observation.link_up && observation.media_connect_state != 1) {
+    raise @runtime.InvalidIdentity("Npcap interface observation is invalid")
+  }
+  if !valid_mac(observation.current_mac) ||
+    observation.current_mac != observation.current_mac.to_lower() ||
+    observation.current_mac != observation.permanent_mac {
+    raise @runtime.InvalidIdentity(
+      "Npcap observed current/permanent MAC must be the same six-byte address",
     )
   }
   if !valid_npcap_loader_identity(
-      facts.wpcap_path,
-      facts.wpcap_sha256,
-      facts.packet_path,
-      facts.packet_sha256,
+      observation.wpcap_path,
+      observation.wpcap_sha256,
+      observation.packet_path,
+      observation.packet_sha256,
     ) {
-    raise @runtime.InvalidIdentity("Npcap DLL identity is invalid")
+    raise @runtime.InvalidIdentity("Npcap observed DLL identity is invalid")
   }
 }
 
