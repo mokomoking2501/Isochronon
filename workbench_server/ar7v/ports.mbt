@@ -174,7 +174,7 @@ pub impl @verification_run.VerificationOperationPort for Ar7vOperationPort with 
     "native.npcap." + request.session_id(),
   )
   self.states.push({ handle, session })
-  handle
+  @verification_run.VerificationBackendOpenResult::completed(handle)
 }
 
 ///|

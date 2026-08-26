@@ -426,13 +426,14 @@ test "pre-execute cancellation aborts LinkSession and releases the operation han
     now_ns~,
     deadline_ns=9_000_000_000L,
   )
-  let handle = try! @verification_run.VerificationOperationPort::open_backend(
+  let opened = try! @verification_run.VerificationOperationPort::open_backend(
     operation,
     request,
     @verification_run.VerificationRunLease::new(
       "root-full-run-pre-execute-cancel",
     ),
   )
+  let handle = opened.handle().unwrap()
   let step = try! @verification_run.VerificationOperationPort::abort_backend(
     operation, handle,
   )
@@ -593,13 +594,14 @@ test "foreign consumed permit receipt is rejected before provider execution" {
     effects=binding.effects(),
     now_ns~,
   )
-  let handle = try! @verification_run.VerificationOperationPort::open_backend(
+  let opened = try! @verification_run.VerificationOperationPort::open_backend(
     operation,
     request,
     @verification_run.VerificationRunLease::new(
       "root-full-run-consumed-substitution",
     ),
   )
+  let handle = opened.handle().unwrap()
   let step = try! @verification_run.VerificationOperationPort::execute(
     operation, request, consumed, handle,
   )

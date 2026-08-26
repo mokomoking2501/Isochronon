@@ -1,0 +1,23 @@
+import {
+  "mokomoking2501/MoonECAT/isochronon_provider",
+  "mokomoking2501/isoassurance",
+  "mokomoking2501/isocontent",
+  "mokomoking2501/isoproject/activation",
+  "mokomoking2501/isoproject/model",
+  "mokomoking2501/isoproject/storage",
+  "mokomoking2501/isoproject/storage/native" @storage_native,
+  "mokomoking2501/isoproject/verification_run",
+  "mokomoking2501/lockwire/capture/native_process",
+  "mokomoking2501/lockwire/capture/pcapng",
+  "mokomoking2501/lockwire/driver/native",
+  "mokomoking2501/lockwire/runtime",
+  "mokomoking2501/profile_cia402",
+  "mokomoking2501/workbench_server/ar7v_host" @os_native,
+  "mokomoking2501/workbench_server/composition",
+  "mokomoking2501/workbench_server/fixed_npcap_target" @fixed_target,
+  "moonbitlang/core/encoding/utf8",
+}
+
+import {
+  "moonbitlang/core/debug",
+} for "wbtest"

@@ -149,13 +149,72 @@ pub fn VerificationOperationStepResult::failure_detail(
 }
 
 ///|
+/// Evidence-preserving backend-open result. A completed result transfers one
+/// handle to the application; a failed result transfers no handle but retains
+/// every bounded artifact produced before the open failure.
+pub struct VerificationBackendOpenResult {
+  priv handle : VerificationBackendHandle?
+  priv step : VerificationOperationStepResult
+}
+
+///|
+pub fn VerificationBackendOpenResult::completed(
+  handle : VerificationBackendHandle,
+  artifacts? : Array[VerificationEvidenceArtifact] = [],
+) -> VerificationBackendOpenResult raise VerificationRunError {
+  {
+    handle: Some(handle),
+    step: VerificationOperationStepResult::completed(artifacts),
+  }
+}
+
+///|
+pub fn VerificationBackendOpenResult::failed(
+  artifacts : Array[VerificationEvidenceArtifact],
+  detail~ : String,
+) -> VerificationBackendOpenResult raise VerificationRunError {
+  {
+    handle: None,
+    step: VerificationOperationStepResult::failed(artifacts, detail~),
+  }
+}
+
+///|
+pub fn VerificationBackendOpenResult::handle(
+  self : VerificationBackendOpenResult,
+) -> VerificationBackendHandle? {
+  self.handle
+}
+
+///|
+pub fn VerificationBackendOpenResult::artifacts(
+  self : VerificationBackendOpenResult,
+) -> Array[VerificationEvidenceArtifact] {
+  self.step.artifacts()
+}
+
+///|
+pub fn VerificationBackendOpenResult::failure_detail(
+  self : VerificationBackendOpenResult,
+) -> String? {
+  self.step.failure_detail()
+}
+
+///|
+fn VerificationBackendOpenResult::step_result(
+  self : VerificationBackendOpenResult,
+) -> VerificationOperationStepResult {
+  self.step
+}
+
+///|
 /// Bridges one selected provider operation. The application owns permit,
 /// capture, backend lifecycle, persistence and assurance policy. Once a step
-/// has produced evidence, the port must return a failed step result instead of
-/// raising and discarding it. A failed execute or reach-terminal result keeps
+/// has produced evidence, the port must return a failed open/step result instead
+/// of raising and discarding it. A failed execute or reach-terminal result keeps
 /// the handle abortable; abort returns only after relinquishing handle ownership.
 pub(open) trait VerificationOperationPort {
-  fn open_backend(Self, VerificationRunRequest, VerificationRunLease) -> VerificationBackendHandle raise VerificationRunError
+  fn open_backend(Self, VerificationRunRequest, VerificationRunLease) -> VerificationBackendOpenResult raise VerificationRunError
   fn execute(
     Self,
     VerificationRunRequest,
@@ -535,18 +594,42 @@ pub fn[
       raise InvalidVerificationRequest("verification backend lost lease")
     }
     try {
-      backend = Some(
-        VerificationOperationPort::open_backend(
-          operation_port, request, active_lease,
-        ),
+      let opened = VerificationOperationPort::open_backend(
+        operation_port, request, active_lease,
       )
-      records.push(
-        VerificationStageRecord::new(
-          BackendOpenStage,
-          StageCompleted,
-          "backend-opened",
-        ),
+      backend = opened.handle()
+      let open_failure = verification_merge_operation_step(
+        evidence,
+        opened.step_result(),
+        BackendOpenStage,
       )
+      match open_failure {
+        Some(detail) => {
+          failure_stage = Some(BackendOpenStage)
+          failure_detail = detail
+          records.push(
+            VerificationStageRecord::new(
+              BackendOpenStage,
+              StageFailedAfterPermit,
+              detail,
+            ),
+          )
+        }
+        None => {
+          if backend is None {
+            raise InvalidVerificationRequest(
+              "completed backend open did not transfer a handle",
+            )
+          }
+          records.push(
+            VerificationStageRecord::new(
+              BackendOpenStage,
+              StageCompleted,
+              "backend-opened",
+            ),
+          )
+        }
+      }
     } catch {
       error => {
         failure_stage = Some(BackendOpenStage)

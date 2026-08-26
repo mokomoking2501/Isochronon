@@ -407,7 +407,7 @@ pub impl @verification_run.VerificationOperationPort for MoonEcatFullRunOperatio
     provider_artifact_emitted: false,
     execute_started: false,
   })
-  handle
+  @verification_run.VerificationBackendOpenResult::completed(handle)
 }
 
 ///|

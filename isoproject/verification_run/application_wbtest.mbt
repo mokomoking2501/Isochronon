@@ -317,9 +317,14 @@ impl VerificationOperationPort for ScriptedOperationPort with fn open_backend(
 ) {
   self.log.push("backend-open")
   if self.fail_stage == Some(BackendOpenStage) {
-    raise StageRejected(BackendOpenStage, "injected backend open failure")
+    return VerificationBackendOpenResult::failed(
+      [verification_test_artifact("backend-open-partial")],
+      detail="injected backend open failure",
+    )
   }
-  VerificationBackendHandle::new("backend-1")
+  VerificationBackendOpenResult::completed(
+    VerificationBackendHandle::new("backend-1"),
+  )
 }
 
 ///|
@@ -878,6 +883,16 @@ test "each consumed lifecycle failure commits one incomplete terminal bundle" {
     assert_true(log.contains("bundle-commit"))
     if stage == ProviderOperationStage || stage == BackendTerminalStage {
       assert_true(log.contains("backend-abort"))
+    }
+    if stage == BackendOpenStage {
+      assert_true(
+        result
+        .bundle()
+        .unwrap()
+        .evidence()
+        .any(artifact => artifact.owner() == "backend-open-partial"),
+      )
+      assert_false(log.contains("backend-abort"))
     }
     if stage != CaptureStartStage {
       assert_true(log.contains("capture-abort"))

@@ -451,6 +451,19 @@ report和receipt才可strict digest-pinned reopen。receipt既不是generic `Run
 下一Open项V1C3必须在capture ready后消费该guard、fresh reobserve，再组合permit/output authority并open真实session；
 需要跨process防重放时必须在live open前通过durable CAS/新manifest重新建立authority，不能复用旧receipt。
 
+V1C3现已闭合native entry与evidence lifecycle：generic VerificationRun backend-open breaking改为
+evidence-preserving result，因此guard/manifest/receipt、fresh target reobserve及partial-open trace即使在session open前后
+失败也进入Incomplete bundle；completed result才转移handle。guarded operation只在application完成capture-ready后消费
+guard，再reobserve并取得caller-owned running `LinkSession`，随后原样委托R3B1 provider adapter。V1C1 oracle在每次
+provider step返回后调用，不论该step成功或失败；request、observation与external evidence在terminal/abort前加入同一
+bundle，避免“副作用后失败反而没有物理效果观察”。fixed native package组合exact V1B preflight bytes、dumpcap、named
+interface lease、fresh permit/config/program、native session和basic filesystem `FileVerificationPersistence`；session nonce
+通过journal/CAS在permit consume前拒绝restart replay。`execute_once(false)`在capture/NIC前拒绝，真实effectful入口没有
+注册到CLI/HTTP/Workbench；V1C3自带verifier固定九项Incomplete且不签claim。injected NativeMode测试覆盖success、
+provider/oracle/reobserve/open failure、post-capture cancel、cleanup、逐artifact CAS reopen与reboot replay，但不是设备、
+pcap、timing或physical-effect evidence。下一Open项V1C4负责固定独立verifier/issuer、closed CLI与Workbench pre-listen
+registration；只有随后V1V fresh现场run可产生硬件assessment/claim。
+
 平台顺序固定为：Windows/Npcap product slice，随后 Linux raw，再到 embedded target。embedded 使用相同 canonical artifact 和基本文件系统，不要求数据库或 Workbench。每个平台独立声明 evidence；Windows 不能替代 Linux/embedded。
 
 自有从站闭环、第三方 interoperability 和 ETG certification 是三个不同 qualification track。package release 只能在 public `.mbti`、SemVer、workspace 外 consumer、依赖 pin 和发布文档闭合后执行。
