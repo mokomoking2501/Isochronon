@@ -400,6 +400,13 @@ server-owned R3B1 launch；`EtherCatVerifyRun`产生terminal no-live bundle、�
 
 首个 full-runtime hardware slice 继续使用 fixed “以太网 2”/Npcap/VT EX CA20，但必须在 breaking owner/API cleanup、final Workbench binding 和 external consumer 全部闭合后，产生新的 exact runnable、permit、capture、result、assessment 和 claim；历史 SafeOp claim 不能重签或升级。OP/output live run 还必须在副作用前满足 safe image、机械安全条件和 output effect oracle。任何随后改变 exact production executor、plan schema、operation contract 或 provider adapter 的提交都使相关 live evidence 需要重新执行。
 
+V1的live assurance plan按owner分离：Lockwire只证明exact link I/O；MoonECAT只证明ESM/OP、RxPDO
+transmission、TxPDO observation、per-datagram WKC、Base CoE和DC register facts；profile/application owner
+单独证明safe image对应的外部output effect。当前run-cyclic r4只列RxPDO/TxPDO/WKC/DC configuration/DC
+lock五个scope，因此live前必须breaking补齐ESM与Base CoE，并由root组合link与profile effect scope。
+交付顺序固定为scope plan→no-open fixed-target preflight→guarded live entry/independent verifier→fresh
+hardware run；不得先跑现场再用文档或verifier补签缺失scope。
+
 平台顺序固定为：Windows/Npcap product slice，随后 Linux raw，再到 embedded target。embedded 使用相同 canonical artifact 和基本文件系统，不要求数据库或 Workbench。每个平台独立声明 evidence；Windows 不能替代 Linux/embedded。
 
 自有从站闭环、第三方 interoperability 和 ETG certification 是三个不同 qualification track。package release 只能在 public `.mbti`、SemVer、workspace 外 consumer、依赖 pin 和发布文档闭合后执行。
