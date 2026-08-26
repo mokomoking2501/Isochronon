@@ -123,6 +123,55 @@ pub fn stack_owned_moonecat_full_run_fixture_contract() -> Array[String] {
 }
 
 ///|
+pub fn stack_owned_moonecat_workbench_verification_contract() -> Array[String] {
+  let app = try! @composition.default_workbench_application()
+  let registration = try! @composition.moonecat_full_run_verification_registration(launch_fn=server_nonce => {
+      @full_run_fixture.execute_moonecat_full_run_fixture(
+        @model.Native,
+        run_nonce=server_nonce,
+      ) catch {
+        @full_run_fixture.InvalidMoonEcatFullRunFixture(detail) =>
+          raise @application.InvalidApplicationState(
+            "external fixture launch: " + detail,
+          )
+      }
+    },
+  )
+  let surface = try! app.install_ethercat_verification(registration)
+  let response = try! app.submit_ethercat_action({
+    schema: "isochronon.workbench.ethercat-action.v1",
+    request_id: "external-moonecat-verification",
+    action: @workbench_api.EtherCatVerifyRun,
+    expected_project_revision_digest: surface.project_revision_digest,
+    expected_runnable_digest: surface.runnable_digest,
+    expected_operation_digest: surface.run_control.operation_digest,
+    target_identity: surface.target_identity,
+    device_node_id: None,
+    object_index: None,
+    object_subindex: None,
+    input_digest: None,
+    permit_digest: None,
+    grant_digest: None,
+  })
+  let verification = app.verification()
+  if response.disposition != @workbench_api.EtherCatActionCompleted ||
+    !response.executed ||
+    verification.authorization_status != "accepted" ||
+    verification.terminal != Some("completed") ||
+    verification.assessments.length() != 5 ||
+    verification.assessments.any(item => item.status != "incomplete") ||
+    !verification.claims.is_empty() {
+    abort("external Workbench verification crossed its no-live boundary")
+  }
+  guard response.artifact_digest is Some(bundle_digest) &&
+    verification.permit_digest is Some(permit_digest) &&
+    verification.runnable_digest is Some(runnable_digest) else {
+    abort("external Workbench verification lost exact provenance")
+  }
+  [bundle_digest, permit_digest, runnable_digest]
+}
+
+///|
 pub fn provider_catalog_digest() -> String {
   let composition = try! @composition.default_workbench_composition()
   if composition.provider_count() != 2 || composition.backend_count() != 1 {

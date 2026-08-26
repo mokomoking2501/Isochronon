@@ -77,7 +77,7 @@ jsonpath "$.sdo_od.state" == "EtherCatNotObserved"
 jsonpath "$.diagnostics.state" == "EtherCatNotObserved"
 jsonpath "$.dc_timing.state" == "EtherCatNotObserved"
 jsonpath "$.capture_evidence.state" == "EtherCatNotObserved"
-jsonpath "$.actions" count == 14
+jsonpath "$.actions" count == 15
 
 POST {{base_url}}/api/ethercat/action
 Content-Type: application/json

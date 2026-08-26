@@ -133,8 +133,10 @@ permit消费后root只把already-running `LinkSession`与single-use output autho
 provider-owned bounded safe-cycle seam；成功与协议失败均保留P2-010 terminal artifact，finish/abort
 另保留Lockwire trace，全部进入同一VerificationRun bundle。Simulation、Replay、Fault-over-Simulation
 和no-live Native fixture共用这一entry；Native fixture不打开Npcap、不连接设备，所有live/runtime/
-physical-output/wire-timing事实保持false。Workbench HTTP/UI显式verification action属于R3B2，不能从
-只读ProductionAdmission projection或Production `StartRun`反推VerificationRun authority。
+physical-output/wire-timing事实保持false。R3B2把同一entry接入显式`EtherCatVerifyRun`，但只允许
+server在listen前选择exact operation-only revision并持有fresh launch closure；client只能提交expected
+pins，不能从只读ProductionAdmission projection、client permit/grant或Production `StartRun`反推
+VerificationRun authority。request id与返回session均一次性；terminal mismatch仍保留bundle evidence。
 
 ## 工程输入与 EtherCatNetworkPlan
 
@@ -381,13 +383,16 @@ Workbench 至少按下列 read/action surface 分离：
 
 浏览器只提交 typed intent。server 复核 exact active revision、operation/effect、permit/grant 和 target，再调用 headless application。network inspection 只产生 `EtherCatNetworkObservation`/diff；用户必须经 Configuration Function/ENI preview 显式 activate 新 revision。live stream 复用现有 bounded journal/cursor/reconnect 模型，不建立 EtherCAT 私有 mutable truth。
 
-ECAT2-R3 已实现该 typed adapter：`workbench_api` 公开九分区 aggregate、十四个 closed action kind
+ECAT2-R3/R3B2 已实现该 typed adapter：`workbench_api` 公开九分区 aggregate、十五个 closed action kind
 和 canonical request/response；application 只持 provider-neutral registration，并把 current active
 `ProjectRevisionRecord` 与 trusted `ProductionAdmissionReadModel` 交给 composition gate。默认
-Workbench 只注册 R2 full-run candidate，没有激活它，也没有把R3B1 no-live effectful producer
-绑定到任何Workbench action，因此`active_project_selected=false`，action 的active-project、
+default Workbench只注册 R2 full-run candidate而不激活它，因此`active_project_selected=false`，action 的active-project、
 production-admission、permit、grant、provider-session/action-registration gate至少一项失败且
-`executed=false`。这不是V1/V2/V3现场证据，也不是continuous runner。
+`executed=false`。显式`moonecat-full-run-verification` selector则在listen前安装exact revision和
+server-owned R3B1 launch；`EtherCatVerifyRun`产生terminal no-live bundle、五个Incomplete assessment与
+零claim，并拒绝client authority、request/session replay、Production `StartRun`和project replacement
+后的stale intent。HTTP/Hurl/typed-client/lifecycle和Edge extension真实browser click均已通过；
+这不是V1/V2/V3现场证据，也不是continuous runner。
 
 ## Assurance、平台和发布
 
@@ -414,8 +419,9 @@ MainDevice cyclic/startup arbitration；007 `af9051f`已闭合deterministic DC c
 lock/unlock cleanup与scoped facts；008 `c8a5294`已闭合deterministic multi-device/fault/cleanup/
 fresh-restart matrix。root现已为full MainDevice r4建立provider-template-backed
 project/manifest/operation-only runnable/network-plan closure；R3B1又以同一adapter完成四mode
-deterministic/no-live safe-cycle execution、fresh fixture permit/output authority和terminal artifact，
-但尚未绑定R3B2 Workbench launch或执行V1现场run。P2-009/R4 breaking cleanup和R3 typed read/action
+deterministic/no-live safe-cycle execution、fresh fixture permit/output authority和terminal artifact；
+R3B2已绑定pre-listen exact Workbench verification launch，并闭合HTTP/Hurl/lifecycle与真实browser
+click验收；但尚未执行V1现场run。P2-009/R4 breaking cleanup和R3 typed read/action
 surface已完成，新硬件evidence仍未闭合，因此仍不得声称OP、RxPDO/output、通用live
 SDO、product/live Slave-to-Slave copy、Base MainDevice Closure、Class B baseline closure/classification、DC hardware/wire/external timing与clock conversion、真实多从站/Hot Connect/reconnect/soak、object-level
 CiA 402 verdict、Linux、embedded、true zero-copy、第三方互操作、ETG certification 或全局

@@ -182,10 +182,11 @@ ECAT2 的 implementation row 与 hardware evidence row 继续分离；只有 exa
    provider API、project/runner/verifier/CLI、专用profile与过期release surface，不保留兼容层。
    历史CAS/claim只读保留，不能通过current binary重跑retired schema；
 6. `ECAT2-R3`：已完成。只对 final MainDevice/provider seam 建立九分区 Workbench typed
-   read model、十四个 action 和 provider-neutral application registration；current active revision、
+   read model、十五个 action 和 provider-neutral application registration；current active revision、
    trusted production admission、permit/grant 与 provider session 均 fail closed。`ECAT2-R3B1`已完成
-   exact pre-session program/config/permit-pinned headless/CLI no-live producer；`ECAT2-R3B2`继续把它
-   接成与Production `StartRun`分离、核对active revision且只持server-owned authority的HTTP/UI action；
+   exact pre-session program/config/permit-pinned headless/CLI no-live producer；`ECAT2-R3B2`已实现与
+   Production `StartRun`分离、核对active revision且只持server-owned authority的HTTP/UI action，
+   special/default Hurl、typed client、lifecycle和Edge extension真实browser load/click均已通过；
 7. `ECAT2-V1..V3`：对 cleanup 后 exact runnable/binary 分别取得 OP/PDO/SDO、DC/timing、
    multi-slave/recovery/soak scoped hardware evidence；每次使用 fresh permit、capture、assessment
    和 claim；其后改变 exact executor/plan/operation/provider adapter 必须重跑相关 evidence；

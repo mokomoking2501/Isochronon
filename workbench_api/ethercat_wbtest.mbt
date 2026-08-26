@@ -9,7 +9,8 @@ fn ethercat_api_actions() -> Array[EtherCatActionView] {
     action,
     enabled: false,
     required_effects: match action {
-      EtherCatSubmitPdoOutput | EtherCatStartRun => ["drive-physical-output"]
+      EtherCatSubmitPdoOutput | EtherCatStartRun | EtherCatVerifyRun =>
+        ["drive-physical-output"]
       EtherCatActivateCommissioning | EtherCatWriteSdo =>
         ["mutate-volatile-external-state"]
       _ => ["transmit-external-data"]
@@ -252,6 +253,25 @@ test "EtherCAT action request owns action-specific target shape without raw byte
     input_digest: Some(ethercat_api_digest('4')),
   }
   assert_true(pdo.passes_boundary())
+  let verify = {
+    ..read,
+    request_id: "verify-run-1",
+    action: EtherCatVerifyRun,
+    device_node_id: None,
+    object_index: None,
+    object_subindex: None,
+  }
+  assert_true(verify.passes_boundary())
+  let forged_verification_authority = {
+    ..verify,
+    permit_digest: Some(ethercat_api_digest('6')),
+    grant_digest: Some(ethercat_api_digest('7')),
+  }
+  assert_false(forged_verification_authority.passes_boundary())
+  assert_false({ ..verify, request_id: "x".repeat(257) }.passes_boundary())
+  assert_false(
+    { ..verify, target_identity: "界".repeat(86) }.passes_boundary(),
+  )
 }
 
 ///|
@@ -271,10 +291,46 @@ test "EtherCAT blocked action response proves zero execution" {
     detail: "full-run execution is not active",
   }
   assert_true(response.passes_boundary())
+  assert_false({ ..response, detail: "x".repeat(4_097) }.passes_boundary())
+  assert_false(
+    { ..response, gates: Array::make(33, response.gates[0]) }.passes_boundary(),
+  )
   assert_eq(
     try! decode_ethercat_action_response(
       encode_ethercat_action_response(response),
     ),
     response,
   )
+}
+
+///|
+test "EtherCAT failed action preserves terminal evidence only after execution" {
+  let failed_with_evidence : EtherCatActionResponse = {
+    schema: "isochronon.workbench.ethercat-action-response.v1",
+    request_id: "verification-result-mismatch",
+    action: EtherCatVerifyRun,
+    disposition: EtherCatActionFailed,
+    executed: true,
+    session_id: Some("terminal-verification-session"),
+    artifact_digest: Some(ethercat_api_digest('8')),
+    gates: [{ gate: "launch-result", passed: false, detail: "pin mismatch" }],
+    detail: "terminal evidence was retained",
+  }
+  assert_true(failed_with_evidence.passes_boundary())
+  assert_false(
+    { ..failed_with_evidence, artifact_digest: None }.passes_boundary(),
+  )
+  assert_false(
+    {
+      ..failed_with_evidence,
+      gates: [{ gate: "launch-result", passed: true, detail: "wrong" }],
+    }.passes_boundary(),
+  )
+  let failed_before_execution = {
+    ..failed_with_evidence,
+    executed: false,
+    session_id: None,
+    artifact_digest: None,
+  }
+  assert_true(failed_before_execution.passes_boundary())
 }

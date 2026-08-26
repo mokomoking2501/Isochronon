@@ -277,6 +277,11 @@ fn moonecat_workbench_actions(
       "fresh permit, grant, output authority and provider session are missing",
     ),
     moonecat_blocked_action(
+      @workbench_api.EtherCatVerifyRun,
+      full_effects,
+      "exact verification project and server-owned launch are not installed",
+    ),
+    moonecat_blocked_action(
       @workbench_api.EtherCatStopRun,
       ["mutate-volatile-external-state"],
       "no final MainDevice session is active",

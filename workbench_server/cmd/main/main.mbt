@@ -407,8 +407,58 @@ fn parse_option(
 }
 
 ///|
+fn parse_unique_composition_selector(
+  args : Array[String],
+) -> String raise @application.WorkbenchApplicationError {
+  let mut selected : String? = None
+  for index in 0..<args.length() {
+    if args[index] == "--composition" {
+      if selected is Some(_) ||
+        index + 1 >= args.length() ||
+        args[index + 1].has_prefix("--") {
+        raise @application.InvalidApplicationState(
+          "--composition requires exactly one explicit value",
+        )
+      }
+      selected = Some(args[index + 1])
+    }
+  }
+  selected.unwrap_or("default")
+}
+
+///|
 fn is_loopback_host(host : String) -> Bool {
   host == "127.0.0.1"
+}
+
+///|
+fn workbench_application_for_composition(
+  selector : String,
+) -> @application.WorkbenchApplication raise @application.WorkbenchApplicationError {
+  let app = @composition.default_workbench_application()
+  match selector {
+    "default" => app
+    "moonecat-full-run-verification" => {
+      let registration = @composition.moonecat_full_run_verification_registration(launch_fn=server_nonce => {
+          @full_run_fixture.execute_moonecat_full_run_fixture(
+            @model.Native,
+            run_nonce=server_nonce,
+          ) catch {
+            @full_run_fixture.InvalidMoonEcatFullRunFixture(detail) =>
+              raise @application.InvalidApplicationState(
+                "MoonECAT no-live verification launch: " + detail,
+              )
+          }
+        },
+      )
+      ignore(app.install_ethercat_verification(registration))
+      app
+    }
+    _ =>
+      raise @application.InvalidApplicationState(
+        "unknown Workbench composition selector",
+      )
+  }
 }
 
 ///|
@@ -417,14 +467,29 @@ async fn main {
   let host = parse_option(args, "--host", "127.0.0.1")
   let port = parse_option(args, "--port", "8765")
   let evidence_snapshot = parse_option(args, "--evidence-snapshot", "none")
+  let composition_selector = parse_unique_composition_selector(args) catch {
+    error => {
+      println(
+        "schema=isochronon.workbench-server.start.v1 status=failed error=\{Repr(error)}",
+      )
+      return
+    }
+  }
   if !is_loopback_host(host) {
     println(
       "schema=isochronon.workbench-server.start.v1 status=failed error=host-must-be-127.0.0.1",
     )
     return
   }
+  if composition_selector == "moonecat-full-run-verification" &&
+    evidence_snapshot != "none" {
+    println(
+      "schema=isochronon.workbench-server.start.v1 status=failed error=verification-composition-rejects-evidence-snapshot",
+    )
+    return
+  }
   let address = host + ":" + port
-  let app = @composition.default_workbench_application() catch {
+  let app = workbench_application_for_composition(composition_selector) catch {
     error => {
       println(
         "schema=isochronon.workbench-server.start.v1 status=failed error=\{Repr(error)}",
@@ -464,7 +529,7 @@ async fn main {
     "Server": "isochronon-workbench-server",
   })
   println(
-    "schema=isochronon.workbench-server.start.v1 status=listening addr=http://\{address} assurance_projection=scoped evidence_snapshot=\{evidence_snapshot}",
+    "schema=isochronon.workbench-server.start.v1 status=listening addr=http://\{address} assurance_projection=scoped evidence_snapshot=\{evidence_snapshot} composition=\{composition_selector}",
   )
   @async.with_task_group(_root => {
     server.run_forever((request, body, conn) => {

@@ -26,6 +26,15 @@ test "external consumer runs the public no-live full-run CLI seam" {
 }
 
 ///|
+test "external consumer launches typed Workbench verification" {
+  let digests = stack_owned_moonecat_workbench_verification_contract()
+  assert_eq(digests.length(), 3)
+  for digest in digests {
+    assert_eq(digest.length(), 64)
+  }
+}
+
+///|
 test "external consumer executes only the selected offline runner" {
   assert_eq(provider_catalog_digest().length(), 64)
   assert_eq(default_offline_run_artifact_digest().length(), 64)

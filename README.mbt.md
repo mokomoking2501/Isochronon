@@ -66,15 +66,19 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   ProjectRevision 编译 immutable network-plan v4，并为 Simulation/Replay/Fault-over-Simulation/
   Native 固定四个互斥的运行前 operation-only Runnable；四者共用同一 plan/manifest/operation
   truth且均为零 runner assignment。Workbench composition 已把该 closure 投影为九分区
-  EtherCAT read surface 和十四个 typed action；当前默认 active project 与该 full-run revision
+  EtherCAT read surface 和十五个 typed action；当前默认 active project 与该 full-run revision
   不同，`active_project_selected=false`，全部 action 在 active-revision/admission/provider-session
   gate 前保持 blocked，且不创建 LinkSession、permit/grant或live evidence。独立R3B1 no-live
   operation adapter在打开session前构造bounded safe-cycle `MoonEcatFullRunProgram`，把其完整digest
   写入session identity，进而由`RunConfiguration`与fresh VerificationRun permit共同固定；同一
   `VerificationRunApplicationEntry`可由headless或CLI执行Simulation/Replay/Fault/no-live Native，
-  在同一bundle保留MoonECAT terminal artifact与Lockwire finish/abort trace。该fixture不接HTTP/UI、
-  不读取ProductionAdmission projection且全部live/runtime/output/timing事实保持false；显式Workbench
-  verification action仍由R3B2闭合；
+  在同一bundle保留MoonECAT terminal artifact与Lockwire finish/abort trace。R3B2又增加显式
+  `EtherCatVerifyRun`与pre-listen closed selector `moonecat-full-run-verification`：server先激活exact
+  operation-only revision，再为每个fresh intent内部构造program/session/config/permit/output authority/
+  entry；client不能提交permit/grant，也不能借Production `StartRun`执行该revision。default selector
+  继续全部blocked，special selector的terminal bundle只投影五个Incomplete assessment与零claim，
+  不读取ProductionAdmission projection且全部live/runtime/output/timing事实保持false。HTTP/Hurl/
+  typed-client/lifecycle以及Edge extension真实browser load/click/read-model验收均已通过；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
 - `MoonECAT`、`profinet_master`：本地 provider worktree。
 

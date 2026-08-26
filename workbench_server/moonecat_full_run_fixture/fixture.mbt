@@ -282,9 +282,46 @@ pub fn MoonEcatFullRunFixtureReport::text(
 }
 
 ///|
+priv struct MoonEcatFullRunFixtureExecution {
+  mode : @model.RunMode
+  result : @verification_run.VerificationRunResult
+  harness : @fixtures.MainDeviceFixtureHarness
+  log : Array[String]
+  binding : @composition.MoonEcatFullRunOperationBinding
+  program : @composition.MoonEcatFullRunProgram
+  permit_digest : String
+}
+
+///|
+/// Server-owned entry factory. The nonce is a fresh identity input only; this
+/// function constructs the fresh program, session, permit and application
+/// entry internally and always validates the no-live result before returning.
+pub fn execute_moonecat_full_run_fixture(
+  mode : @model.RunMode,
+  run_nonce~ : String,
+) -> @verification_run.VerificationRunResult raise MoonEcatFullRunFixtureError {
+  let execution = execute_moonecat_full_run_fixture_with_nonce(mode, run_nonce)
+  ignore(moonecat_full_run_fixture_report(execution))
+  execution.result
+}
+
+///|
 pub fn run_moonecat_full_run_fixture(
   mode : @model.RunMode,
 ) -> MoonEcatFullRunFixtureReport raise MoonEcatFullRunFixtureError {
+  moonecat_full_run_fixture_report(
+    execute_moonecat_full_run_fixture_with_nonce(
+      mode,
+      "full-run-cli-" + mode.label(),
+    ),
+  )
+}
+
+///|
+fn execute_moonecat_full_run_fixture_with_nonce(
+  mode : @model.RunMode,
+  run_nonce : String,
+) -> MoonEcatFullRunFixtureExecution raise MoonEcatFullRunFixtureError {
   let composition = @composition.exact_vt_ex_ca20_full_run_project_composition(
     mode,
   ) catch {
@@ -294,11 +331,13 @@ pub fn run_moonecat_full_run_fixture(
   let program = @composition.MoonEcatFullRunProgram::new(
     composition,
     cycle_count=8,
-    run_nonce="full-run-cli-" + mode.label(),
+    run_nonce~,
   ) catch {
     error => raise InvalidMoonEcatFullRunFixture("program: \{Repr(error)}")
   }
-  let domain = @clock.DomainId::new(name="full-run-cli-" + mode.label())
+  let domain = @clock.DomainId::new(
+    name="full-run-fixture." + program.digest_hex(),
+  )
   let session_id = program.session_id()
   let harness = @fixtures.MainDeviceFixtureHarness::new(
     plan~,
@@ -380,6 +419,14 @@ pub fn run_moonecat_full_run_fixture(
   let result = @verification_run.execute_verification_from_cli(entry, request) catch {
     error => raise InvalidMoonEcatFullRunFixture("entry: \{Repr(error)}")
   }
+  { mode, result, harness, log, binding, program, permit_digest }
+}
+
+///|
+fn moonecat_full_run_fixture_report(
+  execution : MoonEcatFullRunFixtureExecution,
+) -> MoonEcatFullRunFixtureReport raise MoonEcatFullRunFixtureError {
+  let result = execution.result
   guard result.bundle() is Some(bundle) else {
     raise InvalidMoonEcatFullRunFixture("fixture produced no terminal bundle")
   }
@@ -400,10 +447,11 @@ pub fn run_moonecat_full_run_fixture(
     error => raise InvalidMoonEcatFullRunFixture("evidence: \{Repr(error)}")
   }
   if bundle.terminal() != VerificationCompleted ||
-    binding.session_id() != program.session_id() ||
-    binding.program_digest() != program.digest_hex() ||
-    request.permit_digest() != permit_digest ||
-    bundle.permit_digest() != permit_digest ||
+    !result.authorization().accepted() ||
+    result.authorization().permit_digest() != execution.permit_digest ||
+    execution.binding.session_id() != execution.program.session_id() ||
+    execution.binding.program_digest() != execution.program.digest_hex() ||
+    bundle.permit_digest() != execution.permit_digest ||
     reopened.disposition() != "completed" ||
     reopened.external_evidence_complete() ||
     reopened.live_connected() ||
@@ -413,25 +461,25 @@ pub fn run_moonecat_full_run_fixture(
     result.claims().length() != 0 ||
     result.assessments().length() != 5 ||
     result.assessments().any(item => item.status() != Incomplete) ||
-    harness.session_state() != SessionTerminal {
+    execution.harness.session_state() != SessionTerminal {
     raise InvalidMoonEcatFullRunFixture(
       "fixture crossed its no-live or terminal boundary",
     )
   }
   {
-    mode,
+    mode: execution.mode,
     terminal: bundle.terminal().label(),
-    session_id: binding.session_id(),
-    program_digest: binding.program_digest(),
-    run_configuration_digest: binding.run_configuration_digest(),
-    permit_digest,
+    session_id: execution.binding.session_id(),
+    program_digest: execution.binding.program_digest(),
+    run_configuration_digest: execution.binding.run_configuration_digest(),
+    permit_digest: execution.permit_digest,
     bundle_digest: bundle.digest_hex(),
     provider_artifact_digest: provider.digest_hex(),
     trace_artifact_digest: trace.digest_hex(),
     cycle_count: reopened.cycles().length(),
     assessment_count: result.assessments().length(),
     link_terminal: true,
-    lifecycle_log: log.copy(),
+    lifecycle_log: execution.log.copy(),
   }
 }
 

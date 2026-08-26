@@ -76,12 +76,16 @@ composition root 不属于 `isoproject`。`workbench_server` 或专用 executabl
   bundle，并为默认双协议工程构造 exact assignments、backend catalog 与
   conformance evaluator；ECAT2-R3 另把 final MoonECAT full-run candidate 注册为 provider-specific
   typed extension，但默认 active 工程不选择该 revision；R3B1的exact no-live operation/CLI仍是
-  独立headless entry，没有注册为Workbench action，R3B2才拥有server-owned launch state；
+  独立headless entry。R3B2通过显式pre-listen composition selector安装同一exact revision和
+  server-owned launch closure，client只提交typed intent与expected pins，不能提交permit/grant；
 - `workbench_server/cmd/main` 只接受 `127.0.0.1`，拒绝 wildcard/remote bind，提供
-  localhost HTTP lifecycle 和确定性 gzip frontend；
+  localhost HTTP lifecycle 和确定性 gzip frontend；`--composition`只接受唯一的`default`或
+  `moonecat-full-run-verification`值，verification selector与historical evidence snapshot互斥；
 - `isoproject_workbench_frontend` 只依赖 `workbench_api`，response 先读 text，再由
   route-specific typed decoder 写入状态；EtherCAT panel 只提交 opaque digest/typed intent，
-  不解码 PDO/SDO payload。
+  不解码 PDO/SDO payload。`Run EtherCAT Verification`完成后同时刷新EtherCAT action response和
+  唯一Verification read model；R3B2已由Edge extension实际完成browser load/click验收，而非以
+  Hurl/Node替代。
 
 session start 后 composition、Runnable 和 selected adapters 都冻结。project
 replacement 可为下一次运行替换 active revision，但不能改变当前 session。Run stream
@@ -101,6 +105,13 @@ AR7B3 的 Verification read model 独立投影 authorization、execution termina
 assessment、claim 和 frozen execution stage records；默认值是 `not-observed`。Workbench
 application 的执行方法与 CLI helper 都依赖同一 `VerificationRunEntryPoint`，server route
 只读取 projection，不接收 provider executable、permit override 或 signing key。
+
+R3B2的`EtherCatVerifyRun`与Production `StartRun`是两个不同purpose。special composition只在
+listen前安装零`RunnerAssignment`的operation-only revision；application核对active revision、
+runnable/operation/target、registration、runner idle、one-time request和process-wide session
+freshness后，才调用server closure。launch之前失败返回`executed=false`；已产生terminal bundle但
+registration/freshness不满足时返回failed且`executed=true`并保留session/bundle，不能通过失败形状
+隐藏已经发生的执行。project replacement后该action失效，运行期间不能热切换program/backend。
 
 AR7C 增加独立 `ProductionAdmissionReadModel` 与只读
 `GET /api/production-admission`。它分别显示 receipt、grant、selected claim digests、

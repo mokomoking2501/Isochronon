@@ -11,5 +11,9 @@ import {
 }
 
 import {
+  "mokomoking2501/isoproject/document",
+  "mokomoking2501/workbench_api",
+  "mokomoking2501/workbench_server/application",
   "moonbitlang/core/debug",
+  "moonbitlang/core/encoding/utf8",
 } for "wbtest"

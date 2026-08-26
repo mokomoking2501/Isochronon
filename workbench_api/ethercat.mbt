@@ -14,6 +14,7 @@ pub(all) enum EtherCatActionKind {
   EtherCatPreviewCommissioning
   EtherCatActivateCommissioning
   EtherCatStartRun
+  EtherCatVerifyRun
   EtherCatStopRun
   EtherCatObservePdo
   EtherCatSubmitPdoOutput
@@ -571,17 +572,21 @@ pub fn EtherCatActionRequest::passes_boundary(
   self : EtherCatActionRequest,
 ) -> Bool {
   self.schema == "isochronon.workbench.ethercat-action.v1" &&
-  !self.request_id.is_empty() &&
+  ethercat_bounded_text(self.request_id, 256) &&
   valid_digest(self.expected_project_revision_digest) &&
   valid_digest(self.expected_runnable_digest) &&
   valid_digest(self.expected_operation_digest) &&
-  !self.target_identity.is_empty() &&
+  ethercat_bounded_text(self.target_identity, 256) &&
   (
     (self.permit_digest is None && self.grant_digest is None) ||
     (
       self.permit_digest.map(valid_digest).unwrap_or(false) &&
       self.grant_digest.map(valid_digest).unwrap_or(false)
     )
+  ) &&
+  (
+    self.action != EtherCatVerifyRun ||
+    (self.permit_digest is None && self.grant_digest is None)
   ) &&
   ethercat_action_target_passes(self)
 }
@@ -602,7 +607,9 @@ fn ethercat_action_target_passes(request : EtherCatActionRequest) -> Bool {
       ethercat_sdo_target_passes(request) &&
       request.input_digest.map(valid_digest).unwrap_or(false)
     EtherCatBrowseOd =>
-      request.device_node_id.map(id => !id.is_empty()).unwrap_or(false) &&
+      request.device_node_id
+      .map(id => ethercat_bounded_text(id, 256))
+      .unwrap_or(false) &&
       no_object &&
       no_input
     _ => no_device && no_object && no_input
@@ -611,7 +618,9 @@ fn ethercat_action_target_passes(request : EtherCatActionRequest) -> Bool {
 
 ///|
 fn ethercat_sdo_target_passes(request : EtherCatActionRequest) -> Bool {
-  request.device_node_id.map(id => !id.is_empty()).unwrap_or(false) &&
+  request.device_node_id
+  .map(id => ethercat_bounded_text(id, 256))
+  .unwrap_or(false) &&
   request.object_index.map(index => index <= 0xffffU).unwrap_or(false) &&
   request.object_subindex
   .map(index => index >= 0 && index <= 0xff)
@@ -623,10 +632,14 @@ pub fn EtherCatActionResponse::passes_boundary(
   self : EtherCatActionResponse,
 ) -> Bool {
   self.schema == "isochronon.workbench.ethercat-action-response.v1" &&
-  !self.request_id.is_empty() &&
-  !self.detail.is_empty() &&
+  ethercat_bounded_text(self.request_id, 256) &&
+  ethercat_bounded_text(self.detail, 4_096) &&
   !self.gates.is_empty() &&
-  self.gates.all(gate => !gate.gate.is_empty() && !gate.detail.is_empty()) &&
+  self.gates.length() <= 32 &&
+  self.gates.all(gate => {
+    ethercat_bounded_text(gate.gate, 128) &&
+    ethercat_bounded_text(gate.detail, 1_024)
+  }) &&
   self.gates.map(gate => gate.gate).deduplicate().length() ==
   self.gates.length() &&
   (match self.disposition {
@@ -637,19 +650,34 @@ pub fn EtherCatActionResponse::passes_boundary(
       self.gates.any(gate => !gate.passed)
     EtherCatActionAccepted =>
       !self.executed &&
-      self.session_id.map(id => !id.is_empty()).unwrap_or(false) &&
+      self.session_id.map(id => ethercat_bounded_text(id, 256)).unwrap_or(false) &&
       self.artifact_digest is None &&
       self.gates.all(gate => gate.passed)
     EtherCatActionCompleted =>
       self.executed &&
-      self.session_id.map(id => !id.is_empty()).unwrap_or(false) &&
+      self.session_id.map(id => ethercat_bounded_text(id, 256)).unwrap_or(false) &&
       self.artifact_digest.map(valid_digest).unwrap_or(false) &&
       self.gates.all(gate => gate.passed)
     EtherCatActionFailed =>
-      !self.executed &&
-      self.session_id.map(id => !id.is_empty()).unwrap_or(true) &&
-      self.artifact_digest is None
+      self.gates.any(gate => !gate.passed) &&
+      (if self.executed {
+        self.session_id
+        .map(id => ethercat_bounded_text(id, 256))
+        .unwrap_or(false) &&
+        self.artifact_digest.map(valid_digest).unwrap_or(false)
+      } else {
+        self.session_id
+        .map(id => ethercat_bounded_text(id, 256))
+        .unwrap_or(true) &&
+        self.artifact_digest is None
+      })
   })
+}
+
+///|
+fn ethercat_bounded_text(value : String, max_octets : Int) -> Bool {
+  let octets = @utf8.encode(value).length()
+  octets > 0 && octets <= max_octets
 }
 
 ///|
@@ -709,6 +737,7 @@ fn ethercat_action_kinds() -> Array[EtherCatActionKind] {
     EtherCatPreviewCommissioning,
     EtherCatActivateCommissioning,
     EtherCatStartRun,
+    EtherCatVerifyRun,
     EtherCatStopRun,
     EtherCatObservePdo,
     EtherCatSubmitPdoOutput,

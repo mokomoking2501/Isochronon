@@ -70,6 +70,31 @@ fn ethercat_start_gate_request(
 }
 
 ///|
+fn ethercat_verify_request(
+  request_id : String,
+  project_revision_digest : String,
+  runnable_digest : String,
+  operation_digest : String,
+  target_identity : String,
+) -> String {
+  @api.encode_ethercat_action_request({
+    schema: "isochronon.workbench.ethercat-action.v1",
+    request_id,
+    action: @api.EtherCatVerifyRun,
+    expected_project_revision_digest: project_revision_digest,
+    expected_runnable_digest: runnable_digest,
+    expected_operation_digest: operation_digest,
+    target_identity,
+    device_node_id: None,
+    object_index: None,
+    object_subindex: None,
+    input_digest: None,
+    permit_digest: None,
+    grant_digest: None,
+  })
+}
+
+///|
 fn start_request(session_id : String, activated_digest : String) -> String {
   @api.encode_start_request({
     schema: "isochronon.workbench.start-run.v1",
@@ -106,11 +131,12 @@ extern "js" fn install_workbench(
   ethercat_decoder : (String) -> String,
   ethercat_action_decoder : (String) -> String,
   ethercat_start_gate_builder : (String, String, String, String, String) -> String,
+  ethercat_verify_builder : (String, String, String, String, String) -> String,
   start_builder : (String, String) -> String,
   poll_builder : (String) -> String,
   cancel_builder : (String, String) -> String,
 ) -> Unit =
-  #|function(projectDecoder, runDecoder, artifactDecoder, hostDecoder, verificationDecoder, productionAdmissionDecoder, ethercatDecoder, ethercatActionDecoder, ethercatStartGateBuilder, startBuilder, pollBuilder, cancelBuilder) {
+  #|function(projectDecoder, runDecoder, artifactDecoder, hostDecoder, verificationDecoder, productionAdmissionDecoder, ethercatDecoder, ethercatActionDecoder, ethercatStartGateBuilder, ethercatVerifyBuilder, startBuilder, pollBuilder, cancelBuilder) {
   #|  "use strict";
   #|  const typed = Object.freeze({
   #|    project: text => JSON.parse(projectDecoder(text)),
@@ -122,6 +148,7 @@ extern "js" fn install_workbench(
   #|    ethercat: text => JSON.parse(ethercatDecoder(text)),
   #|    ethercatAction: text => JSON.parse(ethercatActionDecoder(text)),
   #|    ethercatStartGate: (requestId, revision, runnable, operation, target) => ethercatStartGateBuilder(requestId, revision, runnable, operation, target),
+  #|    ethercatVerify: (requestId, revision, runnable, operation, target) => ethercatVerifyBuilder(requestId, revision, runnable, operation, target),
   #|    start: (sessionId, digest) => startBuilder(sessionId, digest),
   #|    poll: sessionId => pollBuilder(sessionId),
   #|    cancel: (sessionId, reason) => cancelBuilder(sessionId, reason),
@@ -139,6 +166,7 @@ extern "js" fn install_workbench(
   #|          <button id="poll">Poll</button>
   #|          <button id="cancel">Cancel</button>
   #|          <button id="ethercat-gate">Check EtherCAT Gate</button>
+  #|          <button id="ethercat-verify">Run EtherCAT Verification</button>
   #|        </div>
   #|      </header>
   #|      <p id="status" role="status">Loading typed read models…</p>
@@ -230,6 +258,17 @@ extern "js" fn install_workbench(
   #|      setStatus(`EtherCAT ${state.ethercatAction.disposition} · executed ${state.ethercatAction.executed}`);
   #|    } catch (error) { setStatus(String(error), true); }
   #|  };
+  #|  byId("ethercat-verify").onclick = async () => {
+  #|    try {
+  #|      const e = state.ethercat;
+  #|      if (!e) throw new Error("EtherCAT surface not loaded");
+  #|      const requestId = `browser-ethercat-verify-${Date.now()}`;
+  #|      const body = typed.ethercatVerify(requestId, e.project_revision_digest, e.runnable_digest, e.run_control.operation_digest, e.target_identity);
+  #|      state.ethercatAction = await post("/api/ethercat/action", body, typed.ethercatAction);
+  #|      await refresh();
+  #|      setStatus(`EtherCAT verification ${state.ethercatAction.disposition} · bundle ${state.ethercatAction.artifact_digest || "none"}`);
+  #|    } catch (error) { setStatus(String(error), true); }
+  #|  };
   #|  refresh().catch(error => setStatus(String(error), true));
   #|}
 
@@ -238,6 +277,6 @@ fn main {
   install_workbench(
     decode_project, decode_run, decode_artifact, decode_host, decode_verification,
     decode_production_admission, decode_ethercat, decode_ethercat_action, ethercat_start_gate_request,
-    start_request, poll_request, cancel_request,
+    ethercat_verify_request, start_request, poll_request, cancel_request,
   )
 }

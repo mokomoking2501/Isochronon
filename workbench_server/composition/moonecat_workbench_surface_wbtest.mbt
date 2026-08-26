@@ -49,11 +49,11 @@ test "Workbench projects all EtherCAT sections from one final immutable plan" {
   @debug.assert_eq(surface.pdo.expected_wkc, 2)
   @debug.assert_eq(surface.sdo_od.coe_device_count, 1)
   @debug.assert_eq(surface.dc_timing.mode, "free-run")
-  @debug.assert_eq(surface.actions.length(), 14)
+  @debug.assert_eq(surface.actions.length(), 15)
   assert_true(surface.actions.all(action => !action.enabled))
   let mutable_projection = surface.actions
   mutable_projection.clear()
-  @debug.assert_eq((try! app.ethercat()).actions.length(), 14)
+  @debug.assert_eq((try! app.ethercat()).actions.length(), 15)
 }
 
 ///|

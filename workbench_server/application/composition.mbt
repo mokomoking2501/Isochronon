@@ -87,6 +87,67 @@ fn EtherCatSurfaceRegistration::submit(
 }
 
 ///|
+/// Trusted server-owned installation for one operation-only EtherCAT
+/// VerificationRun. The client never receives the launch closure, catalog or
+/// mutable permit/entry state.
+pub struct EtherCatVerificationLaunchRegistration {
+  priv project_record : @storage.ProjectRevisionRecord
+  priv runnable : @activation.RunnableRevision
+  priv catalog : @activation.ProjectCompilationCatalog
+  priv composition_digest : String
+  priv network_plan_digest : String
+  priv operation_digest : String
+  priv target_identity : String
+  priv launch_fn : (String) -> @verification_run.VerificationRunResult raise WorkbenchApplicationError
+}
+
+///|
+pub fn EtherCatVerificationLaunchRegistration::new(
+  project_record~ : @storage.ProjectRevisionRecord,
+  runnable~ : @activation.RunnableRevision,
+  catalog~ : @activation.ProjectCompilationCatalog,
+  composition_digest~ : String,
+  network_plan_digest~ : String,
+  operation_digest~ : String,
+  target_identity~ : String,
+  launch_fn~ : (String) -> @verification_run.VerificationRunResult raise WorkbenchApplicationError,
+) -> EtherCatVerificationLaunchRegistration raise WorkbenchApplicationError {
+  let activated = runnable.activated()
+  let catalog_pin = catalog.pin()
+  let inspection_pin = activated.inspection().composition_pin()
+  if !project_record.matches_activated(activated) ||
+    !activated.runner_assignments().is_empty() ||
+    catalog_pin.generation() != inspection_pin.generation() ||
+    catalog_pin.digest_hex() != inspection_pin.digest_hex() ||
+    !valid_application_digest(composition_digest) ||
+    !valid_application_digest(network_plan_digest) ||
+    !valid_application_digest(operation_digest) ||
+    target_identity.is_empty() {
+    raise InvalidComposition(
+      "EtherCAT verification launch registration is not one exact operation-only revision",
+    )
+  }
+  {
+    project_record,
+    runnable,
+    catalog,
+    composition_digest,
+    network_plan_digest,
+    operation_digest,
+    target_identity,
+    launch_fn,
+  }
+}
+
+///|
+fn EtherCatVerificationLaunchRegistration::launch(
+  self : EtherCatVerificationLaunchRegistration,
+  server_nonce : String,
+) -> @verification_run.VerificationRunResult raise WorkbenchApplicationError {
+  (self.launch_fn)(server_nonce)
+}
+
+///|
 pub struct WorkbenchComposition {
   priv generation : Int64
   priv digest : String

@@ -3,6 +3,8 @@ param(
   [string]$OutDir = "_build\workbench-server-lifecycle",
   [ValidateSet("none", "ar7vf-fixed")]
   [string]$EvidenceSnapshot = "none",
+  [ValidateSet("default", "moonecat-full-run-verification")]
+  [string]$Composition = "default",
   [string]$HurlFile = "workbench_server\cmd\main\api.hurl"
 )
 
@@ -36,7 +38,8 @@ $server = Start-Process `
   -FilePath $serverExe `
   -ArgumentList @(
     "--host", "127.0.0.1", "--port", "$Port",
-    "--evidence-snapshot", $EvidenceSnapshot
+    "--evidence-snapshot", $EvidenceSnapshot,
+    "--composition", $Composition
   ) `
   -RedirectStandardOutput $stdout `
   -RedirectStandardError $stderr `
@@ -101,7 +104,7 @@ try {
   $expanded = Join-Path $bundleCheckDir "frontend.js"
   $node = Get-Command node -ErrorAction SilentlyContinue
   if ($null -eq $node) { throw "node is required for typed client validation" }
-  & $node.Source scripts\check-workbench-typed-client.mjs $expanded $baseUrl
+  & $node.Source scripts\check-workbench-typed-client.mjs $expanded $baseUrl $Composition
   if ($LASTEXITCODE -ne 0) { throw "Typed client validation failed; exit=$LASTEXITCODE" }
 } finally {
   if (-not $server.HasExited) {
@@ -116,7 +119,7 @@ if ($null -ne $listener) {
   throw "Workbench server listener remains on port $Port"
 }
 $summaryLines = @(
-  "schema=isochronon.workbench-server-lifecycle.v1 status=PASS port=$Port server_stopped=true evidence_snapshot=$EvidenceSnapshot",
+  "schema=isochronon.workbench-server-lifecycle.v1 status=PASS port=$Port server_stopped=true evidence_snapshot=$EvidenceSnapshot composition=$Composition",
   "hurl=PASS typed_client=PASS frontend_bundle=PASS host_composition=PASS assurance_projection=scoped"
 )
 [System.IO.File]::WriteAllText(

@@ -1,8 +1,10 @@
 import {
+  "mokomoking2501/isoproject/model",
   "mokomoking2501/workbench_api" @api,
   "mokomoking2501/workbench_server/application",
   "mokomoking2501/workbench_server/composition",
   "mokomoking2501/workbench_server/e5v_evidence",
+  "mokomoking2501/workbench_server/moonecat_full_run_fixture" @full_run_fixture,
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/env",
   "moonbitlang/async",
@@ -10,6 +12,10 @@ import {
   "moonbitlang/async/io",
   "moonbitlang/async/socket",
 }
+
+import {
+  "moonbitlang/core/debug",
+} for "wbtest"
 
 supported_targets = "+native"
 

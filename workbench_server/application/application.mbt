@@ -31,6 +31,18 @@ pub impl @isocontent.ContentDomain for RunArtifactBundleContentDomain with fn se
 }
 
 ///|
+priv enum EtherCatVerificationFailureContentDomain {
+  EtherCatVerificationFailureContent
+}
+
+///|
+impl @isocontent.ContentDomain for EtherCatVerificationFailureContentDomain with fn separator(
+  _,
+) {
+  "isochronon.workbench.ethercat-verification-failure"
+}
+
+///|
 priv struct PreparedAssignment {
   provider_id : String
   deployment_id : String
@@ -251,6 +263,9 @@ pub struct WorkbenchApplication {
   priv mut last_bundle : RunArtifactBundle?
   priv mut last_verification : @workbench_api.VerificationRunReadModel?
   priv mut last_production_admission : @workbench_api.ProductionAdmissionReadModel?
+  priv mut ethercat_verification : EtherCatVerificationLaunchRegistration?
+  priv mut verification_launch_sequence : Int64
+  priv used_ethercat_verification_request_ids : Array[String]
   priv used_session_ids : Array[String]
   priv mut last_state : @workbench_api.RunSessionState
   priv mut failure : String?
@@ -302,10 +317,66 @@ pub fn WorkbenchApplication::new(
     last_bundle: None,
     last_verification: None,
     last_production_admission: None,
+    ethercat_verification: None,
+    verification_launch_sequence: 0L,
+    used_ethercat_verification_request_ids: [],
     used_session_ids: [],
     last_state: @workbench_api.RunIdle,
     failure: None,
   }
+}
+
+///|
+/// Installs and activates one trusted operation-only EtherCAT verification
+/// revision before any runner or verification launch. This is a host startup
+/// operation, not an HTTP/project-upload action.
+pub fn WorkbenchApplication::install_ethercat_verification(
+  self : WorkbenchApplication,
+  registration : EtherCatVerificationLaunchRegistration,
+) -> @workbench_api.EtherCatWorkbenchReadModel raise WorkbenchApplicationError {
+  if self.active is Some(_) ||
+    self.ethercat_verification is Some(_) ||
+    self.last_state != @workbench_api.RunIdle ||
+    !self.used_session_ids.is_empty() ||
+    !self.used_ethercat_verification_request_ids.is_empty() {
+    raise InvalidApplicationState(
+      "EtherCAT verification registration is startup-only and single-use",
+    )
+  }
+  let surface = self.composition.ethercat()
+  if registration.project_record.digest_hex() != surface.project_revision_digest ||
+    registration.runnable.pin().digest_hex() != surface.runnable_digest ||
+    registration.composition_digest != surface.composition_digest ||
+    registration.network_plan_digest != surface.network_plan_digest ||
+    registration.operation_digest != surface.run_control.operation_digest ||
+    registration.target_identity != surface.target_identity {
+    raise InvalidApplicationState(
+      "EtherCAT verification registration does not match the configured surface",
+    )
+  }
+  let activated = registration.runnable.activated()
+  self.project_store.save(registration.project_record) catch {
+    error =>
+      raise StorageFailure("EtherCAT verification project: \{Repr(error)}")
+  }
+  ignore(
+    self.activation_slot.replace(activated.inspection()) catch {
+      error =>
+        raise InvalidApplicationState(
+          "EtherCAT verification activation: \{Repr(error)}",
+        )
+    },
+  )
+  self.project = registration.project_record.document()
+  self.revision = registration.project_record.pin().revision()
+  self.preset_id = activated.plan().preset_id()
+  self.catalog = registration.catalog
+  self.last_bundle = None
+  self.last_verification = None
+  self.last_production_admission = None
+  self.failure = None
+  self.ethercat_verification = Some(registration)
+  self.ethercat()
 }
 
 ///|
@@ -420,6 +491,14 @@ pub fn WorkbenchApplication::start(
 ) -> @workbench_api.RunReadModel raise WorkbenchApplicationError {
   if !request.passes_boundary() {
     raise InvalidApplicationState("start-run request failed boundary")
+  }
+  match self.ethercat_verification {
+    Some(registration) if self.active_project_revision_digest() ==
+      registration.project_record.digest_hex() =>
+      raise InvalidApplicationState(
+        "operation-only EtherCAT verification project cannot use Production StartRun",
+      )
+    _ => ()
   }
   match self.active {
     Some(session) => raise SessionConflict(session.session_id)
@@ -1334,10 +1413,34 @@ pub fn WorkbenchApplication::ethercat(
   self : WorkbenchApplication,
 ) -> @workbench_api.EtherCatWorkbenchReadModel raise WorkbenchApplicationError {
   let surface = self.composition.ethercat()
+  let active_project_selected = surface.project_revision_digest ==
+    self.active_project_revision_digest()
+  let verification_enabled = active_project_selected &&
+    self.ethercat_verification
+    .map(registration => {
+      ethercat_verification_registration_matches_surface(registration, surface)
+    })
+    .unwrap_or(false)
   {
     ..surface,
-    active_project_selected: surface.project_revision_digest ==
-    self.active_project_revision_digest(),
+    active_project_selected,
+    actions: surface.actions.map(action => {
+      if action.action == @workbench_api.EtherCatVerifyRun {
+        {
+          ..action,
+          enabled: verification_enabled,
+          blocked_reason: if verification_enabled {
+            None
+          } else {
+            Some(
+              "exact verification project and server-owned launch registration are required",
+            )
+          },
+        }
+      } else {
+        action
+      }
+    }),
   }
 }
 
@@ -1349,11 +1452,225 @@ pub fn WorkbenchApplication::submit_ethercat_action(
   if !request.passes_boundary() {
     raise InvalidApplicationState("EtherCAT action request failed boundary")
   }
-  self.composition.submit_ethercat(
-    request,
-    self.active_project_revision_digest(),
-    self.production_admission(),
-  )
+  if request.action == @workbench_api.EtherCatVerifyRun {
+    self.submit_ethercat_verification(request)
+  } else {
+    self.composition.submit_ethercat(
+      request,
+      self.active_project_revision_digest(),
+      self.production_admission(),
+    )
+  }
+}
+
+///|
+fn WorkbenchApplication::submit_ethercat_verification(
+  self : WorkbenchApplication,
+  request : @workbench_api.EtherCatActionRequest,
+) -> @workbench_api.EtherCatActionResponse raise WorkbenchApplicationError {
+  let surface = self.ethercat()
+  let registration_matches = self.ethercat_verification
+    .map(registration => {
+      ethercat_verification_registration_matches_surface(registration, surface)
+    })
+    .unwrap_or(false)
+  let advertised = surface.actions.filter(action => {
+    action.action == @workbench_api.EtherCatVerifyRun
+  })
+  let action_enabled = match advertised {
+    [action] => action.enabled
+    _ => false
+  }
+  let gates : Array[@workbench_api.EtherCatActionGateView] = [
+    {
+      gate: "project-revision",
+      passed: request.expected_project_revision_digest ==
+      surface.project_revision_digest,
+      detail: "request must pin the exact registered ProjectRevisionRecord",
+    },
+    {
+      gate: "runnable",
+      passed: request.expected_runnable_digest == surface.runnable_digest,
+      detail: "request must pin the exact operation-only RunnableRevision",
+    },
+    {
+      gate: "operation",
+      passed: request.expected_operation_digest ==
+      surface.run_control.operation_digest,
+      detail: "request must pin the current stack-owned operation contract",
+    },
+    {
+      gate: "target",
+      passed: request.target_identity == surface.target_identity,
+      detail: "request must pin the exact deployment target",
+    },
+    {
+      gate: "active-project",
+      passed: surface.active_project_selected,
+      detail: "the registered full-run revision must be the active project",
+    },
+    {
+      gate: "verification-registration",
+      passed: registration_matches && action_enabled,
+      detail: "server must install one exact verification launch before listen",
+    },
+    {
+      gate: "server-owned-authority",
+      passed: request.permit_digest is None && request.grant_digest is None,
+      detail: "client permit/grant fields cannot authorize VerificationRun",
+    },
+    {
+      gate: "runner-idle",
+      passed: self.active is None,
+      detail: "verification cannot overlap the production runner lifecycle",
+    },
+    {
+      gate: "request-replay",
+      passed: !self.used_ethercat_verification_request_ids.contains(
+        request.request_id,
+      ),
+      detail: "each verification request id is one-time",
+    },
+    {
+      gate: "launch-budget",
+      passed: self.used_ethercat_verification_request_ids.length() < 64,
+      detail: "one Workbench process retains at most 64 verification launches",
+    },
+  ]
+  if gates.any(gate => !gate.passed) {
+    return {
+      schema: "isochronon.workbench.ethercat-action-response.v1",
+      request_id: request.request_id,
+      action: request.action,
+      disposition: @workbench_api.EtherCatActionBlocked,
+      executed: false,
+      session_id: None,
+      artifact_digest: None,
+      gates,
+      detail: "EtherCAT VerificationRun was blocked before server-owned launch",
+    }
+  }
+  guard self.ethercat_verification is Some(registration) else {
+    raise InvalidApplicationState("EtherCAT verification registration vanished")
+  }
+  self.used_ethercat_verification_request_ids.push(request.request_id)
+  self.verification_launch_sequence += 1L
+  let server_nonce = "workbench-verification." +
+    self.verification_launch_sequence.to_string()
+  let result = registration.launch(server_nonce) catch {
+    error => {
+      let error_detail = bounded_ethercat_verification_failure_detail(
+        "\{Repr(error)}",
+      )
+      let failed_gates = gates.copy()
+      failed_gates.push({
+        gate: "launch-result",
+        passed: false,
+        detail: "server-owned verification launch failed: " + error_detail,
+      })
+      return {
+        schema: "isochronon.workbench.ethercat-action-response.v1",
+        request_id: request.request_id,
+        action: request.action,
+        disposition: @workbench_api.EtherCatActionFailed,
+        executed: false,
+        session_id: None,
+        artifact_digest: None,
+        gates: failed_gates,
+        detail: "server-owned EtherCAT VerificationRun launch failed",
+      }
+    }
+  }
+  let projection = verification_run_projection(result)
+  if !projection.passes_boundary() {
+    raise InvalidApplicationState("verification projection failed boundary")
+  }
+  self.last_verification = Some(projection)
+  let result_matches = projection.authorization_status == "accepted" &&
+    projection.runnable_digest == Some(surface.runnable_digest) &&
+    projection.operation_id == Some(surface.run_control.operation_id) &&
+    projection.target_identity == Some(surface.target_identity) &&
+    projection.session_id is Some(_) &&
+    projection.permit_digest is Some(_) &&
+    projection.bundle_digest is Some(_)
+  let session_fresh = projection.session_id
+    .map(session_id => !self.used_session_ids.contains(session_id))
+    .unwrap_or(false)
+  let result_gates = gates.copy()
+  result_gates.push({
+    gate: "launch-result",
+    passed: result_matches,
+    detail: "terminal result must preserve exact runnable, operation, target and bundle pins",
+  })
+  result_gates.push({
+    gate: "session-freshness",
+    passed: session_fresh,
+    detail: "server-owned launch must return a session unused by any production or verification run",
+  })
+  if session_fresh {
+    match projection.session_id {
+      Some(session_id) => self.used_session_ids.push(session_id)
+      None => ()
+    }
+  }
+  if !result_matches || !session_fresh {
+    let terminal_evidence = projection.bundle_digest is Some(_)
+    return {
+      schema: "isochronon.workbench.ethercat-action-response.v1",
+      request_id: request.request_id,
+      action: request.action,
+      disposition: @workbench_api.EtherCatActionFailed,
+      executed: terminal_evidence,
+      session_id: projection.session_id,
+      artifact_digest: if terminal_evidence {
+        projection.bundle_digest
+      } else {
+        None
+      },
+      gates: result_gates,
+      detail: "server-owned verification result did not satisfy registration and freshness gates",
+    }
+  }
+  {
+    schema: "isochronon.workbench.ethercat-action-response.v1",
+    request_id: request.request_id,
+    action: request.action,
+    disposition: @workbench_api.EtherCatActionCompleted,
+    executed: true,
+    session_id: projection.session_id,
+    artifact_digest: projection.bundle_digest,
+    gates: result_gates,
+    detail: "EtherCAT VerificationRun reached a terminal evidence bundle",
+  }
+}
+
+///|
+fn bounded_ethercat_verification_failure_detail(detail : String) -> String {
+  let bytes = @utf8.encode(detail)
+  if !bytes.is_empty() && bytes.length() <= 768 {
+    return detail
+  }
+  let digest = try! @isocontent.CanonicalBytes::new(
+      EtherCatVerificationFailureContent,
+      schema_version=1,
+      bytes,
+    )
+    .digest()
+    .to_hex()
+  "launch detail was empty or exceeded 768 UTF-8 bytes; digest=" + digest
+}
+
+///|
+fn ethercat_verification_registration_matches_surface(
+  registration : EtherCatVerificationLaunchRegistration,
+  surface : @workbench_api.EtherCatWorkbenchReadModel,
+) -> Bool {
+  registration.project_record.digest_hex() == surface.project_revision_digest &&
+  registration.runnable.pin().digest_hex() == surface.runnable_digest &&
+  registration.composition_digest == surface.composition_digest &&
+  registration.network_plan_digest == surface.network_plan_digest &&
+  registration.operation_digest == surface.run_control.operation_digest &&
+  registration.target_identity == surface.target_identity
 }
 
 ///|
