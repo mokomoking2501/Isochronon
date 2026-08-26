@@ -474,7 +474,7 @@ test "guarded operation preserves exact open and terminal evidence" {
     @verification_run.VerificationRunLease::new("guarded-direct-lease"),
   )
   @debug.assert_eq(opened.failure_detail(), None)
-  @debug.assert_eq(opened.artifacts().length(), 6)
+  @debug.assert_eq(opened.artifacts().length(), 7)
   assert_true(
     opened
     .artifacts()
@@ -532,7 +532,7 @@ test "guarded operation fails closed before session open and retains receipt" {
     @verification_run.VerificationRunLease::new("guarded-missing-explicit"),
   )
   assert_true(missing.failure_detail() is Some(_))
-  @debug.assert_eq(missing.artifacts().length(), 4)
+  @debug.assert_eq(missing.artifacts().length(), 5)
   @debug.assert_eq(missing_operation.guard_consumed(), false)
   @debug.assert_eq(missing_explicit.log, [])
   missing_explicit.harness.finish()
@@ -551,7 +551,7 @@ test "guarded operation fails closed before session open and retains receipt" {
   )
   assert_true(failed.failure_detail().unwrap().contains("re-observation"))
   assert_true(failed.handle() is None)
-  @debug.assert_eq(failed.artifacts().length(), 5)
+  @debug.assert_eq(failed.artifacts().length(), 6)
   @debug.assert_eq(reobserve_operation.guard_consumed(), true)
   @debug.assert_eq(reobserve_failure.log, ["target-reobserve"])
   @debug.assert_eq(reobserve_failure.harness.session_state(), SessionRunning)
@@ -566,7 +566,7 @@ test "guarded operation fails closed before session open and retains receipt" {
   )
   assert_true(open_failed.failure_detail().unwrap().contains("session open"))
   assert_true(open_failed.handle() is None)
-  @debug.assert_eq(open_failed.artifacts().length(), 7)
+  @debug.assert_eq(open_failed.artifacts().length(), 8)
   assert_true(
     open_failed
     .artifacts()
@@ -704,7 +704,7 @@ test "verification application orders capture before guard and persists file CAS
     fail("guarded application did not produce a terminal bundle")
   }
   @debug.assert_eq(bundle.terminal(), VerificationCompleted)
-  @debug.assert_eq(bundle.evidence().length(), 13)
+  @debug.assert_eq(bundle.evidence().length(), 14)
   @debug.assert_eq(result.assessments().length(), 9)
   assert_true(result.assessments().all(item => item.status() == Incomplete))
   assert_true(result.claims().is_empty())
@@ -722,6 +722,16 @@ test "verification application orders capture before guard and persists file CAS
     }
     @debug.assert_eq(stored.canonical_payload(), artifact.canonical_bytes())
   }
+  let program_artifact = guarded_fixture_evidence(
+    bundle, "isochronon.moonecat-full-run-program.v2",
+  )
+  let reopened_program = try! MoonEcatFullRunProgram::from_canonical_bytes(
+    program_artifact.canonical_bytes(),
+    setup.composition,
+    expected_digest=program_artifact.digest_hex(),
+  )
+  @debug.assert_eq(reopened_program.digest_hex(), setup.program.digest_hex())
+  @debug.assert_eq(reopened_program.session_id(), setup.program.session_id())
   let identity_artifact = guarded_fixture_evidence(
     bundle, "isochronon.cia402-effect-oracle-identity.v1",
   )

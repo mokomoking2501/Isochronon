@@ -58,19 +58,25 @@ pub fn stack_owned_moonecat_full_run_contract() -> Array[String] {
     let operation = composition.operation_contract()
     let live_assurance_plan = composition.live_assurance_plan()
     let network_plan = composition.network_plan()
+    let base_coe_probe = composition.base_coe_probe()
     let revision_digest = composition.revision_record().digest_hex()
     if operation.operation_id() != "moonecat.run-cyclic" ||
       operation.revision() != 5 ||
       operation.result_schema_id() != "moonecat.run-cyclic-result.v4" ||
-      composition.provider_manifest_id() != "moonecat.run-cyclic.manifest.v2" ||
-      composition.provider_manifest_revision() != 2 ||
+      composition.provider_manifest_id() != "moonecat.run-cyclic.manifest.v3" ||
+      composition.provider_manifest_revision() != 3 ||
+      base_coe_probe.digest() !=
+      composition.asset_bundle().base_coe_probe().digest() ||
+      base_coe_probe.completion_cycle_budget() != 8 ||
       live_assurance_plan.entries().length() != 9 ||
-      live_assurance_plan.entries_for_track(
-        @composition.V1OpPdoCoeTrack,
-      ).length() != 7 ||
-      live_assurance_plan.entries_for_track(
-        @composition.V2DistributedClocksTrack,
-      ).length() != 2 ||
+      live_assurance_plan
+      .entries_for_track(@composition.V1OpPdoCoeTrack)
+      .length() !=
+      7 ||
+      live_assurance_plan
+      .entries_for_track(@composition.V2DistributedClocksTrack)
+      .length() !=
+      2 ||
       live_assurance_plan.protocol_result_schema_id() !=
       "moonecat.run-cyclic-result.v4" ||
       operation.cleanup() != @isochronon_provider.ReturnToInit ||
@@ -97,6 +103,7 @@ pub fn stack_owned_moonecat_full_run_contract() -> Array[String] {
       output.push(composition.assurance_policy().digest_hex())
       output.push(live_assurance_plan.digest_hex())
       output.push(operation.digest())
+      output.push(base_coe_probe.digest())
       output.push(expected_plan_digest)
       output.push(expected_revision_digest)
     } else if network_plan.digest() != expected_plan_digest ||

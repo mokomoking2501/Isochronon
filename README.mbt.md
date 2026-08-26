@@ -63,14 +63,16 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   删除，不能重跑或扩展；它也不覆盖 OP、RxPDO/output、DC、4 ms timing 精度、多从站、重连或
   production readiness；
   独立 full-run composition 现只消费 MoonECAT provider-owned plan template，并选择exact MoonECAT
-  device profile与CiA 402 application profile；provider manifest为v2/revision 2。它按同一 canonical
+  device profile与CiA 402 application profile；provider manifest为v3/revision 3，并显式固定
+  provider-owned opaque Base CoE probe digest。它按同一 canonical
   ProjectRevision 编译 immutable network-plan v4，并为 Simulation/Replay/Fault-over-Simulation/
   Native 固定四个互斥的运行前 operation-only Runnable；四者共用同一 plan/manifest/operation
   truth且均为零 runner assignment。Workbench composition 已把该 closure 投影为九分区
   EtherCAT read surface 和十五个 typed action；当前默认 active project 与该 full-run revision
   不同，`active_project_selected=false`，全部 action 在 active-revision/admission/provider-session
   gate 前保持 blocked，且不创建 LinkSession、permit/grant或live evidence。独立R3B1 no-live
-  operation adapter在打开session前构造bounded safe-cycle `MoonEcatFullRunProgram`，把其完整digest
+  operation adapter在打开session前构造exact 8-cycle `MoonEcatFullRunProgram`，把composition、plan、
+  provider probe与run nonce的完整digest
   写入session identity，进而由`RunConfiguration`与fresh VerificationRun permit共同固定；同一
   `VerificationRunApplicationEntry`可由headless或CLI执行Simulation/Replay/Fault/no-live Native，
   在同一bundle保留MoonECAT terminal artifact与Lockwire finish/abort trace。R3B2又增加显式
@@ -91,7 +93,8 @@ Isochronon 是一个 MoonBit 工业通信架构工作区，把工程模型、对
   adapter/capture/frame/live-evidence均为false；current“以太网 2”断链时typed拒绝为
   `link-offline`，不退化成live open；V1C4又增加fixed independent full-run verifier/issuer、
   default-dry-run native CLI与pre-listen selector `moonecat-full-run-native-verification`。verifier从CAS
-  重开exact 12/13项owner graph并逐PDU join provider/pcap/tshark；issuer签名前重新评估同一graph，
+  重开exact 13/14项owner graph（含canonical Program artifact）并逐PDU join provider/pcap/tshark；
+  issuer签名前重新评估同一graph，
   V2 DC或forged Passed不能单独签名。当前filesystem oracle只按`TransportEvidenceOnly`进入诊断graph，
   不会产生physical-effect Pass；真实external sensor/hardwired adapter和fresh OP/PDO/SDO evidence仍由V1V承担；
 - `isoproject_workbench_frontend`：只依赖 `workbench_api` 的 typed frontend；
@@ -141,8 +144,10 @@ moon run workbench_server/cmd/moonecat_full_run_native --target native -- --dry-
 preflight上的短期`safety.ready`及真正由V1V注入的physical-effect-eligible oracle。仓库内固定directory
 handoff只有transport diagnostic等级，不能解除该gate。CLI只在`provider-operation` stage completed时输出
 `live_executed=true`；post-permit/provider失败或effectful异常报告`unknown`，不会伪报false。当前R3B1
-program尚未enqueue application-owned Base CoE probe；V1D必须先通过MoonECAT provider seam补齐该read-only
-probe，V1V才可尝试七项V1现场闭环。
+program现通过MoonECAT provider-owned descriptor在同一safe PDO program中enqueue bounded read-only
+Base CoE probe，root/Workbench不构造index/subindex/payload；independent verifier只调用provider exact
+matcher，不再接受generic“无abort结果”。这仍是no-live fixture证据，V1V必须在fresh Ready链路与真实
+external physical-effect oracle下重新执行，才可尝试七项V1现场闭环。
 
 ## Live 边界
 

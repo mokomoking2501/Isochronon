@@ -688,21 +688,24 @@ test "full-run binding rejects session and mode substitution before permit" {
 }
 
 ///|
-test "full-run binding rejects counts above the fixed MainDevice policy before permit" {
+test "full-run program rejects counts outside the exact provider probe budget" {
   let composition = try! exact_vt_ex_ca20_full_run_project_composition(
     Simulation,
   )
-  try
-    MoonEcatFullRunProgram::new(
-      composition,
-      cycle_count=1_001,
-      run_nonce="root-full-run-cycle-bound",
-    )
-  catch {
-    InvalidComposition(detail) => assert_true(detail.contains("cycle program"))
-    error => fail("unexpected cycle binding error: \{Repr(error)}")
-  } noraise {
-    _ => fail("program accepted a cycle count above the fixed provider policy")
+  for cycle_count in [7, 9, 1_001] {
+    try
+      MoonEcatFullRunProgram::new(
+        composition,
+        cycle_count~,
+        run_nonce="root-full-run-cycle-bound",
+      )
+    catch {
+      InvalidComposition(detail) =>
+        assert_true(detail.contains("cycle program"))
+      error => fail("unexpected cycle binding error: \{Repr(error)}")
+    } noraise {
+      _ => fail("program accepted a non-exact provider probe cycle count")
+    }
   }
 }
 
@@ -717,12 +720,49 @@ test "program digest is transitively pinned by session configuration and permit"
     cycle_count=8,
     run_nonce="root-full-run-program-pin",
   )
-  let program_nine = try! MoonEcatFullRunProgram::new(
+  let program_other = try! MoonEcatFullRunProgram::new(
     composition,
-    cycle_count=9,
-    run_nonce="root-full-run-program-pin",
+    cycle_count=8,
+    run_nonce="root-full-run-program-pin-other",
   )
-  assert_true(program_eight.digest_hex() != program_nine.digest_hex())
+  assert_true(program_eight.digest_hex() != program_other.digest_hex())
+  @debug.assert_eq(
+    program_eight.base_coe_probe_digest(),
+    composition.base_coe_probe().digest(),
+  )
+  let reopened = try! MoonEcatFullRunProgram::from_canonical_bytes(
+    program_eight.canonical_bytes(),
+    composition,
+    expected_digest=program_eight.digest_hex(),
+  )
+  @debug.assert_eq(reopened.digest_hex(), program_eight.digest_hex())
+  @debug.assert_eq(reopened.session_id(), program_eight.session_id())
+  let tampered = program_eight.canonical_bytes().to_array()
+  tampered[tampered.length() - 1] = b'x'
+  try
+    MoonEcatFullRunProgram::from_canonical_bytes(
+      Bytes::from_array(tampered),
+      composition,
+      expected_digest=program_eight.digest_hex(),
+    )
+  catch {
+    InvalidComposition(detail) => assert_true(detail.contains("not exact"))
+    error => fail("unexpected program tamper error: \{Repr(error)}")
+  } noraise {
+    _ => fail("program canonical tamper was accepted")
+  }
+  try
+    MoonEcatFullRunProgram::from_canonical_bytes(
+      program_eight.canonical_bytes(),
+      try! exact_vt_ex_ca20_full_run_project_composition(Replay),
+      expected_digest=program_eight.digest_hex(),
+    )
+  catch {
+    InvalidComposition(detail) => assert_true(detail.contains("not exact"))
+    error => fail("unexpected program composition error: \{Repr(error)}")
+  } noraise {
+    _ => fail("program canonical bytes reopened under a foreign composition")
+  }
   assert_true(program_eight.session_id().contains(program_eight.digest_hex()))
   let domain_eight = @clock.DomainId::new(name="root-full-run-program-eight")
   let harness_eight = try! @fixtures.MainDeviceFixtureHarness::new(
@@ -745,7 +785,7 @@ test "program digest is transitively pinned by session configuration and permit"
     MoonEcatFullRunOperationBinding::new(
       composition,
       harness_eight.link_session(),
-      program_nine,
+      program_other,
     )
   catch {
     InvalidComposition(detail) => assert_true(detail.contains("exact program"))
@@ -753,28 +793,28 @@ test "program digest is transitively pinned by session configuration and permit"
   } noraise {
     _ => fail("session accepted a different bounded cycle program")
   }
-  let domain_nine = @clock.DomainId::new(name="root-full-run-program-nine")
-  let harness_nine = try! @fixtures.MainDeviceFixtureHarness::new(
+  let domain_other = @clock.DomainId::new(name="root-full-run-program-other")
+  let harness_other = try! @fixtures.MainDeviceFixtureHarness::new(
     plan~,
     source=SimulationFixture,
-    domain=domain_nine,
+    domain=domain_other,
     current_mac=b"\xc8\xff\xbf\x03\x53\xaf",
     backend_id="lockwire.simulation",
-    session_id=program_nine.session_id(),
+    session_id=program_other.session_id(),
   )
-  let binding_nine = try! MoonEcatFullRunOperationBinding::new(
+  let binding_other = try! MoonEcatFullRunOperationBinding::new(
     composition,
-    harness_nine.link_session(),
-    program_nine,
+    harness_other.link_session(),
+    program_other,
   )
-  let permit_nine = full_run_fixture_permit(binding_nine, 10_000_000_000L)
+  let permit_other = full_run_fixture_permit(binding_other, 10_000_000_000L)
   assert_true(
     binding_eight.run_configuration_digest() !=
-    binding_nine.run_configuration_digest(),
+    binding_other.run_configuration_digest(),
   )
-  assert_true(permit_eight.digest_hex() != permit_nine.digest_hex())
+  assert_true(permit_eight.digest_hex() != permit_other.digest_hex())
   harness_eight.finish()
-  harness_nine.finish()
+  harness_other.finish()
 }
 
 ///|

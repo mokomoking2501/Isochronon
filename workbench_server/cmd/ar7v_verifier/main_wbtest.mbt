@@ -123,7 +123,7 @@ fn ar7v_full_run_test_assessment(
     @model.Native,
   )
   let artifacts = [
-    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c',
+    '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'a', 'b', 'c', 'd',
   ].map(ar7v_verifier_test_digest)
   try! @isoassurance.AssuranceAssessment::new(
     status=@isoassurance.Passed,
@@ -191,9 +191,9 @@ test "full-run signer selects sorted bundle node and allows only fresh V1 shape"
 }
 
 ///|
-test "full-run evidence identity closure accepts only exact 12 plus optional external" {
+test "full-run evidence identity closure accepts only exact 13 plus optional external" {
   let fixed : Array[String] = []
-  for index in 0..<12 {
+  for index in 0..<13 {
     fixed.push("fixed-" + index.to_string())
   }
   assert_true(full_run_fixed_evidence_identity_shape(fixed, fixed))
@@ -280,22 +280,78 @@ test "full-run provider cycles join exact multi-PDU wire projection" {
 }
 
 ///|
-test "full-run Base CoE gate accepts only successful application results" {
-  assert_true(
-    full_run_base_coe_result_shapes_pass([
-      ("sdo-upload-completed", false, false, false),
-      ("sdo-info-completed", false, false, false),
-    ]),
+test "full-run Base CoE gate delegates to the provider-owned exact matcher" {
+  let executed = try! @full_run_fixture.execute_moonecat_full_run_fixture(
+    @model.Simulation,
+    run_nonce="verifier-base-coe",
   )
-  assert_false(full_run_base_coe_result_shapes_pass([]))
-  assert_false(
-    full_run_base_coe_result_shapes_pass([("sdo-aborted", true, false, false)]),
+  guard executed.bundle() is Some(bundle) else {
+    fail("full-run fixture lost its bundle")
+  }
+  let composition = try! @composition.exact_vt_ex_ca20_full_run_project_composition(
+    @model.Simulation,
   )
-  assert_false(
-    full_run_base_coe_result_shapes_pass([
-      ("sdo-upload-completed", false, true, true),
-    ]),
+  guard bundle
+    .evidence()
+    .filter(artifact => {
+      artifact.owner() == @moonecat.isochronon_provider_package_id() &&
+      artifact.schema_id() == "moonecat.provider-main-device-evidence.v1"
+    })
+    is [provider_artifact] else {
+    fail("full-run fixture lost provider evidence")
+  }
+  let provider = try! @moonecat.ProviderMainDeviceEvidenceArtifact::from_canonical_bytes(
+    provider_artifact.canonical_bytes(),
+    expected_digest=provider_artifact.digest_hex(),
   )
+  assert_true(full_run_base_coe_provider_passes(provider, composition))
+}
+
+///|
+test "full-run verifier reopens the producer program without deriving its nonce" {
+  let composition = try! @composition.exact_vt_ex_ca20_full_run_project_composition(
+    @model.Native,
+  )
+  let producer = try! @composition.MoonEcatFullRunProgram::new(
+    composition,
+    cycle_count=@composition.moonecat_full_run_verification_cycle_count,
+    run_nonce="verifier-program-original-fresh-nonce",
+  )
+  let reopened = try! full_run_reopen_program(
+    producer.canonical_bytes(),
+    producer.digest_hex(),
+    composition,
+    producer.session_id(),
+  )
+  @debug.assert_eq(reopened.digest_hex(), producer.digest_hex())
+  @debug.assert_eq(reopened.session_id(), producer.session_id())
+  for case in ["digest", "session", "bytes"] {
+    let bytes = producer.canonical_bytes().to_array()
+    if case == "bytes" {
+      bytes[bytes.length() - 1] = b'x'
+    }
+    try
+      full_run_reopen_program(
+        Bytes::from_array(bytes),
+        if case == "digest" {
+          ar7v_verifier_test_digest('f')
+        } else {
+          producer.digest_hex()
+        },
+        composition,
+        if case == "session" {
+          "moonecat-full-run.tampered"
+        } else {
+          producer.session_id()
+        },
+      )
+    catch {
+      @verification_run.VerifierRejected(_) => ()
+      error => fail("unexpected verifier program rejection: \{Repr(error)}")
+    } noraise {
+      _ => fail("verifier accepted tampered program \{case}")
+    }
+  }
 }
 
 ///|

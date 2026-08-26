@@ -124,6 +124,11 @@ root只核对template/plan/result/provenance identity，不读取或重建ESI/SC
 AL/DC/CopyInfo。历史SafeOp r2 artifact/assessment/claim graph保持CAS只读且不重签；其current
 project/manifest/runner/verifier/API已经删除。
 
+root `ECAT2-V1D`继续只消费该template持有的opaque `ProviderBaseCoeReadProbe`。asset bundle、
+provider manifest v3/revision 3、composition与`MoonEcatFullRunProgram`都显式固定probe digest；program
+只允许等于provider completion budget的exact 8-cycle execution。operation adapter把descriptor原样交回
+MoonECAT的single-program executor，root/Workbench不构造或读取SDO index、subindex、payload与预期值。
+
 root `ECAT2-R3B1`在该closure上新增唯一full-run VerificationRun operation adapter，但不新增
 EtherCAT语义owner。caller先从exact composition构造immutable `MoonEcatFullRunProgram`；program
 canonical digest固定composition/runnable/operation/network-plan、bounded cycle count和run nonce，
@@ -413,7 +418,7 @@ scope属于V2 track；它们仍处于同一exact expected set，因此V1 verifie
 result wire未改变时保持`moonecat.run-cyclic-result.v4`；root typed plan另外固定owner、track、
 environment、operation/profile provenance及自身digest。provider manifest不得吸收link或CiA 402
 semantics，profile effect也不得由provider artifact或pcap自行签发。
-current provider manifest为v2/revision 2；assurance policy为revision 2，完整九项进入
+current provider manifest为v3/revision 3并固定opaque Base CoE probe digest；assurance policy为revision 2，完整九项进入
 VerificationRun request/bundle。deterministic/no-live fixture与Workbench只返回九个Incomplete和零claim，
 不把scope-plan闭合升级为V1/V2现场证据。
 交付顺序固定为scope plan→no-open fixed-target preflight→guarded live entry/independent verifier→fresh
@@ -464,13 +469,16 @@ provider/oracle/reobserve/open failure、post-capture cancel、cleanup、逐arti
 pcap、timing或physical-effect evidence。
 
 V1C4现已闭合software entry与independent verification：immutable deployment descriptor固定verifier/tshark/key/
-nine-scope plan/field set并进入bundle；full-run verifier从file CAS strict reopen exact policy、无重复九scope和12/13项
+nine-scope plan/field set并进入bundle；V1D加入原始nonce受content address保护的canonical Program artifact后，
+full-run verifier从file CAS strict reopen exact policy、无重复九scope和13/14项
 owner graph，以MoonECAT decoder与tshark逐packet互验，再按ENI frame/command ordinal、index、WKC及LRD/LWR payload
 把每个provider cyclic fact关联到具体capture PDU。RxPDO固定为controller-to-device output/LWR，TxPDO固定为
-device-to-controller input/LRD；WKC不依赖CoE，Base CoE则同时要求外部CoE projection与无abort/mailbox/deadline
-failure的application result。issuer在sign前用固定binary hash重跑完整graph，只签byte-exact重算出的Passed assessment，
+device-to-controller input/LRD；WKC不依赖CoE。V1D之后Base CoE同时要求外部CoE projection与provider-owned
+descriptor对exact plan/terminal/cycle/result/object/value的完整success match，不再由root接受任意generic无错误
+application result。issuer在sign前用固定binary hash重跑完整graph，只签byte-exact重算出的Passed assessment，
 两个V2 DC项保持Incomplete且不能被单独伪造为Passed后签名。signer key、deployment public key与shared trust pin exact join，
-verifier release SHA-256固定为`d1a5356e02e6db8e2815d03abbf33fcfe275688e5e502084a09c89246719e03f`。
+V1D重建后的current verifier release SHA-256固定为`fccfb1dbd845a58bfad506bdb97b86c698c45d372258d56afd6410cd97ef3c0e`；
+V1C4旧digest只描述当时提交，不能用于current deployment。
 
 closed native CLI默认dry-run并先持久化exact preflight；execute只读取同一preflight上的15分钟内`safety.ready`，
 随后仍fresh reobserve。Workbench在listener前安装同一server-owned single-use launch，client不能提交manifest、permit、
@@ -481,10 +489,10 @@ stage-aware CLI对capture/backend completed报告已发生live effect，对provi
 随后V1V在fresh Ready link、现场机械安全确认和真实external physical/hardwired oracle部署下运行，才可产生新的
 OP/PDO/SDO/profile assessment与claim。当前fresh preflight仍为Disconnected/0 bps，未打开NIC或发送frame。
 
-V1C4审计还确认当前R3B1 program没有enqueue application-owned Base CoE request；selected protocol与mailbox capability
-不等于本次run产生了application CoE result。V1V之前必须由独立`ECAT2-V1D-FULL-RUN-BASE-COE-PROBE`在MoonECAT
-provider-owned typed seam固定一个bounded read-only probe与completion条件，root/Workbench不得直接构造CoE payload，
-verifier也不得仅凭startup mailbox traffic把`moonecat.base-coe`判Passed。
+V1D已闭合该缺口：MoonECAT nested `c7d793d`拥有bounded read-only descriptor、request构造、deadline/result bound、
+exact success matcher和fixture identity object；root full-run program在同一safe PDO/terminal lifecycle内调用该seam，
+no-live fixture实际产生唯一successful application CoE result。simulation/replay/fault/native-contract仍不构成现场证据；
+V1V必须用fresh Ready链路、pcap/tshark和external physical-effect oracle重跑，startup traffic或历史artifact不能替代。
 
 平台顺序固定为：Windows/Npcap product slice，随后 Linux raw，再到 embedded target。embedded 使用相同 canonical artifact 和基本文件系统，不要求数据库或 Workbench。每个平台独立声明 evidence；Windows 不能替代 Linux/embedded。
 

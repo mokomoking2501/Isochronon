@@ -35,7 +35,9 @@ pub struct MoonEcatFullRunProgram {
   priv runnable_digest : String
   priv operation_digest : String
   priv network_plan_digest : String
+  priv base_coe_probe_digest : String
   priv cycle_count : Int
+  priv canonical_bytes : Bytes
   priv digest : String
   priv session_id : String
 }
@@ -47,13 +49,15 @@ pub fn MoonEcatFullRunProgram::new(
   run_nonce~ : String,
 ) -> MoonEcatFullRunProgram raise @application.WorkbenchApplicationError {
   let operation = composition.operation_contract()
+  let base_coe_probe = composition.base_coe_probe()
   guard operation.budget().max_cycles() is Some(max_cycles) &&
     cycle_count > 0 &&
     cycle_count <= max_cycles &&
     cycle_count <=
-    @main_device.MainDevicePolicy::verification_default().max_cycles() else {
+    @main_device.MainDevicePolicy::verification_default().max_cycles() &&
+    cycle_count == base_coe_probe.completion_cycle_budget() else {
     raise InvalidComposition(
-      "MoonECAT full-run cycle program exceeds the operation contract",
+      "MoonECAT full-run cycle program must equal the provider-owned Base CoE completion budget",
     )
   }
   let nonce_bytes = @utf8.encode(run_nonce)
@@ -66,6 +70,7 @@ pub fn MoonEcatFullRunProgram::new(
   let runnable_digest = composition.runnable().pin().digest_hex()
   let operation_digest = operation.digest()
   let network_plan_digest = composition.network_plan().digest()
+  let base_coe_probe_digest = base_coe_probe.digest()
   let builder = StringBuilder::new()
   for
     field in [
@@ -75,27 +80,71 @@ pub fn MoonEcatFullRunProgram::new(
       operation.revision().to_string(),
       operation_digest,
       network_plan_digest,
+      base_coe_probe.probe_id(),
+      base_coe_probe_digest,
+      base_coe_probe.request_deadline_cycle_budget().to_string(),
+      base_coe_probe.completion_cycle_budget().to_string(),
       cycle_count.to_string(),
       run_nonce,
     ] {
-    write_moonecat_composition_field(builder, field)
+    moonecat_full_run_guard_write_field(builder, field)
   }
-  let digest = try! @isocontent.CanonicalBytes::new(
-      MoonEcatFullRunProgramContent,
-      schema_version=1,
-      @utf8.encode(builder.to_string()),
-    )
-    .digest()
-    .to_hex()
+  let canonical = try! @isocontent.CanonicalBytes::new(
+    MoonEcatFullRunProgramContent,
+    schema_version=2,
+    @utf8.encode(builder.to_string()),
+  )
+  let digest = canonical.digest().to_hex()
   {
     composition_digest,
     runnable_digest,
     operation_digest,
     network_plan_digest,
+    base_coe_probe_digest,
     cycle_count,
+    canonical_bytes: Bytes::from_array(canonical.bytes().to_array()),
     digest,
     session_id: "moonecat-full-run." + digest,
   }
+}
+
+///|
+/// Strictly reopen the exact pre-session program. The original fresh nonce is
+/// recovered only from this content-addressed artifact; it is never inferred
+/// from the derived session id.
+pub fn MoonEcatFullRunProgram::from_canonical_bytes(
+  canonical_bytes : Bytes,
+  composition : MoonEcatFullRunProjectComposition,
+  expected_digest~ : String,
+) -> MoonEcatFullRunProgram raise @application.WorkbenchApplicationError {
+  let fields = moonecat_full_run_guard_parse_fields(canonical_bytes, 12) catch {
+    error =>
+      raise InvalidComposition(
+        "MoonECAT full-run program canonical fields: \{Repr(error)}",
+      )
+  }
+  let cycle_count = moonecat_full_run_guard_parse_int(
+    "program cycle count",
+    fields[10],
+  ) catch {
+    error =>
+      raise InvalidComposition(
+        "MoonECAT full-run program cycle count: \{Repr(error)}",
+      )
+  }
+  let reopened = MoonEcatFullRunProgram::new(
+    composition,
+    cycle_count~,
+    run_nonce=fields[11],
+  )
+  if reopened.canonical_bytes != canonical_bytes ||
+    reopened.digest_hex() != expected_digest ||
+    reopened.session_id() != "moonecat-full-run." + expected_digest {
+    raise InvalidComposition(
+      "MoonECAT full-run program canonical content or digest is not exact",
+    )
+  }
+  reopened
 }
 
 ///|
@@ -103,6 +152,20 @@ pub fn MoonEcatFullRunProgram::cycle_count(
   self : MoonEcatFullRunProgram,
 ) -> Int {
   self.cycle_count
+}
+
+///|
+pub fn MoonEcatFullRunProgram::base_coe_probe_digest(
+  self : MoonEcatFullRunProgram,
+) -> String {
+  self.base_coe_probe_digest
+}
+
+///|
+pub fn MoonEcatFullRunProgram::canonical_bytes(
+  self : MoonEcatFullRunProgram,
+) -> Bytes {
+  Bytes::from_array(self.canonical_bytes.to_array())
 }
 
 ///|
@@ -127,7 +190,8 @@ fn MoonEcatFullRunProgram::matches(
   self.composition_digest == composition.digest_hex() &&
   self.runnable_digest == composition.runnable().pin().digest_hex() &&
   self.operation_digest == composition.operation_contract().digest() &&
-  self.network_plan_digest == composition.network_plan().digest()
+  self.network_plan_digest == composition.network_plan().digest() &&
+  self.base_coe_probe_digest == composition.base_coe_probe().digest()
 }
 
 ///|
@@ -459,7 +523,7 @@ pub impl @verification_run.VerificationOperationPort for MoonEcatFullRunOperatio
     @isochronon_provider.ProviderMainDeviceRunResult,
     @main_device.MainDeviceError,
   ] = Ok(
-    provider.run_bounded_safe_cycles(
+    provider.run_bounded_safe_cycles_with_base_coe_probe(
       self.authority,
       first_cycle_at=self.session
         .now()
@@ -469,6 +533,7 @@ pub impl @verification_run.VerificationOperationPort for MoonEcatFullRunOperatio
           ),
         ),
       cycle_count=self.binding.program.cycle_count(),
+      probe=self.binding.composition.base_coe_probe(),
     ),
   ) catch {
     error => Err(error)

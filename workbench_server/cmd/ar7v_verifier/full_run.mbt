@@ -44,7 +44,7 @@ fn moonecat_full_run_verifier_assess(
     )
   }
   let evidence = bundle.evidence()
-  if evidence.length() < 12 || evidence.length() > 13 {
+  if evidence.length() < 13 || evidence.length() > 14 {
     raise @verification_run.VerifierRejected(
       "full-run bundle evidence set is not exact",
     )
@@ -54,6 +54,9 @@ fn moonecat_full_run_verifier_assess(
   )
   let deployment_ref = exact_evidence(
     evidence, "mokomoking2501/workbench_server/composition", "isochronon.moonecat-full-run-verifier-deployment.v1",
+  )
+  let program_ref = exact_evidence(
+    evidence, "mokomoking2501/workbench_server/composition", "isochronon.moonecat-full-run-program.v2",
   )
   let oracle_identity_ref = exact_evidence(
     evidence, "mokomoking2501/profile_cia402", "isochronon.cia402-effect-oracle-identity.v1",
@@ -88,9 +91,9 @@ fn moonecat_full_run_verifier_assess(
     evidence, "mokomoking2501/profile_cia402", "isochronon.cia402-effect-oracle-observation.v1",
   )
   let fixed_refs = [
-    preflight_ref, deployment_ref, oracle_identity_ref, expectation_ref, manifest_ref,
-    receipt_ref, reobservation_ref, provider_ref, trace_ref, capture_ref, oracle_request_ref,
-    oracle_observation_ref,
+    preflight_ref, deployment_ref, program_ref, oracle_identity_ref, expectation_ref,
+    manifest_ref, receipt_ref, reobservation_ref, provider_ref, trace_ref, capture_ref,
+    oracle_request_ref, oracle_observation_ref,
   ]
   if !full_run_fixed_evidence_identity_shape(
       evidence.map(full_run_evidence_identity_key),
@@ -130,20 +133,16 @@ fn moonecat_full_run_verifier_assess(
         "full-run target reopen: \{Repr(error)}",
       )
   }
-  let configuration = target.run_configuration(session_id=bundle.session_id()) catch {
+  let program = full_run_reopen_program(
+    full_run_load_evidence(storage, program_ref),
+    program_ref.digest_hex(),
+    composition,
+    bundle.session_id(),
+  )
+  let configuration = target.run_configuration(session_id=program.session_id()) catch {
     error =>
       raise @verification_run.VerifierRejected(
         "full-run configuration reopen: \{Repr(error)}",
-      )
-  }
-  let program = @composition.MoonEcatFullRunProgram::new(
-    composition,
-    cycle_count=@composition.moonecat_full_run_verification_cycle_count,
-    run_nonce=bundle.session_id(),
-  ) catch {
-    error =>
-      raise @verification_run.VerifierRejected(
-        "full-run program reopen: \{Repr(error)}",
       )
   }
   let deployment = @composition.MoonEcatFullRunVerifierDeployment::from_canonical_bytes(
@@ -449,6 +448,31 @@ fn full_run_load_evidence(
 }
 
 ///|
+fn full_run_reopen_program(
+  canonical_bytes : Bytes,
+  expected_digest : String,
+  composition : @composition.MoonEcatFullRunProjectComposition,
+  expected_session_id : String,
+) -> @composition.MoonEcatFullRunProgram raise @verification_run.VerificationRunError {
+  let program = @composition.MoonEcatFullRunProgram::from_canonical_bytes(
+    canonical_bytes,
+    composition,
+    expected_digest~,
+  ) catch {
+    error =>
+      raise @verification_run.VerifierRejected(
+        "full-run program reopen: \{Repr(error)}",
+      )
+  }
+  if program.session_id() != expected_session_id {
+    raise @verification_run.VerifierRejected(
+      "full-run program session identity mismatch",
+    )
+  }
+  program
+}
+
+///|
 fn full_run_provider_common_passes(
   provider : @moonecat.ProviderMainDeviceEvidenceArtifact,
   composition : @composition.MoonEcatFullRunProjectComposition,
@@ -540,7 +564,7 @@ fn full_run_scope_disposition(
     "moonecat.base-coe" => {
       let passed = common &&
         projection.coe_message_count > 0 &&
-        full_run_base_coe_provider_passes(provider) &&
+        full_run_base_coe_provider_passes(provider, composition) &&
         provider
         .terminal_events()
         .any(event => event.phase() == "mailbox-service")
@@ -596,34 +620,14 @@ fn full_run_deployment_pins_match(
 ///|
 fn full_run_base_coe_provider_passes(
   provider : @moonecat.ProviderMainDeviceEvidenceArtifact,
+  composition : @composition.MoonEcatFullRunProjectComposition,
 ) -> Bool {
-  full_run_base_coe_result_shapes_pass(
-    provider
-    .application_coe_results()
-    .map(result => {
-      (
-        result.kind(),
-        result.abort_code() is Some(_),
-        result.mailbox_error_type() is Some(_),
-        result.mailbox_error_detail() is Some(_),
-      )
-    }),
+  composition
+  .base_coe_probe()
+  .matches_success_artifact(
+    provider,
+    expected_plan_digest=composition.network_plan().digest(),
   )
-}
-
-///|
-fn full_run_base_coe_result_shapes_pass(
-  results : Array[(String, Bool, Bool, Bool)],
-) -> Bool {
-  !results.is_empty() &&
-  results.all(result => {
-    ["sdo-upload-completed", "sdo-download-completed", "sdo-info-completed"].contains(
-      result.0,
-    ) &&
-    !result.1 &&
-    !result.2 &&
-    !result.3
-  })
 }
 
 ///|

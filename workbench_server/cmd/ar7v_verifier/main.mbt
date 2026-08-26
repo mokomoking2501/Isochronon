@@ -668,7 +668,7 @@ fn ar7v_full_run_assessment_shape_is_claimable(
   scope.subject() == composition.runnable().pin().digest_hex() &&
   scope.environment() == composition.target_identity() &&
   v1_operations.contains(scope.operation()) &&
-  (artifacts.length() == 13 || artifacts.length() == 14)
+  (artifacts.length() == 14 || artifacts.length() == 15)
 }
 
 ///|

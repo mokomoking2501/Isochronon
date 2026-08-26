@@ -119,6 +119,18 @@ fn moonecat_full_run_verifier_deployment_artifact(
 }
 
 ///|
+fn moonecat_full_run_program_artifact(
+  program : MoonEcatFullRunProgram,
+) -> @verification_run.VerificationEvidenceArtifact {
+  try! @verification_run.VerificationEvidenceArtifact::from_content_address(
+    owner="mokomoking2501/workbench_server/composition",
+    schema_id="isochronon.moonecat-full-run-program.v2",
+    content_digest=program.digest_hex(),
+    canonical_bytes=program.canonical_bytes(),
+  )
+}
+
+///|
 fn moonecat_full_run_expectation_artifact(
   expectation : @profile_cia402.Cia402SafeOutputEffectExpectation,
 ) -> @verification_run.VerificationEvidenceArtifact {

@@ -1,7 +1,7 @@
 ///|
 /// Exact deployment pin for the independently built verifier executable.
 /// This package is imported by the runner only, never by the verifier.
-pub let ar7v_verifier_sha256 : String = "d1a5356e02e6db8e2815d03abbf33fcfe275688e5e502084a09c89246719e03f"
+pub let ar7v_verifier_sha256 : String = "fccfb1dbd845a58bfad506bdb97b86c698c45d372258d56afd6410cd97ef3c0e"
 
 ///|
 /// Deployment-owned closed policy for the fixed AR7V identity slice. Claim

@@ -537,6 +537,7 @@ fn[S, O] MoonEcatFullRunGuardedOperationPort::static_authority_artifacts(
 ) -> Array[@verification_run.VerificationEvidenceArtifact] {
   [
     moonecat_full_run_verifier_deployment_artifact(self.verifier_deployment),
+    moonecat_full_run_program_artifact(self.program),
     moonecat_full_run_oracle_identity_artifact(self.oracle),
     moonecat_full_run_expectation_artifact(self.manifest.expectation()),
     moonecat_full_run_safety_manifest_artifact(self.manifest),

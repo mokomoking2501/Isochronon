@@ -10,7 +10,7 @@ test "external consumer resolves stack-owned MoonECAT identity composition" {
 ///|
 test "external consumer resolves one full-run plan across pre-run backends" {
   let digests = stack_owned_moonecat_full_run_contract()
-  assert_eq(digests.length(), 15)
+  assert_eq(digests.length(), 16)
   for digest in digests {
     assert_eq(digest.length(), 64)
   }

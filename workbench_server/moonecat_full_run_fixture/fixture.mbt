@@ -446,11 +446,25 @@ fn moonecat_full_run_fixture_report(
   ) catch {
     error => raise InvalidMoonEcatFullRunFixture("evidence: \{Repr(error)}")
   }
+  let composition = @composition.exact_vt_ex_ca20_full_run_project_composition(
+    execution.mode,
+  ) catch {
+    error =>
+      raise InvalidMoonEcatFullRunFixture("composition reopen: \{Repr(error)}")
+  }
   if bundle.terminal() != VerificationCompleted ||
     !result.authorization().accepted() ||
     result.authorization().permit_digest() != execution.permit_digest ||
     execution.binding.session_id() != execution.program.session_id() ||
     execution.binding.program_digest() != execution.program.digest_hex() ||
+    execution.program.base_coe_probe_digest() !=
+    composition.base_coe_probe().digest() ||
+    !composition
+    .base_coe_probe()
+    .matches_success_artifact(
+      reopened,
+      expected_plan_digest=composition.network_plan().digest(),
+    ) ||
     bundle.permit_digest() != execution.permit_digest ||
     reopened.disposition() != "completed" ||
     reopened.external_evidence_complete() ||

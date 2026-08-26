@@ -55,9 +55,9 @@ test "full-run native composition closes project runnable operation and plan" {
   ])
   @debug.assert_eq(
     composition.provider_manifest_id(),
-    "moonecat.run-cyclic.manifest.v2",
+    "moonecat.run-cyclic.manifest.v3",
   )
-  @debug.assert_eq(composition.provider_manifest_revision(), 2)
+  @debug.assert_eq(composition.provider_manifest_revision(), 3)
   @debug.assert_eq(composition.provider_manifest_digest().length(), 64)
   let live_assurance_plan = composition.live_assurance_plan()
   @debug.assert_eq(
@@ -72,6 +72,10 @@ test "full-run native composition closes project runnable operation and plan" {
 
   let network_plan = composition.network_plan()
   let plan_template = composition.asset_bundle().plan_template()
+  @debug.assert_eq(
+    composition.base_coe_probe().digest(),
+    plan_template.base_coe_probe().digest(),
+  )
   @debug.assert_eq(
     network_plan.eni_plan().project_revision_digest(),
     record.digest_hex(),
@@ -96,13 +100,13 @@ test "full-run native composition closes project runnable operation and plan" {
   inspect(
     composition.asset_bundle().digest_hex(),
     content=(
-      #|e417e0002ecf822a184e172234ec991d8eaabc07bd8e51cd081b58195a4e7178
+      #|ae25c8a774a6bac3df383ba8a8c14b19eb707909bb1e2bccd73a088b8a9623ca
     ),
   )
   inspect(
     composition.provider_manifest_digest(),
     content=(
-      #|2190230e25b6a5e70af94b5006191afc3b9be44dd26bb52b7d6b455149b7371d
+      #|6b3c46e6c6023a9925f881df54892ced86cebdfc537bf16ab0e53305cf044845
     ),
   )
   inspect(
@@ -120,25 +124,25 @@ test "full-run native composition closes project runnable operation and plan" {
   inspect(
     record.digest_hex(),
     content=(
-      #|23a4f28034686fdeff57c10b19268447e4216fb354decad52dcbac54d487cf22
+      #|89104cb5eeb7bb6abab52b78b96eac9185696fb2e9293895706e5057631dccc7
     ),
   )
   inspect(
     network_plan.digest(),
     content=(
-      #|4c573ab9218cf432ee64515a2aa095c0c7112743391da6ed4afe45e9478a592e
+      #|4802ca2498be2e8fadd0fff3404e8e3563a8cabf8ab5631fbb98a79ecd8cf338
     ),
   )
   inspect(
     runnable.pin().digest_hex(),
     content=(
-      #|d801a598e698454a662cd3260cb31b4add5484587ddf8b8890d941f31f12d0a2
+      #|2f17c4a177a1701d97c8abb066ef7623c8ed5dd3f77f592aac24a3a53a5bebf6
     ),
   )
   inspect(
     composition.digest_hex(),
     content=(
-      #|96e807590b26cb5b248db6ab8a7c7be01d6a6dc85b31d858f067f6f0ad2a5356
+      #|a5e0fe1145300455b0e8e9a7c4a56fa29a5f9bd3f74a873567976f20d7e76d82
     ),
   )
   @debug.assert_eq(
@@ -161,13 +165,13 @@ test "full-run backend modes are pre-run selections over one immutable plan" {
     .map(composition => composition.runnable().pin().digest_hex())
     .join(","),
     content=(
-      #|6959d7a18be020977f1f58044b94cbb91148d1aab75452801e3e08130265e348,769f208d69aff75cc828161764dfcc8163801dfdd2d08ea77eb2c925eba7dcd7,65d3740c9658496220af03406e1041384437368997f24d01338826410f5aa946,d801a598e698454a662cd3260cb31b4add5484587ddf8b8890d941f31f12d0a2
+      #|12732963fcb5f8d0e6f008d3673f26fc1686b4ebd92340d2ee6fa761423490e1,771f9aad250a425657724f1c4cc7c7615a28fd7ae3fe8435c99ae448b2a649e1,ffabb03fec356f2cae5a6efbb075f020cb7ae472e254dd994f583a75729de638,2f17c4a177a1701d97c8abb066ef7623c8ed5dd3f77f592aac24a3a53a5bebf6
     ),
   )
   inspect(
     compositions.map(composition => composition.digest_hex()).join(","),
     content=(
-      #|28bd20881558d9e209f6fc884a79371ff1962071414d73230286d3dfc77609de,968c2dc7ba5c3f8e6cfdb6770980d1b013e04d6ac6189e3f4c687e9d0cead1d3,4a3f0c02f696bb8dad0118d269fc3a2b05dd7fe477bd0b9b3bb4df83dcc20dea,96e807590b26cb5b248db6ab8a7c7be01d6a6dc85b31d858f067f6f0ad2a5356
+      #|a113af4bd2acfaf0297d24975f73d7c8c38382a2cb5c4b4468cc22848e54f455,ed5d8f58aad063e40d605dfdb63503e367712c6e533251e0bca79206b3ce3faf,dfe943d304a71080161af13c32ba6ae2767d53d7eff63e84ad3592c4c746d7b0,a5e0fe1145300455b0e8e9a7c4a56fa29a5f9bd3f74a873567976f20d7e76d82
     ),
   )
   let first = compositions[0]

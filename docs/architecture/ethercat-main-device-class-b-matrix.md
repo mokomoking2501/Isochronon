@@ -68,7 +68,7 @@ ETG.1700 CP 12/3/4、FSoE、EtherCAT P、EAP、Hot Connect、External Synchroniz
 Device Replacement 继续是独立 profile/product track；其中 ETG.1700 V0.9.1 是 draft。
 
 root `ECAT2-R2`已把上述final owner通过provider-owned template组合为exact VT EX CA20
-ProjectRevision、run-cyclic r5/manifest v2、四个运行前operation-only Runnable与同一project-bound
+ProjectRevision、run-cyclic r5/manifest v3（含opaque Base CoE probe pin）、四个运行前operation-only Runnable与同一project-bound
 network-plan v4。该composition只证明implementation入口闭合；它没有执行plan、创建permit/grant、
 生成hardware evidence或改变表内任何live/conformance classification。
 R3B1随后以fresh fixture permit在同一adapter执行8-cycle deterministic/no-live safe-cycle program；

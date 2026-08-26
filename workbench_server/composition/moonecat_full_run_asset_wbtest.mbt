@@ -16,6 +16,7 @@ test "exact VT EX CA20 full-run asset consumes only provider-owned seams" {
     @activation.TransmitExternalData,
   ])
   let plan_template = bundle.plan_template()
+  let probe = bundle.base_coe_probe()
   @debug.assert_eq(
     plan_template.operation_contract().digest(),
     operation.digest(),
@@ -29,6 +30,14 @@ test "exact VT EX CA20 full-run asset consumes only provider-owned seams" {
   @debug.assert_eq(plan_template.eni_digest().length(), 64)
   @debug.assert_eq(plan_template.network_policy_digest().length(), 64)
   @debug.assert_eq(plan_template.link_digest().length(), 64)
+  @debug.assert_eq(
+    probe.probe_id(),
+    "moonecat.vt-ex-ca20.identity-vendor-id.v1",
+  )
+  @debug.assert_eq(probe.device_node_id(), "ethercat-axis")
+  @debug.assert_eq(probe.physical_position(), 0)
+  @debug.assert_eq(probe.completion_cycle_budget(), 8)
+  @debug.assert_eq(probe.digest(), plan_template.base_coe_probe().digest())
   let profiles = bundle.profiles()
   let bindings = bundle.bindings()
   @debug.assert_eq(profiles.length(), 1)

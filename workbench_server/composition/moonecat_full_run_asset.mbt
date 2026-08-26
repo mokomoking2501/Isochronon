@@ -15,6 +15,7 @@ impl @isocontent.ContentDomain for MoonEcatFullRunAssetContentDomain with fn sep
 /// template. It does not expose the embedded ENI text and performs no I/O.
 pub struct MoonEcatFullRunAssetBundle {
   priv plan_template : @isochronon_provider.ProviderMainDevicePlanTemplate
+  priv base_coe_probe : @isochronon_provider.ProviderBaseCoeReadProbe
   priv operation_contract : @isochronon_provider.ProductionOperationContract
   priv digest : String
 }
@@ -28,6 +29,7 @@ pub fn exact_vt_ex_ca20_full_run_asset_bundle() -> MoonEcatFullRunAssetBundle ra
       )
   }
   let operation_contract = plan_template.operation_contract()
+  let base_coe_probe = plan_template.base_coe_probe()
   validate_moonecat_full_run_operation(operation_contract)
   let fields = [
     @isochronon_provider.isochronon_provider_package_id(),
@@ -41,6 +43,15 @@ pub fn exact_vt_ex_ca20_full_run_asset_bundle() -> MoonEcatFullRunAssetBundle ra
     plan_template.eni_digest(),
     plan_template.network_policy_digest(),
     plan_template.link_digest(),
+    base_coe_probe.probe_id(),
+    base_coe_probe.device_node_id(),
+    base_coe_probe.physical_position().to_string(),
+    base_coe_probe.profile_digest(),
+    base_coe_probe.max_result_octets().to_string(),
+    base_coe_probe.request_deadline_cycle_budget().to_string(),
+    base_coe_probe.completion_cycle_budget().to_string(),
+    base_coe_probe.expected_value_digest(),
+    base_coe_probe.digest(),
   ]
   let profiles = plan_template.profiles()
   fields.push(profiles.length().to_string())
@@ -52,18 +63,28 @@ pub fn exact_vt_ex_ca20_full_run_asset_bundle() -> MoonEcatFullRunAssetBundle ra
   for binding in bindings {
     fields.push(binding.digest())
   }
+  guard profiles is [profile] &&
+    bindings is [binding] &&
+    base_coe_probe.device_node_id() == binding.device_node_id() &&
+    base_coe_probe.physical_position() == binding.physical_position() &&
+    base_coe_probe.profile_digest() == profile.digest() &&
+    base_coe_probe.profile_digest() == binding.profile_pin().profile_digest() else {
+    raise @application.InvalidComposition(
+      "MoonECAT full-run Base CoE probe is not bound to the exact device profile",
+    )
+  }
   let builder = StringBuilder::new()
   for field in fields {
     write_moonecat_composition_field(builder, field)
   }
   let digest = try! @isocontent.CanonicalBytes::new(
       MoonEcatFullRunAssetContent,
-      schema_version=1,
+      schema_version=2,
       @utf8.encode(builder.to_string()),
     )
     .digest()
     .to_hex()
-  { plan_template, operation_contract, digest }
+  { plan_template, base_coe_probe, operation_contract, digest }
 }
 
 ///|
@@ -71,6 +92,13 @@ pub fn MoonEcatFullRunAssetBundle::plan_template(
   self : MoonEcatFullRunAssetBundle,
 ) -> @isochronon_provider.ProviderMainDevicePlanTemplate {
   self.plan_template
+}
+
+///|
+pub fn MoonEcatFullRunAssetBundle::base_coe_probe(
+  self : MoonEcatFullRunAssetBundle,
+) -> @isochronon_provider.ProviderBaseCoeReadProbe {
+  self.base_coe_probe
 }
 
 ///|

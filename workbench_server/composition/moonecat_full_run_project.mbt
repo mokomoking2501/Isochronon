@@ -140,8 +140,8 @@ fn moonecat_full_run_provider_manifest(
     abort("exact MoonECAT full-run asset lost its single-device closure")
   }
   let provider_id = operation.capture_filter().provider_id()
-  let manifest_id = "moonecat.run-cyclic.manifest.v2"
-  let revision = 2
+  let manifest_id = "moonecat.run-cyclic.manifest.v3"
+  let revision = 3
   let builder = StringBuilder::new()
   for
     field in [
@@ -160,6 +160,7 @@ fn moonecat_full_run_provider_manifest(
       plan_template.eni_digest(),
       plan_template.network_policy_digest(),
       plan_template.link_digest(),
+      bundle.base_coe_probe().digest(),
       moonecat_profile_asset_identity(profile.profile()),
       profile.digest(),
       binding.device_node_id(),
@@ -546,6 +547,8 @@ pub fn resolve_moonecat_full_run_project_composition(
       live_assurance_plan.digest_hex(),
       assurance_policy.digest_hex(),
       bundle.operation_contract().digest(),
+      bundle.base_coe_probe().probe_id(),
+      bundle.base_coe_probe().digest(),
       network_plan.digest(),
       project_revision_digest,
       mode.label(),
@@ -555,7 +558,7 @@ pub fn resolve_moonecat_full_run_project_composition(
   }
   let digest = try! @isocontent.CanonicalBytes::new(
       MoonEcatFullRunProjectContent,
-      schema_version=1,
+      schema_version=2,
       @utf8.encode(builder.to_string()),
     )
     .digest()
@@ -630,6 +633,13 @@ pub fn MoonEcatFullRunProjectComposition::network_plan(
   self : MoonEcatFullRunProjectComposition,
 ) -> @network_plan.EtherCatNetworkPlan {
   self.network_plan
+}
+
+///|
+pub fn MoonEcatFullRunProjectComposition::base_coe_probe(
+  self : MoonEcatFullRunProjectComposition,
+) -> @isochronon_provider.ProviderBaseCoeReadProbe {
+  self.asset_bundle.base_coe_probe()
 }
 
 ///|
