@@ -426,7 +426,8 @@ hardware run；不得先跑现场再用文档或verifier补签缺失scope。
 
 V1B现已完成第二步：`fixed_npcap_target`从AR7V抽出protocol-neutral host truth，并由identity/full-run
 共享同一target identity；closed CLI只observe/hash/resolve并产生canonical no-open artifact。当前fresh
-“以太网 2”仍为Disconnected/0 bps，所以结果是exact `link-offline` rejection；loader和fixed
+V1V0在V1D后再次fresh观察“以太网 2”，仍为Disconnected/0 bps，所以结果是exact `link-offline`
+rejection（artifact `4cb6f0bb94643024ad9edbee6655928375ced7ea92bc029c2c3e8c5ab492c861`）；loader和fixed
 dumpcap/tshark identity均通过不等于链路ready。下一步V1C只能消费future fresh Ready artifact并在open
 前再次reobserve；不得把V1B artifact、历史claim或client digest当作live authority。
 
@@ -487,7 +488,7 @@ grant或filesystem path。当前directory file oracle被固定为`TransportEvide
 stage-aware CLI对capture/backend completed报告已发生live effect，对provider post-permit failure或effectful异常只报告
 `live_executed=unknown`，不会伪报false。V1C4关闭不等于hardware closure；只有
 随后V1V在fresh Ready link、现场机械安全确认和真实external physical/hardwired oracle部署下运行，才可产生新的
-OP/PDO/SDO/profile assessment与claim。当前fresh preflight仍为Disconnected/0 bps，未打开NIC或发送frame。
+OP/PDO/SDO/profile assessment与claim。V1V0 current fresh preflight仍为Disconnected/0 bps，未打开NIC或发送frame。
 
 V1D已闭合该缺口：MoonECAT nested `c7d793d`拥有bounded read-only descriptor、request构造、deadline/result bound、
 exact success matcher和fixture identity object；root full-run program在同一safe PDO/terminal lifecycle内调用该seam，

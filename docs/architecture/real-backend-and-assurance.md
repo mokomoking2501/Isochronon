@@ -60,8 +60,9 @@ identity与full-run使用同一`windows-npcap.i226v-2` truth，不含ESM/PDO/SDO
 preflight按固定顺序验证resolved loader/listing、读取SDK row、只读校验tool hash/version并生成可重开
 canonical artifact；artifact固定`native-monotonic` observation time和
 `adapter_opened/capture_started/frames_transmitted/live_evidence=false`。2026-08-26 fresh CLI观察
-ifIndex 10与固定identity/tool仍exact，但link为Disconnected/0 bps，因此只产生
-`link-offline` rejection，不生成binding/catalog target，也不解除V1V blocker。
+V1V0 fresh refresh再次确认ifIndex 10与固定identity/tool仍exact，但link为Disconnected/0 bps，因此只产生
+`link-offline` rejection（artifact `4cb6f0bb94643024ad9edbee6655928375ced7ea92bc029c2c3e8c5ab492c861`），
+不生成binding/catalog target，也不解除V1V blocker。
 
 AR7M7 当时把 exact VT EX CA20 SafeOp project 接入同一
 `VerificationRunApplicationEntry`：fresh request/permit 固定 runnable、operation、
