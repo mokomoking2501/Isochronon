@@ -439,7 +439,17 @@ V1V仍是唯一允许产生fresh hardware assessment/claim的任务。
 V1C1现已闭合profile-owned contract：request必须pin exact observation clock domain与fresh not-before/deadline；
 observation及opaque external evidence payload必须以joined result出现，missing/mismatched evidence、stale observation、
 effect/evidence-class mismatch和non-canonical reopen均fail closed。该contract本身不部署sensor、不创建assessment/claim，
-也不解除V1V hardware gate；下一Open项是root-owned V1C2 safety manifest与execute-once guard。
+也不解除V1V hardware gate。
+
+V1C2现已闭合root-owned static guard contract：compiled safe image严格复现MainDevice的total output zero-fill与
+device slice copy，manifest同时pin exact project revision、runnable、network plan、program/session、future V1B Ready
+preflight/derived target、resolved binding/catalog、V1C1 expectation/oracle、procedure/evidence digest和四项全true机械安全
+确认，有效期最多15分钟。默认入口只产生`live_executed=false`的immutable dry-run report；只有server持有的mutable
+`MoonEcatFullRunExecuteGuard`在窗口内收到explicit execute-once才能生成receipt，guard故意没有reopen API，manifest、
+report和receipt才可strict digest-pinned reopen。receipt既不是generic `RunPermit`也不是output authority，V1C2不创建
+`LinkSession`、capture或frame I/O；当前single-use只覆盖同一process/object生命周期，restart后不得从bytes恢复guard。
+下一Open项V1C3必须在capture ready后消费该guard、fresh reobserve，再组合permit/output authority并open真实session；
+需要跨process防重放时必须在live open前通过durable CAS/新manifest重新建立authority，不能复用旧receipt。
 
 平台顺序固定为：Windows/Npcap product slice，随后 Linux raw，再到 embedded target。embedded 使用相同 canonical artifact 和基本文件系统，不要求数据库或 Workbench。每个平台独立声明 evidence；Windows 不能替代 Linux/embedded。
 
