@@ -1,9 +1,0 @@
-import {
-  "mokomoking2501/lockwire",
-  "mokomoking2501/lockwire/driver/native",
-  "mokomoking2501/lockwire/wasm",
-  "moonbitlang/core/encoding/utf8",
-  "moonbitlang/core/env",
-}
-
-pkgtype(kind: "executable")

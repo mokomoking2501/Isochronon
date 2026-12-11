@@ -1,4 +1,0 @@
-import {
-  "mokomoking2501/lockwire/test/live_evidence_chain" @chain,
-  "mokomoking2501/lockwire/test/script_migration" @script,
-}

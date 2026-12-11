@@ -1,0 +1,3 @@
+[submodule "lockwire"]
+	path = lockwire
+	url = ../lockwire.git

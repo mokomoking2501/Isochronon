@@ -1,6 +1,0 @@
-import {
-  "mokomoking2501/isocontent",
-  "mokomoking2501/lockwire/core",
-  "moonbitlang/core/debug",
-  "moonbitlang/core/encoding/utf8",
-}
